@@ -152,7 +152,26 @@ function parseReply(text: string): { call?: ToolCall; final?: Record<string, unk
   return undefined;
 }
 
-const PLACEHOLDER_SHAPE = /^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
+/** Whether text could hold a value of a format. Deliberately generous (an address with a port counts): it only decides
+ *  that there is certainly nothing. A format not listed here, a hostname among them, can be any word. */
+const COULD_HOLD: Record<string, RegExp> = {
+  ipv4: /\d{1,3}(?:\.\d{1,3}){3}/, email: /[^\s@"]@[^\s@"]/, uri: /https?:/i,
+  sha256: /[a-f0-9]{64}/i, sha1: /[a-f0-9]{40}/i, md5: /[a-f0-9]{32}/i,
+};
+
+/** A read tool is not offered while nothing in the event or a result could be its required argument: a read argument
+ *  must be copied from the data, and local models offered such a tool called it with invented values until stopped.
+ *  This narrows what the model is shown and grants nothing: every call is still checked by checkArgs. */
+function hasSomethingToAsk(t: ToolSpec, evidence: string[]): boolean {
+  if (t.kind !== "read") return true;
+  return (t.required ?? []).every((k) => {
+    const a = t.args[k];
+    const could = a && a.type === "string" && !a.enum && a.format !== undefined && Object.hasOwn(COULD_HOLD, a.format) ? COULD_HOLD[a.format]! : undefined;
+    return !could || evidence.some((e) => could.test(e));
+  });
+}
+
+const PLACEHOLDER_SHAPE =/^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
 const SECRET_PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|BEARER|JWT|CARD|SSN):[0-9a-f]{8}\]/;
 
 /** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first. */
@@ -226,7 +245,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   let calls = 0, refusals = 0, badReplies = 0;
   // Tool declarations sit OUTSIDE the fence, so pack-supplied text (descriptions, arg patterns) is sanitized: a forged
   // fence tag or invisible characters there would otherwise reshape what the provider treats as trusted.
-  const toolView = sanitizeUntrusted(JSON.stringify(o.tools.map((t) => ({ name: t.name, kind: t.kind, description: String(t.description ?? "").slice(0, 300), args: t.args, required: t.required, indicator: t.indicator })))).text;
+  const viewOf = (tools: ToolSpec[]) => sanitizeUntrusted(JSON.stringify(tools.map((t) => ({ name: t.name, kind: t.kind, description: String(t.description ?? "").slice(0, 300), args: t.args, required: t.required, indicator: t.indicator })))).text;
   const redactText = (s: string) => (o.redact === false ? s : pseudonymize(s, o.salt, map).text);
   const rawContext = typeof o.context === "string" ? o.context : JSON.stringify(o.context ?? null);
   const context = redactText(rawContext);
@@ -237,6 +256,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   for (let n = 1; ; n++) {
     if (n > limits.max_steps) { stop("max_steps"); break; }
     const data = JSON.stringify({ event: context, observations: res.observations.map((x) => ({ id: x.id, tool: x.tool, args: x.args, result: x.result, error: x.error })), notes: notes.slice(-10) });
+    const toolView = viewOf(o.tools.filter((t) => hasSomethingToAsk(t, evidence)));
     const prompt = `${AGENT_PROTOCOL} turn\nGOAL: ${o.goal.slice(0, 2000)}\nSTEP: ${n} of ${limits.max_steps}\nCALLS MADE: ${calls}\nTOOLS: ${toolView}\n` +
       `Reply with exactly one JSON object as the rules describe.\n${fence(data, 120_000)}`;
     const inEst = estimate(AGENT_SYSTEM) + estimate(prompt);

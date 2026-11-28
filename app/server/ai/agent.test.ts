@@ -232,3 +232,33 @@ test("a reply of several JSON objects is read as its first one only: what follow
     assert.deepEqual([x.r.stop_reason, x.log.length, x.r.final], ["bad_output", 0, undefined], bad.slice(0, 60));
   }
 });
+
+test("a read tool is offered only while the data holds something it could be asked about", async () => {
+  const shown: string[][] = [];
+  const watch = (replies: unknown[]) => { let i = 0; return { name: "m", async complete(r: { prompt: string }) {
+    shown.push((JSON.parse(/\nTOOLS: (.*)\n/.exec(r.prompt)![1]!) as { name: string }[]).map((t) => t.name));
+    return { text: JSON.stringify(replies[Math.min(i++, replies.length - 1)]), model: "m", provider: "m" };
+  } } as AIProvider; };
+  const done = { final: { verdict: "suspicious", severity: "low", confidence: 0.9, summary: "s", citations: ["event"] } };
+  const tools: ToolSpec[] = [
+    { name: "lookup_ip", description: "d", kind: "read", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] },
+    { name: "lookup_hash", description: "d", kind: "read", args: { h: { type: "string", format: "sha256" } }, required: ["h"] },
+    { name: "find_host", description: "d", kind: "read", args: { name: { type: "string", format: "hostname" } }, required: ["name"] },
+    { name: "isolate_host", description: "d", kind: "act", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] },
+  ];
+  const run = (context: unknown, replies: unknown[]) => runAgent({ provider: watch(replies), goal: "g", context, tools, salt: "s", exec: async () => ({ resolved: "203.0.113.9" }) });
+
+  // No address and no hash: those two lookups are not offered. A hostname can be any word; act tools are never held back.
+  await run({ title: "Password changed", user: "r.patel@corp.example" }, [done]);
+  assert.deepEqual(shown.at(-1), ["find_host", "isolate_host"]);
+  // An address with a port, or inside a sentence, counts.
+  await run({ msg: "beacon to 198.51.100.7:443." }, [done]);
+  assert.deepEqual(shown.at(-1), ["lookup_ip", "find_host", "isolate_host"]);
+  // A tool result can bring the value a held-back tool needs.
+  shown.length = 0;
+  const r = await run({ host: "web-1.corp.example" }, [{ call: { tool: "find_host", args: { name: "web-1.corp.example" } } }, done]);
+  assert.deepEqual(shown, [["find_host", "isolate_host"], ["lookup_ip", "find_host", "isolate_host"]], JSON.stringify(r.trace));
+  // Holding a tool back is not a grant or a ban: an invented value is still refused by the argument check.
+  const forced = await run({ title: "x" }, [{ call: { tool: "lookup_ip", args: { ip: "192.168.1.1" } } }, done]);
+  assert.equal(forced.trace[0]!.detail, 'argument "ip" does not occur in the event or a tool result');
+});
