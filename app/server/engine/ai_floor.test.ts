@@ -168,6 +168,24 @@ test("a reply of another shape to a step whose verdict the workflow reads cannot
     }
 });
 
+test("an agent that concludes quietly, or fails, cannot leave a recognised attack with no case", async () => {
+  const answers = (final: object) => says({ final: { severity: "low", confidence: 0.99, summary: "routine", citations: ["event"], ...final } });
+  const down = { name: "down", async complete(): Promise<never> { throw new Error("model unreachable"); } } as AIProvider;
+  for (const [name, provider] of [["benign", answers({ verdict: "benign" })], ["suspicious", answers({ verdict: "suspicious" })], ["down", down]] as const)
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      const app = makeApp({ ai: provider });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+        { id: "triage", type: "agent", autonomy: "suggest", goal: "Is this alert malicious?", tools: [{ builtin: "santo.related_events" }], continue_on_error: true },
+        { id: "open", type: "case", title: "from the workflow", severity: "medium", when: "steps.triage.output.final.verdict == 'malicious'" },
+      ] }).errors, []);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", name);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${name} ${JSON.stringify(body).slice(0, 40)}`);
+    }
+});
+
 test("a triage that fails inside foreach or parallel cannot leave a recognised attack unseen", async () => {
   const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] };
   const on = { continue_on_error: true };

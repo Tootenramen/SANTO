@@ -395,7 +395,7 @@ function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | u
 /** A triage that failed while the run goes on raised no alarm. Inside `foreach` / `parallel` this is noted whether or not
  *  the inner step itself carries on: the step holding it may. A run that stops is never read for this. */
 function noteFailedTriage(s: Step, wf: Workflow, ctx: RunCtx): void {
-  if (s.type === "ai" && (asksVerdict(s) || readsRating(wf, s.id))) ctx.unseen ??= s.id;
+  if (s.type === "agent" || (s.type === "ai" && (asksVerdict(s) || readsRating(wf, s.id)))) ctx.unseen ??= s.id;
 }
 /** True when some step of the workflow reads this step's verdict or severity: a gate, or a case's severity. */
 function readsRating(wf: Workflow, id: string): boolean {
@@ -1122,6 +1122,11 @@ export class Engine {
             const x = await this.invokeAction(tool, args, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }); masks.push(...x.masks); requests.push(x.record); return x.output;
           } });
         ctx.taint[s.id] = idx;
+        // The same last check as a plain triage: a conclusion that does not raise the alarm, or none, cannot leave a
+        // recognised attack with no case. The agent's own words are not changed.
+        const concluded = r.final?.verdict;
+        if (concluded === "malicious" || concluded === "suspicious") ctx.alarmed ??= { step: s.id, ...this.lastChange() };
+        else ctx.unseen ??= s.id;
         this.d.audit.append("engine", "agent.finished", { run: runId, step: s.id, status: r.status, stop: r.stop_reason, model_calls: r.usage.model_calls, proposed: r.proposed_actions.length, escalate: r.escalate });
         // AI-16: a bad verdict sweeps the local store for the alert's indicators, so the analyst sees scope, not one alert.
         // Ids and counts only (never other events' bodies). A failed hunt never fails the investigation.
