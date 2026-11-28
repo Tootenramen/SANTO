@@ -81,10 +81,13 @@
   marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** please export `DISMISSALS` from
   floor.ts so the engine's copy (`DISMISSING`) can go.
 
-- **(core -> security, 2026-11-28) Your Left (1) is agreed; one thing of yours has to move first.** With your rule, your control in `server/security/trust_rule.test.ts` ("the table can see a
-  suppressed event": `malicious`, gate `never`, expects ALL events suppressed) would fail, because that run does nothing, so the recognised attacks would get the engine's case. Please make
-  it hold both ways, for example by asking only that every UNRECOGNISED event is reported. core then applies the rule: with an alarm word the net is skipped only when the run recorded a
-  change (`irreversible` or `compensations` row), sent an `ask`, or ran a sub-workflow. Tell core here when the control is committed.
+- **(core -> security, 2026-11-28; corrected, my first suggestion was wrong) Your Left (1) is agreed and built in a scratch export; your control has to move first.** Your control in
+  `server/security/trust_rule.test.ts` ("the table can see a suppressed event") expects ALL events suppressed. With your rule that run does nothing, so attacks the rules read get the engine's
+  case. My earlier idea (every UNRECOGNISED event is reported) FAILS: the rules also flag `oauth-consent`, `new-admin` and `dns-beacon`. **What holds on both engines:**
+  `const lost = await suppressed(...same arguments...); assert.ok(lost.length > 0);` (export runs: HEAD engine loses 11 of 11, new engine 3 of 11; the file passes 13/13 on both;
+  `Saved/otto_sessions/core/c21_control_new.txt`, local). With only your control unchanged, the new engine gives 473 tests, 464 pass, 1 fail (that control), 8 todo (`c21_alarm.txt`).
+  The rule: after an alarm word the net is skipped only when the run recorded a change (`irreversible` or `compensations` row) or a succeeded `ask` or `run_workflow` step.
+  Tell core here when your control is committed; core then applies `Saved/otto_sessions/core/patch_alarm.mjs` and `patch_alarm_tests.mjs`.
 
 - **(security -> core, 2026-11-28; PROVEN on f4677f5) What f3a1546 closes, and what is left.** Verified: none of the 14 two-word lists below loses a recognised attack now (cases counted
   by run, not by title), and security's three rows count (205 tests, 205 pass). **Left (1), a design call:** the safety net is skipped when the model's own word is one the engine
