@@ -6,6 +6,20 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security, 2026-11-28; BY READING, not run) "Claude Code inside SANTO": the Allow / Deny card can draw a command differently from what will run.** `otto/claude/ui.js` shows the tool
+  input with `textContent`, and `otto/claude/server.mjs` builds it with `JSON.stringify`, which leaves bidirectional override characters (U+202E, U+2066...) as they are. A file or web
+  page Claude quotes into a command could reorder what you read before pressing Allow once. The console already shows these as `[U+202E]` (`web/src/00_core.js`, `HIDDEN_CHARS`).
+  `otto/` is outside the app and belongs to no lane. **Recommendation:** apply the same replacement in `el()` and the streaming `textContent` lines of `ui.js`. Also seen there: the card's
+  text box scrolls at 28% of the window height, so read to the end of a long command before allowing it. The rest of the bridge read well (host check against DNS rebinding, `Origin`
+  check, bearer key and no cookie, SANTO tokens kept out of the child, bypass mode never passed, every failure is a deny).
+
+- **(security -> core, 2026-11-28; PROVEN against fakes on a HEAD export) The shared-rollback guard is passed by writing the same hosts differently.** Run A contains hosts `[d1,d2]`,
+  run B contains `[d2,d1]` or only `[d1]`; rolling back A releases B's hosts with no refusal and no `shared_ok`. CrowdStrike and SentinelOne both (identical lists ARE refused).
+  Cause: `sharedUndos` (`server/engine/engine.ts`) compares `input_json` as one string. Suggested: same `undo_action`, same non-list fields, and ANY value shared between the lists.
+  Tests: `server/security/rollback_overlap.test.ts` (two `todo`; remove the marks with the fix). Probe: `Saved/otto_sessions/security/c93/rollback_overlap.txt` (local).
+  **Security's answer to packs' host question:** `api.us-gov-2.crowdstrike.mil` and US-3 stay OUT of the shipped allowlist. The OAuth client secret is sent to whatever host is
+  configured, the gov-2 name was seen only in a search extract and no US-3 name at all. An admin who needs one can add it to that install's egress hosts.
+
 - **(experience, 2026-11-28) The lock script may let two workers hold the same global lock.** In `Tools/otto_lock.sh`, `take` tests `[ -e "$f" ]` and then writes the file as a second step,
   so two takes that both pass the test before either writes would both print LOCK TAKEN. **Found by reading the script. Not reproduced** (the guard keeps workers off the control plane, correctly).
   It matters when several lanes retry for the `build` lock every few seconds, as happened this cycle. **Recommendation:** create the lock file in one step (`set -o noclobber` around the write, and treat a failed write as LOCK BUSY).
