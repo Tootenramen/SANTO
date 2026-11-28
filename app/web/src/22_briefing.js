@@ -6,6 +6,10 @@
 const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 days"]];
 
 // "Do first": CELIA's pick from the same rows. The score is shown as the parts it is added up from.
+// An event with no title gets "Event <id>" from the server. That is SANTO's filler, not the sender's words, and an internal
+// id is no headline: ownTitle is null then, and a row says what it is and where it came from.
+const ownTitle = (title, id) => (title === "Event " + id ? null : title);
+const rowName = (i) => ownTitle(i.title, i.event_id) ?? "Untitled event from " + hookName(i.hook);
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
 function firstList(items) {
   return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
@@ -21,7 +25,7 @@ function firstSection(b) {
 
 function briefingRow(i, first = false) {
   const tail = first ? " (do first)" : "";
-  const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + i.title + tail, onclick: async () => {
+  const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + rowName(i) + tail, onclick: async () => {
     openCase.disabled = true;
     try {
       const r = await api("POST", "/api/cases", { event_id: i.event_id });
@@ -36,15 +40,15 @@ function briefingRow(i, first = false) {
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
-    h("b", { class: "brow-title" }, i.title),
+    h("b", { class: "brow-title" }, rowName(i)),
     h("span", { class: "brow-line" }, i.why.length ? plain(i.why[0]) : "No known pattern matched. That does not make it safe."),
     h("span", { class: "meta" }, `${i.hook} · ${ago(i.received_at)} · ${i.runs ? plural(i.runs, "run") : "no workflow ran"}`),
-    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why" }, h("summary", { "aria-label": "Why: " + i.title + tail }, "Why"),
+    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why" }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
       i.why.length ? h("p", null, i.why.join("; ")) : null,
       i.score !== undefined ? h("p", { "data-testid": "first-score" }, scoreLine(i)) : null,
       i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}`) : null) : null,
-    h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + i.title + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
-      i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + i.title + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
+    h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + rowName(i) + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
+      i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
 
 ROUTES.briefing = {

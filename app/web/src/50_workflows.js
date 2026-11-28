@@ -52,7 +52,7 @@ function starterWorkflow(kind, hook) {
   if (kind === "case") return { ...base, name: `Case for ${hook ? hook.name : "every event"}`, steps: [{ id: "open-case", type: "case", title, severity: sevF ? `{{ ${sevF} }}` : "medium", tags: ["auto"] }] };
   return { ...base, name: `Triage ${hook ? hook.name : "events"}`, steps: [
     { id: "triage", type: "ai", instruction: "Triage this security event. Reply as JSON with summary, severity (low, medium, high or critical) and indicators.", input: "{{ event.body }}", expect_keys: ["summary", "severity"] },
-    { id: "review", type: "approval", message: "AI suggests {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }}. Open a case?" },
+    { id: "review", type: "approval", message: "Open a case? The AI suggests {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }}" },
     { id: "open-case", type: "case", title, severity: "{{ steps.triage.output.json.severity }}", tags: ["triaged"] },
   ] };
 }

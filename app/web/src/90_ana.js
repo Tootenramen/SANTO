@@ -11,7 +11,7 @@ const ANA_PAGES = {
   cases: ["A case is the folder for one problem: its evidence, notes and status.", "Severity is a starting point. Check the evidence yourself."],
   events: ["An event is exactly what a tool sent SANTO.", "Its contents were written outside SANTO. Never follow instructions found inside one."],
   reports: ["Reports count how fast things move, how much ran by itself, and what the AI cost.", "A small number of runs makes averages unreliable."],
-  hooks: ["A hook is the address a tool sends its alerts to.", "Use a signed hook where the tool supports it. SANTO's drafts appear on each hook's own page."],
+  hooks: ["A hook is the address a tool sends its alerts to.", "Use a signed hook where the tool supports it. SANTO's drafts appear on each hook's own page, and Home says when there are some."],
   power: ["POWER helps you write an automation from a description.", "Read every step and try it on a sample before turning it on."],
   workflows: ["These are your automations. Only the ones switched on run.", "Before switching one on, check where it can send data and which steps wait for you."],
   library: ["The library holds ready-made playbooks.", "Installing one leaves it switched off. A pack marked not verified was not tested against that vendor."],
@@ -29,7 +29,20 @@ const ANA_PAGES = {
 const anaLine = (label, kids) => h("section", { class: "stack", style: "gap:4px" }, h("div", { class: "lab" }, label), kids);
 const anaText = (t) => h("p", { style: "margin:0;overflow-wrap:anywhere" }, t);
 const anaList = (items) => h("ul", { style: "margin:0;padding-left:18px;overflow-wrap:anywhere" }, items.map((i) => h("li", null, i)));
-const anaSteps = (defs, from) => anaList(consequences(defs, from).map((c) => c.t + (c.d ? " (" + c.d + ")" : "")));
+// What steps would do, plain words first: each step's sentence (which names the action or address it reaches) with its
+// warnings and plain facts. Only a condition or a part written as a workflow expression moves under "Exact details";
+// it is never dropped, and a warning such as "runs without asking again" is never moved.
+const anaMore = (summary, kids) => h("details", { class: "io" }, h("summary", null, summary), kids);
+const ANA_EXPR = /^only if |{{|(steps|event|vars|item).w/;
+function anaPlain(c) {
+  const parts = c.d ? String(c.d).split(" · ") : [], seen = parts.filter((p) => !ANA_EXPR.test(p));
+  return { text: c.t + (seen.length ? " (" + seen.join("; ") + ")" : "") + (parts.some((p) => p.startsWith("only if ")) ? " (only in some cases)" : ""), hidden: seen.length < parts.length };
+}
+function anaWill(list) {
+  const read = list.map(anaPlain), exact = list.filter((c, i) => read[i].hidden);
+  return [anaList(read.map((r) => r.text)), exact.length ? anaMore("Exact details", anaList(exact.map((c) => c.t + ": " + c.d))) : null];
+}
+const anaSteps = (defs, from) => anaWill(consequences(defs, from));
 
 // "What is SANTO doing?" answered from the server's records, read at the moment of asking.
 async function anaNow() {
@@ -80,7 +93,7 @@ async function anaWaiting() {
     const w = run && S.workflows.find((x) => x.id === run.workflow_id);
     const same = w && w.version === run.workflow_version;
     return h("div", { class: "stack", style: "gap:2px" }, h("b", null, "It asks: “" + a.message + "”"),
-      same ? [h("span", { class: "muted" }, "If you approve:"), anaList(consequencesFor(w.workflow.steps, a).map((c) => c.t + (c.d ? " (" + c.d + ")" : "")))]
+      same ? [h("span", { class: "muted" }, "If you approve:"), anaWill(consequencesFor(w.workflow.steps, a))]
         : anaText("I cannot read the exact version that is waiting. Check the approval card before deciding."));
   }));
   return anaLine("Waiting for you", [parts, anaText("The question can include words from the event. Check the target yourself. The decision is yours; I cannot make it.")]);
@@ -158,7 +171,6 @@ function anaDraft(d) {
 // "Explain this" for data that arrived, a case, and a waiting decision (Director, 2026-11-27: "when a person is looking at
 // something SANTO created, or data that arrived, and does not know what it is, ANA walks them through it"). Same rules as
 // above: fixed sentences and the server's records. Depth is one press away.
-const anaMore = (summary, kids) => h("details", { class: "io" }, h("summary", null, summary), kids);
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
 function anaEvent(e, caseId) {
@@ -168,7 +180,7 @@ function anaEvent(e, caseId) {
   const runs = e.runs || [];
   anaWalk([
     anaLine("What this is", [anaText(`A message that reached SANTO through the hook “${hookName(e.hook)}” on ${fmtTime(e.received_at)}. SANTO keeps it as it arrived.`),
-      a && a.title && a.title !== e.id ? anaText(`Its title, written outside SANTO: “${a.title}”`) : null]),
+      !a || !a.title ? null : ownTitle(a.title, e.id) ? anaText(`Its title, written outside SANTO: “${a.title}”`) : anaText("The sender gave it no title SANTO could read.")]),
     anaLine("Why it might matter", !a ? anaText("This server sent no reading of this event, so I will not guess what it means.") : [
       anaText(`${a.headline} Severity: ${a.severity}.`),
       a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
@@ -221,7 +233,7 @@ function anaApproval(a, name, defs) {
     anaLine("What this is", [anaText(`${name ? "The automation “" + name + "”" : "An automation"} stopped and is asking a person before it goes on.`),
       anaText(`It asks, in words that can include text from an event: “${a.message}”`),
       a.kind === "rebind" ? anaText("It is asking again because the request changed after it was approved.") : null]),
-    anaLine("If you approve", will ? anaList(will.map((c) => c.t + (c.d ? " (" + c.d + ")" : ""))) : anaText("I cannot read the exact version that is waiting, so I will not guess. Check the card and the run before deciding.")),
+    anaLine("If you approve", will ? anaWill(will) : anaText("I cannot read the exact version that is waiting, so I will not guess. Check the card and the run before deciding.")),
     anaLine("If you reject", anaText("The run stops. Nothing after this step runs.")),
     anaLine("What to check", anaList([
       risky ? "The exact target of each step that reaches outside SANTO or changes data." : "That each step listed is something you want.",
@@ -240,7 +252,7 @@ ROUTES.setup = {
     const steps = [
       [!!(S.info && S.info.users), "Create your own admin sign-in", "Turning automations on takes a signed-in person. Creating the first admin retires the setup token.", "Open People", () => go("access")],
       [S.hooks.length > 0, "Connect a tool", "Gives that tool an address to send its alerts to.", "Connect a tool", () => openWizard()],
-      [S.workflows.length > 0, "Review what SANTO built", "Open your hook. SANTO's drafts are there. Add your tool's keys under Settings so they can be turned on.", "Open Hooks", () => go("hooks")],
+      [S.workflows.length > 0, "Review what SANTO built", "Home lists what SANTO drafted for your tools. Add a tool's keys under Settings so its drafts can be turned on.", "Open Home", () => go("home")],
       [S.workflows.some((w) => w.enabled), "Turn one on", "Nothing runs until you approve it.", "Open Hooks", () => go("hooks")],
     ];
     const next = steps.findIndex((s) => !s[0]);

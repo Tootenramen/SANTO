@@ -15,6 +15,7 @@ ROUTES.home = {
       api("GET", "/api/briefing?hours=24").catch(() => null), // a failure is said on the card, never read as "nothing needs you"
       api("GET", "/api/queue").catch(() => null)]);
     await refreshCounts();
+    const drafted = can("workflows.write") ? await homeDraftData() : null;
     const running = runs.filter((r) => r.status === "running" || r.status === "queued").length;
     const failed = runs.filter((r) => r.status === "failed").length;
     const open = cases.filter((c) => c.status === "open");
@@ -59,6 +60,7 @@ ROUTES.home = {
           h("div", null, h("a", { class: "btn primary", href: "#/light" }, icon("bolt"), "First light"))),
         jewel()),
       pend.length || S.countsFailed ? h("section", { class: "group", "aria-labelledby": "needs-h" }, h("div", { class: "group-head" }, h("h2", { id: "needs-h" }, "Waiting for your approval")), needs) : null,
+      drafted ? homeDrafted(drafted) : null,
       h("div", { class: "statline" },
         stat("events", events.length, "events"), stat("runs", runs.length, failed ? "runs, " + failed + " failed" : "runs"), stat("cases", open.length, "open cases"),
         h("a", { href: "#/audit", class: chain.ok ? "" : "broken" }, chain.ok ? "Audit chain verified" : "Chain broken at " + chain.brokenAt),
@@ -109,9 +111,47 @@ function homeRow(i) {
   return h("li", { "data-brief-row": i.event_id },
     h("button", { type: "button", onclick: () => openEvent(i.event_id) },
       h("i", { class: "mark " + (ANSWER_TONE[i.verdict] ?? "warn"), "aria-hidden": "true" }),
-      h("span", { class: "what" }, h("b", null, i.title),
+      h("span", { class: "what" }, h("b", null, rowName(i)),
         h("span", null, [i.verdict, i.severity, ago(i.received_at), i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
       h("span", { class: "go", "aria-hidden": "true" }, "Read")));
+}
+// What SANTO has drafted and nobody has turned on, so a person does not have to open each hook to find it. Listing drafts
+// saves and runs nothing. At most DRAFT_HOOKS hooks are asked; Home redraws on every record, so an answer is kept briefly.
+const DRAFT_HOOKS = 8;
+let draftCache = { key: "", at: 0, p: null };
+function homeDraftData() {
+  const hooks = sourceHooks().filter((x) => x.enabled && x.name !== LIGHT_HOOK);
+  const asked = hooks.slice(0, DRAFT_HOOKS);
+  const key = [S.me && S.me.name, S.writes, ...asked.map((x) => x.id), ...S.workflows.map((w) => w.id + ":" + w.version)].join("|");
+  if (draftCache.key !== key || Date.now() - draftCache.at > 30_000) {
+    const p = Promise.all(asked.map((hook) => api("GET", `/api/hooks/${hook.id}/drafts`).then((r) => ({ hook, r }), () => ({ hook, r: null }))));
+    const mine = { key, at: Date.now(), p };
+    draftCache = mine;
+    p.then((list) => { if (list.some((x) => !x.r)) mine.at = 0; }); // a failed answer is asked again, never kept
+  }
+  return draftCache.p.then((list) => ({ list, unasked: hooks.length - asked.length }));
+}
+// One row per hook with something to read. "failed" is how many hooks could not be asked: that is not "nothing drafted".
+function draftRows(list) {
+  const rows = list.filter((x) => x.r && x.r.drafts.length).map(({ hook, r }) => {
+    const ready = r.drafts.filter((d) => d.readiness.ready).length, waiting = r.drafts.length - ready;
+    return { id: hook.id, title: `${hook.name}: ${plural(r.drafts.length, "automation")} drafted`, ready,
+      detail: [ready ? ready + " ready to read and turn on" : null, waiting ? waiting + (waiting === 1 ? " needs" : " need") + " setup first" : null, r.not_shown ? r.not_shown + " more not listed" : null, "off until a person turns one on"].filter(Boolean).join(" · ") };
+  }).sort((a, b) => (b.ready > 0) - (a.ready > 0));
+  return { rows, failed: list.filter((x) => !x.r).length };
+}
+const HOME_DRAFT_ROWS = 3;
+function homeDrafted({ list, unasked }) {
+  const { rows, failed } = draftRows(list);
+  if (!rows.length) return failed ? notLoaded("What SANTO drafted") : null;
+  const notes = [rows.length > HOME_DRAFT_ROWS ? plural(rows.length - HOME_DRAFT_ROWS, "more hook") + " with drafts, under Hooks." : null,
+    failed ? plural(failed, "hook") + " could not be checked." : null, unasked > 0 ? plural(unasked, "more hook") + " not checked here." : null, "Nothing here is saved or running."];
+  return h("section", { class: "group", "aria-labelledby": "home-drafts-h", "data-testid": "home-drafts" },
+    h("div", { class: "group-head" }, h("h2", { id: "home-drafts-h" }, "SANTO built these for you"), h("a", { class: "textlink", href: "#/hooks" }, "All hooks")),
+    h("ol", { class: "home-rows" }, rows.slice(0, HOME_DRAFT_ROWS).map((r) => h("li", { "data-draft-hook": r.id },
+      h("button", { type: "button", onclick: () => go("hooks", r.id) }, h("i", { class: "mark", "aria-hidden": "true" }),
+        h("span", { class: "what" }, h("b", null, r.title), h("span", null, r.detail)), h("span", { class: "go", "aria-hidden": "true" }, "Read"))))),
+    h("p", { class: "group-note" }, notes.filter(Boolean).join(" ")));
 }
 // Security posture (admin only): every setting that weakens the stance, worst first, each with its exact fix.
 function postureCard(po) {

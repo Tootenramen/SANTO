@@ -153,6 +153,7 @@ async function api(method, path, body) {
   if (r.status === 401) { logout("That token was not accepted."); throw new ApiError("unauthorized", 401, j); }
   if (r.status === 403) throw new ApiError(`Your role (${S.me ? S.me.role : "?"}) cannot do this: it needs ${j.need || "more permissions"}.`, 403, j);
   if (!r.ok) throw new ApiError(j.message || j.error || (j.errors && j.errors.join("; ")) || "HTTP " + r.status, r.status, j);
+  if (method !== "GET") S.writes = (S.writes || 0) + 1; // anything kept from an earlier answer is stale after a change made here
   return j;
 }
 

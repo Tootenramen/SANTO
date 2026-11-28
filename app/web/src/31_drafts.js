@@ -12,7 +12,8 @@ function draftsCard(hook) {
       const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
       add((body.replaceChildren(), body), [
         r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
-        r.drafts.map((d) => draftBlock(hook, d, load)),
+        // one draft open at a time to start with: the first that is ready, so a phone is not handed every step of every draft at once
+        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)))),
         r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
         r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings.")]);
     } catch (e) { body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
@@ -22,7 +23,7 @@ function draftsCard(hook) {
     h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), body);
 }
 
-function draftBlock(hook, d, reload) {
+function draftBlock(hook, d, reload, open) {
   const out = h("div", { class: "stack", role: "status", "aria-live": "polite" });
   const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
   const will = consequences(d.steps, -1);
@@ -53,7 +54,9 @@ function draftBlock(hook, d, reload) {
   } }, icon("run"), "Try on a sample (nothing is sent)");
   const why = [d.because.connected.length ? "you connected " + d.because.connected.join(", ") : null, d.because.fields.length ? "this source has sent " + d.because.fields.join(", ") : null].filter(Boolean).join(", and ");
   return h("article", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "draft-" + d.template_id },
-    h("div", { class: "row" }, h("h3", { class: "grow", style: "margin:0;font-size:15px" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
+    // everything about a draft, its approve button included, is inside the fold: nobody can approve what is not on screen
+    h("details", { open: open ? "" : null }, h("summary", { style: "cursor:pointer" }, h("b", { style: "font-size:15px;margin-right:8px;overflow-wrap:anywhere" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
+    h("div", { class: "stack", style: "gap:8px;margin-top:10px" },
     why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
     d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.join(", ") + ", so it may not start here.")) : null,
     h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
@@ -65,5 +68,5 @@ function draftBlock(hook, d, reload) {
     h("details", { class: "io" }, h("summary", null, "Exact trigger and steps"), h("pre", { class: "code", style: "max-height:260px" }, pretty({ trigger: d.trigger, steps: d.steps }))),
     d.readiness.ready ? null : readinessList(d.readiness),
     h("div", { class: "row", style: "flex-wrap:wrap" }, h("button", { class: "btn ghost", type: "button", onclick: () => anaDraft(d) }, icon("ai"), "Explain this"), can("workflows.write") ? attempt : null, can("users.manage") ? approve : h("span", { class: "muted", style: "font-size:13px" }, "An admin turns these on.")),
-    out);
+    out)));
 }

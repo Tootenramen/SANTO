@@ -10,8 +10,9 @@ web/brand/             jewel.mp4 (960x540, 30 fps, no audio, re-encoded from the
 web/src/app.css        layout and components; colours only via tokens
 web/src/00_core.js     h() DOM helper (text nodes only, never innerHTML), icons, api(), toasts, overlays, router
 web/src/10_shell.js    login, layout, live feed (tails the audit chain), command palette, shortcuts
-web/src/20_home.js     Home: live pipeline, get-started checklist, feed, needs-you, guardrails
+web/src/20_home.js     Home: needs-you rows, waiting approvals, what SANTO drafted and nobody has turned on, setup, feed
 web/src/30_hooks.js    Hooks, hook detail, browser-side signed curl (WebCrypto HMAC), first-run wizard
+web/src/31_drafts.js   "SANTO built these for you" on a hook: exact steps, dry run, one approval
 web/src/40_events.js   Events (immutable raw store), event drawer, replay
 web/src/50_workflows.js Workflows list + visual builder (canvas, inspector, field picker, condition builder, taint lint)
 web/src/60_runs.js     Runs, step timeline, UNTRUSTED AI blocks, taint markers, the "why" explainer
@@ -19,8 +20,11 @@ web/src/70_approvals.js Approvals inbox with "if you approve" consequences (meth
 web/src/80_more.js     Cases, Library (original templates), Learn (self-checking labs), Audit chain, Settings
 web/src/87_celia.js     Agent gate: CELIA decisions, grants (issue/revoke, human session), chain verify, policy lint
 web/src/88_insight.js  AI surfaces: approval rationale + exact requests, second reading, scope (retro-hunt), replay, case brief, tuning suggestions
+web/src/90_ana.js      ANA: explains a screen, event, case, run, draft or waiting approval from records; chat; setup; Developer Mode
+web/src/91_ana_memory.js, 92_tour.js  what ANA remembers (screen names, this browser) and the walkthrough
 web/src/99_boot.js     boot
 web/e2e/run.mjs        real-browser e2e + screenshots (1280/375, light/dark) + axe -> Saved/screens/<stamp>/
+web/e2e/drafts.mjs     the draft path from an empty install against the fake CrowdStrike (built from public docs, never tested against it)
 ```
 
 Rules the code keeps:

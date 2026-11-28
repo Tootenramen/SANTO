@@ -1,17 +1,30 @@
 // ---------- playbook gallery: the server's template catalog (templates/*.json) ----------
 // Browse with a readiness checklist, try a template on its own synthetic fixture (a dry run: nothing stored, nothing
 // sent), and install it DISABLED bound to a hook. Enabling is refused by the server until the checklist is green.
+// The server's `problems` restate its pack and secret lines in other words. Only one that says something new is listed or
+// counted, so a missing key is one thing to set up, not two. A message this console does not know is always kept.
+function extraProblems(r) {
+  const said = new Set([...r.packs.flatMap((p) => (p.loaded ? p.secrets_missing.map((n) => `pack "${p.id}" needs secret ${n}`) : [`pack "${p.id}" is not installed`])),
+    ...r.secrets.filter((s) => !s.set).map((s) => `secret ${s.name} is not set`)]);
+  return r.problems.filter((p) => !said.has(p));
+}
+// One entry per thing a person has to do: a secret a pack lists is not counted again on its own line.
+function openItems(r) {
+  const packs = r.packs.filter((p) => !p.loaded || p.secrets_missing.length);
+  const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
+  return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
+}
 function readinessList(r) {
   if (!r) return null;
   const items = [
     ...r.packs.map((p) => [p.loaded && !p.secrets_missing.length, p.loaded ? (p.secrets_missing.length ? `Pack ${p.id}: set secret ${p.secrets_missing.join(", ")}` : `Pack ${p.id} is loaded and configured`) : `Pack ${p.id} is not loaded`]),
-    ...r.secrets.map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
-    ...r.problems.map((p) => [false, p]),
+    ...r.secrets.filter((s) => s.set || openItems(r).secrets.includes(s)).map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
+    ...extraProblems(r).map((p) => [false, p]),
   ];
   if (!items.length) return h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it.");
   return h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)")))));
 }
-const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(r.packs.filter((p) => !p.loaded || p.secrets_missing.length).length + r.secrets.filter((s) => !s.set).length + r.problems.length, "thing") + " to set up");
+const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(Object.values(openItems(r)).reduce((n, l) => n + l.length, 0), "thing") + " to set up");
 
 async function tryTemplateModal(t) {
   let full; try { full = await api("GET", "/api/templates/" + t.id); } catch (e) { return fail(e); }

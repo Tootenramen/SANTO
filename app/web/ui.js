@@ -159,6 +159,7 @@ async function api(method, path, body) {
   if (r.status === 401) { logout("That token was not accepted."); throw new ApiError("unauthorized", 401, j); }
   if (r.status === 403) throw new ApiError(`Your role (${S.me ? S.me.role : "?"}) cannot do this: it needs ${j.need || "more permissions"}.`, 403, j);
   if (!r.ok) throw new ApiError(j.message || j.error || (j.errors && j.errors.join("; ")) || "HTTP " + r.status, r.status, j);
+  if (method !== "GET") S.writes = (S.writes || 0) + 1; // anything kept from an earlier answer is stale after a change made here
   return j;
 }
 
@@ -782,6 +783,7 @@ ROUTES.home = {
       api("GET", "/api/briefing?hours=24").catch(() => null), // a failure is said on the card, never read as "nothing needs you"
       api("GET", "/api/queue").catch(() => null)]);
     await refreshCounts();
+    const drafted = can("workflows.write") ? await homeDraftData() : null;
     const running = runs.filter((r) => r.status === "running" || r.status === "queued").length;
     const failed = runs.filter((r) => r.status === "failed").length;
     const open = cases.filter((c) => c.status === "open");
@@ -826,6 +828,7 @@ ROUTES.home = {
           h("div", null, h("a", { class: "btn primary", href: "#/light" }, icon("bolt"), "First light"))),
         jewel()),
       pend.length || S.countsFailed ? h("section", { class: "group", "aria-labelledby": "needs-h" }, h("div", { class: "group-head" }, h("h2", { id: "needs-h" }, "Waiting for your approval")), needs) : null,
+      drafted ? homeDrafted(drafted) : null,
       h("div", { class: "statline" },
         stat("events", events.length, "events"), stat("runs", runs.length, failed ? "runs, " + failed + " failed" : "runs"), stat("cases", open.length, "open cases"),
         h("a", { href: "#/audit", class: chain.ok ? "" : "broken" }, chain.ok ? "Audit chain verified" : "Chain broken at " + chain.brokenAt),
@@ -876,9 +879,47 @@ function homeRow(i) {
   return h("li", { "data-brief-row": i.event_id },
     h("button", { type: "button", onclick: () => openEvent(i.event_id) },
       h("i", { class: "mark " + (ANSWER_TONE[i.verdict] ?? "warn"), "aria-hidden": "true" }),
-      h("span", { class: "what" }, h("b", null, i.title),
+      h("span", { class: "what" }, h("b", null, rowName(i)),
         h("span", null, [i.verdict, i.severity, ago(i.received_at), i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
       h("span", { class: "go", "aria-hidden": "true" }, "Read")));
+}
+// What SANTO has drafted and nobody has turned on, so a person does not have to open each hook to find it. Listing drafts
+// saves and runs nothing. At most DRAFT_HOOKS hooks are asked; Home redraws on every record, so an answer is kept briefly.
+const DRAFT_HOOKS = 8;
+let draftCache = { key: "", at: 0, p: null };
+function homeDraftData() {
+  const hooks = sourceHooks().filter((x) => x.enabled && x.name !== LIGHT_HOOK);
+  const asked = hooks.slice(0, DRAFT_HOOKS);
+  const key = [S.me && S.me.name, S.writes, ...asked.map((x) => x.id), ...S.workflows.map((w) => w.id + ":" + w.version)].join("|");
+  if (draftCache.key !== key || Date.now() - draftCache.at > 30_000) {
+    const p = Promise.all(asked.map((hook) => api("GET", `/api/hooks/${hook.id}/drafts`).then((r) => ({ hook, r }), () => ({ hook, r: null }))));
+    const mine = { key, at: Date.now(), p };
+    draftCache = mine;
+    p.then((list) => { if (list.some((x) => !x.r)) mine.at = 0; }); // a failed answer is asked again, never kept
+  }
+  return draftCache.p.then((list) => ({ list, unasked: hooks.length - asked.length }));
+}
+// One row per hook with something to read. "failed" is how many hooks could not be asked: that is not "nothing drafted".
+function draftRows(list) {
+  const rows = list.filter((x) => x.r && x.r.drafts.length).map(({ hook, r }) => {
+    const ready = r.drafts.filter((d) => d.readiness.ready).length, waiting = r.drafts.length - ready;
+    return { id: hook.id, title: `${hook.name}: ${plural(r.drafts.length, "automation")} drafted`, ready,
+      detail: [ready ? ready + " ready to read and turn on" : null, waiting ? waiting + (waiting === 1 ? " needs" : " need") + " setup first" : null, r.not_shown ? r.not_shown + " more not listed" : null, "off until a person turns one on"].filter(Boolean).join(" · ") };
+  }).sort((a, b) => (b.ready > 0) - (a.ready > 0));
+  return { rows, failed: list.filter((x) => !x.r).length };
+}
+const HOME_DRAFT_ROWS = 3;
+function homeDrafted({ list, unasked }) {
+  const { rows, failed } = draftRows(list);
+  if (!rows.length) return failed ? notLoaded("What SANTO drafted") : null;
+  const notes = [rows.length > HOME_DRAFT_ROWS ? plural(rows.length - HOME_DRAFT_ROWS, "more hook") + " with drafts, under Hooks." : null,
+    failed ? plural(failed, "hook") + " could not be checked." : null, unasked > 0 ? plural(unasked, "more hook") + " not checked here." : null, "Nothing here is saved or running."];
+  return h("section", { class: "group", "aria-labelledby": "home-drafts-h", "data-testid": "home-drafts" },
+    h("div", { class: "group-head" }, h("h2", { id: "home-drafts-h" }, "SANTO built these for you"), h("a", { class: "textlink", href: "#/hooks" }, "All hooks")),
+    h("ol", { class: "home-rows" }, rows.slice(0, HOME_DRAFT_ROWS).map((r) => h("li", { "data-draft-hook": r.id },
+      h("button", { type: "button", onclick: () => go("hooks", r.id) }, h("i", { class: "mark", "aria-hidden": "true" }),
+        h("span", { class: "what" }, h("b", null, r.title), h("span", null, r.detail)), h("span", { class: "go", "aria-hidden": "true" }, "Read"))))),
+    h("p", { class: "group-note" }, notes.filter(Boolean).join(" ")));
 }
 // Security posture (admin only): every setting that weakens the stance, worst first, each with its exact fix.
 function postureCard(po) {
@@ -1111,6 +1152,10 @@ ROUTES.light = {
 const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 days"]];
 
 // "Do first": CELIA's pick from the same rows. The score is shown as the parts it is added up from.
+// An event with no title gets "Event <id>" from the server. That is SANTO's filler, not the sender's words, and an internal
+// id is no headline: ownTitle is null then, and a row says what it is and where it came from.
+const ownTitle = (title, id) => (title === "Event " + id ? null : title);
+const rowName = (i) => ownTitle(i.title, i.event_id) ?? "Untitled event from " + hookName(i.hook);
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
 function firstList(items) {
   return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
@@ -1126,7 +1171,7 @@ function firstSection(b) {
 
 function briefingRow(i, first = false) {
   const tail = first ? " (do first)" : "";
-  const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + i.title + tail, onclick: async () => {
+  const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + rowName(i) + tail, onclick: async () => {
     openCase.disabled = true;
     try {
       const r = await api("POST", "/api/cases", { event_id: i.event_id });
@@ -1141,15 +1186,15 @@ function briefingRow(i, first = false) {
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
-    h("b", { class: "brow-title" }, i.title),
+    h("b", { class: "brow-title" }, rowName(i)),
     h("span", { class: "brow-line" }, i.why.length ? plain(i.why[0]) : "No known pattern matched. That does not make it safe."),
     h("span", { class: "meta" }, `${i.hook} · ${ago(i.received_at)} · ${i.runs ? plural(i.runs, "run") : "no workflow ran"}`),
-    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why" }, h("summary", { "aria-label": "Why: " + i.title + tail }, "Why"),
+    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why" }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
       i.why.length ? h("p", null, i.why.join("; ")) : null,
       i.score !== undefined ? h("p", { "data-testid": "first-score" }, scoreLine(i)) : null,
       i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}`) : null) : null,
-    h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + i.title + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
-      i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + i.title + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
+    h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + rowName(i) + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
+      i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
 
 ROUTES.briefing = {
@@ -1550,7 +1595,8 @@ function draftsCard(hook) {
       const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
       add((body.replaceChildren(), body), [
         r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
-        r.drafts.map((d) => draftBlock(hook, d, load)),
+        // one draft open at a time to start with: the first that is ready, so a phone is not handed every step of every draft at once
+        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)))),
         r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
         r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings.")]);
     } catch (e) { body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
@@ -1560,7 +1606,7 @@ function draftsCard(hook) {
     h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), body);
 }
 
-function draftBlock(hook, d, reload) {
+function draftBlock(hook, d, reload, open) {
   const out = h("div", { class: "stack", role: "status", "aria-live": "polite" });
   const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
   const will = consequences(d.steps, -1);
@@ -1591,7 +1637,9 @@ function draftBlock(hook, d, reload) {
   } }, icon("run"), "Try on a sample (nothing is sent)");
   const why = [d.because.connected.length ? "you connected " + d.because.connected.join(", ") : null, d.because.fields.length ? "this source has sent " + d.because.fields.join(", ") : null].filter(Boolean).join(", and ");
   return h("article", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "draft-" + d.template_id },
-    h("div", { class: "row" }, h("h3", { class: "grow", style: "margin:0;font-size:15px" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
+    // everything about a draft, its approve button included, is inside the fold: nobody can approve what is not on screen
+    h("details", { open: open ? "" : null }, h("summary", { style: "cursor:pointer" }, h("b", { style: "font-size:15px;margin-right:8px;overflow-wrap:anywhere" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
+    h("div", { class: "stack", style: "gap:8px;margin-top:10px" },
     why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
     d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.join(", ") + ", so it may not start here.")) : null,
     h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
@@ -1603,7 +1651,7 @@ function draftBlock(hook, d, reload) {
     h("details", { class: "io" }, h("summary", null, "Exact trigger and steps"), h("pre", { class: "code", style: "max-height:260px" }, pretty({ trigger: d.trigger, steps: d.steps }))),
     d.readiness.ready ? null : readinessList(d.readiness),
     h("div", { class: "row", style: "flex-wrap:wrap" }, h("button", { class: "btn ghost", type: "button", onclick: () => anaDraft(d) }, icon("ai"), "Explain this"), can("workflows.write") ? attempt : null, can("users.manage") ? approve : h("span", { class: "muted", style: "font-size:13px" }, "An admin turns these on.")),
-    out);
+    out)));
 }
 
 // ---- 40_events.js ----
@@ -1712,7 +1760,7 @@ function starterWorkflow(kind, hook) {
   if (kind === "case") return { ...base, name: `Case for ${hook ? hook.name : "every event"}`, steps: [{ id: "open-case", type: "case", title, severity: sevF ? `{{ ${sevF} }}` : "medium", tags: ["auto"] }] };
   return { ...base, name: `Triage ${hook ? hook.name : "events"}`, steps: [
     { id: "triage", type: "ai", instruction: "Triage this security event. Reply as JSON with summary, severity (low, medium, high or critical) and indicators.", input: "{{ event.body }}", expect_keys: ["summary", "severity"] },
-    { id: "review", type: "approval", message: "AI suggests {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }}. Open a case?" },
+    { id: "review", type: "approval", message: "Open a case? The AI suggests {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }}" },
     { id: "open-case", type: "case", title, severity: "{{ steps.triage.output.json.severity }}", tags: ["triaged"] },
   ] };
 }
@@ -2538,7 +2586,7 @@ async function runDetail(id) {
       cost && cost.calls && cost.calls.length ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "run-cost" }, icon("ai"), ` AI: ${plural(cost.calls.length, "call")} · ${cost.input_tokens.toLocaleString()} in / ${cost.output_tokens.toLocaleString()} out tokens · USD ${cost.cost_usd.toFixed(4)}${cost.calls.some((c) => c.estimated) ? " (estimated)" : ""}${cost.calls.some((c) => !c.ok) ? ` · ${cost.calls.filter((c) => !c.ok).length} failed over to the next provider` : ""}`) : null,
       w && !sameVersion ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `This run used version ${run.workflow_version}; the workflow is now version ${w.version}. ${old ? "The steps below are the version this run used." : "That version cannot be read, so only the recorded steps are listed."}`) : null,
       requeueControl(run, w && w.version, letters),
-      !comps ? notLoaded("Reversible actions") : comps.length ? compensationsCard(run, comps, defs) : null,
+      !comps ? notLoaded("Reversible actions") : comps.length || (run.not_undone || []).length ? compensationsCard(run, comps, defs) : null,
       h("ol", { class: "timeline", "aria-label": "Steps" }, items.map((s, i) => {
         const def = defs[i] || {}, m = STEP_META[s.type] || { label: s.type, ic: "dot" };
         const t = taintOf(i), out = parseJ(s.output_json), inp = parseJ(s.input_json);
@@ -2585,6 +2633,8 @@ function investigationCard(rep, stepId, run) {
 
 // A rollback that stops part-way has already changed things: say which undos ran, which failed and which never started.
 function rollbackFailure(x) {
+  // the server's own wording asks for a field name; the person gets the box to tick when the dialog is opened again
+  if (x.body && x.body.shared) return "Another run did the same thing to the same target, and this dialog did not show it. Nothing ran. Close this, open Roll back again, and read which runs.";
   const res = x.body && x.body.results;
   if (!res || !res.length) return (x.body && x.body.error) || x.message;
   const names = (s) => res.filter((r) => r.status === s).map((r) => r.undo);
@@ -2604,10 +2654,18 @@ function leftInPlace(run, defs, comps) {
   };
   return run.steps.filter((s) => s.status === "succeeded" && !undoable.has(s.step_id) && acts(s.type, defs[s.idx])).map((s) => s.step_id);
 }
+// What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
+function noUndoLine(list) {
+  if (!list || !list.length) return "";
+  return `SANTO has no undo for what these steps changed: ${list.map((x) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""})`).join(", ")}. That stays until you reverse it in the other system.`;
+}
+// Other runs still holding something this rollback would release (the server matches identical undo requests).
+const sharedRuns = (comps) => [...new Set(comps.filter((c) => c.status === "pending" || c.status === "failed").flatMap((c) => c.shared_with || []))];
 function leftWarning(run, defs, comps) {
-  const left = leftInPlace(run, defs, comps), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
+  const known = new Set((run.not_undone || []).map((x) => x.step_id));
+  const left = leftInPlace(run, defs, comps).filter((id) => !known.has(id)), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
   const quoted = (ids) => ids.map((x) => `"${x}"`).join(", ");
-  return [left.length ? `Not reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
+  return [noUndoLine(run.not_undone), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
     failed.length ? `${quoted(failed)} failed, and may still have reached another system. A rollback does not cover that.` : ""].filter(Boolean).join(" ");
 }
 
@@ -2616,30 +2674,37 @@ function leftWarning(run, defs, comps) {
 function compensationsCard(run, comps, defs) {
   const todo = comps.filter((c) => c.status === "pending" || c.status === "failed").length;
   const ended = ["succeeded", "failed", "rejected"].includes(run.status);
-  const left = leftWarning(run, defs, comps);
+  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone);
   const open = () => {
+    const shared = sharedRuns(comps);
+    const sharedOk = shared.length ? h("input", { type: "checkbox", id: "rb-shared", required: true }) : null;
     const note = h("textarea", { class: "input", id: "rb-note", required: true, maxlength: "500", "aria-label": "Why roll this run back?" });
     const err = h("p", { role: "alert", style: "margin:0;min-height:1.2em;color:var(--bad);font-size:13px" });
     let close;
     close = modal("Roll back this run?", h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault(); err.textContent = "";
-      try { await api("POST", `/api/runs/${run.id}/rollback`, { note: note.value.trim() }); close(); toast("Rolled back", "Each undo ran, newest first, and is on the audit chain.", "ok", "run"); render(true); } catch (x) { err.textContent = x.status === 403 ? "Your role cannot roll back. An approver or admin can." : rollbackFailure(x); if (x.body && x.body.results) render(true); }
+      try { await api("POST", `/api/runs/${run.id}/rollback`, sharedOk && sharedOk.checked ? { note: note.value.trim(), shared_ok: true } : { note: note.value.trim() }); close(); toast("Rolled back", "Each undo ran, newest first, and is on the audit chain.", "ok", "run"); render(true); } catch (x) { err.textContent = x.status === 403 ? "Your role cannot roll back. An approver or admin can." : rollbackFailure(x); if (x.body && (x.body.results || x.body.shared)) render(true); }
     } },
       h("p", { class: "muted", style: "margin:0" }, `Runs ${plural(todo, "undo")} in reverse order. If one fails it stops there and nothing after it is touched. This is recorded under your name.`),
       // exactly what will be sent, in the order it will run: a count is not enough to agree to
       h("ol", { "data-testid": "rollback-list", style: "margin:0;padding-left:20px;font-size:13.5px" }, comps.filter((c) => c.status === "pending" || c.status === "failed").reverse().map((c) => h("li", null, h("b", null, c.undo_action), " (undoes " + c.action + " from step " + c.step_id + ")", h("pre", { class: "code", style: "max-height:120px" }, pretty(parseJ(c.input_json)))))),
       left ? h("p", { class: "warnline", style: "margin:0", "data-testid": "rollback-left" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, left)) : null,
-      // two runs for the same alert may hold the same target: the server does not check this, so the person has to
-      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "This does not check other runs. If another run did the same thing to the same target, undoing it here undoes it for that run too."),
+      shared.length ? h("div", { class: "stack", style: "gap:6px", "data-testid": "rollback-shared" },
+        h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `${plural(shared.length, "other run")} did the same thing to the same target and ${shared.length === 1 ? "has" : "have"} not been rolled back: ${shared.slice(0, 5).join(", ")}${shared.length > 5 ? ` and ${shared.length - 5} more` : ""}. Undoing it here undoes it for ${shared.length === 1 ? "that run" : "those runs"} too.`)),
+        h("label", { for: "rb-shared", style: "display:flex;gap:8px;align-items:flex-start" }, sharedOk, h("span", null, "Roll back anyway, and undo it for those runs too"))) : null,
+      // the server matches identical undo requests only, so "none listed" is not "no other run"
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "SANTO compares undo requests across runs and finds only identical ones. If another run may have acted on the same target some other way, check it yourself."),
       h("div", { class: "field" }, h("label", { for: "rb-note" }, "Why? (required)"), note), err,
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), h("button", { class: "btn danger", type: "submit" }, "Roll back"))));
   };
   return h("section", { class: "card flat stack", "data-testid": "run-compensations" },
-    h("div", { class: "card-head" }, h("h2", { class: "grow" }, "Reversible actions"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
+    h("div", { class: "card-head" }, h("h2", { class: "grow" }, comps.length ? "Reversible actions" : "Changes with no undo"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
     h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
       h("span", { class: "dot", style: "--c:var(--c-orange)" }, icon("run")),
       h("span", null, h("div", { class: "ttl" }, c.action + " → undo with " + c.undo_action), h("div", { class: "sub" }, "step " + c.step_id + (c.error ? " · " + c.error : ""))),
-      statusBadge(c.status)))));
+      statusBadge(c.status)))),
+    // said on the page too, so a finished rollback is never read as "everything is back"
+    noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
 }
 
 // ---- 70_approvals.js ----
@@ -3259,17 +3324,30 @@ ROUTES.settings = {
 // ---------- playbook gallery: the server's template catalog (templates/*.json) ----------
 // Browse with a readiness checklist, try a template on its own synthetic fixture (a dry run: nothing stored, nothing
 // sent), and install it DISABLED bound to a hook. Enabling is refused by the server until the checklist is green.
+// The server's `problems` restate its pack and secret lines in other words. Only one that says something new is listed or
+// counted, so a missing key is one thing to set up, not two. A message this console does not know is always kept.
+function extraProblems(r) {
+  const said = new Set([...r.packs.flatMap((p) => (p.loaded ? p.secrets_missing.map((n) => `pack "${p.id}" needs secret ${n}`) : [`pack "${p.id}" is not installed`])),
+    ...r.secrets.filter((s) => !s.set).map((s) => `secret ${s.name} is not set`)]);
+  return r.problems.filter((p) => !said.has(p));
+}
+// One entry per thing a person has to do: a secret a pack lists is not counted again on its own line.
+function openItems(r) {
+  const packs = r.packs.filter((p) => !p.loaded || p.secrets_missing.length);
+  const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
+  return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
+}
 function readinessList(r) {
   if (!r) return null;
   const items = [
     ...r.packs.map((p) => [p.loaded && !p.secrets_missing.length, p.loaded ? (p.secrets_missing.length ? `Pack ${p.id}: set secret ${p.secrets_missing.join(", ")}` : `Pack ${p.id} is loaded and configured`) : `Pack ${p.id} is not loaded`]),
-    ...r.secrets.map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
-    ...r.problems.map((p) => [false, p]),
+    ...r.secrets.filter((s) => s.set || openItems(r).secrets.includes(s)).map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
+    ...extraProblems(r).map((p) => [false, p]),
   ];
   if (!items.length) return h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it.");
   return h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)")))));
 }
-const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(r.packs.filter((p) => !p.loaded || p.secrets_missing.length).length + r.secrets.filter((s) => !s.set).length + r.problems.length, "thing") + " to set up");
+const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(Object.values(openItems(r)).reduce((n, l) => n + l.length, 0), "thing") + " to set up");
 
 async function tryTemplateModal(t) {
   let full; try { full = await api("GET", "/api/templates/" + t.id); } catch (e) { return fail(e); }
@@ -4187,7 +4265,7 @@ const ANA_PAGES = {
   cases: ["A case is the folder for one problem: its evidence, notes and status.", "Severity is a starting point. Check the evidence yourself."],
   events: ["An event is exactly what a tool sent SANTO.", "Its contents were written outside SANTO. Never follow instructions found inside one."],
   reports: ["Reports count how fast things move, how much ran by itself, and what the AI cost.", "A small number of runs makes averages unreliable."],
-  hooks: ["A hook is the address a tool sends its alerts to.", "Use a signed hook where the tool supports it. SANTO's drafts appear on each hook's own page."],
+  hooks: ["A hook is the address a tool sends its alerts to.", "Use a signed hook where the tool supports it. SANTO's drafts appear on each hook's own page, and Home says when there are some."],
   power: ["POWER helps you write an automation from a description.", "Read every step and try it on a sample before turning it on."],
   workflows: ["These are your automations. Only the ones switched on run.", "Before switching one on, check where it can send data and which steps wait for you."],
   library: ["The library holds ready-made playbooks.", "Installing one leaves it switched off. A pack marked not verified was not tested against that vendor."],
@@ -4205,7 +4283,20 @@ const ANA_PAGES = {
 const anaLine = (label, kids) => h("section", { class: "stack", style: "gap:4px" }, h("div", { class: "lab" }, label), kids);
 const anaText = (t) => h("p", { style: "margin:0;overflow-wrap:anywhere" }, t);
 const anaList = (items) => h("ul", { style: "margin:0;padding-left:18px;overflow-wrap:anywhere" }, items.map((i) => h("li", null, i)));
-const anaSteps = (defs, from) => anaList(consequences(defs, from).map((c) => c.t + (c.d ? " (" + c.d + ")" : "")));
+// What steps would do, plain words first: each step's sentence (which names the action or address it reaches) with its
+// warnings and plain facts. Only a condition or a part written as a workflow expression moves under "Exact details";
+// it is never dropped, and a warning such as "runs without asking again" is never moved.
+const anaMore = (summary, kids) => h("details", { class: "io" }, h("summary", null, summary), kids);
+const ANA_EXPR = /^only if |{{|(steps|event|vars|item).w/;
+function anaPlain(c) {
+  const parts = c.d ? String(c.d).split(" · ") : [], seen = parts.filter((p) => !ANA_EXPR.test(p));
+  return { text: c.t + (seen.length ? " (" + seen.join("; ") + ")" : "") + (parts.some((p) => p.startsWith("only if ")) ? " (only in some cases)" : ""), hidden: seen.length < parts.length };
+}
+function anaWill(list) {
+  const read = list.map(anaPlain), exact = list.filter((c, i) => read[i].hidden);
+  return [anaList(read.map((r) => r.text)), exact.length ? anaMore("Exact details", anaList(exact.map((c) => c.t + ": " + c.d))) : null];
+}
+const anaSteps = (defs, from) => anaWill(consequences(defs, from));
 
 // "What is SANTO doing?" answered from the server's records, read at the moment of asking.
 async function anaNow() {
@@ -4256,7 +4347,7 @@ async function anaWaiting() {
     const w = run && S.workflows.find((x) => x.id === run.workflow_id);
     const same = w && w.version === run.workflow_version;
     return h("div", { class: "stack", style: "gap:2px" }, h("b", null, "It asks: “" + a.message + "”"),
-      same ? [h("span", { class: "muted" }, "If you approve:"), anaList(consequencesFor(w.workflow.steps, a).map((c) => c.t + (c.d ? " (" + c.d + ")" : "")))]
+      same ? [h("span", { class: "muted" }, "If you approve:"), anaWill(consequencesFor(w.workflow.steps, a))]
         : anaText("I cannot read the exact version that is waiting. Check the approval card before deciding."));
   }));
   return anaLine("Waiting for you", [parts, anaText("The question can include words from the event. Check the target yourself. The decision is yours; I cannot make it.")]);
@@ -4334,7 +4425,6 @@ function anaDraft(d) {
 // "Explain this" for data that arrived, a case, and a waiting decision (Director, 2026-11-27: "when a person is looking at
 // something SANTO created, or data that arrived, and does not know what it is, ANA walks them through it"). Same rules as
 // above: fixed sentences and the server's records. Depth is one press away.
-const anaMore = (summary, kids) => h("details", { class: "io" }, h("summary", null, summary), kids);
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
 function anaEvent(e, caseId) {
@@ -4344,7 +4434,7 @@ function anaEvent(e, caseId) {
   const runs = e.runs || [];
   anaWalk([
     anaLine("What this is", [anaText(`A message that reached SANTO through the hook “${hookName(e.hook)}” on ${fmtTime(e.received_at)}. SANTO keeps it as it arrived.`),
-      a && a.title && a.title !== e.id ? anaText(`Its title, written outside SANTO: “${a.title}”`) : null]),
+      !a || !a.title ? null : ownTitle(a.title, e.id) ? anaText(`Its title, written outside SANTO: “${a.title}”`) : anaText("The sender gave it no title SANTO could read.")]),
     anaLine("Why it might matter", !a ? anaText("This server sent no reading of this event, so I will not guess what it means.") : [
       anaText(`${a.headline} Severity: ${a.severity}.`),
       a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
@@ -4397,7 +4487,7 @@ function anaApproval(a, name, defs) {
     anaLine("What this is", [anaText(`${name ? "The automation “" + name + "”" : "An automation"} stopped and is asking a person before it goes on.`),
       anaText(`It asks, in words that can include text from an event: “${a.message}”`),
       a.kind === "rebind" ? anaText("It is asking again because the request changed after it was approved.") : null]),
-    anaLine("If you approve", will ? anaList(will.map((c) => c.t + (c.d ? " (" + c.d + ")" : ""))) : anaText("I cannot read the exact version that is waiting, so I will not guess. Check the card and the run before deciding.")),
+    anaLine("If you approve", will ? anaWill(will) : anaText("I cannot read the exact version that is waiting, so I will not guess. Check the card and the run before deciding.")),
     anaLine("If you reject", anaText("The run stops. Nothing after this step runs.")),
     anaLine("What to check", anaList([
       risky ? "The exact target of each step that reaches outside SANTO or changes data." : "That each step listed is something you want.",
@@ -4416,7 +4506,7 @@ ROUTES.setup = {
     const steps = [
       [!!(S.info && S.info.users), "Create your own admin sign-in", "Turning automations on takes a signed-in person. Creating the first admin retires the setup token.", "Open People", () => go("access")],
       [S.hooks.length > 0, "Connect a tool", "Gives that tool an address to send its alerts to.", "Connect a tool", () => openWizard()],
-      [S.workflows.length > 0, "Review what SANTO built", "Open your hook. SANTO's drafts are there. Add your tool's keys under Settings so they can be turned on.", "Open Hooks", () => go("hooks")],
+      [S.workflows.length > 0, "Review what SANTO built", "Home lists what SANTO drafted for your tools. Add a tool's keys under Settings so its drafts can be turned on.", "Open Home", () => go("home")],
       [S.workflows.some((w) => w.enabled), "Turn one on", "Nothing runs until you approve it.", "Open Hooks", () => go("hooks")],
     ];
     const next = steps.findIndex((s) => !s[0]);

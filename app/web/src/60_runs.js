@@ -142,7 +142,7 @@ async function runDetail(id) {
       cost && cost.calls && cost.calls.length ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "run-cost" }, icon("ai"), ` AI: ${plural(cost.calls.length, "call")} · ${cost.input_tokens.toLocaleString()} in / ${cost.output_tokens.toLocaleString()} out tokens · USD ${cost.cost_usd.toFixed(4)}${cost.calls.some((c) => c.estimated) ? " (estimated)" : ""}${cost.calls.some((c) => !c.ok) ? ` · ${cost.calls.filter((c) => !c.ok).length} failed over to the next provider` : ""}`) : null,
       w && !sameVersion ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `This run used version ${run.workflow_version}; the workflow is now version ${w.version}. ${old ? "The steps below are the version this run used." : "That version cannot be read, so only the recorded steps are listed."}`) : null,
       requeueControl(run, w && w.version, letters),
-      !comps ? notLoaded("Reversible actions") : comps.length ? compensationsCard(run, comps, defs) : null,
+      !comps ? notLoaded("Reversible actions") : comps.length || (run.not_undone || []).length ? compensationsCard(run, comps, defs) : null,
       h("ol", { class: "timeline", "aria-label": "Steps" }, items.map((s, i) => {
         const def = defs[i] || {}, m = STEP_META[s.type] || { label: s.type, ic: "dot" };
         const t = taintOf(i), out = parseJ(s.output_json), inp = parseJ(s.input_json);
@@ -189,6 +189,8 @@ function investigationCard(rep, stepId, run) {
 
 // A rollback that stops part-way has already changed things: say which undos ran, which failed and which never started.
 function rollbackFailure(x) {
+  // the server's own wording asks for a field name; the person gets the box to tick when the dialog is opened again
+  if (x.body && x.body.shared) return "Another run did the same thing to the same target, and this dialog did not show it. Nothing ran. Close this, open Roll back again, and read which runs.";
   const res = x.body && x.body.results;
   if (!res || !res.length) return (x.body && x.body.error) || x.message;
   const names = (s) => res.filter((r) => r.status === s).map((r) => r.undo);
@@ -208,10 +210,18 @@ function leftInPlace(run, defs, comps) {
   };
   return run.steps.filter((s) => s.status === "succeeded" && !undoable.has(s.step_id) && acts(s.type, defs[s.idx])).map((s) => s.step_id);
 }
+// What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
+function noUndoLine(list) {
+  if (!list || !list.length) return "";
+  return `SANTO has no undo for what these steps changed: ${list.map((x) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""})`).join(", ")}. That stays until you reverse it in the other system.`;
+}
+// Other runs still holding something this rollback would release (the server matches identical undo requests).
+const sharedRuns = (comps) => [...new Set(comps.filter((c) => c.status === "pending" || c.status === "failed").flatMap((c) => c.shared_with || []))];
 function leftWarning(run, defs, comps) {
-  const left = leftInPlace(run, defs, comps), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
+  const known = new Set((run.not_undone || []).map((x) => x.step_id));
+  const left = leftInPlace(run, defs, comps).filter((id) => !known.has(id)), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
   const quoted = (ids) => ids.map((x) => `"${x}"`).join(", ");
-  return [left.length ? `Not reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
+  return [noUndoLine(run.not_undone), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
     failed.length ? `${quoted(failed)} failed, and may still have reached another system. A rollback does not cover that.` : ""].filter(Boolean).join(" ");
 }
 
@@ -220,28 +230,35 @@ function leftWarning(run, defs, comps) {
 function compensationsCard(run, comps, defs) {
   const todo = comps.filter((c) => c.status === "pending" || c.status === "failed").length;
   const ended = ["succeeded", "failed", "rejected"].includes(run.status);
-  const left = leftWarning(run, defs, comps);
+  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone);
   const open = () => {
+    const shared = sharedRuns(comps);
+    const sharedOk = shared.length ? h("input", { type: "checkbox", id: "rb-shared", required: true }) : null;
     const note = h("textarea", { class: "input", id: "rb-note", required: true, maxlength: "500", "aria-label": "Why roll this run back?" });
     const err = h("p", { role: "alert", style: "margin:0;min-height:1.2em;color:var(--bad);font-size:13px" });
     let close;
     close = modal("Roll back this run?", h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault(); err.textContent = "";
-      try { await api("POST", `/api/runs/${run.id}/rollback`, { note: note.value.trim() }); close(); toast("Rolled back", "Each undo ran, newest first, and is on the audit chain.", "ok", "run"); render(true); } catch (x) { err.textContent = x.status === 403 ? "Your role cannot roll back. An approver or admin can." : rollbackFailure(x); if (x.body && x.body.results) render(true); }
+      try { await api("POST", `/api/runs/${run.id}/rollback`, sharedOk && sharedOk.checked ? { note: note.value.trim(), shared_ok: true } : { note: note.value.trim() }); close(); toast("Rolled back", "Each undo ran, newest first, and is on the audit chain.", "ok", "run"); render(true); } catch (x) { err.textContent = x.status === 403 ? "Your role cannot roll back. An approver or admin can." : rollbackFailure(x); if (x.body && (x.body.results || x.body.shared)) render(true); }
     } },
       h("p", { class: "muted", style: "margin:0" }, `Runs ${plural(todo, "undo")} in reverse order. If one fails it stops there and nothing after it is touched. This is recorded under your name.`),
       // exactly what will be sent, in the order it will run: a count is not enough to agree to
       h("ol", { "data-testid": "rollback-list", style: "margin:0;padding-left:20px;font-size:13.5px" }, comps.filter((c) => c.status === "pending" || c.status === "failed").reverse().map((c) => h("li", null, h("b", null, c.undo_action), " (undoes " + c.action + " from step " + c.step_id + ")", h("pre", { class: "code", style: "max-height:120px" }, pretty(parseJ(c.input_json)))))),
       left ? h("p", { class: "warnline", style: "margin:0", "data-testid": "rollback-left" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, left)) : null,
-      // two runs for the same alert may hold the same target: the server does not check this, so the person has to
-      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "This does not check other runs. If another run did the same thing to the same target, undoing it here undoes it for that run too."),
+      shared.length ? h("div", { class: "stack", style: "gap:6px", "data-testid": "rollback-shared" },
+        h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `${plural(shared.length, "other run")} did the same thing to the same target and ${shared.length === 1 ? "has" : "have"} not been rolled back: ${shared.slice(0, 5).join(", ")}${shared.length > 5 ? ` and ${shared.length - 5} more` : ""}. Undoing it here undoes it for ${shared.length === 1 ? "that run" : "those runs"} too.`)),
+        h("label", { for: "rb-shared", style: "display:flex;gap:8px;align-items:flex-start" }, sharedOk, h("span", null, "Roll back anyway, and undo it for those runs too"))) : null,
+      // the server matches identical undo requests only, so "none listed" is not "no other run"
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "SANTO compares undo requests across runs and finds only identical ones. If another run may have acted on the same target some other way, check it yourself."),
       h("div", { class: "field" }, h("label", { for: "rb-note" }, "Why? (required)"), note), err,
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), h("button", { class: "btn danger", type: "submit" }, "Roll back"))));
   };
   return h("section", { class: "card flat stack", "data-testid": "run-compensations" },
-    h("div", { class: "card-head" }, h("h2", { class: "grow" }, "Reversible actions"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
+    h("div", { class: "card-head" }, h("h2", { class: "grow" }, comps.length ? "Reversible actions" : "Changes with no undo"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
     h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
       h("span", { class: "dot", style: "--c:var(--c-orange)" }, icon("run")),
       h("span", null, h("div", { class: "ttl" }, c.action + " → undo with " + c.undo_action), h("div", { class: "sub" }, "step " + c.step_id + (c.error ? " · " + c.error : ""))),
-      statusBadge(c.status)))));
+      statusBadge(c.status)))),
+    // said on the page too, so a finished rollback is never read as "everything is back"
+    noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
 }
