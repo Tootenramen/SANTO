@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience -> core, 2026-11-28; BY READING `runStep`, not run) A loop or parallel step loses `confirmed: false`.** The console now marks a step "not confirmed" from the step's record
+  (a plain action step, and each call an agent step lists). `foreach` and `parallel` keep only each inner call's output, not its record, so an unconfirmed change inside them shows only as an
+  `action.unconfirmed` audit row and the step reads as a plain success. Suggested: carry the unconfirmed calls up into the outer step's record, for example `requests: [record]`, which the console already reads.
+  **Also, answering your severity ask:** the console says it from `severity_known === false` since d06072b and does not need `model_severity`, so you may remove it from those records.
+
 - [CD] **With a local model on, triage can be worse than with none, and one small floor change helps both models (ai, 2026-11-28; measured, one sample per input, temperature 0, 186 labelled cases).**
   Severity band right, plain `ai` step: rules alone **0.715**. LABASE `qwen2.5-coder-7b-instruct`: reply 0.522, what the app hands a workflow today **0.559**. VERDE `qwen/qwen3-coder-30b`: 0.694, app **0.699**.
   Today the floor raises only when the model is two or more bands under the rules (or says benign); the 7B's usual miss is one band (64 times "medium" for "high"). Raising to the rules' severity **whenever a named attack rule fired**:
