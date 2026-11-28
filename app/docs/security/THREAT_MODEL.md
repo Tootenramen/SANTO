@@ -161,12 +161,14 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   attacks with no case. Tests:
   `server/security/trust_rule.test.ts :: trust rule: a severity-only "medium" behind a high-or-critical gate does not leave a recognised attack with no case`;
   `:: trust rule: a severity-only the lowest word of an author's own scale does not leave a recognised attack with no case`.
-- **GAP (BACKLOG, core; proven by security 2026-11-28 with a fake model):** a reply is held as a triage only when it has a
-  top-level `verdict` or `severity` key. On a step that declares no `expect_keys` and no `output_schema`, a reply of plain
-  text, a nested or differently named key leaves a gate on `.json.verdict` false: recognised attacks get no case and the
-  run ends `succeeded`. Declaring the key in the step avoids it (the run then fails where a person can see it). Three open
-  tests, marked todo, in `server/security/trust_rule.test.ts` ("declared no keys"). Attacks no rule recognises are outside
-  this control too (below).
+- CLOSED (found by security 2026-11-28, fixed by core 4979c25): on a step that declared no keys, a reply of plain text or
+  with a nested or renamed key left a gate on `.json.verdict` false and the run ended `succeeded` with no case. A step whose
+  verdict or severity the workflow reads is now a triage whatever it declares. Tests: the three "declared no keys" rows in
+  `server/security/trust_rule.test.ts`.
+- Limit, by reading `readsRating` in `engine.ts`: a step counts as a triage when it declares a verdict or severity, when its
+  reply has one, or when a step spells `output.json.verdict` or `.severity`. A workflow that gates on the raw
+  `output.text` of an undeclared step, or rates under another name, gets no case of the engine's own. Attacks no rule
+  recognises are outside this control too (below).
 - **CLOSED 2026-11-27 (core; found by security, cycle 90):** core 2976929 wrote "unknown" wherever a step's verdict list named
   it, so a case gated only on "suspicious" or "malicious" could be skipped. "unknown" is now written only when the list names it
   AND a `when` of the workflow branches on `verdict == 'unknown'`; otherwise "suspicious". Residual: an author whose "unknown"

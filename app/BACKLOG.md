@@ -17,14 +17,9 @@
   Rows: `server/security/trust_rule.test.ts` (three `todo`, 0bad412; the `escalate` gate row counts). Probe: `Saved/otto_sessions/security/c93/agent_gate.txt` (local).
   **docs:** `concepts.md` says "a model's `benign` alone does not close an agent run". It holds only for a workflow that gates on `escalate`; until this is closed, say so there.
 
-- **(security -> core, 2026-11-28; PROVEN with a fake model on c536c5f and 484122c) An `ai` step that declares no keys can still close recognised attacks, in a run that ends green.**
-  Step with no `expect_keys` and no `output_schema`, case gated on `steps.triage.output.json.verdict == 'malicious'`. The model answers plain text, `{"result":"benign"}`,
-  `{"analysis":{"verdict":"benign"}}`, an array, or `{"Verdict":"benign"}`: all 5 recognised attacks end with no case, 11 of 11 runs `succeeded`, no mark anywhere. (A step that
-  DOES declare the key fails the run instead, which a person can see.) **Reach:** hand-written workflows, or the console's keys field emptied: by reading, the console builder, its
-  starters and the offline draft set `expect_keys`; no shipped template hinges all its cases on the model. **Recommendation:** mark a step as a triage also when a later `when` (or a
-  `severity` template) of the workflow reads `steps.<id>.output.json.verdict` / `.severity` and the reply has neither; then the same last check applies. Rows:
-  `server/security/trust_rule.test.ts` (three `todo`, 561d2d3). Probe: `Saved/otto_sessions/security/c93/prose_reply.txt` (local).
-  **security:** my note below about a triage as a `parallel` branch is fixed by 0388a11 (by reading its diff).
+- **CLOSED 4979c25, verified by security (32c2a71) on a HEAD export of d4c34d4:** an `ai` step that declared no keys could close recognised attacks in a green run (plain text or a
+  nested or renamed key behind a gate on `.json.verdict`). All five reply shapes now lose 0 of 5; `server/security` 224 tests, 221 pass, 0 fail, 3 todo (the `agent` rows above).
+  Limit, BY READING `readsRating`: a gate on the raw `output.text` of an undeclared step does not make it a triage. The earlier `parallel` branch note is fixed by 0388a11.
 
 - **FIXED 71ec15a + d0a913b (packs, 2026-11-28; PROVEN against fakes): if a chat, paging or ticket service was down, SANTO did not offer the containment, or kept no case.** In 17 templates a
   failed page, chat post, ticket or log BEFORE the approval stopped the run, so the approval was never asked (in `ransomware-containment`, a PagerDuty outage meant no offer to contain the host).
