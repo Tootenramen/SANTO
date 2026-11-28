@@ -365,6 +365,14 @@ function escalationWord(allowed: unknown[], target: string): string | undefined 
   return undefined;
 }
 
+/** A loop or a parallel step keeps its inner calls' outputs, not their records: the ones a pack did not confirm are carried
+ *  up into the outer step's record (the first 20; every one is in the audit), or the step would read as a plain success. */
+function noteUnconfirmed(into: unknown[], record: unknown): void {
+  const r = record as { confirmed?: unknown; requests?: unknown } | null | undefined;
+  for (const x of [r, ...(Array.isArray(r?.requests) ? r.requests : [])] as ({ confirmed?: unknown } | null | undefined)[])
+    if (x?.confirmed === false && into.length < 20) into.push(x);
+}
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -752,13 +760,13 @@ export class Engine {
     const unconfirmed = t.verdict === "unknown" && !t.steering && !raised && Array.isArray(allowed) && allowed.includes("unknown") && personSeesUnknown(wf.steps, s.id);
     const target = t.verdict === "malicious" ? "malicious" : unconfirmed ? "unknown" : "suspicious";
     const verdictWord = !benign ? undefined : !Array.isArray(allowed) ? target : escalationWord(allowed, target);
-    // severity_known false: the model sent no rating the rules know, so model_severity ("low") is only the base compared against.
-    const unrated = t.severity_known ? {} : { severity_known: false };
-    const floor = { model_severity: t.model_severity, ...unrated, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
+    // With no rating the rules know, there is no model severity to quote: "low" was only the base they compared against.
+    const theirs = t.severity_known ? { model_severity: t.model_severity } : { severity_known: false };
+    const floor = { ...theirs, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
       ...(benign ? { model_verdict: said, ...(verdictWord ? {} : { verdict_kept: "the step's verdict enum has no word to escalate to" }) } : {}) };
     // A dismissal no word could replace stands. It is on the record, and in the audit even when the severity did not move.
     if (benign && !verdictWord && !ctx.dry) this.d.audit.append("engine", "ai.dismissal_kept", { run: runId, step: s.id, verdict: dismissal, rules: t.rules.slice(0, 10) });
-    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, ...unrated, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: dismissal, verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
+    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, ...(t.severity_known ? { from: t.model_severity } : { severity_known: false }), ...(raised || t.severity_known ? { to: raised ? word : t.model_severity } : {}), ...(verdictWord ? { verdict_from: dismissal, verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
     return { json: raised || verdictWord ? { ...(json as object), ...(raised ? { severity } : {}), ...(verdictWord ? { verdict: verdictWord } : {}) } : json, floor };
   }
 
@@ -1082,7 +1090,7 @@ export class Engine {
         const conc = Math.min(Math.max(1, Number(s.concurrency ?? 1)), LIMITS.foreachConcurrency);
         const inner = { ...(s.do as Step), id: s.id };
         const out: unknown[] = new Array(items.length);
-        const masks: string[] = [];
+        const masks: string[] = [], unsure: unknown[] = [];
         let next = 0;
         const worker = async () => {
           while (next < items.length) {
@@ -1092,7 +1100,7 @@ export class Engine {
             const ib: Ctx = { scope: { ...base.scope, item: items[i], index: i }, refs: iref, secretsOk: false };
             try {
               if (inner.when && !evalExpr(inner.when, ib)) out[i] = { skipped: true };
-              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); }
+              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteUnconfirmed(unsure, r.input); }
             } catch (e) {
               if (e instanceof RebindNeeded) throw e;
               if (!inner.continue_on_error) throw new Error(`item ${i}: ${(e as Error).message}`);
@@ -1101,11 +1109,11 @@ export class Engine {
           }
         };
         await Promise.all(Array.from({ length: Math.min(conc, items.length) }, worker));
-        return { output: { count: items.length, items: out }, input: { items: items.length, concurrency: conc, max_items: max }, masks };
+        return { output: { count: items.length, items: out }, input: { items: items.length, concurrency: conc, max_items: max, ...(unsure.length ? { requests: unsure } : {}) }, masks };
       }
       case "parallel": {
         const branches = (s.branches as Step[]).slice(0, LIMITS.parallelBranches);
-        const masks: string[] = [];
+        const masks: string[] = [], unsure: unknown[] = [];
         const settled = await Promise.allSettled(branches.map(async (b) => {
           const bref = new Set<string>();
           const bb: Ctx = { scope: base.scope, refs: bref, secretsOk: false };
@@ -1114,6 +1122,7 @@ export class Engine {
             const r = await this.runStep(b, idx, ctx, bb, bref, runId, wf);
             ctx.steps[b.id] = { status: "succeeded", output: r.output };
             masks.push(...r.masks);
+            noteUnconfirmed(unsure, r.input);
             return "succeeded";
           } catch (e) {
             if (e instanceof RebindNeeded) throw e;
@@ -1124,7 +1133,7 @@ export class Engine {
         }));
         const bad = settled.find((x) => x.status === "rejected") as PromiseRejectedResult | undefined;
         if (bad) throw bad.reason;
-        return { output: Object.fromEntries(branches.map((b, i) => [b.id, (settled[i] as PromiseFulfilledResult<string>).value])), input: { branches: branches.map((b) => b.id) }, masks };
+        return { output: Object.fromEntries(branches.map((b, i) => [b.id, (settled[i] as PromiseFulfilledResult<string>).value])), input: { branches: branches.map((b) => b.id), ...(unsure.length ? { requests: unsure } : {}) }, masks };
       }
       case "http": {
         const used: string[] = [], names = new Set<string>();

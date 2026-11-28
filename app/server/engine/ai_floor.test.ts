@@ -200,6 +200,7 @@ test("when the model sent no rating the rules know, the record and the audit say
     const r = await play(reply, ENCODED, ["low", "medium", "high", "P1"], undefined, [], []);
     assert.equal((r.out.floor as unknown as { severity_known?: boolean }).severity_known, false, JSON.stringify(reply));
     assert.deepEqual(r.audit.map((a) => (a as unknown as { severity_known?: boolean }).severity_known), [false], JSON.stringify(reply));
+    assert.deepEqual(["model_severity" in r.out.floor!, "from" in r.audit[0]!], [false, false], "the base is never passed off as the model's word");
   }
   const rated = await play({ severity: "low", verdict: "benign" }, ENCODED);
   assert.equal("severity_known" in rated.out.floor!, false);

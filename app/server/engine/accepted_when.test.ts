@@ -52,8 +52,25 @@ test("accepted_when sees the reply and the request, on the call and on its undo"
     assert.equal((await app.engine.rollbackRun(partial, "erin", "again")).ok, true, "the unconfirmed change kept its undo, and it can be retried");
     assert.deepEqual(unconfirmed(), [partial], "the undo is judged by the rollback, not marked a second way");
 
+    // Inside a loop or a parallel step the outer record carries the calls that were not confirmed, and only those.
+    confirm = 1;
+    for (const [id, step] of [
+      ["each", { id: "act", type: "foreach", items: "{{ event.body.groups }}", do: { id: "one", type: "action", action: "t.hold", input: { ids: "{{ item }}" } } }],
+      ["both", { id: "act", type: "parallel", branches: [{ id: "short", type: "action", action: "t.hold", input: { ids: "{{ event.body.groups[1] }}" } }, { id: "fine", type: "action", action: "t.hold", input: { ids: "{{ event.body.groups[0] }}" } }] }],
+    ] as const) {
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: id, trigger: { hook: hook.id }, steps: [{ id: "ask", type: "approval", message: "go?" }, step] }).errors, []);
+      const run = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ groups: [["solo"], ["x", "y"]] })), authReason: "t", source: "t" }).runs[0]!;
+      await app.engine.idle();
+      app.engine.decide((app.db.prepare("SELECT id FROM approvals WHERE run_id=? AND status='pending'").get(run) as { id: string }).id, "approved", "dana");
+      await app.engine.idle();
+      const outer = record(run) as { requests?: { action: string; confirmed?: boolean; pack_sha256?: string; input: { ids: string[] } }[] };
+      assert.deepEqual(outer.requests?.map((r) => [r.action, r.confirmed, typeof r.pack_sha256, r.input.ids]), [["t.hold", false, "string", ["x", "y"]]], id);
+    }
+    confirm = 2;
+
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "ask", type: "approval", message: "go?" }, { id: "act", type: "action", action: "t.hold", input: { ids: "{{ event.body.ids }}" } }] }).errors, []);
     const full = await contain(["c", "d"]);
     assert.equal("confirmed" in record(full), false);
-    assert.deepEqual(unconfirmed(), [partial]);
+    assert.equal(unconfirmed().length, 3, "the first run and the two nested ones; not the confirmed call");
   } finally { await mock.close(); }
 });
