@@ -1,4 +1,4 @@
-<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-ad.jpg" alt="SANTO, the patron saint of security. Light in. Color out." width="100%"></a></p>
+<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-saint.jpg" alt="SANTO, the patron saint of security. Light in. Color out." width="100%"></a></p>
 
 <h2 align="center">The patron saint of security</h2>
 <p align="center"><b><i>santo</i></b> means <b>saint</b> in Brazilian Portuguese.</p>
