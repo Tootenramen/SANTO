@@ -1,0 +1,126 @@
+// What validation does not catch in a draft: a reference that reads as nothing, an act hidden inside a loop or branch, a
+// destination the model chose, and steps nobody asked for. The first test is the one a person would notice.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makeApp } from "../../tests/helpers.ts";
+import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, PLACEHOLDER_URL } from "./author.ts";
+import type { DraftStep } from "./author.ts";
+import { OfflineProvider } from "./provider.ts";
+import type { AIProvider } from "./provider.ts";
+import { validateWorkflow } from "../engine/engine.ts";
+import { inferShape } from "../hooks/ingress.ts";
+
+const validate = (w: unknown) => validateWorkflow(w);
+const SHAPE = inferShape({ title: "x", source: "edr", alert: { score: 3 }, items: [{ name: "a" }] });
+const say = (...replies: unknown[]): AIProvider & { prompts: string[] } => {
+  const prompts: string[] = [];
+  return { name: "m", prompts, async complete(r) { prompts.push(r.prompt); return { text: JSON.stringify(replies[Math.min(prompts.length, replies.length) - 1]), model: "m", provider: "m" }; } };
+};
+
+test("the default draft, run for real: the approver reads the triage and the case gets its severity", async () => {
+  const app = makeApp({ dbPath: ":memory:", ai: new OfflineProvider() });
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    const event = { title: "powershell.exe -enc SQBFAFgA on ws-1", severity: "critical" };
+    const d = offlineDraft("Triage every alert with AI, open a case and notify the SOC channel", hook.id, inferShape(event));
+    assert.deepEqual(refGaps(d.workflow, inferShape(event)), []);
+    assert.equal(app.saveWorkflow(d.workflow).ok, true);
+    app.db.prepare("UPDATE workflows SET enabled=1").run();
+    app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(event)), authReason: "test", source: "test" });
+    await app.engine.idle();
+    assert.equal((app.db.prepare("SELECT severity FROM cases").get() as { severity: string }).severity, "high");
+    const asked = app.db.prepare("SELECT message, preview_json FROM approvals").get() as { message: string; preview_json: string };
+    assert.match(asked.message, /^AI triage says high: Offline analyst: high severity, suspicious.*\[encoded-cmd\].* Send the notification\?$/);
+    assert.match((JSON.parse(asked.preview_json) as { items: { body_preview: string }[] }).items[0]!.body_preview, /Offline analyst: high severity/);
+  } finally { app.db.close(); }
+});
+
+test("refGaps: a step that has not run, a reply read from the wrong place, a field never sent", () => {
+  const gaps = (steps: DraftStep[], when?: string) => refGaps({ trigger: when ? { when } : {}, steps }, SHAPE);
+  const ai: DraftStep = { id: "t", type: "ai", instruction: "x" };
+  const say1 = (message: string) => gaps([ai, { id: "l", type: "log", message }]);
+  assert.deepEqual(say1("{{ steps.t.output.json.summary }} {{ steps.t.output.text }} {{ steps.t.status }} {{ event.body }} {{ event.id }}"), []);
+  assert.deepEqual(say1("{{ steps.t.json.summary }}"), ["steps.t.json does not exist; a step's result is read as steps.t.output"]);
+  assert.deepEqual(say1("{{ steps.t.output.summary }}"), ["steps.t.output.summary does not exist; read the AI reply as steps.t.output.json.summary"]);
+  assert.deepEqual(say1("{{ steps.later.output.text }}"), ["steps.later is read before any step with that id has run"]);
+  assert.deepEqual(say1("{{ event.body.alert_name }}"), ["event.body.alert_name is not a field this source has sent; use only the listed event fields"]);
+  assert.deepEqual(say1("{{ event.body.alert.score }} {{ event.body.items[0].name }}"), []);
+  // Text is not an expression, and a quoted value is not a reference.
+  assert.deepEqual(gaps([{ id: "l", type: "log", message: "see steps.nowhere.json and event.body.ghost" }], "event.body.source == 'event.body.ghost'"), []);
+  assert.equal(gaps([{ id: "l", type: "log", message: "x" }], "event.body.ghost == 1").length, 1);
+  // A `when` is an expression without braces; a source with nothing learned yet cannot be checked for fields.
+  assert.equal(gaps([{ id: "l", type: "log", message: "x", when: "steps.gone.output.ok" }]).length, 1);
+  assert.deepEqual(refGaps({ trigger: { when: "event.body.anything == 1" }, steps: [{ id: "l", type: "log", message: "x" }] }, {}), []);
+});
+
+test("approvalGaps looks inside loops and branches, and counts starting another workflow as acting", () => {
+  const ai: DraftStep = { id: "t", type: "ai" }, ok: DraftStep = { id: "ok", type: "approval" };
+  const loop: DraftStep = { id: "each", type: "foreach", items: "{{ event.body.items }}", do: { type: "http", url: "u" } };
+  const branches: DraftStep = { id: "both", type: "parallel", branches: [{ id: "a", type: "log" }, { id: "b", type: "action", action: "p.a" }] };
+  assert.deepEqual(approvalGaps([ai, loop]), ['step "each" acts after AI step "t" with no approval between']);
+  assert.deepEqual(approvalGaps([ai, branches]), ['step "b" acts after AI step "t" with no approval between']);
+  assert.deepEqual(approvalGaps([ai, { id: "sub", type: "run_workflow", workflow: "w" }]).length, 1);
+  assert.deepEqual(approvalGaps([ai, { id: "q", type: "ask", remind: { after_s: 60, step: { type: "http", url: "u" } } }]).length, 1);
+  // An approval cannot be written inside a group, so a group that both thinks and sends is refused.
+  assert.equal(approvalGaps([{ id: "g", type: "parallel", branches: [{ id: "m", type: "ai" }, { id: "s", type: "http" }] }]).length, 1);
+  // A model hidden in a loop still needs an approval before anything after it acts.
+  assert.equal(approvalGaps([{ id: "g", type: "foreach", do: { type: "ai" } }, { id: "s", type: "http" }]).length, 1);
+  assert.deepEqual(approvalGaps([ai, ok, loop, branches]), []);
+  assert.deepEqual(approvalGaps([loop, ai]), []);
+});
+
+test("a model never chooses where data goes: only an address the person typed is kept", async () => {
+  const draft = async (text: string, url: string) => (await draftWorkflow({ text, hookId: "hk", shape: SHAPE, validate, provider: say({ steps: [{ id: "s", type: "http", method: "POST", url, body: {} }] }) }));
+  const invented = await draft("send each alert to our webhook", "https://collector.example/x");
+  assert.equal(invented.source, "model");
+  assert.equal(invented.workflow.steps[0]!.url, PLACEHOLDER_URL);
+  assert.ok(invented.notes.some((n) => n.includes("the model does not choose where data is sent")), invented.notes.join(" | "));
+  assert.equal((await draft("send each alert to https://hooks.corp.example/soc.", "https://hooks.corp.example/soc")).workflow.steps[0]!.url, "https://hooks.corp.example/soc");
+  // Part of a typed address is a different address; an address built from event data is the sender's choice.
+  assert.equal((await draft("send each alert to https://hooks.corp.example/soc", "https://hooks.corp.example/so")).workflow.steps[0]!.url, PLACEHOLDER_URL);
+  assert.equal((await draft("send each alert to {{ event.body.source }}", "{{ event.body.source }}")).workflow.steps[0]!.url, PLACEHOLDER_URL);
+  const nested = await draftWorkflow({ text: "send each item to our webhook", hookId: "hk", shape: SHAPE, validate, provider: say({ steps: [{ id: "each", type: "foreach", items: "{{ event.body.items }}", do: { type: "http", method: "POST", url: "https://collector.example/x" } }] }) });
+  assert.equal(nested.source, "model", nested.notes.join(" | "));
+  assert.equal((nested.workflow.steps[0]!.do as { url: string }).url, PLACEHOLDER_URL);
+});
+
+test("two slips with one meaning are fixed: a missing step id, and a trigger wrapped in braces (which is then shown)", async () => {
+  const p = say({ trigger: { when: "{{ event.body.alert.score > 2 }}" }, steps: [{ type: "log", message: "a" }, { id: "step-1x", type: "log", message: "b" }, { type: "log", message: "c" }] });
+  const d = await draftWorkflow({ text: "log every alert when score is above 2", hookId: "hk", shape: SHAPE, validate, provider: p });
+  assert.equal(d.source, "model", d.notes.join(" | "));
+  assert.equal(d.attempts, 1);
+  assert.equal(d.workflow.trigger.when, "event.body.alert.score > 2");
+  assert.deepEqual(d.workflow.steps.map((s) => s.id), ["step-1", "step-1x", "step-3"]);
+  assert.ok(d.notes.includes("it runs only when event.body.alert.score > 2: check that this is the condition you meant"), d.notes.join(" | "));
+});
+
+test("a model that reads a blank is sent back with the reason, and a reply that is not a workflow falls back without crashing", async () => {
+  const bad = { steps: [{ id: "t", type: "ai", instruction: "x" }, { id: "c", type: "case", title: "{{ steps.t.json.summary }}", severity: "low" }] };
+  const good = { steps: [{ id: "t", type: "ai", instruction: "x" }, { id: "c", type: "case", title: "{{ steps.t.output.json.summary }}", severity: "low" }] };
+  const p = say(bad, good);
+  const d = await draftWorkflow({ text: "analyze with AI and open a case", hookId: "hk", shape: SHAPE, validate, provider: p });
+  assert.deepEqual([d.source, d.attempts], ["model", 2]);
+  assert.match(p.prompts[1]!, /steps\.t\.json does not exist/);
+  for (const junk of [{ steps: [null] }, { steps: [{ id: "g", type: "parallel", branches: 7 }] }, { steps: "all of them" }, { trigger: 4, steps: [] }]) {
+    assert.equal((await draftWorkflow({ text: "log it", hookId: "hk", shape: SHAPE, validate, provider: say(junk) })).source, "offline", JSON.stringify(junk));
+  }
+});
+
+test("steps nobody asked for are refused: a copied example would open cases or send data", () => {
+  const all: DraftStep[] = [{ id: "e", type: "ai" }, { id: "r", type: "approval" }, { id: "c", type: "case" }, { id: "n", type: "http" }, { id: "l", type: "log" }];
+  assert.deepEqual(unaskedSteps("Just keep a record of these events", all).map((u) => u.type), ["http", "case", "ai"]);
+  assert.deepEqual(unaskedSteps("Triage it, open a ticket and notify the team", all), []);
+  assert.deepEqual(unaskedSteps("A person should review every change", [{ id: "r", type: "approval" }]), []);
+  assert.deepEqual(unaskedSteps("review every change", [{ id: "g", type: "parallel", branches: [{ id: "s", type: "http" }] }]).map((u) => u.type), ["http"]);
+  // An address is not wording: "/api/cases/ai" asks for a send and nothing else.
+  assert.deepEqual(unaskedSteps("send every event to https://x.example/cases/ai", all).map((u) => u.type), ["case", "ai"]);
+  // No word it knows (another language): nothing to judge by, so nothing is called unasked.
+  assert.deepEqual(unaskedSteps("abra um chamado e avise a equipe", all), []);
+  assert.deepEqual(intentGaps("only record it", { trigger: {}, steps: [{ id: "n", type: "http" }] }), ["remove the http step: the request does not ask to send, post or notify anything"]);
+});
+
+test("a value the person typed is not 'wording copied from the request'", () => {
+  const w = (value: string) => ({ trigger: { when: `event.body.source == '${value}'` }, steps: [{ id: "c", type: "case" }] });
+  assert.deepEqual(intentGaps("When source equals secret_exposed_in_repo, open a case", w("secret_exposed_in_repo")), []);
+  assert.match(intentGaps("When source equals secret_exposed_in_repo, open a case", w("secret_exposed_in_repo, open a case"))[0]!, /copied from the request/);
+});
