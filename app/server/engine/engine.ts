@@ -917,7 +917,9 @@ export class Engine {
     let body: string | undefined;
     if (q.body !== undefined) { body = typeof q.body === "string" ? q.body : JSON.stringify(q.body); if (typeof q.body !== "string" && !Object.keys(headers).some((h) => h.toLowerCase() === "content-type")) headers["content-type"] = "application/json"; }
     const f = this.d.fetcher ?? safeFetch;
-    const r = await f(q.url, { method: q.method, headers, body, timeoutMs: q.timeoutMs, allowPrivate: this.d.allowPrivate, allowHosts: q.allowHosts });
+    // The fetch's own total deadline is 30 s unless told otherwise: a step that asks for longer gets it, up to 60 s.
+    const totalTimeoutMs = q.timeoutMs > 30_000 ? Math.min(q.timeoutMs, 60_000) : 30_000;
+    const r = await f(q.url, { method: q.method, headers, body, timeoutMs: Math.min(q.timeoutMs, 60_000), totalTimeoutMs, allowPrivate: this.d.allowPrivate, allowHosts: q.allowHosts });
     const text = r.body.toString("utf8");
     let parsed: unknown = text.slice(0, 64_000);
     try { parsed = JSON.parse(text); } catch { /* keep text */ }
