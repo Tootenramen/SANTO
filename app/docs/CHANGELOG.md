@@ -43,6 +43,10 @@ older entries were written under the engine's earlier name.
   Tested against our own mocks only (973d68c).
 
 **Changed**
+- A pack's `accepted_when` now sees the request (`input`) as well as the reply, and is read on ordinary calls too: a
+  reply that fails it does not fail the step, but the record says `confirmed: false` and the audit says
+  `action.unconfirmed`. No shipped rule compares with the request yet, and the console does not show the mark
+  ([undo and acceptance](guide/packs.md#undo-and-acceptance)) (643dfdb).
 - A run and its rollback now name the changes SANTO has no undo for, as
   [`not_undone`](guide/guardrails.md#which-shipped-pack-actions-can-be-undone), so a rollback is not read as "everything
   is back" (8572863).

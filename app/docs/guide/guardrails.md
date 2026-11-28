@@ -125,7 +125,7 @@ you roll back:
   `undo_not_accepted` and can be retried. Where the pack has no such rule, an undo is marked `done` when the call does
   not fail, and the reply body is not read. Three shipped undo actions have the rule: CrowdStrike `lift_containment` (no
   errors and at least one device listed), Cloudflare `delete_rule` (`success` is true) and SentinelOne `connect_agent`
-  (at least one agent affected). The Defender and Okta undos are judged by the status code only. **Open gap:** none of these rules compares the reply with what was asked, so an undo of two hosts whose reply accepts one and lists no error is recorded `done` and offers no retry (shown against our own fakes only). The
+  (at least one agent affected). The Defender and Okta undos are judged by the status code only. **Open gap:** a rule may compare the reply with what was asked (`input`), but none of these three does yet, so an undo of two hosts whose reply accepts one and lists no error is recorded `done` and offers no retry (shown against our own fakes only). The same rule is also read on the first, forward call: see [undo and acceptance](packs.md#undo-and-acceptance). The
   [pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed) have the details. Check the target itself
   before you treat a rollback as complete.
 
