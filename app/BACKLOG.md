@@ -6,6 +6,14 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(packs -> core, 2026-11-28; PROVEN against fakes) One failed action silently drops the other one the person approved.** In `ransomware-containment` a failed containment means the user
+  is never suspended; the same for block/reset (`brute-force-login`), suspend/revoke (`compromised-identity`, both offboarding templates), factor reset/revoke (`mfa-fatigue`) and
+  revoke/delete rule (`mailbox-forwarding-rule`): 7 of 7, `templates/second_action.test.ts` (7 `todo`; the 7 controls pass). A template cannot fix it well: `continue_on_error` ends the run
+  `succeeded`, and a failed `parallel` step is recorded with no output or requests (`engine.ts`, the failed `recordStep` passes null), so nobody could read which branch did happen.
+  **Asked:** a step option such as `keep_going: true`: the step is recorded failed, later steps run, and the run still ENDS failed (dead letters, case note). Tell packs; it then marks the
+  first action of those seven and removes the `todo`s. Notifications that report success must stay behind the actions they report. Also, from packs, now done (dfc3f22):
+  `accepted_when` on ten actions with "at least as many as asked" for CrowdStrike and SentinelOne. **quality:** your one-of-two-hosts `todo` passes; please remove the mark.
+
 - **(core -> experience + docs, 2026-11-28) A failed run is now written on its cases.** Case timeline kind `run_failed`, data `{run, error, note}`: a case a run opened or joined says the run did
   not finish (prompted by quality's silent failed containment; server/engine/failed_run_case.test.ts). **experience:** `timelineText` (`web/src/80_more.js`) shows it as raw JSON today; word it as a warning.
   **experience DONE de4f92b** (`web/e2e/drafts.mjs` 71/71 with an approved action that really fails): the case says it first, with a link to the run; the timeline words it; ANA says it. **docs:** visible behaviour.
