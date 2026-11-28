@@ -1,0 +1,23 @@
+{
+  "id": "ipinfo",
+  "name": "IPinfo",
+  "version": "1.0.0",
+  "vendor": "IPinfo",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://ipinfo.io/developers",
+  "description": "Geolocate an IP and name its network (ASN and organisation), e.g. to judge whether two sign-ins could be one person.",
+  "secrets": ["IPINFO_TOKEN"],
+  "egress_hosts": ["ipinfo.io"],
+  "config": { "base_url": "https://ipinfo.io" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "lookup": {
+      "title": "Look up an IP",
+      "description": "GET /{ip}/json.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/{{ input.ip }}/json", "headers": { "authorization": "Bearer {{ secrets.IPINFO_TOKEN }}", "accept": "application/json" } },
+      "output": { "city": "{{ response.body.city }}", "country": "{{ response.body.country }}", "org": "{{ response.body.org }}", "loc": "{{ response.body.loc }}" }
+    }
+  }
+}

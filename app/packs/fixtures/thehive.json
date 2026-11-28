@@ -1,0 +1,8 @@
+{
+  "pack": "thehive",
+  "cases": [
+    { "action": "create_alert", "input": { "title": "Impossible travel: dana", "description": "Lisbon then Singapore in 40 minutes.", "source_ref": "run_123", "severity": 3, "tags": ["identity"] }, "response": { "status": 201, "body": { "_id": "~4096" } }, "expect": { "method": "POST", "url": "/api/v1/alert", "headers": { "authorization": "Bearer fake-thehive_api_key-0123456789" }, "body": { "type": "santo", "source": "santo", "sourceRef": "run_123", "title": "Impossible travel: dana", "description": "Lisbon then Singapore in 40 minutes.", "severity": 3, "tags": ["identity"] }, "output": { "id": "~4096" } } },
+    { "action": "comment_case", "input": { "case_id": "8192", "message": "Sessions revoked after approval." }, "response": { "status": 201, "body": { "_id": "~5000" } }, "expect": { "method": "POST", "url": "/api/v1/case/8192/comment", "body": { "message": "Sessions revoked after approval." }, "output": { "id": "~5000" } } },
+    { "action": "create_alert", "input": { "title": "x", "description": "y", "source_ref": "z", "severity": 5 }, "expect_error": "input_invalid" }
+  ]
+}

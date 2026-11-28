@@ -1,0 +1,91 @@
+{
+  "id": "twilio",
+  "name": "Twilio SMS",
+  "version": "1.0.0",
+  "vendor": "Twilio",
+  "category": "paging",
+  "verified": false,
+  "docs_url": "https://www.twilio.com/docs/messaging/api/message-resource",
+  "description": "Send an SMS through the Twilio Messages API (form-encoded body, HTTP basic auth with the account SID and auth token sealed as TWILIO_BASIC_B64). A text message leaves the company, so sending requires an approval; use PagerDuty or Opsgenie for unattended paging.",
+  "secrets": [
+    "TWILIO_BASIC_B64"
+  ],
+  "egress_hosts": [
+    "api.twilio.com"
+  ],
+  "config": {
+    "base_url": "https://api.twilio.com",
+    "account_sid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "from": "+15005550006"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "account_sid",
+      "from"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "account_sid": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 34,
+        "maxLength": 34
+      },
+      "from": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 20
+      }
+    }
+  },
+  "actions": {
+    "send_sms": {
+      "title": "Send an SMS",
+      "description": "POST /2010-04-01/Accounts/{AccountSid}/Messages.json with To, From, Body (form).",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "body"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 16
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1600
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/2010-04-01/Accounts/{{ config.account_sid }}/Messages.json",
+        "body_encoding": "form",
+        "headers": {
+          "authorization": "Basic {{ secrets.TWILIO_BASIC_B64 }}"
+        },
+        "body": {
+          "To": "{{ input.to }}",
+          "From": "{{ config.from }}",
+          "Body": "{{ input.body }}"
+        }
+      },
+      "output": {
+        "sid": "{{ response.body.sid }}",
+        "status": "{{ response.body.status }}"
+      }
+    }
+  }
+}

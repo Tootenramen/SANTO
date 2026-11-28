@@ -1,0 +1,69 @@
+{
+  "_comment": "SANTO lanes. Each id gets its own OTTO worker, handoff prompt and log dir. 'owns' is enforced by Tools/otto_guard_hook.py: a worker may edit a path only when no OTHER category owns it and it holds a checkout. The control plane (Tools/otto_*, .claude/**) is the orchestrator's: workers describe faults under FOR THE DIRECTOR in BACKLOG.md.",
+  "orchestrator": {
+    "agent": "otto-orchestrator",
+    "_comment": "Control plane. A worker that can edit the hooks, the driver or the lock script can switch off its own enforcement.",
+    "owns": ["Tools/otto_*", "Tools/OTTO_*", "Tools/otto_lock.sh", ".claude/**"]
+  },
+  "delegation": {
+    "_comment": "Bounded delegation (one level deep). Enable only after `python Tools/otto_selfcheck.py` is green on this registry.",
+    "enabled": false,
+    "allowed_agent_types": ["otto-scout", "otto-impl"],
+    "write_agent_types": ["otto-impl"],
+    "subagent_tools": ["Read", "Grep", "Glob", "Edit", "Write", "MultiEdit"],
+    "max_concurrent": 2
+  },
+  "shared": ["BACKLOG.md", "README.md"],
+  "paused_paths": [],
+  "categories": [
+    {
+      "id": "core",
+      "agent": "otto-core",
+      "label": "Core",
+      "focus": "The listener, event store, workflow engine, queue, packs (connector SDK), HTTP surface. Anything that moves an event from 'received' to 'done'.",
+      "owns": ["server/engine/**", "server/hooks/**", "server/store/**", "server/http/**", "server/app.ts", "server/main.ts", "server/packs/**", "scripts/**"]
+    },
+    {
+      "id": "ai",
+      "agent": "otto-ai",
+      "label": "AI",
+      "focus": "Bounded agents, providers, structured output, evals, prompt-injection defenses, cost tracking, AI-assisted authoring and explanation. Model output is untrusted data, always.",
+      "owns": ["server/ai/**"]
+    },
+    {
+      "id": "security",
+      "agent": "otto-security",
+      "label": "Security",
+      "focus": "Authn/z and RBAC, secrets, signatures, SSRF/egress control, audit chain and offline verification, rate limits, fuzzing, threat model. Deny by default.",
+      "owns": ["server/security/**", "docs/security/**"]
+    },
+    {
+      "id": "experience",
+      "agent": "otto-experience",
+      "label": "Experience",
+      "focus": "The operator console: workflow builder, case management, run explainers, onboarding and learning mode. Accessible (0 axe violations, light and dark), fast, no framework lock-in unless the backlog says so.",
+      "owns": ["web/**"]
+    },
+    {
+      "id": "quality",
+      "agent": "otto-quality",
+      "label": "Quality",
+      "focus": "Tests, fixtures, benchmarks, fuzzing harnesses, the verification command, fixing what verification finds.",
+      "owns": ["tests/**", "Tools/otto_verify*", "bench/**"]
+    },
+    {
+      "id": "docs",
+      "agent": "otto-docs",
+      "label": "Docs",
+      "focus": "Guides, tutorials, API reference, changelog. Docs that stay true; deletes what lies.",
+      "owns": ["docs/**"]
+    },
+    {
+      "id": "packs",
+      "agent": "otto-packs",
+      "label": "Packs and Parity",
+      "focus": "Capability parity AND BEYOND with the vendors in this category (Torq, Tines, Swimlane, 7AI, Prophet Security, Cortex XSOAR, Splunk SOAR). Research their PUBLIC docs and product pages (cite every source; mark the unverified), write the capability matrix, then build the equivalent as ORIGINAL packs, templates and features. Integration packs (ticketing, chat, email, EDR, IdP, cloud, threat intel, SIEM) are declarative DATA, not code. Copy no code, UI, branding or templates.",
+      "owns": ["packs/**", "templates/**", "docs/market/**"]
+    }
+  ]
+}

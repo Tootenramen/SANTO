@@ -1,0 +1,75 @@
+{
+  "pack": "snyk",
+  "cases": [
+    {
+      "action": "get_project",
+      "input": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "66666666-7777-4888-8999-aaaaaaaaaaaa"
+      },
+      "response": {
+        "body": {
+          "data": {
+            "attributes": {
+              "name": "acme/payments:package.json",
+              "type": "npm"
+            }
+          }
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/rest/orgs/11111111-2222-4333-8444-555555555555/projects/66666666-7777-4888-8999-aaaaaaaaaaaa?version=2024-10-15",
+        "headers": {
+          "authorization": "token fake-snyk_token-0123456789"
+        },
+        "output": {
+          "name": "acme/payments:package.json",
+          "type": "npm"
+        }
+      }
+    },
+    {
+      "action": "list_project_issues",
+      "input": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "66666666-7777-4888-8999-aaaaaaaaaaaa"
+      },
+      "response": {
+        "body": {
+          "data": [
+            {
+              "id": "i-1",
+              "attributes": {
+                "effective_severity_level": "high"
+              }
+            }
+          ],
+          "links": {}
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/rest/orgs/11111111-2222-4333-8444-555555555555/issues?version=2024-10-15&scan_item.id=66666666-7777-4888-8999-aaaaaaaaaaaa&scan_item.type=project&limit=100",
+        "output": {
+          "issues": [
+            {
+              "id": "i-1",
+              "attributes": {
+                "effective_severity_level": "high"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "list_project_issues",
+      "input": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "x&scan_item.type=org"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

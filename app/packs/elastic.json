@@ -1,0 +1,112 @@
+{
+  "id": "elastic",
+  "name": "Elasticsearch",
+  "version": "1.0.0",
+  "vendor": "Elastic",
+  "category": "siem",
+  "verified": false,
+  "docs_url": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-index",
+  "description": "Index a document into an Elasticsearch index and run a bounded query, with an API key. Defaults to Elastic Cloud hosts; override base_url and egress_hosts for self-managed clusters.",
+  "secrets": [
+    "ELASTIC_API_KEY"
+  ],
+  "egress_hosts": [
+    "*.elastic-cloud.com"
+  ],
+  "config": {
+    "base_url": "https://my-deployment.es.us-east-1.aws.elastic-cloud.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "index_document": {
+      "title": "Index a document",
+      "description": "POST /{index}/_doc.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "document"
+        ],
+        "properties": {
+          "index": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 100
+          },
+          "document": {
+            "type": "object"
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/{{ input.index }}/_doc",
+        "headers": {
+          "authorization": "ApiKey {{ secrets.ELASTIC_API_KEY }}"
+        },
+        "body": "{{ input.document }}"
+      },
+      "output": {
+        "id": "{{ response.body._id }}",
+        "result": "{{ response.body.result }}"
+      },
+      "ungated_reason": "Writes a record to your own SIEM or log store; append-only, informative."
+    },
+    "search": {
+      "title": "Search an index",
+      "description": "POST /{index}/_search with a query DSL object; size capped at 100.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "query"
+        ],
+        "properties": {
+          "index": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 100
+          },
+          "query": {
+            "type": "object"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/{{ input.index }}/_search",
+        "headers": {
+          "authorization": "ApiKey {{ secrets.ELASTIC_API_KEY }}"
+        },
+        "body": {
+          "query": "{{ input.query }}",
+          "size": "{{ default(input.size, 10) }}"
+        }
+      },
+      "output": {
+        "total": "{{ response.body.hits.total.value }}",
+        "hits": "{{ response.body.hits.hits }}"
+      },
+      "read_only": true
+    }
+  }
+}

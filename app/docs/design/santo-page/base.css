@@ -1,0 +1,24 @@
+/* Shared by all five mockups: the fixed jewel stage. Each page sets --bg, the jewel filter and its own layout. */
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+html,body { margin:0; background:var(--bg); }
+a { color:inherit; text-decoration:none; }
+
+#stage { position:fixed; inset:0; z-index:0; overflow:hidden; display:flex; align-items:center; justify-content:center; background:var(--bg); }
+#jewel { flex:none; width:min(100vw,177.78vh); aspect-ratio:16/9; height:auto; display:block; transform-origin:50% 50%; will-change:transform;
+  -webkit-mask-image:radial-gradient(ellipse closest-side at 50% 50%,#000 52%,rgba(0,0,0,.72) 68%,rgba(0,0,0,.35) 82%,rgba(0,0,0,.1) 93%,transparent 100%);
+  mask-image:radial-gradient(ellipse closest-side at 50% 50%,#000 52%,rgba(0,0,0,.72) 68%,rgba(0,0,0,.35) 82%,rgba(0,0,0,.1) 93%,transparent 100%); }
+#shade { position:absolute; inset:0; opacity:0; pointer-events:none; will-change:opacity; }
+main { position:relative; z-index:1; }
+
+.reveal span { transition:color .35s; }
+.rise { opacity:0; transform:translateY(26px); transition:opacity .8s ease, transform .8s ease; }
+.rise.in { opacity:1; transform:none; }
+
+.mock-note { position:fixed; left:14px; bottom:12px; z-index:50; font:11px/1.2 ui-monospace,Consolas,monospace; letter-spacing:.08em; opacity:.55; mix-blend-mode:difference; color:#fff; pointer-events:none; }
+.mock-nav { position:fixed; right:14px; bottom:10px; z-index:50; display:flex; gap:6px; mix-blend-mode:difference; }
+.mock-nav a { font:11px/1 ui-monospace,Consolas,monospace; color:#fff; border:1px solid rgba(255,255,255,.55); padding:6px 8px; border-radius:4px; }
+.mock-nav a.on { background:#fff; color:#000; }
+
+@media (max-width:768px) { #jewel { width:170vw; } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .rise { opacity:1; transform:none; } }

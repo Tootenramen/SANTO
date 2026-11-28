@@ -1,0 +1,172 @@
+// A small, deterministic expression language for workflow conditions and {{ templates }}.
+// No eval, no function definitions, no loops, no prototype access. Paths read only OWN properties of the scope.
+// Evaluation records which step outputs were referenced (`refs`) so the engine can enforce taint rules.
+
+export class ExprError extends Error {}
+
+type Tok = { k: "num" | "str" | "id" | "op" | "p"; v: string };
+const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+const MAX_EXPR = 500;
+// Coercions never call a value's own toString/valueOf: event JSON like {"toString":1} must not be able to throw.
+const toS = (x: unknown): string => (typeof x === "string" ? x : x !== null && typeof x === "object" ? (JSON.stringify(x) ?? "") : String(x ?? ""));
+/**
+ * Relational operators compare only number/number, string/string, or a number with a numeric string (as numbers, which
+ * is what JS does). Anything else (objects, arrays, null, booleans) is simply false: no JS coercion, which an event body
+ * like {"valueOf":1} could otherwise turn into a TypeError.
+ */
+const ordered = (l: unknown, r: unknown): boolean => {
+  const k = (v: unknown) => (typeof v === "number" ? "n" : typeof v === "string" ? (v.trim() !== "" && Number.isFinite(Number(v)) ? "ns" : "s") : "x");
+  const a = k(l), b = k(r);
+  return a !== "x" && b !== "x" && (a === b || (a !== "s" && b !== "s") || (a === "ns" && b === "s") || (a === "s" && b === "ns"));
+};
+const toN = (x: unknown): number => (typeof x === "string" || typeof x === "number" || typeof x === "boolean" ? Number(x) : NaN);
+const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
+  len: (x) => (typeof x === "string" || Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : 0),
+  lower: (x) => toS(x).toLowerCase(),
+  upper: (x) => toS(x).toUpperCase(),
+  str: (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? ""),
+  num: (x) => toN(x),
+  exists: (x) => x !== undefined && x !== null,
+  startswith: (a, b) => toS(a).startsWith(toS(b)),
+  endswith: (a, b) => toS(a).endsWith(toS(b)),
+  default: (a, b) => (a === undefined || a === null || a === "" ? b : a),
+  urlencode: (x) => encodeURIComponent(toS(x).toWellFormed()), // a lone surrogate would throw URIError
+};
+
+function lex(s: string): Tok[] {
+  if (s.length > MAX_EXPR) throw new ExprError("expression too long");
+  const out: Tok[] = [];
+  for (let i = 0; i < s.length;) {
+    const c = s[i]!;
+    if (/\s/.test(c)) { i++; continue; }
+    if (/[0-9]/.test(c)) { let j = i; while (j < s.length && /[0-9.]/.test(s[j]!)) j++; out.push({ k: "num", v: s.slice(i, j) }); i = j; continue; }
+    if (/[A-Za-z_]/.test(c)) { let j = i; while (j < s.length && /[A-Za-z0-9_-]/.test(s[j]!)) j++; out.push({ k: "id", v: s.slice(i, j) }); i = j; continue; }
+    if (c === "'" || c === '"') {
+      let j = i + 1, v = "";
+      while (j < s.length && s[j] !== c) { if (s[j] === "\\" && j + 1 < s.length) j++; v += s[j]; j++; }
+      if (j >= s.length) throw new ExprError("unterminated string");
+      out.push({ k: "str", v }); i = j + 1; continue;
+    }
+    const two = s.slice(i, i + 2);
+    if (["&&", "||", "==", "!=", "<=", ">="].includes(two)) { out.push({ k: "op", v: two }); i += 2; continue; }
+    if ("<>!".includes(c)) { out.push({ k: "op", v: c }); i++; continue; }
+    if ("()[].,".includes(c)) { out.push({ k: "p", v: c }); i++; continue; }
+    throw new ExprError(`unexpected character ${JSON.stringify(c)}`);
+  }
+  return out;
+}
+
+export type Scope = Record<string, unknown>;
+export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string };
+
+class P {
+  t: Tok[]; i = 0; c: Ctx;
+  constructor(t: Tok[], c: Ctx) { this.t = t; this.c = c; }
+  is(k: Tok["k"], v?: string) { const x = this.t[this.i]; return !!x && x.k === k && (v === undefined || x.v === v); }
+  eat(k: Tok["k"], v?: string) { if (!this.is(k, v)) throw new ExprError(`expected ${v ?? k}`); return this.t[this.i++]!; }
+  or(): unknown { let l = this.and(); while (this.is("op", "||")) { this.i++; const r = this.and(); l = !!l || !!r; } return l; }
+  and(): unknown { let l = this.not(); while (this.is("op", "&&")) { this.i++; const r = this.not(); l = !!l && !!r; } return l; }
+  not(): unknown { if (this.is("op", "!")) { this.i++; return !this.not(); } return this.cmp(); }
+  cmp(): unknown {
+    const l = this.prim();
+    const x = this.t[this.i];
+    const isOp = x && ((x.k === "op" && ["==", "!=", "<", "<=", ">", ">="].includes(x.v)) || (x.k === "id" && (x.v === "in" || x.v === "contains")));
+    if (!isOp) return l;
+    this.i++;
+    const r = this.prim();
+    switch (x!.v) {
+      // A missing field equals null (as exists() and default() already treat it): `event.body.alert != null` must not be
+      // true for an event with no alert, or a trigger written that way fires on everything.
+      case "==": return (l ?? null) === (r ?? null);
+      case "!=": return (l ?? null) !== (r ?? null);
+      case "<": return ordered(l, r) && (l as number) < (r as number);
+      case "<=": return ordered(l, r) && (l as number) <= (r as number);
+      case ">": return ordered(l, r) && (l as number) > (r as number);
+      case ">=": return ordered(l, r) && (l as number) >= (r as number);
+      case "in": return Array.isArray(r) ? r.includes(l) : typeof r === "string" ? r.includes(toS(l)) : false;
+      default: return Array.isArray(l) ? l.includes(r) : typeof l === "string" ? l.includes(toS(r)) : false;
+    }
+  }
+  prim(): unknown {
+    const x = this.t[this.i];
+    if (!x) throw new ExprError("unexpected end");
+    if (x.k === "num") { this.i++; return Number(x.v); }
+    if (x.k === "str") { this.i++; return x.v; }
+    if (x.k === "p" && x.v === "(") { this.i++; const v = this.or(); this.eat("p", ")"); return v; }
+    if (x.k === "id") {
+      this.i++;
+      if (x.v === "true") return true;
+      if (x.v === "false") return false;
+      if (x.v === "null") return null;
+      if (this.is("p", "(")) {
+        this.i++;
+        const args: unknown[] = [];
+        while (!this.is("p", ")")) { args.push(this.or()); if (this.is("p", ",")) this.i++; else break; }
+        this.eat("p", ")");
+        const f = Object.hasOwn(FUNCS, x.v) ? FUNCS[x.v] : undefined;
+        if (!f) throw new ExprError(`unknown function ${x.v}`);
+        try { return f(...args); } catch (e) { throw new ExprError(`${x.v}: ${(e as Error).message}`); } // contract: only ExprError escapes
+      }
+      return this.path(x.v);
+    }
+    throw new ExprError(`unexpected token ${x.v}`);
+  }
+  path(root: string): unknown {
+    const keys: string[] = [root];
+    while (this.is("p", ".") || this.is("p", "[")) {
+      if (this.is("p", ".")) { this.i++; keys.push(this.eat("id").v); }
+      else { this.i++; const k = this.t[this.i++]; if (!k || (k.k !== "num" && k.k !== "str")) throw new ExprError("bad index"); keys.push(k.v); this.eat("p", "]"); }
+    }
+    if (keys.some((k) => FORBIDDEN.has(k))) throw new ExprError("forbidden key");
+    if (keys[0] === "steps" && keys[1]) this.c.refs.add(keys[1]);
+    if (keys[0] === "vars" && keys[1]) this.c.refs.add(`vars.${keys[1]}`); // step ids cannot contain ".", so no collision
+    if ((keys[0] === "steps" || keys[0] === "vars") && !keys[1]) this.c.refs.add("*"); // the whole map depends on everything in it
+    if (keys[0] === "secrets") {
+      if (!this.c.secretsOk) throw new ExprError("secrets are only available in http steps");
+      if (!keys[1] || !this.c.onSecret) throw new ExprError("unknown secret");
+      return this.c.onSecret(keys[1]);
+    }
+    let cur: unknown = Object.hasOwn(this.c.scope, keys[0]!) ? this.c.scope[keys[0]!] : undefined;
+    for (const k of keys.slice(1)) {
+      if (cur === null || cur === undefined) return undefined;
+      if (Array.isArray(cur)) { cur = /^\d+$/.test(k) ? cur[Number(k)] : k === "length" ? cur.length : undefined; continue; }
+      if (typeof cur === "object" && Object.hasOwn(cur as object, k)) cur = (cur as Record<string, unknown>)[k];
+      else return undefined;
+    }
+    return cur;
+  }
+}
+
+export function evalExpr(src: string, ctx: Ctx): unknown {
+  const p = new P(lex(src), ctx);
+  const v = p.or();
+  if (p.i !== p.t.length) throw new ExprError("trailing tokens");
+  return v;
+}
+
+export function checkExpr(src: string): void { evalExpr(src, { scope: {}, refs: new Set(), secretsOk: true, onSecret: () => "" }); }
+
+const TPL = /\{\{([^{}]*)\}\}/g;
+const MAX_OUT = 1_000_000;
+
+/** Resolve {{ }} in any JSON value. A string that is exactly one template keeps the expression's type. */
+export function resolve(v: unknown, ctx: Ctx, depth = 0): unknown {
+  if (depth > 12) throw new ExprError("template nesting too deep");
+  if (typeof v === "string") {
+    const one = /^\s*\{\{([^{}]*)\}\}\s*$/.exec(v);
+    if (one) return evalExpr(one[1]!, ctx);
+    const out = v.replace(TPL, (_m, e: string) => { const r = evalExpr(e, ctx); return r === undefined || r === null ? "" : typeof r === "string" ? r : JSON.stringify(r); });
+    if (out.length > MAX_OUT) throw new ExprError("template output too large");
+    return out;
+  }
+  if (Array.isArray(v)) return v.map((x) => resolve(x, ctx, depth + 1));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x, ctx, depth + 1)]));
+  return v;
+}
+
+export function checkTemplates(v: unknown, depth = 0): void {
+  if (depth > 12) throw new ExprError("too deep");
+  if (typeof v === "string") { for (const m of v.matchAll(TPL)) checkExpr(m[1]!); return; }
+  if (Array.isArray(v)) v.forEach((x) => checkTemplates(x, depth + 1));
+  else if (v && typeof v === "object") Object.values(v).forEach((x) => checkTemplates(x, depth + 1));
+}

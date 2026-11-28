@@ -1,0 +1,39 @@
+{
+  "_comment": "Copy to <data dir>/config.json (default %LOCALAPPDATA%\\OttoMissionControl\\<project>\\config.json). Every key is optional (port defaults to a stable 4720-4799 per project; set it here to pin it): the defaults work for a project deployed by otto_init.ps1. The project root is found from this folder's location or OTTO_ROOT.",
+  "port": 4731,
+  "host": "127.0.0.1",
+  "timezone": "system",
+  "theme": "light",
+  "density": "comfortable",
+  "skin": "none",
+  "demo": false,
+  "disabledSources": [],
+  "actions": {
+    "agentName": "mission-control",
+    "inboxFile": "docs/DECISIONS_INBOX.md",
+    "bash": "C:\\Program Files\\Git\\bin\\bash.exe"
+  },
+  "project": {
+    "name": "my-project",
+    "frozenArchives": [],
+    "authorityDocs": ["CLAUDE.md", "00_RULES.md", "BACKLOG.md", "00_BIBLE.md", "KNOWLEDGE.md", "AGENTS.md"],
+    "archiveDir": "docs/archive",
+    "watch": ["src", "lib", "app", "packages", "tests", "docs", "Tools", "scripts", "config"],
+    "exclude": ["**/node_modules/", "**/dist/", "**/build/", "**/.git/", "**/__pycache__/", "**/.venv/", ".otto_locks/", "**/Saved/", "**/*.tmp", "**/*~"],
+    "vendorPrefixes": ["vendor", "third_party"],
+    "workstreams": [
+      { "match": "Tools/otto_", "workstream": "Automation" },
+      { "match": "tests", "workstream": "Tests" },
+      { "match": "docs", "workstream": "Docs" }
+    ]
+  },
+  "evidence": { "simulateUnmounted": false, "hashMaxBytes": 268435456 },
+  "claude": { "sessionMode": "summary", "relevanceKeywords": ["my-project"], "maxExcerpt": 600 },
+  "system": { "diskStopGb": 40, "lockStaleMin": 90 },
+  "ai": { "provider": "none", "claudeCommand": "claude", "model": "", "maxUsdPerRequest": 0.25, "dailyUsdBudget": 2, "maxContextChars": 24000, "requirePreview": true },
+  "notifications": {
+    "enabled": false, "desktop": true, "quietStart": "23:00", "quietEnd": "07:00", "digest": false, "ntfyTopicUrl": "",
+    "kinds": { "nightlyRed": true, "decision": true, "agentStopped": true, "diskLow": true, "staleLock": true }
+  },
+  "retention": { "thumbnailsMaxMb": 512, "backupsKeep": 10 }
+}

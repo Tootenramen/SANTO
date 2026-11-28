@@ -1,0 +1,65 @@
+{
+  "pack": "duo",
+  "cases": [
+    {
+      "action": "get_user",
+      "input": {
+        "username": "kim@example.com"
+      },
+      "response": {
+        "body": {
+          "stat": "OK",
+          "response": [
+            {
+              "user_id": "DU3RP9I2WOC59VZX672N",
+              "username": "kim@example.com",
+              "status": "active"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/admin/v1/users?username=kim%40example.com",
+        "output": {
+          "users": [
+            {
+              "user_id": "DU3RP9I2WOC59VZX672N",
+              "username": "kim@example.com",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "lock_out_user",
+      "input": {
+        "user_id": "DU3RP9I2WOC59VZX672N"
+      },
+      "response": {
+        "body": {
+          "stat": "OK",
+          "response": {
+            "status": "locked out"
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/admin/v1/users/DU3RP9I2WOC59VZX672N",
+        "body": "status=locked+out",
+        "output": {
+          "status": "locked out"
+        }
+      }
+    },
+    {
+      "action": "lock_out_user",
+      "input": {
+        "user_id": "DU3RP9I2/../../admin"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

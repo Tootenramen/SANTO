@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SANTO - round 3 inspired by 1</title>
+<style>
+@font-face{font-family:Inter;font-weight:300 400;src:url(../../../web/fonts/inter-400.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500;src:url(../../../web/fonts/inter-500.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;src:url(../../../web/fonts/inter-600.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:700 800;src:url(../../../web/fonts/inter-700.woff2) format("woff2")}
+:root{--gold:#e6cba8;--muted:#cbd5e1;--edge:rgba(255,255,255,.11);--glass:rgba(40,43,52,.42)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#070707;color:#fff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit;color:inherit;text-decoration:none;cursor:pointer;background:none;border:0}
+#sky{position:fixed;inset:0;transition:background .5s}
+#jewel{position:fixed;aspect-ratio:16/9;mix-blend-mode:screen;filter:contrast(2.5) brightness(1.05);pointer-events:none;transform:translate(-50%,-50%);transition:left .9s cubic-bezier(.22,1,.36,1),top .9s cubic-bezier(.22,1,.36,1),width .9s cubic-bezier(.22,1,.36,1),opacity .6s;-webkit-mask-image:radial-gradient(ellipse closest-side,#000 52%,rgba(0,0,0,.6) 72%,transparent);mask-image:radial-gradient(ellipse closest-side,#000 52%,rgba(0,0,0,.6) 72%,transparent)}
+#wave{position:fixed;left:0;bottom:0;width:100%;height:46vh;pointer-events:none;transition:height .6s,opacity .6s}
+#ui{position:fixed;inset:0;z-index:5}
+.glass{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(26px) saturate(1.7);-webkit-backdrop-filter:blur(26px) saturate(1.7);box-shadow:0 18px 50px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08)}
+nav.top{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:28px 64px;z-index:20}
+.mark{font-size:20px;font-weight:700;letter-spacing:.26em}
+.links{display:flex;gap:40px;font-size:14px;font-weight:500;color:#d1d5db;position:absolute;left:50%;transform:translateX(-50%)}
+.links a{position:relative;transition:color .2s}.links a:hover,.links a.on{color:#fff}
+.links a.on::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;background:#fff}
+.cta{display:inline-flex;align-items:center;gap:12px;padding:10px 24px;border-radius:999px;font-size:14px;font-weight:500;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,0,0,.3);transition:.25s}
+.cta:hover{transform:translateY(-2px) scale(1.02);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;color:var(--gold);font-size:12px;font-weight:500;background:rgba(15,23,42,.35);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px);box-shadow:0 8px 32px rgba(0,0,0,.22);margin-bottom:12px}
+h1{font-weight:600;letter-spacing:-.04em;line-height:1.12;margin-bottom:12px}
+.sub{font-weight:300;color:var(--muted);line-height:1.65;font-size:15px;margin-bottom:30px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:12px;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:500;transition:.22s}
+.btn.pri{background:#fff;color:#111}.btn.pri:hover{background:var(--gold)}.btn.pri i{font-style:normal;transition:transform .22s}.btn.pri:hover i{transform:translateX(4px)}
+.btn.sec{border:1px solid rgba(255,255,255,.35);background:rgba(10,12,18,.18);backdrop-filter:blur(6px)}.btn.sec:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.wavecolor{font-style:normal;color:transparent;background:linear-gradient(100deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee,#3b6bff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;animation:hue 7s linear infinite}
+@keyframes hue{to{background-position:-300% 0}}
+/* dock */
+.dock{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:6px;padding:10px 12px 8px;border-radius:28px;z-index:25}
+.dock a{--s:1;position:relative;width:76px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:#cbd2dc}
+.dock svg{width:46px;height:46px;padding:12px;border-radius:28%;background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04));border:1px solid var(--edge);fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transform:scale(var(--s));transform-origin:50% 100%;transition:transform .12s ease-out}
+.dock a.on{color:#fff}.dock a.on svg{background:#fff;stroke:#15161a}
+.dock em{position:absolute;top:-5px;right:10px;font-style:normal;font-size:11px;font-weight:700;background:#ff5d6c;color:#fff;border-radius:99px;padding:1px 6px}
+/* rows */
+.list{border-radius:24px;overflow:hidden;text-align:left}
+.item{display:grid;grid-template-columns:10px 1fr auto;gap:14px;align-items:center;padding:16px 22px;transition:background .2s}.item+.item{border-top:1px solid var(--edge)}.item:hover{background:rgba(255,255,255,.06)}
+.item s{width:9px;height:9px;border-radius:50%;background:#ff8f98;text-decoration:none}.item s.a{background:#ffc66b}
+.item b{display:block;font-size:15px;font-weight:600;letter-spacing:-.01em}.item span{font-size:13px;color:#b9c1cd}
+.item a{font-size:13px;font-weight:600;color:var(--gold)}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin:0 6px 10px;font-size:15px;font-weight:600}.head a{font-size:13px;color:var(--gold)}
+.fine{font-size:11.5px;color:#8d96a3;margin:10px 6px 0}
+.page{position:absolute;inset:0;display:none;animation:in .6s cubic-bezier(.22,1,.36,1) both}
+.page.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* 1 Tide */
+.v1 .hero{position:absolute;left:64px;top:44%;transform:translateY(-50%);max-width:640px}
+.v1 h1{font-size:clamp(34px,4.6vw,68px)}
+/* 2 Halo */
+.v2 .hero{position:absolute;left:0;right:0;top:44%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 24px}
+.v2 h1{font-size:clamp(30px,3.6vw,52px);max-width:900px}.v2 .row{justify-content:center}.v2 .sub{margin-bottom:24px}
+/* 3 Command */
+.v3 .hero{position:absolute;left:clamp(20px,8vw,150px);top:104px;width:min(660px,calc(100% - 40px))}
+.v3 h1{font-size:clamp(32px,3.8vw,54px)}.v3 .sub{margin-bottom:18px}.v3 .list{margin-top:26px}
+/* 4 Prism */
+.v4 .card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100% - 32px));border-radius:32px;padding:44px 40px 36px;text-align:center;--glass:rgba(24,27,36,.34)}
+.v4 h1{font-size:clamp(30px,3.6vw,50px)}.v4 .row{justify-content:center}
+.v4 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:32px;border-top:1px solid var(--edge);padding-top:22px}.v4 .stats b{display:block;font-size:30px;font-weight:600;letter-spacing:-.03em}.v4 .stats span{font-size:12.5px;color:#aeb6c2}
+/* 5 Pearl */
+.v5 .hero{position:absolute;left:64px;bottom:150px;max-width:520px}.v5 h1{font-size:clamp(30px,3.4vw,48px)}
+.v5 .side{position:absolute;right:40px;top:104px;width:min(420px,calc(100% - 80px))}
+#pick{position:fixed;z-index:60;right:16px;bottom:16px;display:flex;gap:4px;padding:6px;border-radius:999px}
+#pick button{width:32px;height:32px;border-radius:50%;font-size:13px;font-weight:600;color:#cbd2dc}#pick button.on{background:var(--gold);color:#17130c}
+#name{position:fixed;z-index:60;left:18px;bottom:20px;font-size:12px;color:#aeb6c2;letter-spacing:.04em}
+@media(max-width:900px){.links{display:none}nav.top{padding:22px 20px}.v1 .hero,.v5 .hero{left:20px;right:20px}.v1 .hero{top:62%}.v5 .side{display:none}.v5 .hero{bottom:170px}.dock{gap:0;padding:8px 4px 6px;width:calc(100% - 16px);justify-content:space-between}.dock a{width:auto;min-width:52px;font-size:10px}.dock svg{width:40px;height:40px;padding:10px}#pick{bottom:auto;top:74px}#name{display:none}.v3 .item a{display:none}}
+
+/* ---------- merges of 1 (Tide) and 5 (Black Pearl) ---------- */
+.page .hero{position:absolute;left:64px;top:46%;transform:translateY(-50%);max-width:560px}
+.page .hero h1{font-size:clamp(34px,4vw,62px)}
+.page .side{position:absolute;width:min(420px,calc(100% - 80px))}
+.m1 .side{right:40px;bottom:124px}
+.m2 .hero{max-width:430px;left:56px}.m2 .hero h1{font-size:clamp(32px,3.1vw,48px)}.m2 .side{right:32px;top:50%;transform:translateY(-50%);width:min(370px,28vw)}
+.m3 .hero{top:96px;transform:none;max-width:540px}.m3 .hero h1{font-size:clamp(32px,3.4vw,52px)}.m3 .hero .sub{margin-bottom:18px}.m3 .inline{margin-top:24px}.m3 .inline .item{padding:12px 18px}
+.m4 .side{right:48px;top:50%;transform:translateY(-50%);width:min(500px,38vw);--glass:rgba(16,18,25,.30)}.m4 .side .item{padding:20px 24px}
+.m5 .hero{top:48%}.m5 .hero h1{font-size:clamp(40px,5.2vw,82px)}.m5 .side{right:36px;bottom:112px;width:min(400px,calc(100% - 80px))}
+@media(max-width:900px){.page .hero{left:20px;right:20px;top:60%;transform:translateY(-50%)}.m3 .hero{top:90px;transform:none}.page .side{display:none}}
+
+/* ---------- round 3: #1 untouched; 2-5 are new directions grown from it ---------- */
+.mid{position:absolute;left:50%;transform:translateX(-50%);text-align:center;width:min(1100px,calc(100% - 40px))}
+.mid .row{justify-content:center}
+.card3{border-radius:24px;padding:20px 22px;text-align:left}
+.tag{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#ffb0b6;font-weight:600;margin-bottom:10px}.tag::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.tag.a{color:#ffcf7d}
+.card3 b{display:block;font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.35}.card3 p{font-size:13px;color:#b9c1cd;margin-top:6px;line-height:1.55}.card3 .go{display:inline-block;margin-top:14px;font-size:13px;font-weight:600;color:var(--gold)}
+
+/* 2 Orbit: the jewel is the center of everything, work orbits it */
+.o2 .t{top:92px}.o2 h1{font-size:clamp(32px,3.6vw,56px);margin-bottom:6px}.o2 .sub{margin:0}
+.o2 .l,.o2 .r{position:absolute;top:47%;width:min(300px,24vw);transform:translateY(-50%);display:flex;flex-direction:column;gap:18px}.o2 .l{left:48px}.o2 .r{right:48px}
+.o2 .l .card3:last-child{margin-left:34px}.o2 .r .card3:last-child{margin-right:34px}
+.o2 .b{bottom:132px}
+
+/* 3 Focus: a slim queue on the left, one decision open beside the jewel */
+.f3 .queue{position:absolute;left:28px;top:94px;bottom:118px;width:min(360px,30vw);border-radius:28px;padding:20px 12px;overflow:hidden}
+.f3 .queue h2{font-size:22px;font-weight:600;letter-spacing:-.03em;margin:0 10px 14px}.f3 .q{display:block;padding:14px;border-radius:18px;margin-bottom:6px}.f3 .q b{display:block;font-size:14px;font-weight:600;line-height:1.35}.f3 .q span{font-size:12px;color:#aab3c0}.f3 .q.on{background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}.f3 .q:hover{background:rgba(255,255,255,.07)}
+.f3 .detail{position:absolute;left:calc(min(360px,30vw) + 68px);bottom:122px;width:min(540px,38vw)}
+.f3 .detail h1{font-size:clamp(28px,2.8vw,42px)}.f3 .detail .sub{margin-bottom:20px}.f3 .why{border-radius:22px;padding:6px 20px;margin-bottom:20px}.f3 .why div{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:12px 0;font-size:13.5px}.f3 .why div+div{border-top:1px solid var(--edge)}.f3 .why span{color:#98a2b0}
+
+/* 4 Horizon: the jewel rises out of the wave like a sun */
+.h4 .t{top:90px}.h4 h1{font-size:clamp(44px,6.4vw,108px);letter-spacing:-.055em;line-height:1;margin:6px 0 14px}.h4 .sub{margin-bottom:20px}
+.h4 .strip{position:absolute;left:50%;transform:translateX(-50%);bottom:122px;width:min(1180px,calc(100% - 40px));display:grid;grid-template-columns:repeat(3,1fr);border-radius:26px;--glass:rgba(20,23,32,.38)}.h4 .strip .card3+.card3{border-left:1px solid var(--edge)}
+
+/* 5 Mosaic: glass tiles of different sizes around an unframed jewel */
+.g5 .grid{position:absolute;inset:92px 32px 122px;display:grid;grid-template-columns:1.25fr .8fr .8fr 1.15fr;grid-template-rows:1fr auto auto;gap:14px}
+.g5 .intro{grid-column:1/3;grid-row:1;align-self:center;padding-left:28px}.g5 .intro h1{font-size:clamp(34px,4.2vw,66px)}.g5 .intro .sub{margin-bottom:20px}
+.g5 .top1{grid-column:1/2;grid-row:2/4}.g5 .top1 b{font-size:21px}
+.g5 .n1{grid-column:2;grid-row:2}.g5 .n2{grid-column:3;grid-row:2}.g5 .n1 b,.g5 .n2 b{font-size:38px;font-weight:600;letter-spacing:-.04em;line-height:1}
+.g5 .wide{grid-column:2/4;grid-row:3}.g5 .last{grid-column:4;grid-row:3}
+
+@media(max-width:900px){.o2 .l,.o2 .r,.f3 .queue,.g5 .top1,.g5 .n1,.g5 .n2,.g5 .wide,.g5 .last,.h4 .strip .card3+.card3{display:none}.f3 .detail{left:20px;right:20px;width:auto}.h4 .strip{grid-template-columns:1fr}.g5 .grid{display:block;inset:auto 20px 130px}.g5 .intro{padding:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="sky"></div>
+<video id="jewel" src="../santo-page/assets/jewel.mp4" poster="../santo-page/assets/poster.jpg" autoplay muted loop playsinline></video>
+<canvas id="wave" aria-hidden="true"></canvas>
+<div id="ui"></div>
+<div id="name"></div>
+<div id="pick" class="glass" role="group" aria-label="Choose a version"></div>
+<script>
+const ICON={home:'M3 11l9-8 9 8M5 10v10h14V10',ok:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5',case:'M4 8h16v11H4zM9 8V5h6v3',auto:'M5 5h5v5H5zM14 14h5v5h-5zM10 7.5h6.5V14',trust:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',more:'M4 7h16M4 12h16M4 17h16'};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+const dock=`<div class="dock glass">${[['home','Home'],['ok','Approvals'],['case','Cases'],['auto','Automations'],['trust','Trust'],['more','More']].map(([k,l],i)=>`<a class="${i?'':'on'}">${svg(k)}${l}${i===1?'<em>2</em>':''}</a>`).join('')}</div>`;
+const topNav=(links=true)=>`<nav class="top"><span class="mark">SANTO</span>${links?'<div class="links"><a class="on">Home</a><a>Approvals</a><a>Cases</a><a>Automations</a><a>Trust</a></div>':''}<a class="cta">Connect a tool <span>→</span></a></nav>`;
+const badge='<span class="badge">✦ The patron saint of security</span>';
+const buttons=(a,b)=>`<div class="row"><a class="btn pri">${a} <i>→</i></a><a class="btn sec">${b}</a></div>`;
+const rows=[['','Ransomware activity on FIN-LT-07','Malicious · critical · 2 minutes ago'],['','Shadow copies deleted on a file server','Malicious · critical · 11 minutes ago'],['a','Encoded PowerShell from a macro','Suspicious · critical · has a case']];
+const list=n=>`<div class="list glass">${rows.slice(0,n).map(([c,t,s])=>`<div class="item"><s class="${c}"></s><div><b>${t}</b><span>${s}</span></div><a>Read</a></div>`).join('')}</div>`;
+const needs=n=>`<div class="head"><span>Needs you first</span><a>Whole briefing</a></div>${list(n)}<p class="fine">Sample data.</p>`;
+/* jewel: x,y in %, width in vw, opacity. wave: height in vh, strength */
+const card=(i,extra='')=>{const [c,t,m]=rows[i];return `<div class="card3 glass ${extra}"><span class="tag ${c}">${c?'Suspicious':'Malicious'}</span><b>${t}</b><p>${m}</p><a class="go">Read the answer →</a></div>`};
+const stat=(n,l,cls)=>`<div class="card3 glass ${cls}"><b>${n}</b><p>${l}</p></div>`;
+const note=(t,l,cls)=>`<div class="card3 glass ${cls}"><b>${t}</b><p>${l}</p></div>`;
+const SKY='linear-gradient(115deg,#070707 35%,#1a1f2a 75%,#2c3341)',MID='radial-gradient(70% 80% at 50% 44%,#252c3a,#0f1219 60%,#070707)';
+const V=[
+ {name:'1 · Your pick (old C)',cls:'m3',sky:SKY,jewel:[73,44,76,1],wave:36,mobile:[72,16,140,.4],html:topNav()+`<div class="hero">${badge}<h1>19 events need you.</h1><p class="sub">The most urgent are first.</p>${buttons('Review approvals','Read the briefing')}<div class="inline">${needs(3)}</div></div>`+dock},
+ {name:'2 · Orbit: the work circles the jewel',cls:'o2',sky:MID,jewel:[50,49,58,1],wave:36,mobile:[50,42,180,1],html:topNav()+`<div class="mid t"><h1>19 events need you.</h1><p class="sub">The most urgent are first. Sample data.</p></div><div class="l">${card(0)}${card(1)}</div><div class="r">${card(2)}<div class="card3 glass"><span class="tag a">Your decision</span><b>Isolate the host?</b><p>Nothing runs until you approve.</p><a class="go">Review →</a></div></div><div class="mid b">${buttons('Review approvals','Read the briefing')}</div>`+dock},
+ {name:'3 · Focus: a queue, and one thing open',cls:'f3',sky:SKY,jewel:[74,38,66,1],wave:40,mobile:[50,29,185,1],html:topNav()+`<div class="queue glass"><h2>19 need you</h2>${[...rows,['a','Impossible travel on an admin account','Suspicious · high'],['a','New public IP exposed','Suspicious · medium']].map(([c,t,m],i)=>`<a class="q ${i?'':'on'}"><b>${t}</b><span>${m}</span></a>`).join('')}</div><div class="detail">${badge}<h1>Ransomware activity on FIN-LT-07</h1><p class="sub">Isolate this laptop before it spreads. Sample data.</p><div class="why glass"><div><span>What</span>Files are being encrypted</div><div><span>Also</span>Command-and-control traffic</div><div><span>If you approve</span>The host is cut off the network. Nothing has run yet.</div></div>${buttons('Review and approve','Read the answer')}</div>`+dock},
+ {name:'4 · Horizon: the jewel rises from the wave',cls:'h4',sky:'linear-gradient(#070707 25%,#161b26 62%,#3a4354)',jewel:[50,62,62,1],wave:52,mobile:[50,52,185,1],html:topNav()+`<div class="mid t">${badge}<h1>19 events need you.</h1>${buttons('Review approvals','Read the briefing')}</div><div class="strip glass">${[0,1,2].map(i=>`<div class="card3"><span class="tag ${rows[i][0]}">${rows[i][0]?'Suspicious':'Malicious'}</span><b>${rows[i][1]}</b><p>${rows[i][2]}</p></div>`).join('')}</div>`+dock},
+ {name:'5 · Mosaic: glass tiles around the jewel',cls:'g5',sky:SKY,jewel:[76,40,62,1],wave:40,mobile:[50,29,185,1],html:topNav()+`<div class="grid"><div class="intro">${badge}<h1>19 events<br>need you.</h1><p class="sub">The most urgent is first. Sample data.</p>${buttons('Review approvals','Read the briefing')}</div>${card(0,'top1')}${stat(2,'decisions waiting','n1')}${stat(7,'open cases','n2')}${note(rows[1][1],rows[1][2],'wide')}${note(rows[2][1],rows[2][2],'last')}</div>`+dock},
+];
+const ui=document.getElementById('ui'),jewel=document.getElementById('jewel'),sky=document.getElementById('sky'),cv=document.getElementById('wave'),pick=document.getElementById('pick');
+let cur=0;
+function show(i){cur=i;const v=V[i],m=innerWidth<900,[x,y,w,o]=m?v.mobile:v.jewel;ui.innerHTML=`<div class="page on ${v.cls}">${v.html}</div>`;sky.style.background=v.sky;Object.assign(jewel.style,{left:x+'%',top:y+'%',width:w+'vw',opacity:o});cv.style.height=v.wave+'vh';document.getElementById('name').textContent=v.name;[...pick.children].forEach((b,k)=>b.classList.toggle('on',k===i));if(location.hash!=='#'+(i+1))history.replaceState(null,'','#'+(i+1));swell();size();}
+V.forEach((v,i)=>{const b=document.createElement('button');b.textContent=i+1;b.title=v.name;b.onclick=()=>show(i);pick.append(b)});
+function swell(){const d=ui.querySelector('.dock');if(!d||!matchMedia('(hover:hover)').matches)return;d.onpointermove=e=>d.querySelectorAll('a').forEach(a=>{const r=a.getBoundingClientRect(),t=Math.max(0,1-Math.abs(e.clientX-r.left-r.width/2)/150);a.firstChild.style.setProperty('--s',1+.24*Math.sin(t*Math.PI/2))});d.onpointerleave=()=>d.querySelectorAll('svg').forEach(s=>s.style.removeProperty('--s'))}
+addEventListener('keydown',e=>{if(/^[1-5]$/.test(e.key))show(+e.key-1)});
+addEventListener('hashchange',()=>show(Math.min(4,Math.max(0,(+location.hash.slice(1)||1)-1))));
+
+/* ---------- the wave: a pearl liquid surface, drawn here (our own shader, no video, works offline) ---------- */
+const gl=cv.getContext('webgl',{premultipliedAlpha:true,antialias:false});
+const FS=`precision highp float;uniform vec2 R;uniform float T;
+float H(vec2 p){float h=0.;h+=.20*sin(p.x*1.15+T*.55+sin(p.y*.7+T*.21));h+=.13*sin(p.y*1.7-T*.7+p.x*.55);h+=.075*sin((p.x+p.y)*2.2+T*.9);h+=.035*sin((p.x*.8-p.y)*3.6-T*1.1);return h;}
+float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 spec(float x){return .5+.5*cos(6.2831*(x+vec3(0.,.33,.67)));}
+void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;float asp=R.x/R.y;
+vec3 ro=vec3(0.,.92,0.);vec3 rd=normalize(vec3(uv.x*min(1.,2.6/asp)*1.25,uv.y*.62-.13,1.));
+if(rd.y>.06){gl_FragColor=vec4(0.);return;}
+float t=.6,pt=.6,pd=1.,hit=-1.;for(int i=0;i<96;i++){vec3 p=ro+rd*t;float d=p.y-H(p.xz);if(d<0.){hit=pt+(t-pt)*pd/(pd-d);break;}pt=t;pd=d;t+=.035+t*.028;if(t>16.)break;}
+if(hit<0.){gl_FragColor=vec4(0.);return;}
+vec3 p=ro+rd*hit;float e=.012+hit*.004;vec3 n=normalize(vec3(H(p.xz-vec2(e,0.))-H(p.xz+vec2(e,0.)),2.*e,H(p.xz-vec2(0.,e))-H(p.xz+vec2(0.,e))));
+float fr=pow(1.-max(dot(n,-rd),0.),3.);vec3 l=normalize(vec3(-.55,.62,.35));float dif=max(dot(n,l),0.);
+float sp=pow(max(dot(reflect(rd,n),l),0.),18.);
+vec3 base=mix(vec3(.17,.19,.25),vec3(.50,.54,.62),dif);vec3 col=mix(base,vec3(.90,.93,.98),clamp(fr*.95+sp*.7,0.,1.));
+float band=exp(-pow((p.x+.35*sin(p.z*1.1+T*.35)+.35-.10*p.z)*2.6,2.));
+col=mix(col,spec(p.x*.55+p.z*.16+n.x*1.4-T*.05)*.62+.40,band*.72);
+col+=vec3(.20,.04,.13)*exp(-pow((p.x-1.9)*1.3,2.))*.8;
+col+=(rnd(gl_FragCoord.xy)-.5)*.09*smoothstep(4.5,1.,hit);
+float far=smoothstep(3.5,12.,hit);col=mix(col,vec3(.66,.70,.78),far*.35);
+float a=1.-smoothstep(7.,14.,hit);gl_FragColor=vec4(col*a,a);}`;
+let U=null;
+if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+ const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+ U={R:gl.getUniformLocation(pr,'R'),T:gl.getUniformLocation(pr,'T')};}
+function size(){if(!gl)return;const s=Math.min(devicePixelRatio||1,1.25)*.8,w=Math.round(innerWidth*s),h=Math.round(innerHeight*V[cur].wave/100*s);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}draw(last)}
+let last=3000;
+function draw(ms){if(!U)return;last=ms;gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,ms/1000);gl.drawArrays(gl.TRIANGLES,0,3)}
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+(function loop(ms){if(ms&&!document.hidden)draw(ms);if(!still)requestAnimationFrame(loop)})(0);
+addEventListener('resize',()=>show(cur));
+show(Math.min(4,Math.max(0,(+location.hash.slice(1)||1)-1)));
+</script></body></html>

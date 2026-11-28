@@ -1,0 +1,33 @@
+{
+  "id": "sentinelone",
+  "name": "SentinelOne",
+  "version": "1.1.0",
+  "vendor": "SentinelOne",
+  "category": "edr",
+  "verified": false,
+  "docs_url": "https://usea1-partners.sentinelone.net/api-doc/overview",
+  "description": "Disconnect agents from the network and reconnect them through the SentinelOne management API with an API token. Set base_url to your management console.",
+  "secrets": ["S1_API_TOKEN"],
+  "egress_hosts": ["*.sentinelone.net"],
+  "config": { "base_url": "https://your-tenant.sentinelone.net" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "disconnect_agent": {
+      "title": "Disconnect from network",
+      "description": "POST /web/api/v2.1/agents/actions/disconnect filtered by agent ids. A run rollback reconnects the same agent ids, even for an agent that was already disconnected before the run.",
+      "undo": {"action":"connect_agent","input":{"agent_ids":"{{ input.agent_ids }}"}},
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/disconnect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
+      "output": { "affected": "{{ response.body.data.affected }}" }
+    },
+    "connect_agent": {
+      "title": "Reconnect to network",
+      "description": "POST /web/api/v2.1/agents/actions/connect filtered by agent ids.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/connect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
+      "output": { "affected": "{{ response.body.data.affected }}" }
+    }
+  }
+}

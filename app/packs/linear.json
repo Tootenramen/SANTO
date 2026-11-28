@@ -1,0 +1,90 @@
+{
+  "id": "linear",
+  "name": "Linear",
+  "version": "1.0.0",
+  "vendor": "Linear",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://linear.app/developers/graphql",
+  "description": "Create issues in Linear through its GraphQL API. The mutation text is fixed in the pack; workflow data only travels as GraphQL variables, never spliced into the query.",
+  "secrets": [
+    "LINEAR_API_KEY"
+  ],
+  "egress_hosts": [
+    "api.linear.app"
+  ],
+  "config": {
+    "base_url": "https://api.linear.app"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_issue": {
+      "title": "Create an issue",
+      "description": "issueCreate mutation in a team.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "team_id",
+          "title"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/graphql",
+        "headers": {
+          "authorization": "{{ secrets.LINEAR_API_KEY }}"
+        },
+        "body": {
+          "query": "mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }",
+          "variables": {
+            "input": {
+              "teamId": "{{ input.team_id }}",
+              "title": "{{ input.title }}",
+              "description": "{{ default(input.description, '') }}",
+              "priority": "{{ default(input.priority, 0) }}"
+            }
+          }
+        }
+      },
+      "output": {
+        "success": "{{ response.body.data.issueCreate.success }}",
+        "identifier": "{{ response.body.data.issueCreate.issue.identifier }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

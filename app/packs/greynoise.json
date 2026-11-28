@@ -1,0 +1,23 @@
+{
+  "id": "greynoise",
+  "name": "GreyNoise Community",
+  "version": "1.0.0",
+  "vendor": "GreyNoise Intelligence",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://docs.greynoise.io/reference/get_v3-community-ip",
+  "description": "Ask GreyNoise whether an IP is internet background noise (mass scanners) or a known benign service, so noisy alerts can be deprioritised with a plain expression.",
+  "secrets": ["GREYNOISE_API_KEY"],
+  "egress_hosts": ["api.greynoise.io"],
+  "config": { "base_url": "https://api.greynoise.io" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "community_ip": {
+      "title": "IP context (community)",
+      "description": "GET /v3/community/{ip}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/v3/community/{{ input.ip }}", "headers": { "key": "{{ secrets.GREYNOISE_API_KEY }}" } },
+      "output": { "noise": "{{ response.body.noise }}", "riot": "{{ response.body.riot }}", "classification": "{{ response.body.classification }}", "name": "{{ response.body.name }}" }
+    }
+  }
+}

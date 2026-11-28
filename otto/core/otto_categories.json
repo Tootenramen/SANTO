@@ -1,0 +1,46 @@
+{
+  "_comment": "Registry of parallel OTTO workers. Each id gets its own loop instance (otto_loop.ps1 -Category <id>), its own handoff prompt (Tools/otto/<id>/NEXT_SESSION_PROMPT.md), its own log dir (Saved/otto_sessions/<id>/) and its own hook state. 'owns' IS enforced for category workers by Tools/otto_guard_hook.py: a worker (and anything it delegates to) may edit a project path only when no OTHER category owns it and the worker holds a checkout covering it. Where two globs match one file the more specific glob owns it. Files nobody owns, and the 'shared' list, are first-checkout-wins. 'orchestrator' is the control plane: no worker may edit it. 'paused_paths' are scopes on hold project-wide. 'delegation' governs the Agent tool. Interactive sessions are never guarded. This is a TEMPLATE: rename the categories and rewrite the globs for your project (profiles/ has worked examples).",
+  "orchestrator": {
+    "agent": "otto-orchestrator",
+    "_comment": "Control plane. A worker that can edit the hooks, the driver or the lock script can switch off its own enforcement. A worker that finds a fault here describes it under FOR THE DIRECTOR in BACKLOG.md.",
+    "owns": [
+      "Tools/otto_*",
+      "Tools/OTTO_*",
+      "Tools/otto_lock.sh",
+      ".claude/**"
+    ]
+  },
+  "delegation": {
+    "_comment": "Bounded delegation for workers, enforced by Tools/otto_guard_hook.py and tracked by Tools/otto_subagent_hook.py. One level deep. Set enabled to true only after `python Tools/otto_selfcheck.py` is green on your registry.",
+    "enabled": false,
+    "allowed_agent_types": ["otto-scout", "otto-impl"],
+    "write_agent_types": ["otto-impl"],
+    "subagent_tools": ["Read", "Grep", "Glob", "Edit", "Write", "MultiEdit"],
+    "max_concurrent": 2
+  },
+  "shared": ["BACKLOG.md", "README.md"],
+  "paused_paths": [],
+  "categories": [
+    {
+      "id": "features",
+      "agent": "otto-features",
+      "label": "Features",
+      "focus": "New behaviour: the work the backlog's top items ask for, in the product's own source.",
+      "owns": ["src/**"]
+    },
+    {
+      "id": "quality",
+      "agent": "otto-quality",
+      "label": "Quality",
+      "focus": "Tests, fixtures, the verification command, fixing what verification finds.",
+      "owns": ["tests/**", "Tools/verify*"]
+    },
+    {
+      "id": "docs",
+      "agent": "otto-docs",
+      "label": "Docs",
+      "focus": "Documentation that stays true: rules, guides, changelog. Deletes what lies.",
+      "owns": ["docs/**"]
+    }
+  ]
+}

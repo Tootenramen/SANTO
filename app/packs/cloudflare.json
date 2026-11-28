@@ -1,0 +1,123 @@
+{
+  "id": "cloudflare",
+  "name": "Cloudflare IP access rules",
+  "version": "1.1.0",
+  "vendor": "Cloudflare",
+  "category": "network",
+  "verified": false,
+  "docs_url": "https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/",
+  "description": "Block or challenge an IP for a whole Cloudflare account, and remove the rule again, with a scoped API token. Blocking requires an approval.",
+  "secrets": [
+    "CF_API_TOKEN"
+  ],
+  "egress_hosts": [
+    "api.cloudflare.com"
+  ],
+  "config": {
+    "base_url": "https://api.cloudflare.com",
+    "account_id": "your-account-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "account_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "account_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "actions": {
+    "block_ip": {
+      "title": "Block an IP",
+      "description": "POST /client/v4/accounts/{account}/firewall/access_rules/rules with mode block or challenge. A run rollback removes the rule this call created, found by the id in the reply.",
+      "undo": {"action":"delete_rule","input":{"rule_id":"{{ response.body.result.id }}"}},
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ip",
+          "note"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "block",
+              "challenge",
+              "managed_challenge"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/client/v4/accounts/{{ config.account_id }}/firewall/access_rules/rules",
+        "headers": {
+          "authorization": "Bearer {{ secrets.CF_API_TOKEN }}"
+        },
+        "body": {
+          "mode": "{{ default(input.mode, 'block') }}",
+          "configuration": {
+            "target": "ip",
+            "value": "{{ input.ip }}"
+          },
+          "notes": "{{ input.note }}"
+        }
+      },
+      "output": {
+        "rule_id": "{{ response.body.result.id }}",
+        "success": "{{ response.body.success }}"
+      }
+    },
+    "delete_rule": {
+      "title": "Remove a rule",
+      "description": "DELETE /client/v4/accounts/{account}/firewall/access_rules/rules/{id}. Requires an approval: it removes a protective block.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule_id"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 32,
+            "maxLength": 32
+          }
+        }
+      },
+      "http": {
+        "method": "DELETE",
+        "url": "{{ config.base_url }}/client/v4/accounts/{{ config.account_id }}/firewall/access_rules/rules/{{ input.rule_id }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.CF_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "success": "{{ response.body.success }}"
+      },
+      "requires_approval": true
+    }
+  }
+}

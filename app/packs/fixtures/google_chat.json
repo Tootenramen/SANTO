@@ -1,0 +1,31 @@
+{
+  "pack": "google_chat",
+  "cases": [
+    {
+      "action": "post_message",
+      "input": {
+        "text": "Phish purged"
+      },
+      "response": {
+        "body": {
+          "name": "spaces/AAA/messages/BBB"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1/spaces/AAAA/messages?key=fake-google_chat_key-0123456789&token=fake-google_chat_token-0123456789",
+        "body": {
+          "text": "Phish purged"
+        },
+        "output": {
+          "name": "spaces/AAA/messages/BBB"
+        }
+      }
+    },
+    {
+      "action": "post_message",
+      "input": {},
+      "expect_error": "input_invalid"
+    }
+  ]
+}

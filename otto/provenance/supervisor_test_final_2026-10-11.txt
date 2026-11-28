@@ -1,0 +1,57 @@
+Test root: C:\Users\gusta\AppData\Local\Temp\otto_test_f46005ad
+PASS  stop marker: supervisor running, no driver launched  alpha=stopped-global beta=stopped-global drivers=0
+PASS  stop marker: still present after supervisor passes  
+PASS  stop marker: no stub session ever ran  runs=0
+PASS  second supervisor exits at once  exited=True supervisors=1
+PASS  on: one driver per category, sessions started  alpha drivers=1 beta drivers=1 runs=1/1
+PASS  several passes later: still exactly one driver each  alpha=1 beta=1
+PASS  healthy driver is reported, not relaunched  alpha state=session-running launches=1
+PASS  duplicate driver exits with code 3  exit=3
+PASS  unknown category is refused with code 4  exit=4
+PASS  unknown category started no session  nosuch runs=0
+PASS  dead driver: relaunched after backoff  killed=True relaunched=True
+PASS  dead driver: evidence preserved  incidents=1
+PASS  dead driver: other category never restarted  beta pid before=8668 now=8668
+PASS  repeated death: category quarantined  alpha=quarantined
+PASS  quarantine: no further launches (no restart storm)  alpha drivers=0
+PASS  quarantine: healthy category keeps running  beta pid=8668
+PASS  unquarantine: category comes back  alpha drivers=1
+PASS  failing sessions: driver gives up with repeated-session-failure  state=exited reason=repeated-session-failure
+PASS  failing sessions: supervisor quarantines instead of relaunching  beta=quarantined drivers=0
+PASS  failing sessions: recorded in CYCLES.md  
+PASS  usage limit: driver waits, is not counted as failing  driver=usage-limit-wait supervisor=usage-limit-wait
+PASS  usage limit: no relaunch while it waits  launches 2 -> 2
+PASS  idle queue: a declaration that says nothing is not accepted  runs 8 -> 10, state=session-running
+PASS  idle queue: driver rests  state=idle-queue
+PASS  idle queue: no session is started while idle  runs 11 -> 11
+PASS  idle queue: supervisor reports idle, does not relaunch  alpha=idle-queue
+PASS  idle queue: a WAKE file starts the next session  runs now 12
+PASS  category stop: that driver exits by itself, even out of a 30 min wait  beta=stopped-category reason=category-stop-marker
+PASS  category stop: the other category keeps running  
+PASS  category stop: supervisor does not relaunch it  
+PASS  worker session: "on" refused, marker untouched  exit=3
+PASS  global off: drivers exit by themselves  reason=stop-marker
+PASS  global off: nothing is launched afterwards  alpha=stopped-global drivers=0 sessions 26 -> 26
+PASS  marker deleted by hand: the supervisor puts it back  restored lines=1
+PASS  marker deleted by hand: nothing was launched  sessions 26 -> 26
+PASS  marker deleted by hand: the digest says so  
+PASS  worker by ancestry: "on" refused with OTTO_LOOP cleared  exit=3
+PASS  worker by ancestry: "off -Now" refused  exit=3
+PASS  on -Category: lifts that category only  
+PASS  on: both categories come back after the stops  alpha=1 beta=1
+PASS  status.json stays small once cycles exist  5870 bytes
+PASS  off -Now: drivers ended  
+PASS  off -Now: an unrelated powershell survives  bystander pid 26384
+PASS  off -Now: recorded as the operator's stop  reason=operator-ended
+PASS  off -Now: supervisor does not relaunch (marker present)  
+PASS  off -Now then on: drivers return, no death counted  DRIVER DEAD lines 3 -> 3
+PASS  "off beta": stops beta only  global marker=False
+PASS  two different categories in one command: refused, nothing changed  exit=2
+PASS  "on beta": brings beta back  
+PASS  supervisor-stop: supervisor exits  supervisors=0
+PASS  history: transitions were recorded  history lines=116 digests=1
+PASS  digest: written  
+PASS  supervisor stop marker: a start attempt exits at once, silently  history lines 116 -> 116
+
+otto_supervisor_test: 53 passed, 0 failed  (2026-10-11T17:10:16)
+Report: C:\Users\gusta\AppData\Local\Temp\claude\C--Users-gusta-OneDrive-Documents\adbcf72d-93c1-41f1-ac75-00e65b7a3a12\scratchpad\demo_project_170504\Saved\otto_orchestrator\evidence\supervisor_test_2026-10-11_1710.txt

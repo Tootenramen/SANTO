@@ -1,0 +1,131 @@
+{
+  "id": "aws_iam",
+  "name": "AWS IAM (access keys)",
+  "version": "1.0.1",
+  "vendor": "Amazon Web Services",
+  "category": "cloud",
+  "verified": false,
+  "docs_url": "https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAccessKey.html",
+  "description": "Deactivate or re-activate an IAM user's access key through the IAM query API, signed with AWS Signature Version 4 by the platform. IAM answers in XML, so outputs are the HTTP status only. Both actions require an approval; deactivating is reversible, deleting is not offered.",
+  "secrets": [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY"
+  ],
+  "egress_hosts": [
+    "iam.amazonaws.com"
+  ],
+  "config": {
+    "base_url": "https://iam.amazonaws.com",
+    "region": "us-east-1"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "region"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "region": {
+        "type": "string",
+        "format": "hostname",
+        "maxLength": 20
+      }
+    }
+  },
+  "auth": {
+    "type": "aws_sigv4",
+    "access_key_id": "{{ secrets.AWS_ACCESS_KEY_ID }}",
+    "secret_access_key": "{{ secrets.AWS_SECRET_ACCESS_KEY }}",
+    "region": "{{ config.region }}",
+    "service": "iam"
+  },
+  "actions": {
+    "deactivate_access_key": {
+      "title": "Deactivate an access key",
+      "description": "POST / Action=UpdateAccessKey Status=Inactive (form body, SigV4). A run rollback does not re-activate the key: call activate_access_key yourself.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_name",
+          "access_key_id"
+        ],
+        "properties": {
+          "user_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "access_key_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 16,
+            "maxLength": 128
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/",
+        "body_encoding": "form",
+        "body": {
+          "Action": "UpdateAccessKey",
+          "Version": "2010-05-08",
+          "UserName": "{{ input.user_name }}",
+          "AccessKeyId": "{{ input.access_key_id }}",
+          "Status": "Inactive"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    },
+    "activate_access_key": {
+      "title": "Re-activate an access key",
+      "description": "POST / Action=UpdateAccessKey Status=Active (form body, SigV4).",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_name",
+          "access_key_id"
+        ],
+        "properties": {
+          "user_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "access_key_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 16,
+            "maxLength": 128
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/",
+        "body_encoding": "form",
+        "body": {
+          "Action": "UpdateAccessKey",
+          "Version": "2010-05-08",
+          "UserName": "{{ input.user_name }}",
+          "AccessKeyId": "{{ input.access_key_id }}",
+          "Status": "Active"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "pack": "intune",
+  "cases": [
+    {
+      "action": "get_device",
+      "input": {
+        "device_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+      },
+      "response": {
+        "body": {
+          "deviceName": "LT-ANA",
+          "operatingSystem": "Windows",
+          "complianceState": "noncompliant",
+          "userPrincipalName": "ana@example.com",
+          "lastSyncDateTime": "2026-10-27T07:00:00Z"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+        "headers": {
+          "authorization": "Bearer tok-intune"
+        },
+        "output": {
+          "name": "LT-ANA",
+          "os": "Windows",
+          "compliance": "noncompliant",
+          "user": "ana@example.com",
+          "last_sync": "2026-10-27T07:00:00Z"
+        }
+      }
+    },
+    {
+      "action": "sync_device",
+      "input": {
+        "device_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+      },
+      "response": {
+        "status": 204
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0/syncDevice",
+        "output": {
+          "status": 204
+        }
+      }
+    },
+    {
+      "action": "remote_lock",
+      "input": {
+        "device_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+      },
+      "response": {
+        "status": 204
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0/remoteLock",
+        "output": {
+          "status": 204
+        }
+      }
+    },
+    {
+      "action": "remote_lock",
+      "input": {
+        "device_id": "x/../../users"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

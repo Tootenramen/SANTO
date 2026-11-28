@@ -1,0 +1,176 @@
+{
+  "id": "exposed-asset-vulns",
+  "title": "New internet-facing asset: check its vulnerabilities",
+  "category": "vulnerability",
+  "summary": "Your attack-surface tool reports a newly internet-facing asset. The workflow pulls the asset's open vulnerabilities from Tenable; any finding becomes a Jira ticket for the owning team with the count, and a clean asset is logged. Read and ticket only, so no approval is needed. If Tenable has no scan data for the asset yet (a brand-new asset often has none), the ticket is still opened and says so, because an unscanned public asset is the risky case.",
+  "tags": [
+    "tenable",
+    "attack-surface",
+    "jira"
+  ],
+  "attack": [
+    "T1190"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "tenable",
+    "jira"
+  ],
+  "lab": [
+    "Send the 'web server with 3 findings' fixture: Tenable is queried, a Jira ticket names the asset and the count.",
+    "Send the 'clean new host' fixture: zero findings, logged only.",
+    "Open the run and read the Tenable step's output: the full vulnerability list is there for the ticket owner.",
+    "Extend it: add a page when the count is high, or an approval to firewall the asset."
+  ],
+  "workflow": {
+    "id": "exposed-asset-vulns",
+    "name": "New internet-facing asset: check its vulnerabilities",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.change == 'became_public' && exists(event.body.asset_uuid)"
+    },
+    "steps": [
+      {
+        "id": "vulns",
+        "type": "action",
+        "action": "tenable.asset_vulnerabilities",
+        "input": {
+          "asset_uuid": "{{ event.body.asset_uuid }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "ticket",
+        "type": "action",
+        "action": "jira.create_issue",
+        "when": "!exists(steps.vulns.output.total) || num(steps.vulns.output.total) > 0",
+        "input": {
+          "project": "SEC",
+          "issue_type": "Bug",
+          "summary": "{{ event.body.hostname }} is now internet-facing with {{ default(steps.vulns.output.total, \"unknown (no scan data)\") }} open vulnerabilities",
+          "description": "Exposed on {{ event.body.exposed_port }} since {{ event.body.first_seen }}. Tenable asset {{ event.body.asset_uuid }}. Owner: {{ event.body.owner }}."
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "exists(steps.vulns.output.total) && num(steps.vulns.output.total) == 0",
+        "message": "{{ event.body.hostname }} became public with no open vulnerabilities."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "web server with 3 findings",
+      "event": {
+        "change": "became_public",
+        "asset_uuid": "5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c",
+        "hostname": "srv-web-01",
+        "exposed_port": "443/tcp",
+        "first_seen": "2026-10-27T06:00:00Z",
+        "owner": "web-team"
+      },
+      "mocks": [
+        {
+          "url_contains": "/vulnerabilities",
+          "status": 200,
+          "body": {
+            "vulnerabilities": [
+              {
+                "plugin_id": 156032,
+                "severity": 4
+              },
+              {
+                "plugin_id": 104743,
+                "severity": 2
+              },
+              {
+                "plugin_id": 42873,
+                "severity": 2
+              }
+            ],
+            "total_vulnerability_count": 3
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vulns": "succeeded",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET cloud.tenable.com/workbenches/assets/5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c/vulnerabilities",
+          "POST your-domain.atlassian.net/rest/api/2/issue"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "clean new host",
+      "event": {
+        "change": "became_public",
+        "asset_uuid": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+        "hostname": "srv-api-07",
+        "exposed_port": "8443/tcp",
+        "first_seen": "2026-10-27T06:30:00Z",
+        "owner": "api-team"
+      },
+      "mocks": [
+        {
+          "url_contains": "/vulnerabilities",
+          "status": 200,
+          "body": {
+            "vulnerabilities": [],
+            "total_vulnerability_count": 0
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vulns": "succeeded",
+          "ticket": "skipped",
+          "note": "succeeded"
+        },
+        "http": [
+          "GET cloud.tenable.com/workbenches/assets/7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f/vulnerabilities"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "tenable has no scan data",
+      "event": {
+        "change": "became_public",
+        "asset_uuid": "5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c",
+        "hostname": "srv-web-01",
+        "exposed_port": "443/tcp",
+        "first_seen": "2026-10-27T06:00:00Z",
+        "owner": "web-team"
+      },
+      "mocks": [
+        {
+          "url_contains": "/vulnerabilities",
+          "status": 404,
+          "body": {}
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vulns": "failed",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET cloud.tenable.com/workbenches/assets/5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c/vulnerabilities",
+          "POST your-domain.atlassian.net/rest/api/2/issue"
+        ],
+        "cases": []
+      }
+    }
+  ]
+}

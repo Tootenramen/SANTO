@@ -1,0 +1,8 @@
+{
+  "pack": "github",
+  "cases": [
+    { "action": "create_issue", "input": { "owner": "acme", "repo": "web", "title": "Rotate leaked key", "labels": ["security"] }, "response": { "status": 201, "body": { "number": 101, "html_url": "https://github.com/acme/web/issues/101" } }, "expect": { "method": "POST", "url": "/repos/acme/web/issues", "headers": { "authorization": "Bearer fake-github_token-0123456789", "x-github-api-version": "2022-11-28" }, "body": { "title": "Rotate leaked key", "body": "", "labels": ["security"] }, "output": { "number": 101, "url": "https://github.com/acme/web/issues/101" } } },
+    { "action": "comment", "input": { "owner": "acme", "repo": "web", "number": 101, "body": "Rotated, thanks." }, "response": { "status": 201, "body": { "id": 9 } }, "expect": { "method": "POST", "url": "/repos/acme/web/issues/101/comments", "body": { "body": "Rotated, thanks." }, "output": { "id": 9 } } },
+    { "action": "create_issue", "input": { "owner": "acme/../orgs", "repo": "web", "title": "x" }, "expect_error": "input_invalid" }
+  ]
+}

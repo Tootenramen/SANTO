@@ -1,0 +1,9 @@
+{
+  "pack": "virustotal",
+  "cases": [
+    { "action": "ip_report", "input": { "ip": "198.51.100.66" }, "response": { "body": { "data": { "attributes": { "last_analysis_stats": { "malicious": 12, "suspicious": 1 }, "reputation": -40 } } } }, "expect": { "method": "GET", "url": "/api/v3/ip_addresses/198.51.100.66", "headers": { "x-apikey": "fake-vt_api_key-0123456789" }, "output": { "malicious": 12, "suspicious": 1, "reputation": -40 } } },
+    { "action": "domain_report", "input": { "domain": "examp1e-pay.test" }, "response": { "body": { "data": { "attributes": { "last_analysis_stats": { "malicious": 5 }, "reputation": -10 } } } }, "expect": { "method": "GET", "url": "/api/v3/domains/examp1e-pay.test", "output": { "malicious": 5, "reputation": -10 } } },
+    { "action": "file_report", "input": { "sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f" }, "response": { "body": { "data": { "attributes": { "last_analysis_stats": { "malicious": 60 }, "names": ["eicar.com"] } } } }, "expect": { "method": "GET", "url": "/api/v3/files/275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f", "output": { "malicious": 60, "names": ["eicar.com"] } } },
+    { "action": "ip_report", "input": { "ip": "198.51.100.66/../../users" }, "expect_error": "input_invalid" }
+  ]
+}

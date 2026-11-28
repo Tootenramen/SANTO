@@ -1,0 +1,64 @@
+// Pseudonymize identifying values before any text leaves for a model. Placeholders are keyed HMACs (stable within a
+// deployment, not reversible without the salt) so a model can still correlate "the same address" across a prompt.
+import { createHmac } from "node:crypto";
+
+// Every rule must stay linear on hostile text (hostile.test.ts): this runs on whole events, on the loop ingress shares.
+// Order matters: credentials first (a URL password would otherwise be half-eaten by EMAIL, a Slack token split by CARD).
+const RULES: [string, RegExp][] = [
+  // user:password in a URL (only the userinfo is replaced).
+  ["URLCRED", /(?<=:\/\/)[^\s:@/?#]+:[^\s@/?#]+(?=@)/g],
+  // The VALUE of a secret-named key, in key=value, key: value and JSON forms ("api_key": "..."), also when the JSON is
+  // itself a string inside the event (\"password\": \"...\").
+  ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token)\\?["']?\s*[:=]\s*\\?["']?)[^\s"'\\,;&}]{4,}/gi],
+  // Vendor credentials recognisable by prefix (Slack, GitHub, GitLab, OpenAI/Anthropic-style, Stripe, Google API keys).
+  ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})/g],
+  // AWS access key ids (20 chars: too short for TOKEN).
+  ["KEYID", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+  ["EMAIL", /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g],
+  ["IPV4", /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g],
+  // IPv6: the full 8-group form, or a compressed form with "::" and a group after it (times like 15:04:05 never match).
+  ["IPV6", /\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|(?:\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b/gi],
+  ["MAC", /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi],
+  ["BEARER", /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g],
+  ["JWT", /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5})[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g],
+  ["CARD", /\b(?:\d[ -]?){13,19}\b/g],
+  ["SSN", /\b\d{3}-\d{2}-\d{4}\b/g],
+  // Phone numbers with separators (MFA push targets, SMS): +1 (415) 555-0132, 415.555.0132. Bare digit runs are not phones.
+  ["PHONE", /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\b\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g],
+  ["TOKEN", /\b[A-Za-z0-9_-]{32,}\b/g],
+];
+
+// File hashes are public indicators the model must be able to read (and a model may recognise a famous one), but a bare
+// 32/40/64-hex string can also be an API secret. So a hash stays visible only when its own key names it a hash
+// (sha256: ..., "md5": "...", file_hash=...) and its length is exactly md5/sha1/sha256; anything else stays a TOKEN.
+const HASH_HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$/i;
+const HASH_KEY = /\b\w*(?:md5|sha-?1|sha-?256|imphash|hash)\w*\\?["']?\s*[:=]\s*\\?["']?$/i;
+const SECRETISH = /secret|key|token|pass|api|auth|cred|salt|sign/i;
+function isNamedHash(m: string, offset: number, whole: string): boolean {
+  if (!HASH_HEX.test(m)) return false;
+  const k = HASH_KEY.exec(whole.slice(Math.max(0, offset - 40), offset));
+  return !!k && !SECRETISH.test(k[0]); // "secret_hash_key", "password_hash", "hmac_signing_hash" stay hidden
+}
+
+/** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back. */
+export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
+  let count = 0;
+  let out = text;
+  for (const [label, re] of RULES) {
+    out = out.replace(re, (m: string, ...rest: unknown[]) => {
+      if (label === "TOKEN" && isNamedHash(m, rest.at(-2) as number, rest.at(-1) as string)) return m;
+      count++;
+      const ph = `[${label}:${createHmac("sha256", salt).update(label + m).digest("hex").slice(0, 8)}]`;
+      map?.set(ph, m);
+      return ph;
+    });
+  }
+  return { text: out, count };
+}
+
+export const PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\]/g;
+
+/** Replace known placeholders with their originals. Unknown placeholders stay as they are. */
+export function depseudonymize(text: string, map: Map<string, string>): string {
+  return text.replace(PLACEHOLDER, (ph) => map.get(ph) ?? ph);
+}

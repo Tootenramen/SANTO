@@ -1,0 +1,148 @@
+{
+  "id": "typosquat-domain",
+  "title": "Look-alike domain registered",
+  "category": "threat-intel",
+  "summary": "A brand-monitoring feed reports a newly registered domain similar to yours. Close matches are scanned in a sandbox and open a case; a human then approves sending a takedown request. Distant matches are logged.",
+  "tags": [
+    "brand-protection",
+    "urlscan",
+    "takedown",
+    "approval"
+  ],
+  "attack": [
+    "T1583.001"
+  ],
+  "secrets": [
+    "TAKEDOWN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'one letter off' fixture: a sandbox scan, a case, an approval.",
+    "Approve: the takedown request goes to your provider's endpoint.",
+    "Send the 'distant match' fixture: one log line.",
+    "Tune the similarity threshold in the 'when' expressions."
+  ],
+  "workflow": {
+    "id": "typosquat-domain",
+    "name": "Look-alike domain registered",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.domain) && exists(event.body.similarity)"
+    },
+    "steps": [
+      {
+        "id": "scan",
+        "type": "action",
+        "action": "urlscan.submit",
+        "when": "event.body.similarity >= 0.85",
+        "input": {
+          "url": "https://{{ event.body.domain }}/"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "event.body.similarity >= 0.85",
+        "title": "Look-alike domain {{ event.body.domain }} ({{ event.body.similarity }} similar to {{ event.body.brand }})",
+        "severity": "medium",
+        "tags": [
+          "brand",
+          "typosquat"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.similarity >= 0.85",
+        "message": "Request a takedown of {{ event.body.domain }} (registered {{ event.body.registered_at }} via {{ event.body.registrar }})? Sandbox result: {{ default(steps.scan.output.result, 'none (the scan failed)') }}"
+      },
+      {
+        "id": "takedown",
+        "type": "http",
+        "when": "event.body.similarity >= 0.85",
+        "method": "POST",
+        "url": "{{ secrets.TAKEDOWN_URL }}/requests",
+        "body": {
+          "domain": "{{ event.body.domain }}",
+          "brand": "{{ event.body.brand }}",
+          "evidence": "{{ default(steps.scan.output.result, 'none (the scan failed)') }}"
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "event.body.similarity < 0.85",
+        "message": "{{ event.body.domain }} is only {{ event.body.similarity }} similar; logged."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "one letter off",
+      "event": {
+        "domain": "examp1e-login.test",
+        "brand": "example",
+        "similarity": 0.93,
+        "registered_at": "2026-10-25",
+        "registrar": "Example Registrar"
+      },
+      "mocks": [
+        {
+          "url_contains": "urlscan.io",
+          "body": {
+            "uuid": "0000-scan",
+            "result": "https://urlscan.io/result/0000-scan/"
+          }
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "scan": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "takedown": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST urlscan.io/api/v1/scan/",
+          "POST takedown-url.example.test/requests"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "distant match",
+      "event": {
+        "domain": "sample-garden.test",
+        "brand": "example",
+        "similarity": 0.41,
+        "registered_at": "2026-10-25",
+        "registrar": "Example Registrar"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "scan": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "takedown": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "urlscan"
+  ]
+}

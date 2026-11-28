@@ -1,0 +1,79 @@
+# Which models can see your data
+
+Out of the box, **no model sees anything**. AI in the app is the offline analyst: a fixed set of rules running inside
+the server. It is not a language model and it sends nothing out. A model sees your data only after you configure one.
+
+## The routes, in the order they are tried
+
+| Order | Route | Where it runs | Turned on by |
+|---|---|---|---|
+| 1 | LABASE | an OpenAI-compatible server at a private network address | its [config](concepts.md#a-model-on-your-own-network-labase), with `"enabled": true` |
+| 2 | VERDE | the same kind of server on this machine only (loopback) | its own config, with `"enabled": true` |
+| 3 | Hosted (Anthropic) | the provider's service, off your network | `ANTHROPIC_API_KEY` |
+| 4 | Offline analyst | inside the server | always there |
+
+Only routes you turned on are in the list. **The next route is tried when one fails.** So if you have a local model and
+also a hosted key, a stopped or slow local server sends that request to the hosted provider. If event text must never
+leave your network, do not set the key.
+
+`npm start` also treats a saved token variable (`SANTO_LABASE_TOKEN`, `SANTO_VERDE_TOKEN`) as turning on the matching
+file in `Tools/`, if that file says it is enabled. Setting `SANTO_LABASE_CONFIG` or `SANTO_VERDE_CONFIG` to an
+empty string turns that route off. Tenants use a local model only through an explicit config variable.
+
+## To see what your install will do
+
+- The `AI` line printed at start names the routes in order when a local model is on.
+- `GET /api/posture` ([posture check](guardrails.md#the-posture-check)) reports `models.hosted_fallback` and, for a
+  model reached over the network without TLS, `models.cleartext_network`.
+- A refused local config is not silent: the server warns, says where AI goes instead, and audits `ai.labase_refused`.
+
+## What is sent
+
+"Pseudonymized" means recognised patterns are replaced by placeholders: URL passwords, values of secret-named keys,
+known vendor key formats, email, IP and MAC addresses, bearer and JSON web tokens, card, social security and phone
+numbers, and other long token-like strings. **Names of people, users and hosts are not recognised**, and neither is
+free text that describes your business. Pseudonymizing narrows what a model learns; it does not make an event
+anonymous.
+
+| What calls a model | What the model receives |
+|---|---|
+| `ai` step | the instruction, and the step's input pseudonymized. **`"redact": false` sends the input as it is.** |
+| `agent` step | the event and tool results, pseudonymized |
+| Drafting a workflow from a sentence | **your sentence as typed**, and the field paths and types learned from the hook's events |
+| Comparing providers on stored events (simulation, evals) | the events, pseudonymized |
+| `evals/bulk.ts` (run by hand, local models only) | each prompt pseudonymized, unless the job says `"redact": false`; the `system` text as written |
+| The local model doctor | one fixed test prompt, no event |
+
+A key inside an event can be part of a learned field path, so do not assume the paths sent when drafting are free of
+data.
+
+## What never uses a model
+
+The [answer on every event](api.md#get-apieventsid), the [watch briefing](api.md#get-apibriefing), the
+[hunt](api.md#get-apieventsidhunt) and the [case handover brief](api.md#get-apicasesidbrief) are rules and database
+reads.
+
+## Not the same as: what leaves your network
+
+Models are one way out. An enabled workflow's `http` steps and pack actions send data to whatever service they call,
+some pack actions without asking for an approval. See [the security model](security-model.md).
+
+## A model on your own network is still not trusted
+
+Model output is untrusted and [tainted](taint-in-action.md), whichever route produced it. In `ai` steps that rate or
+dismiss an event, and in `agent` steps, a model's `benign` that the offline rules cannot confirm is not allowed to stand on
+its own ([the severity floor](concepts.md#step-types)). The rules only know what they know.
+
+## What the tests prove, and what they do not
+
+| Claim | Test |
+|---|---|
+| Address rules, tokens from the environment only, no redirects | `server/ai/labase.test.ts` |
+| How the local routes are wired into the app | `server/local_wiring.test.ts` |
+| What pseudonymizing replaces | `server/ai/redact.test.ts` |
+| Bulk jobs: local only, pseudonymized, logged without prompts or tokens | `server/ai/bulk.test.ts` |
+| Every model call in the code is listed with what stops its `benign` | `server/security/model_routes.test.ts` |
+| The answer and the briefing | `server/answer.test.ts`, `server/briefing.test.ts` |
+
+These tests use fake model servers. The documentation lane has not run anything against a real local server or the
+hosted provider.

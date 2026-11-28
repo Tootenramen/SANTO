@@ -1,0 +1,140 @@
+{
+  "id": "netskope",
+  "name": "Netskope (URL lists)",
+  "version": "1.0.0",
+  "vendor": "Netskope",
+  "category": "network",
+  "verified": false,
+  "docs_url": "https://docs.netskope.com/en/rest-api-v2-overview-312207.html",
+  "description": "Read a Netskope URL list, append URLs to it and deploy pending policy changes through REST API v2 with a Netskope-Api-Token. Appending and deploying change what users can reach, so both require an approval.",
+  "secrets": [
+    "NETSKOPE_TOKEN"
+  ],
+  "egress_hosts": [
+    "*.goskope.com"
+  ],
+  "config": {
+    "base_url": "https://your-tenant.goskope.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "get_url_list": {
+      "title": "Get a URL list",
+      "description": "GET /api/v2/policy/urllist/{id}.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "list_id"
+        ],
+        "properties": {
+          "list_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/v2/policy/urllist/{{ input.list_id }}",
+        "headers": {
+          "netskope-api-token": "{{ secrets.NETSKOPE_TOKEN }}",
+          "accept": "application/json"
+        }
+      },
+      "output": {
+        "name": "{{ response.body.name }}",
+        "urls": "{{ response.body.data.urls }}"
+      }
+    },
+    "append_urls": {
+      "title": "Append URLs to a list",
+      "description": "PATCH /api/v2/policy/urllist/{id}/append (takes effect after deploy).",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "list_id",
+          "list_name",
+          "urls"
+        ],
+        "properties": {
+          "list_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "list_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "urls": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 253
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "PATCH",
+        "url": "{{ config.base_url }}/api/v2/policy/urllist/{{ input.list_id }}/append",
+        "headers": {
+          "netskope-api-token": "{{ secrets.NETSKOPE_TOKEN }}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "{{ input.list_name }}",
+          "data": {
+            "urls": "{{ input.urls }}",
+            "type": "exact"
+          }
+        }
+      },
+      "output": {
+        "id": "{{ response.body.id }}",
+        "urls": "{{ response.body.data.urls }}"
+      }
+    },
+    "deploy": {
+      "title": "Deploy pending URL list changes",
+      "description": "POST /api/v2/policy/urllist/deploy.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v2/policy/urllist/deploy",
+        "headers": {
+          "netskope-api-token": "{{ secrets.NETSKOPE_TOKEN }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    }
+  }
+}

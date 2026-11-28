@@ -1,0 +1,53 @@
+{
+  "id": "phishing-url-block",
+  "title": "Confirmed phishing URL: block it at the web proxy",
+  "category": "phishing",
+  "summary": "An analyst (or an upstream triage workflow) confirms a phishing URL. If it is not on your allow-list of own domains, a human approves adding it to a Netskope URL block list and deploying the change, and the SOC channel is told. Own domains are refused, so a mistaken verdict never blocks your own login page.",
+  "tags": ["phishing", "netskope", "web-proxy", "slack", "approval"],
+  "attack": ["T1566.002"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["netskope", "slack"],
+  "lab": [
+    "Send the 'credential-harvest domain' fixture: an approval names the domain and the list it goes on.",
+    "Approve: the domain is appended to the list, the change is deployed, and #soc hears about it.",
+    "Send the 'own domain by mistake' fixture: your company domain and its subdomains are logged and never blocked (a look-alike such as evil-example.com is not yours).",
+    "Set list_id and list_name in the 'add' step to your own Netskope URL list."
+  ],
+  "workflow": {
+    "id": "phishing-url-block",
+    "name": "Confirmed phishing URL: block it at the web proxy",
+    "trigger": { "hook": "$HOOK", "when": "lower(event.body.verdict) == 'phishing' && exists(event.body.domain)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "own": "{{ lower(event.body.domain) == 'example.com' || endswith(lower(event.body.domain), '.example.com') }}" } },
+      { "id": "approve", "type": "approval", "when": "!vars.own", "message": "Block {{ event.body.domain }} for every user (Netskope list 'Blocked by SOC')? Confirmed phishing by {{ event.body.confirmed_by }}: {{ event.body.reason }}." },
+      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "!vars.own", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
+      { "id": "deploy", "type": "action", "action": "netskope.deploy", "when": "!vars.own", "input": {} },
+      { "id": "tell", "type": "action", "action": "slack.post_message", "when": "!vars.own", "input": { "channel": "#soc", "text": "Blocked {{ event.body.domain }} at the proxy (confirmed by {{ event.body.confirmed_by }})." } },
+      { "id": "refuse", "type": "log", "when": "vars.own", "message": "Refused to block own domain {{ event.body.domain }}; check the verdict from {{ event.body.confirmed_by }}." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "credential-harvest domain",
+      "event": { "verdict": "phishing", "domain": "Login-Acme-Payroll.test", "confirmed_by": "analyst.kim", "reason": "fake payroll login, 14 reports" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "tell": "succeeded", "refuse": "skipped" },
+        "http": ["PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append", "POST your-tenant.goskope.com/api/v2/policy/urllist/deploy", "POST slack.com/api/chat.postMessage"],
+        "cases": []
+      }
+    },
+    {
+      "name": "own domain by mistake",
+      "event": { "verdict": "phishing", "domain": "sso.example.com", "confirmed_by": "triage-bot", "reason": "look-alike score 0.91" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "approve": "skipped", "add": "skipped", "deploy": "skipped", "tell": "skipped", "refuse": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

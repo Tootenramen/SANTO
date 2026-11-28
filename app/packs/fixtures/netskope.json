@@ -1,0 +1,95 @@
+{
+  "pack": "netskope",
+  "cases": [
+    {
+      "action": "get_url_list",
+      "input": {
+        "list_id": 12
+      },
+      "response": {
+        "body": {
+          "id": 12,
+          "name": "Blocked by SOC",
+          "data": {
+            "urls": [
+              "bad.example.test"
+            ],
+            "type": "exact"
+          }
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/v2/policy/urllist/12",
+        "headers": {
+          "netskope-api-token": "fake-netskope_token-0123456789"
+        },
+        "output": {
+          "name": "Blocked by SOC",
+          "urls": [
+            "bad.example.test"
+          ]
+        }
+      }
+    },
+    {
+      "action": "append_urls",
+      "input": {
+        "list_id": 12,
+        "list_name": "Blocked by SOC",
+        "urls": [
+          "login-acme.example.test"
+        ]
+      },
+      "response": {
+        "body": {
+          "id": 12,
+          "data": {
+            "urls": [
+              "bad.example.test",
+              "login-acme.example.test"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "method": "PATCH",
+        "url": "/api/v2/policy/urllist/12/append",
+        "body": {
+          "name": "Blocked by SOC",
+          "data": {
+            "urls": [
+              "login-acme.example.test"
+            ],
+            "type": "exact"
+          }
+        },
+        "output": {
+          "id": 12,
+          "urls": [
+            "bad.example.test",
+            "login-acme.example.test"
+          ]
+        }
+      }
+    },
+    {
+      "action": "deploy",
+      "input": {},
+      "expect": {
+        "method": "POST",
+        "url": "/api/v2/policy/urllist/deploy",
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "get_url_list",
+      "input": {
+        "list_id": "12/../../users"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

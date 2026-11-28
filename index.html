@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SANTO - The security automation engineer, built in</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="SANTO - The security automation engineer, built in">
+<meta property="og:description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
+<meta property="og:url" content="https://tootenramen.github.io/SANTO/">
+<meta property="og:image" content="https://tootenramen.github.io/SANTO/assets/og.jpg?v=21">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tootenramen.github.io/SANTO/assets/og.jpg?v=21">
+<meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
+<script>
+/* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
+(function(){var V='38';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+ var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
+</script>
+<link rel="stylesheet" href="base.css?v=38">
+<style>
+  :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
+  body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  #jewel { filter:contrast(2.5) brightness(1.05); mix-blend-mode:screen; }
+  #shade { background:linear-gradient(90deg,transparent 22%,color-mix(in srgb,var(--bg) 82%,transparent) 54%,var(--bg) 82%); }
+  .mono { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; }
+  section { padding:0 var(--pad); }
+
+  nav { position:fixed; top:0; left:0; right:0; z-index:10; display:flex; align-items:center; gap:24px; padding:26px var(--pad); background:linear-gradient(var(--bg) 30%,transparent); }
+  .logo { flex:1; font-size:19px; font-weight:700; letter-spacing:.24em; }
+  .links { display:flex; gap:36px; font-size:12.5px; letter-spacing:.08em; color:#dfe4ea; } .links a:hover { color:var(--accent); }
+  .nav-r { flex:1; text-align:right; }
+  .btn { display:inline-block; border:1px solid rgba(255,255,255,.8); border-radius:8px; padding:11px 20px; font-size:12px; letter-spacing:.08em; transition:.2s; } .btn:hover { background:#fff; color:#000; }
+
+  #hero { min-height:100svh; display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:11vh; position:relative; }
+  #hero .wrap { max-width:700px; }
+  .eyebrow { font-size:11px; letter-spacing:.26em; color:var(--amber); margin-bottom:26px; display:flex; align-items:center; gap:12px; } .eyebrow::before { content:""; width:34px; height:1px; background:var(--amber); }
+  h1 { margin:0; font-size:clamp(2.5rem,calc(4.86rem + 1.8vw),7rem); font-weight:600; line-height:.98; letter-spacing:-.04em; } h1 em { font-style:normal; color:transparent; background:linear-gradient(100deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee,#3b6bff); background-size:300% 100%; -webkit-background-clip:text; background-clip:text; animation:wave 7s linear infinite; filter:drop-shadow(0 0 18px rgba(120,140,255,.28)); }
+  @keyframes wave { to { background-position:-300% 0; } }
+  @media (prefers-reduced-motion:reduce) { h1 em,.reveal span { animation:none; } }
+  .sub { margin-top:30px; max-width:470px; font-size:17px; line-height:1.55; color:#cdd3db; }
+  .row { display:flex; gap:14px; align-items:center; margin-top:34px; }
+  .cta { display:inline-block; background:var(--ink); color:#000; border-radius:8px; padding:16px 30px; font-size:13px; letter-spacing:.08em; font-weight:600; transition:.2s; } .cta:hover { background:var(--accent); }
+  .ghost { color:#dfe4ea; font-size:13px; letter-spacing:.06em; border-bottom:1px solid rgba(255,255,255,.35); padding-bottom:3px; }
+  .scroll { position:absolute; right:var(--pad); bottom:44px; font-size:11px; letter-spacing:.24em; color:var(--dim); display:flex; align-items:center; gap:12px; } .scroll::after { content:""; width:1px; height:44px; background:linear-gradient(var(--dim),transparent); }
+
+  .col { margin-left:46%; max-width:700px; }
+  .demo { margin:22px 0 0; padding:10px; } .demo img { display:block; width:100%; height:auto; border-radius:12px; } .demo figcaption { padding:10px 6px 2px; font-size:14px; opacity:.8; } .demonote { font-size:13px; opacity:.7; margin-top:14px; }
+  .block { min-height:92svh; display:flex; flex-direction:column; justify-content:center; padding:96px 0; }
+  .label { font-size:11px; letter-spacing:.22em; color:var(--amber); margin-bottom:22px; }
+  h2 { margin:0; font-size:clamp(1.6rem,calc(2.632rem + 0.975vw),3.625rem); font-weight:600; line-height:1.04; letter-spacing:-.03em; } h2 em { font-style:normal; color:var(--accent); }
+  .reveal { font-size:clamp(1.15rem,calc(1.547rem + 0.573vw),2.063rem); font-weight:500; line-height:1.28; letter-spacing:-.015em; margin:0; }
+  .reveal span { color:var(--dim); transition:color .35s; }
+  .reveal span.on { color:var(--ink); } .reveal span.on.hl { color:var(--accent); }
+  p.body { margin:22px 0 0; font-size:16px; line-height:1.65; color:var(--soft); max-width:540px; }
+
+  .glass { background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03)); border:1px solid var(--line); border-radius:18px; backdrop-filter:blur(14px); }
+  .pad { padding:22px 24px; }
+
+  /* demo */
+  .term { margin-top:34px; overflow:hidden; }
+  .th { display:flex; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:.14em; color:var(--dim); } .live { color:#7fd6e8; }
+  .feed div { display:grid; grid-template-columns:54px 1fr 54px; gap:12px; padding:11px 18px; border-bottom:1px solid rgba(255,255,255,.06); font-size:12.5px; color:#cfd5dc; } .feed span:first-child { color:var(--dim); } .hi { color:var(--amber); text-align:right; } .lo { color:var(--dim); text-align:right; } .md { color:#7fd6e8; text-align:right; }
+  .lens { display:flex; gap:8px; flex-wrap:wrap; padding:16px 18px 6px; }
+  .chip { font-family:inherit; font-size:13px; color:var(--ink); background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.22); border-radius:999px; padding:9px 17px; cursor:pointer; transition:.2s; } .chip:hover { border-color:var(--amber); } .chip.on { background:var(--ink); color:#000; border-color:var(--ink); }
+  #res { padding:12px 18px 20px; min-height:104px; font-size:15px; line-height:1.6; color:#e4e8ee; } #res b { color:var(--accent); font-weight:600; }
+
+  .vs { margin-top:32px; overflow:hidden; } .vs table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  .vs th { text-align:left; padding:14px 18px; font-size:11px; letter-spacing:.16em; font-weight:600; color:var(--dim); border-bottom:1px solid var(--line); } .vs th.s { color:var(--accent); }
+  .vs td { padding:15px 18px; border-bottom:1px solid rgba(255,255,255,.07); color:#9aa2ac; line-height:1.4; } .vs td:first-child { color:#e6eaf0; width:30%; } .vs td.s { color:#fff; background:rgba(185,205,234,.07); }
+  .vs tr:last-child td { border-bottom:0; }
+
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:34px; } .stat { padding:20px 20px 22px; } .stat b { display:block; font-size:44px; font-weight:600; letter-spacing:-.04em; } .stat span { font-size:12.5px; line-height:1.45; color:var(--soft); display:block; margin-top:6px; }
+
+  .fam { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:34px; } .fam .glass { padding:22px 22px 24px; transition:border-color .2s,transform .2s; } .fam .glass:hover { border-color:rgba(255,255,255,.35); transform:translateY(-3px); }
+  .fam i { font-style:normal; font-size:10.5px; letter-spacing:.2em; color:var(--amber); display:block; margin-bottom:12px; } .fam b { font-size:26px; font-weight:600; letter-spacing:-.02em; display:block; margin-bottom:8px; } .fam p { margin:0; font-size:14px; line-height:1.55; color:var(--soft); }
+
+  .trust { margin-top:30px; } .tr { display:grid; grid-template-columns:44px 1fr; gap:14px; padding:20px 0; border-top:1px solid var(--line); } .tr:last-child { border-bottom:1px solid var(--line); }
+  .tr span { font-size:12px; color:var(--amber); padding-top:4px; } .tr h3 { margin:0 0 6px; font-size:19px; font-weight:600; letter-spacing:-.01em; } .tr p { margin:0; font-size:14.5px; line-height:1.55; color:var(--soft); }
+  .fw { display:flex; flex-wrap:wrap; gap:8px; margin-top:26px; } .fw span { font-size:12px; letter-spacing:.06em; color:#cfd5dc; border:1px solid var(--line); border-radius:999px; padding:8px 14px; }
+  .fine { margin-top:12px; font-size:11.5px; color:var(--dim); }
+
+  .final h2 { font-size:clamp(1.9rem,calc(3.24rem + 1.2vw),4.75rem); }
+  footer { margin:36px var(--pad) 70px; padding:26px 0; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:20px; font-size:12px; color:var(--dim); }
+
+  @media (max-width:1100px) { :root { --pad:36px; } .col { margin-left:34%; } }
+  @media (max-width:768px) { nav { background:linear-gradient(var(--bg) 72%,transparent); padding-bottom:26px; } #hero::before { content:""; position:absolute; left:0; right:0; top:0; height:78%; background:linear-gradient(var(--bg) 62%,transparent); } #hero .wrap { position:relative; z-index:1; } :root { --pad:22px; } .links { display:none; } .col { margin-left:0; } #shade { background:color-mix(in srgb,var(--bg) 72%,transparent); } .fam,.stats { grid-template-columns:1fr; } .scroll { display:none; } .vs td:first-child { width:auto; } }
+  /* in-your-face type scale */
+  .proof { margin-top:34px; font-size:13px; letter-spacing:.18em; color:var(--dim); }
+  #hero { justify-content:flex-start; padding-top:clamp(84px,9vh,104px); padding-bottom:6vh; }
+  .col { max-width:none; }
+  .logo { font-size:24px; } .links { font-size:15px; } .btn { font-size:15px; padding:13px 24px; }
+  .eyebrow,.label { font-size:15px; }
+  #hero .wrap { max-width:50vw; } h1 { font-size:clamp(2.2rem,calc(4.995rem + 1.85vw),10.5rem); }
+  .sub { max-width:min(640px,40vw); font-size:clamp(1.05rem,calc(1.282rem + 0.475vw),1.875rem); }
+  .cta { font-size:17px; padding:20px 36px; } .ghost { font-size:17px; }
+  h2 { font-size:clamp(2.2rem,calc(3.78rem + 1.4vw),5.75rem); }
+  .final h2 { font-size:clamp(2.5rem,calc(4.455rem + 1.65vw),7rem); }
+  .reveal { font-size:clamp(1.05rem,calc(1.654rem + 0.613vw),2.438rem); line-height:1.3; }
+  p.body { font-size:clamp(1rem,calc(1.147rem + 0.425vw),1.688rem); max-width:none; }
+  .th { font-size:14px; } .feed div { font-size:clamp(0.75rem,calc(0.844rem + 0.313vw),1.188rem); grid-template-columns:64px 1fr 64px; }
+  .chip { font-size:clamp(0.8rem,calc(0.81rem + 0.3vw),1.188rem); padding:11px 20px; }
+  #res { font-size:clamp(0.9rem,calc(1.013rem + 0.375vw),1.438rem); }
+  .vs table { font-size:clamp(0.8rem,calc(0.878rem + 0.325vw),1.313rem); } .vs th { font-size:14px; }
+  .stat b { font-size:clamp(2.3rem,calc(2.97rem + 1.1vw),4.5rem); } .stat span { font-size:clamp(0.75rem,calc(0.81rem + 0.3vw),1.188rem); }
+  .fam i { font-size:14px; } .fam b { font-size:clamp(1.5rem,calc(1.755rem + 0.65vw),2.625rem); } .fam p { font-size:clamp(0.85rem,calc(0.911rem + 0.338vw),1.313rem); }
+  .tr { grid-template-columns:56px 1fr; } .tr span { font-size:15px; } .tr h3 { font-size:clamp(1.2rem,calc(1.35rem + 0.5vw),2rem); } .tr p { font-size:clamp(0.85rem,calc(0.911rem + 0.338vw),1.313rem); }
+  .fw span { font-size:15px; } .fine { font-size:14px; } footer { font-size:15px; }
+  @media (max-width:768px) {
+    #hero .wrap { max-width:none; }
+    .logo { font-size:19px; } .btn { font-size:13px; padding:10px 16px; }
+    .eyebrow,.label { font-size:12px; }
+    h1 { font-size:clamp(2.3rem,calc(3.375rem + 1.25vw),4.5rem); }
+    .sub { font-size:19px; max-width:none; }
+    .cta { font-size:15px; padding:17px 28px; } .ghost { font-size:15px; }
+    h2 { font-size:clamp(1.8rem,calc(2.438rem + 0.903vw),3.25rem); } .final h2 { font-size:clamp(2rem,calc(2.813rem + 1.042vw),3.75rem); }
+    .reveal { font-size:clamp(0.95rem,calc(1.125rem + 0.417vw),1.5rem); }
+    p.body { font-size:18px; }
+    .th { font-size:12px; } .feed div { font-size:14px; grid-template-columns:48px 1fr 48px; }
+    .chip { font-size:15px; } #res { font-size:17px; }
+    .vs table { font-size:14px; } .vs th { font-size:11px; }
+    .stat b { font-size:48px; } .stat span { font-size:15px; }
+    .fam i { font-size:12px; } .fam b { font-size:28px; } .fam p { font-size:16px; }
+    .tr { grid-template-columns:36px 1fr; } .tr span { font-size:13px; } .tr h3 { font-size:22px; } .tr p { font-size:16px; }
+    .fw span { font-size:13px; } .fine { font-size:12.5px; } footer { font-size:13px; flex-direction:column; }
+  }
+  .jgap { display:none; }
+  .otto { margin-top:34px; } .otto .label { margin-bottom:10px; } .otto h3 { margin:0 0 6px; font-size:clamp(1.2rem,calc(1.35rem + 0.5vw),2rem); font-weight:600; } .otto p { margin:12px 0 0; font-size:clamp(0.8rem,calc(0.844rem + 0.313vw),1.25rem); line-height:1.55; color:var(--soft); } .otto b { color:#fff; font-weight:600; } .otto .today { padding-top:14px; border-top:1px solid var(--line); }
+  .sub b { color:#fff; font-weight:600; }
+  @media (max-width:768px) { .hcopy { position:relative; z-index:1; margin:0 -22px; padding:44px 22px 0; background:linear-gradient(transparent, color-mix(in srgb,var(--bg) 88%,transparent) 44px, var(--bg) 62%); } }
+  @media (max-width:768px) {
+    :root { --pad:22px; }
+    html,body { overflow-x:hidden; }
+    nav { padding-top:calc(16px + env(safe-area-inset-top)); padding-bottom:30px; background:linear-gradient(var(--bg) 62%,transparent); }
+    .btn { border-radius:999px; font-size:11.5px; padding:9px 14px; }
+    #hero { min-height:100svh; padding:calc(76px + env(safe-area-inset-top)) 0 22px; } #hero .wrap { padding-left:22px; padding-right:22px; margin:0; width:100%; box-sizing:border-box; }
+    #hero::before { display:none; }
+    #hero .wrap { flex:1; display:flex; flex-direction:column; text-align:center; }
+    .eyebrow { justify-content:center; font-size:10.5px; letter-spacing:.2em; margin-bottom:14px; } .eyebrow::before { display:none; }
+    h1 { font-size:clamp(2.2rem,calc(3.188rem + 1.181vw),4.25rem); }
+    .jgap { display:block; flex:1; min-height:240px; }
+    .sub { margin:0 auto; font-size:16.5px; line-height:1.5; max-width:34em; }
+    #hero .row { flex-direction:column; gap:14px; margin-top:20px; align-items:stretch; }
+    #hero .cta { text-align:center; border-radius:14px; padding:17px; }
+    #hero .ghost { align-self:center; }
+    .proof { margin-top:16px; font-size:9.5px; letter-spacing:.12em; line-height:1.9; }
+    .block { min-height:0; padding:84px 0; }
+    #shade { background:color-mix(in srgb,var(--bg) 80%,transparent); }
+    h2 { font-size:clamp(1.7rem,calc(2.25rem + 0.833vw),3rem); } .final h2 { font-size:clamp(1.9rem,calc(2.531rem + 0.938vw),3.375rem); }
+    .reveal { font-size:clamp(1.05rem,calc(1.266rem + 0.469vw),1.688rem); line-height:1.38; }
+    p.body { font-size:17px; }
+    .row .cta { text-align:center; }
+    .final .row { display:flex; flex-direction:column; align-items:stretch; }
+    .glass { border-radius:16px; }
+    .lens { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .chip { flex:none; min-height:44px; }
+    .vs { background:none; border:0; backdrop-filter:none; }
+    .vs table,.vs tbody,.vs tr,.vs td { display:block; width:100%; }
+    .vs tr:first-child { display:none; }
+    .vs tr { border:1px solid var(--line); border-radius:16px; background:rgba(255,255,255,.04); margin-bottom:12px; overflow:hidden; }
+    .vs td, .vs td:first-child { width:100%; border:0; padding:6px 18px; font-size:16px; }
+    .vs td:first-child { padding-top:16px; font-size:19px; font-weight:600; }
+    .vs td:nth-child(2)::before { content:"BY HAND  "; font-size:10px; letter-spacing:.14em; }
+    .vs td.s { margin-top:6px; padding:12px 18px; font-size:18px; }
+    .vs td.s::before { content:"WITH SANTO  "; font-size:10px; letter-spacing:.14em; color:var(--accent); }
+    footer { text-align:center; padding-bottom:env(safe-area-inset-bottom); }
+  }
+  /* legibility: near-white text on a darker ground, and the jewel never competes with words */
+  :root { --bg:#131418; --ink:#ffffff; --soft:#e6eaf1; --dim:#b9c1cd; --accent:#cfe0ff; --amber:#ffc470; --line:rgba(255,255,255,.2); }
+  body { text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 14px rgba(0,0,0,.55); }
+  h1 em,.cta,.chip.on,.btn:hover { text-shadow:none; }
+  #shade { background:linear-gradient(90deg,transparent 20%,color-mix(in srgb,var(--bg) 78%,transparent) 36%,color-mix(in srgb,var(--bg) 96%,transparent) 47%,var(--bg) 70%); }
+  nav { background:linear-gradient(var(--bg) 62%,transparent); }
+  .links { color:#fff; font-weight:600; }
+  .sub,.ghost,.feed div,#res,.fw span,.vs td:first-child { color:#fff; }
+  .vs td { color:#d3d9e2; } .vs td.s { color:#fff; background:rgba(185,205,234,.12); }
+  .feed span:first-child,.lo { color:var(--dim); }
+  .demo figcaption,.demonote { opacity:1; color:var(--soft); font-size:16px; }
+  .glass { background:linear-gradient(180deg,rgba(36,38,46,.94),rgba(24,25,31,.94)); }
+  p.body,.tr p,.fam p,.otto p,.stat span { font-weight:400; }
+  .label,.eyebrow,.fam i { font-weight:700; }
+  .otto p { font-size:clamp(0.9rem,calc(0.945rem + 0.35vw),1.375rem); }
+  @media (min-width:769px) { .proof { font-size:15px; } .fine,.th { font-size:15px; } }
+  @media (max-width:768px) {
+    #shade { background:color-mix(in srgb,var(--bg) 90%,transparent); }
+    nav { background:linear-gradient(var(--bg) 70%,transparent); }
+    p.body { font-size:18px; } .tr p,.fam p,.otto p { font-size:17.5px; }
+    .proof { font-size:11px; letter-spacing:.1em; } .demo figcaption,.demonote { font-size:15px; }
+  }
+  /* frosted glass: every block of words sits on its own pane over the jewel */
+  .block:not(#_) { box-sizing:border-box; min-height:0; margin-top:6vh; margin-bottom:6vh; margin-right:0; padding:52px 44px; background:rgba(15,16,21,.84); -webkit-backdrop-filter:blur(34px) saturate(1.2); backdrop-filter:blur(34px) saturate(1.2); border:1px solid rgba(255,255,255,.18); border-radius:26px; box-shadow:0 24px 70px rgba(0,0,0,.45); }
+  .block .glass { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(255,255,255,.05); }
+  .block .tr p,.block p.body,.block .fam p,.block .otto p { color:#fff; }
+  @media (max-width:768px) {
+    section:not(#hero) { padding-left:10px; padding-right:10px; }
+    .block:not(#_) { margin:14px 0; padding:34px 18px; border-radius:22px; background:rgba(15,16,21,.88); }
+    #hero .hcopy { margin:0 -12px; padding:22px 16px; background:rgba(15,16,21,.8); -webkit-backdrop-filter:blur(26px); backdrop-filter:blur(26px); border:1px solid rgba(255,255,255,.18); border-radius:22px; }
+    .vs:not(#_) { background:none; }
+  }
+  @media (min-width:769px) { .block h2:not(#_) { font-size:clamp(1.8rem,calc(3.105rem + 1.15vw),4.875rem); } .block.final h2:not(#_) { font-size:clamp(2rem,calc(3.51rem + 1.3vw),5.625rem); }
+  }
+  .big { margin-top:30px; } .big div { padding:22px 0; border-top:1px solid var(--line); } .big b { display:block; font-size:clamp(1.4rem,calc(2.025rem + 0.75vw),2.875rem); font-weight:600; letter-spacing:-.03em; line-height:1.08; } .big span { display:block; margin-top:6px; font-size:clamp(0.9rem,calc(1.08rem + 0.4vw),1.5rem); color:var(--soft); }
+  .block p.body { font-size:clamp(1.1rem,calc(1.417rem + 0.525vw),2rem); }
+  @media (min-width:769px) { .sub:not(#_) { font-size:clamp(1.3rem,calc(1.552rem + 0.575vw),2.5rem); } }
+  @media (max-width:768px) { .sub:not(#_) { font-size:21px; } }
+  .demo figcaption:not(#_) { padding:6px 8px 12px; font-size:clamp(1.05rem,calc(1.282rem + 0.475vw),1.875rem); font-weight:600; opacity:1; color:#fff; }
+  .punch { margin:34px 0 0; font-size:clamp(1.7rem,calc(2.43rem + 0.9vw),3.75rem); font-weight:700; letter-spacing:-.03em; line-height:1.08; } .punch em { font-style:normal; color:var(--accent); }
+  .fam:not(#_) { align-items:start; }
+  .mind summary { cursor:pointer; list-style:none; position:relative; } .mind summary::-webkit-details-marker { display:none; }
+  .mind summary::after { content:"+"; position:absolute; top:-6px; right:0; font-size:28px; color:var(--amber); } .mind[open] summary::after { content:"\2212"; }
+  .mind[open] { grid-column:1/-1; border-color:var(--amber); }
+  .mind ul { margin:16px 0 0; padding:16px 0 0 18px; border-top:1px solid var(--line); font-size:clamp(0.8rem,calc(0.878rem + 0.325vw),1.25rem); line-height:1.5; } .mind li { margin-bottom:8px; }
+  /* smooth: headings wrap evenly and nothing overflows when zoomed */
+  html { scroll-behavior:smooth; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  h1,h2,h3,.punch,.big b { text-wrap:balance; } p,li,figcaption { text-wrap:pretty; }
+  .col,.block,.glass,.fam > * { min-width:0; } h2,.punch,.big b,.tr h3 { overflow-wrap:break-word; }
+  .links { flex-wrap:wrap; justify-content:center; row-gap:8px; }
+  @media (min-width:769px) and (max-width:1100px) { .col { margin-left:24%; } .links { gap:18px; } .fam { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+  .block:not(#_):not(#__) { -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .demo img { display:block; width:100%; height:auto; min-height:1px; opacity:1; visibility:visible; }
+</style></head>
+<body data-start=".82" data-gain=".34" data-slide=".28">
+<div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
+
+<nav><div class="logo">SANTO</div>
+  <div class="links"><a href="#what">THE JEWEL</a><a href="#demo">SEE IT</a><a href="#system">INSIDE</a></div>
+  <div class="nav-r"><a class="btn" href="#access">REQUEST ACCESS</a></div></nav>
+
+<main>
+<section id="hero"><div class="wrap hero-fade">
+  <div class="eyebrow mono">SECURITY AUTOMATION, DONE FOR YOU</div>
+  <h1>Light in.<br><em>Color</em> out.</h1>
+  <div class="jgap"></div>
+  <div class="hcopy">
+  <p class="sub">Your security automation, <b>built before you ask.</b></p>
+  <div class="row"><a class="cta" href="#access">REQUEST EARLY ACCESS</a><a class="ghost" href="#what">What SANTO does</a></div>
+  <div class="mono proof">SELF-HOSTED &nbsp;·&nbsp; HUMAN APPROVAL &nbsp;·&nbsp; AUDIT TRAIL &nbsp;·&nbsp; PRE-RELEASE</div></div></div>
+  <div class="scroll mono hero-fade">SCROLL</div></section>
+
+<section id="what"><div class="col block">
+  <div class="label mono">/ THE PRIZED JEWEL</div>
+  <h2>Stop building automation.<br><em>Start owning it.</em></h2>
+  <p class="body">Other platforms sell you homework. <b>SANTO is built to hand you the finished job.</b></p>
+  <div class="big">
+    <div><b>It learns.</b><span>Your tools. Your alerts. Their APIs.</span></div>
+    <div><b>It builds.</b><span>Every integration. Every response.</span></div>
+    <div><b>Before you ask.</b><span>No tickets. No blank canvas.</span></div>
+    <div><b>You say yes.</b><span>That's it. That's the job.</span></div>
+  </div>
+  <p class="punch">No assembly.<br><em>Light in. Color out.</em></p>
+  <div class="row"><a class="cta" href="#access">GET EARLY ACCESS</a></div></div></section>
+
+<section id="demo"><div class="col block">
+  <div class="label mono">/ SEE IT</div>
+  <h2>Watch it <em>work.</em></h2>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=38" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=38" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=38" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Ask ANA.</figcaption><img src="assets/santo-ana.gif?v=38" width="960" height="600" alt="ANA explains an approval that is waiting"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=38" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=38" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <p class="demonote">Pre-release app. Made-up data.</p></div></section>
+
+<section id="system"><div class="col block">
+  <div class="label mono">/ INSIDE SANTO</div>
+  <h2>Four minds.<br><em>One jewel.</em></h2>
+  <p class="body">Tap one.</p>
+  <div class="fam">
+    <details class="glass mind" name="mind"><summary><i class="mono">YOUR GUIDE</i><b>ANA</b><p>Never be lost.</p></summary>
+      <ul><li><b>What:</b> your mentor, built into SANTO.</li><li>Explains the screen, the draft and what's waiting on you.</li><li>Walks you through it. Ask her in chat with a local model.</li><li>She advises. You decide.</li></ul></details>
+    <details class="glass mind" name="mind"><summary><i class="mono">THE CREATOR</i><b>POWER</b><p>Say it. See it built.</p></summary>
+      <ul><li><b>What:</b> automation from plain words.</li><li>Describe what you want to happen.</li><li>POWER is built to turn it into a workflow.</li><li>Test it. Approve it. Then it can run.</li></ul></details>
+    <details class="glass mind" name="mind"><summary><i class="mono">THE PRIORITIZER</i><b>CECELIA</b><p>What matters, first.</p></summary>
+      <ul><li><b>What:</b> your sense of order.</li><li>Marks what to look at first.</li><li>Fixed points you can read, so you know why.</li></ul></details>
+    <details class="glass mind" name="mind"><summary><i class="mono">THE BUILDER</i><b>OTTO</b><p>Relentless.</p></summary>
+      <ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details>
+  </div></div></section>
+
+<section id="patron"><div class="col block">
+  <div class="label mono">/ WHY SANTO</div>
+  <h2>Patron saint of the <em>sleepless.</em><br>Patron saint of the <em>relentless.</em></h2>
+  <p class="body">So you can sleep.</p></div></section>
+
+<section id="access"><div class="col block final">
+  <div class="label mono">/ EARLY ACCESS</div>
+  <h2>Bring your <em>worst alert.</em></h2>
+  <div class="row"><a class="cta" href="https://github.com/Tootenramen" rel="noopener">REQUEST EARLY ACCESS</a></div></div></section>
+
+<footer><span>SANTO · The patron saint of security</span><span>Pre-release</span></footer>
+</main>
+<script src="mock.js?v=38"></script>
+</body></html>

@@ -1,0 +1,77 @@
+{
+  "pack": "tenable",
+  "cases": [
+    {
+      "action": "get_asset",
+      "input": {
+        "asset_uuid": "5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c"
+      },
+      "response": {
+        "body": {
+          "hostname": [
+            "srv-web-01"
+          ],
+          "ipv4": [
+            "192.0.2.10"
+          ],
+          "last_seen": "2026-10-26T22:00:00Z"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/assets/5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c",
+        "headers": {
+          "x-apikeys": "accessKey=fake-tenable_access_key-0123456789;secretKey=fake-tenable_secret_key-0123456789"
+        },
+        "output": {
+          "hostname": [
+            "srv-web-01"
+          ],
+          "ipv4": [
+            "192.0.2.10"
+          ],
+          "last_seen": "2026-10-26T22:00:00Z"
+        }
+      }
+    },
+    {
+      "action": "asset_vulnerabilities",
+      "input": {
+        "asset_uuid": "5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c"
+      },
+      "response": {
+        "body": {
+          "vulnerabilities": [
+            {
+              "plugin_id": 156032,
+              "severity": 4,
+              "count": 1
+            }
+          ],
+          "total_vulnerability_count": 1
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/workbenches/assets/5b1f7c2e-9a3d-4e6f-8b0c-1d2e3f4a5b6c/vulnerabilities",
+        "output": {
+          "vulnerabilities": [
+            {
+              "plugin_id": 156032,
+              "severity": 4,
+              "count": 1
+            }
+          ],
+          "total": 1
+        }
+      }
+    },
+    {
+      "action": "get_asset",
+      "input": {
+        "asset_uuid": "a?b=c"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

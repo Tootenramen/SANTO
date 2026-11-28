@@ -1,0 +1,18 @@
+{
+  "_comment": "Example: a Node web app. A dev server or a full end-to-end run is a 'launch' (slow, one at a time); unit tests and builds are not.",
+  "name": "node-web",
+  "launch_pct": 3,
+  "gated_scripts": ["otto_verify", "otto_e2e", "playwright"],
+  "gated_patterns": [
+    "(?<![\\w-])npm\\s+(?:run\\s+)?(?:dev|start|e2e)(?![\\w-])",
+    "(?<![\\w-])vite(?:\\s+preview)?(?![\\w-])",
+    "(?<![\\w-])next\\s+(?:dev|start)(?![\\w-])"
+  ],
+  "glob_prefixes": ["otto_", "e2e_"],
+  "build_tools": ["npm", "npx", "pnpm", "yarn", "vite", "tsc", "esbuild", "webpack"],
+  "build_neutral": {"tools": [], "flags": []},
+  "watch_processes": ["node*"],
+  "watch_build_regex": "vite|webpack|tsc|esbuild",
+  "watch_label": "node",
+  "paused_message": "work in these paths is on hold"
+}

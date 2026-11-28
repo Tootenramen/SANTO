@@ -1,0 +1,700 @@
+# API reference
+
+Two HTTP servers, on two ports. Every `/api` route below is checked against `server/http/admin.ts` by
+`docs/guide/docs.test.ts`: documenting a route the code does not serve turns the test red, and a route the code serves
+but this page does not list is reported by the test.
+
+## Ingress (the universal listener), default port 4781
+
+### `POST /hook/:id` (also `PUT`, `PATCH`)
+
+Receives anything a tool sends. The checks run in this order, and the first failure answers:
+
+| Check | Answer |
+|---|---|
+| path and method | `404` (not a hook path), `405` (not POST/PUT/PATCH) |
+| hook exists and is enabled | `404` |
+| this client has failed authentication on this hook 30 times in the last minute | `429 {"error":"too_many_failures"}`, `retry-after: 60` |
+| the run queue is saturated (backpressure) | `429 {"error":"busy","retry_after_s":10}` |
+| body size (declared, then while reading) | `413` |
+| authentication for the hook's scheme | `401 {"error":"unauthorized"}`; nothing stored |
+| the hook's rate limit (spent only by authenticated requests) | `429 {"error":"rate_limited"}`, `retry-after: 5` |
+
+Then the event is stored raw, its shape learned, and matching workflows started:
+
+| Response | Meaning |
+|---|---|
+| `202 {"event_id","runs":[...],"duplicate":false}` | stored; `runs` are the run ids started |
+| `200 {"event_id","runs":[],"duplicate":true}` | same idempotency key seen before on this hook; nothing new stored |
+
+Rejections are audited; past a few rows per hook per minute they are counted into one `<action>.rollup` entry, so a
+flood of bad requests cannot flood the audit log.
+
+Authentication schemes (`auth` on the hook):
+
+| `auth` | Header(s) checked | Replay window |
+|---|---|---|
+| `santo` (default) | `x-santo-signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, or the same format in `stripe-signature` | 300 s |
+| `github` | `x-hub-signature-256: sha256=<hex HMAC-SHA256 of body>` | none (GitHub does not sign a timestamp) |
+| `slack` | `x-slack-request-timestamp` + `x-slack-signature: v0=<hex HMAC-SHA256 of "v0:<ts>:<body>">` | 300 s |
+| `bearer` | `authorization: Bearer <secret>` | none |
+| `none` | nothing; the event is recorded with `auth_reason: "unauthenticated-by-config"` | none |
+
+Idempotency key, first found wins: header `idempotency-key`, `x-idempotency-key`, `x-github-delivery`, else the
+hook's `idempotency_path` (a dotted path into the parsed body, e.g. `alert.id`).
+
+Bodies: JSON (by content type or by a leading `{`/`[`), `application/x-www-form-urlencoded` (an object of fields),
+other text (`{"text": ...}`), or binary (`{"binary": true, "bytes": n}`; the raw bytes are still stored).
+Credential headers (`authorization`, `cookie`, signature headers) are dropped before headers are stored.
+
+**TLS.** Set `SANTO_TLS_CERT` and `SANTO_TLS_KEY` (PEM file paths) and ingress serves HTTPS (TLS 1.2 or newer);
+add `SANTO_TLS_CLIENT_CA` to require client certificates (mutual TLS). Setting only one of cert and key refuses to
+start.
+
+## Admin, default port 4782, loopback only
+
+Every request needs a `Host` header of `127.0.0.1:<port>` or `localhost:<port>` (anything else gets `421`, a
+DNS-rebinding defence). Request bodies must be `application/json` (anything else gets `415`) and at most 256 KiB,
+and a write whose `Origin` header names another site gets `403 {"error":"cross_origin"}`, so a web page the operator
+visits cannot drive this API. List routes take `?limit=` (1 to 500, default 100)
+and return newest first. An unexpected error inside a route returns `400 {"error": "<message>"}` and is audited.
+
+### Who you are
+
+Every `/api` route except `POST /api/login` needs `authorization: Bearer <token>`, checked afresh on every request (a
+demotion or revocation takes effect immediately). Tokens come from:
+
+- **The bootstrap token** in `data/api.token`: a full admin, but **only while no user exists**. Create the first
+  admin with it, then sign in as that user; from then on the bootstrap token answers `401`.
+- **Sessions** from `POST /api/login`, valid 12 hours.
+- **Personal API tokens** from `POST /api/tokens`, for automation: limited to your role, optionally narrowed by scopes.
+
+Each route needs one permission; a principal without it gets `403 {"error":"forbidden","need":"<permission>"}`.
+Unknown routes need `users.manage` (admin only): deny by default.
+
+| Role | Permissions |
+|---|---|
+| `viewer` | `read`, `tokens.self` |
+| `analyst` | viewer + `cases.write`, `runs.replay`, `workflows.write` |
+| `approver` | viewer + `cases.write`, `approvals.decide` |
+| `admin` | everything, including `hooks.write`, `secrets.write`, `audit.export`, `users.manage` |
+
+Every `GET` needs `read`. Writes need the permission named in each route below.
+
+### `POST /api/login`
+
+Body `{"name","password"}`. `200 {"token","expires_at"}`. Wrong name or password: `401`. After 5 failures for a name
+or from one client address: `429 {"error":"throttled"}` with `retry-after: 900`. Failures are audited.
+
+### `POST /api/logout`
+
+Ends the session whose token made the request. `{"ok":true}`.
+
+### `GET /api/me`
+
+`{"name","role","permissions":[...],"bootstrap":<bool>}`.
+
+### `POST /api/users`
+
+Needs `users.manage`. Body `{"name","role","password"?}`; name `[a-z0-9][a-z0-9._-]{1,39}`, password at least 12
+characters (stored as scrypt). `201 {"id"}`; `409` if the name exists; `422` for invalid input.
+
+### `GET /api/users`
+
+Needs `users.manage`. `id, name, role, disabled, created_at`, by name. Never a password hash.
+
+### `PATCH /api/users/:id`
+
+Needs `users.manage`. Body `{"role"?, "disabled"?: true|false}`. Returns the user. Demoting or disabling the last
+active admin answers `409 {"error":"last_admin"}`, so an install cannot lock itself out. A disabled user's sessions
+and tokens stop working at once.
+
+### `GET /api/tokens`
+
+Your own tokens: `id, kind, name, scopes, created_at, expires_at, revoked_at, last_used_at`. Never the token itself.
+
+### `POST /api/tokens`
+
+Needs `tokens.self`. Body `{"name"?, "scopes"?: [permissions], "ttl_ms"?}`. `201 {"id","token","expires_at"}`; the token
+(`hf_<id>_<secret>`) is shown only here and stored as a SHA-256 hash. Its power is your **current** role intersected
+with its scopes, so a demotion applies to existing tokens at once. The bootstrap token cannot mint tokens (`409`).
+
+### `DELETE /api/tokens/:id`
+
+Needs `tokens.self`. Revokes one of your tokens. `{"ok":true}`.
+
+### `GET /api/stream`
+
+Server-sent events (`text/event-stream`), one `audit` event per new audit entry:
+`{"seq","ts","actor","action","data"}`, with the audit sequence number as the event id. Authenticate with the header,
+as everywhere (no cookies, no tokens in the URL); the token is re-checked every 15 seconds and a revoked or demoted
+principal loses the stream. At most 20 streams at once (`503` beyond that).
+
+### `GET /api/info`
+
+`{"ingress_base","ai_provider","packs":<count>,"users":<bool>}`: what the console needs to draw itself. Asked through a
+tenant's admin (`/t/<id>/...`), `ingress_base` is that tenant's own and ends in `/t/<id>`.
+
+### `GET /api/health`
+
+`{"ok":true,"audit":<bool>}`; `audit` is the result of verifying the whole audit chain.
+
+### `GET /api/hooks`
+
+All hooks with `id, name, auth, enabled, rate_per_min, max_body, idempotency_path, created_at, events` (count) and
+`shape` (the learned payload shape: JSON path to the types seen, e.g. `{"$.user.email":["string"]}`). Never the secret.
+A caller with `users.manage` also gets `canary` (`true` for a decoy hook). For every other role the field is absent,
+which does not mean the hook is not a decoy.
+
+### `POST /api/hooks`
+
+Needs `hooks.write`. Body `{"name", "auth"?, "rate_per_min"?, "max_body"?, "idempotency_path"?, "redact_paths"?}`. Defaults: `auth`
+`santo`, 600 requests per minute (1 to 100000), 1 MiB max body (1 KiB to 10 MiB). Returns `201 {"id","secret","url"}`;
+the secret is shown only here (absent for `auth: none`).
+
+`redact_paths` (up to 32 dot paths such as `user.password` or `cards.*.number`, `*` for any key or array item) replaces
+those values with `"[redacted]"` **before the raw event is stored**, so a tool that over-shares never puts secrets on
+disk. The stored (redacted) bytes are what is immutable and hashed. A body that cannot be parsed as JSON or a form
+cannot be redacted field by field, so on such a hook it is dropped.
+
+### `PATCH /api/hooks/:id`
+
+Needs `hooks.write`. Body `{"enabled"?: true|false, "redact_paths"?: [...], "form"?: {"title","description"?,"schema"}|null}`; a field left out is left unchanged. `form` publishes `/form/<hook>` and makes its schema the hook's input contract (`null` removes it; only hooks with `auth` `none` or `bearer`; see [end-user tasks](end-user-tasks.md)). A
+disabled hook answers `404` on ingress. Both changes are audited (`hook.enabled`, `hook.redaction_set`).
+
+### `POST /api/hooks/:id/rotate`
+
+Needs `hooks.write`. Body `{"grace_s"?}`. Returns `{"secret","previous_valid_until"}`. The previous secret keeps
+authenticating for `grace_s` seconds (default 86400, at most 604800) so senders can be updated without dropping
+events; such requests are recorded with `auth_reason: "previous_secret"`. `"grace_s": 0` revokes the old secret at once,
+which is what to do when it leaked. Audited as `hook.secret_rotated` with the grace.
+
+### `POST /api/hooks/:id/test`
+
+Needs `hooks.write`. Body `{"body": <JSON or string>, "contentType"?}`. Ingests a test event as if it had arrived,
+without hook authentication (the operator is already authenticated); recorded with `source: "operator-test"`.
+Returns `202` like ingress.
+
+### `GET /api/events`
+
+Event summaries: `seq, id, hook_id, received_at, method, content_type, body_sha256, auth_reason, source, bytes`.
+`?hook=<id>` filters by hook. `?q=<text>` (2 to 200 characters) finds events whose stored body contains that text,
+an indicator, a user or an alert id, searching the newest 20000 events; wildcards are matched literally.
+
+### `GET /api/briefing`
+
+The watch briefing: what came in and what a person should read first, with no workflow and no model. `?hours=` is the
+window (1 to 168, default 24). It stores and changes nothing.
+`{"since","until","received","read","not_read","by_verdict","without_a_workflow","needs_you","needs_you_total",
+"do_first","approvals_waiting","open_cases","markdown","source":"offline-rules"}`. `markdown` is the report as text.
+
+- `do_first` is the top fifth, by score, of the real rows that are not routine: at least one when there is any, at most
+  5, highest first. Each is a row as in `needs_you` plus `score` and `parts` (`[{"reason","points"}]`), and `score` is
+  the sum of the points. The points are fixed: the offline rules' verdict and severity, the furthest-along attack stage
+  among the row's reasons in `why` (a row keeps at most three; more for several stages), how many alerts look alike, whether part of the event was not
+  read, and whether it has no case and for how long. No model is used and nothing is learned; the weights are not
+  measured against analysts' decisions. Rows are scored before the list is cut, so `do_first` can name a row that
+  `needs_you` left out. SIMULATED rows are never in it. It reorders, hides and lowers nothing in `needs_you`.
+
+- `needs_you` lists events read as `malicious`, `suspicious` or `unknown` that have no resolved or closed case, worst
+  first and then newest, at most 20 rows. Events that look the same (hook, title, reading, case state) share one row:
+  `alike` counts the others and `alike_ids` names up to 10 of them. `needs_you_total` counts all rows and
+  `needs_you_events` the events behind them. `routine` is not proof.
+- The work is bounded because it runs beside the webhook listener. A call reads about 2 MiB of bodies it has not read
+  before (always at least one event) and only ever looks at the newest 1000 events in the window. The rest are counted
+  in `not_read`, and `by_verdict` covers only what was read. Calling again reads more; events older than the newest
+  1000 stay unread.
+- `approvals_waiting` and `open_cases` count the whole install, not only the window.
+
+### `GET /api/events/:id`
+
+One event as workflows see it (`id, hook, method, content_type, received_at, headers, query, body, raw_sha256`) plus
+`raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started.
+
+Every event also carries an `answer`, with no workflow needed: the offline analyst's named rules read over the event.
+No model is used, nothing leaves the machine, and nothing is written, started or closed; it is computed on each read.
+It has `title`, `verdict` (`malicious`, `suspicious`, `benign` or `unknown`), `severity`, `confidence`, `headline`,
+`why` (the rules that fired; empty means nothing matched, which is not the same as safe), `next_checks`, `briefing`
+(plain text, ending with what was and was not read), `source` (`offline-rules`) and `complete`. The rules read the event
+body, not the request headers. `complete` is `false` whenever they cannot show they saw all of it, for example a binary
+body, a query string, mail, invisible characters, a repeated JSON key or a body larger or deeper than the rules read; `why` says which. An
+incomplete read is never reported as `benign`.
+
+| `verdict` | What the rules found | What it does not mean |
+|---|---|---|
+| `malicious` | a rule that reads as an attack on its own fired, for example ransomware or credential dumping | that someone confirmed it. It is a pattern match |
+| `suspicious` | a weaker attack rule fired, which includes the sending tool rating the event medium or higher; or the event text tries to instruct the analyst | that it is an attack |
+| `unknown` | no rule matched; or only a rule for an exposure, such as a vulnerability, which is not a compromise; or the event would read as routine but was not all read | that it is safe. The [briefing](#get-apibriefing) keeps it listed until it has a resolved or closed case |
+| `benign` | no attack rule fired, nothing in the event tries to instruct the analyst, a routine rule matched what the event says about itself (title, type, status and similar fields, or the whole of a plain-text event), and the whole event was read | proof. The rules know a fixed list of patterns |
+
+### `POST /api/events/:id/replay`
+
+Needs `runs.replay`. Starts every enabled matching workflow again for a stored event, recording you as the person who
+triggered the runs. Returns `202 {"runs":[...]}`. The event itself is never modified.
+
+### `GET /api/events/:id/explain`
+
+`?workflow=<id>`. Whether that workflow's trigger starts for this event, and why: `{"headline","lines","fixes"}`, for
+example `Not started: trigger.when was false (...)` with the fix to make. `404` if the event or workflow does not exist.
+
+### `GET /api/events/:id/hunt`
+
+Needs `cases.write`. Where else this event's indicators (up to 20 URLs, email and IP addresses, hashes and hostnames)
+appear in stored events, with no model. `?days=` is the window (1 to 90, default 30). `{"event_id","window_days","indicators","hits",
+"scope":{"events","hooks","earliest","dwell_days"},"common","scanned","truncated","summary"}`; each hit names the
+indicator, its sighting count and up to 50 event ids, never their bodies. One sweep reads at most the newest 5000 events
+in the window, within a 40 MB budget of body text; if the window held more, `truncated` is true and `summary` says the
+search was partial. Indicators found in most events are listed in `common` and left out of
+`scope`. `404 not_found` for an unknown event; `422 alert_too_large_to_sweep` (with `max_bytes`) when the event's body is
+too large to sweep without stalling ingress (over 1 MB, 1048576 bytes).
+
+### `GET /api/workflows`
+
+All workflows with `id, name, enabled, version, updated_at, workflow` (the definition).
+
+### `POST /api/workflows`
+
+Needs `workflows.write`. Body: a workflow definition (see [Concepts](concepts.md#workflows)).
+`201 {"ok":true,"errors":[],"version":n,"enabled","readiness"}`, or `422 {"ok":false,"errors":[...]}` with nothing saved. Saving an
+identical definition does not bump the version. You are recorded as the workflow's last editor. Enabled implies
+ready: a new workflow whose packs or secrets are not set is saved disabled, and an enabled workflow whose new version
+is not ready is disabled (audited as `workflow.disabled_not_ready`); `readiness` says what is missing.
+
+### `GET /api/workflows/:id/versions`
+
+Every saved version, newest first (up to 200): `version, saved_at, saved_by, workflow` (the definition).
+
+### `POST /api/workflows/:id/rollback`
+
+Needs `workflows.write`. Body `{"version"}`. Saves that version's definition as a **new** version (history is never
+rewritten), through the same validation and readiness gate as any save: `200 {"ok":true,"version","rolled_back_to",...}`.
+`404` for an unknown version; audited as `workflow.rolled_back`. Walkthrough: [Proving what ran](receipts.md).
+
+### `POST /api/workflows/dry-run`
+
+Needs `workflows.write`. Body `{"workflow_id"` or `"workflow": <definition>, "event_id"}`. Runs the workflow against a
+stored event with every outside effect (http, pack actions, cases) built and policy-checked but **not sent**; approval steps count as approved (`approved_by: "dry-run"`), and AI steps
+really run. `200 {"ok":true,"outcome","error"?,"steps":[...]}` with each step's would-be input and output, or
+`422 {"ok":false,"errors":[...]}`.
+
+### `PATCH /api/workflows/:id`
+
+Needs `workflows.write`. Body `{"enabled": true|false}`; only the boolean `true` enables, anything else disables.
+`200 {"ok":true}`; `404` for an unknown workflow; `409 {"ok":false,"error":"not_ready","readiness"}` when enabling a
+workflow whose packs or secrets are not set yet (the refusal is audited as `workflow.enable_refused`).
+
+### `GET /api/workflows/:id/readiness`
+
+What the workflow still needs before it may be enabled: `{"ready","packs":[{"id","loaded","secrets_missing"}],
+"secrets":[{"name","set"}],"problems":[...]}`, for example `pack "slack" needs secret SLACK_TOKEN`. Never a secret value.
+
+### `POST /api/workflows/simulate`
+
+Needs `workflows.write`. Body `{"workflow": <draft definition>, "limit"?}`. Replays the draft **and** the saved version
+with the same id against the last `limit` stored events of its hook (default 20, at most 50) as dry runs, and diffs
+them: `{"ok":true,"workflow","live_version","live_enabled","events","summary":{"draft_triggered","live_triggered",
+"draft_failed","live_failed","changed"},"rows":[{"event_id","received_at","draft","live","changed"}]}`, where each side
+is `{"triggered","outcome","error"?,"path":["<step>:<status>"],"requests":["POST https://..."]}`. Nothing is sent and
+nothing is stored but one audit entry per dry run; AI steps do call the model. `422` with `errors` for an invalid draft.
+
+### `POST /api/ai/draft-workflow`
+
+Needs `workflows.write`. Body `{"text": "<what it should do, 1 to 2000 chars>", "hook_id"}`. The AI drafts a workflow
+from the text and the hook's learned event shape, validates it and repairs it, and puts an approval between AI output
+and any action. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
+"enabled":false,"notes","source","attempts","readiness"}`. `422` for an unknown hook or bad text. Enabling it is a
+separate, human, readiness-checked step.
+
+### `GET /api/runs`
+
+`id, workflow_id, event_id, status, error, created_at, finished_at`. `?status=` filters
+(`queued`, `running`, `waiting_approval`, `waiting_timer`, `succeeded`, `failed`, `rejected`).
+
+### `GET /api/runs/:id`
+
+The run (also `workflow_version, cursor, started_at, triggered_by, wake_at`) and its `steps`: `idx, step_id, type,
+status, input_json, output_json, error, started_at, finished_at`. Secrets used by a step appear as `***`.
+
+### `GET /api/runs/:id/explain`
+
+Why the run ended the way it did, worked out from its stored records with no AI: `{"headline","lines":[{"text","cites"}],"fixes":[...]}`.
+Each line cites the run, step or event ids it is based on. `404` if there is no such run.
+
+### `GET /api/runs/:id/receipt`
+
+A signed, offline-verifiable receipt (`format: "santo.run-receipt/1"`): the run (workflow version and the SHA-256
+of the exact definition it used, the event id and the SHA-256 of its stored bytes, status, who triggered it), each
+step's status with the SHA-256 of its recorded input and output, each approval's decision and decider, the hashes of
+the audit entries tagged with the run, and the chain head; signed Ed25519 with the audit key. Check it with
+`scripts/verify-receipt.ts <receipt.json> <public-key>`. `404` if there is no such run. Walkthrough:
+[Proving what ran](receipts.md).
+
+### `GET /api/metrics`
+
+Operational metrics over a window: `?days=` (1 to 365, default 30) or `?since=&until=` (ms). `{"window","events",
+"runs","mttd_ms","mttr_ms","mtta_ms","cases":{"opened","resolved","sla_breached"},"approvals":{"requested",
+"approved","rejected","pending"},"automation":{"minutes_saved","hours_saved","estimate":true},"ai":{"calls",
+"input_tokens","output_tokens","cost_usd","failures"},"workflows":[...]}`. Times are medians: MTTD is event received to
+case opened, MTTR case opened to resolved, MTTA approval requested to decided. Each workflow row has `runs, succeeded,
+failed, rejected, in_flight, success_rate, p50_ms, p90_ms, minutes_saved_per_run, minutes_saved`; time saved is
+succeeded runs times the workflow's declared `minutes_saved`, an operator's estimate and labelled as one.
+`?format=csv` downloads the per-workflow rows. `422` if `since` is not before `until`.
+
+### `GET /api/runs/:id/costs`
+
+The AI calls the run made: `{"calls":[{"provider","model","ok","ms","input_tokens","output_tokens","cost_usd","estimated","at"}],"input_tokens","output_tokens","cost_usd"}`
+(totals across calls; `estimated` marks a cost computed from a price table rather than reported by the provider).
+
+### `GET /api/runs/:id/steps/:id/report`
+
+The investigation report for an `agent` step, worked out from its stored output with no further model call: a headline, the
+decision (`escalated`, `act-with-approval`, `close-candidate` or `monitor`, with its reason: nothing is closed or run
+automatically), the findings with their citations, a timeline and a Markdown rendering. `404 not_found` for an unknown run or step;
+`422` when the step is not an `agent` step or has no output yet.
+
+### `POST /api/runs/:id/steps/:id/replay`
+
+Needs `runs.replay`. Replays a recorded top-level `agent` step from its stored transcript, calling no model and no tool,
+and reports whether the engine's decisions follow from the record: `200 {"identical","diffs":[...]}`. `404 not_found` for
+an unknown run or step; `422 not_replayable` (with `detail`) for any other kind of step, or when no transcript was kept or
+the step's tools or inputs no longer resolve. The replay is audited as `agent.replayed`.
+
+### `GET /api/runs/:id/tasks`
+
+The end-user tasks a run created (`ask` steps): `id, run_id, step_id, status` (`pending`, `answered`, `cancelled`, `expired`), `expires_at, answered_at, answer`. Never the token. See [end-user tasks](end-user-tasks.md).
+
+### `POST /api/tasks/:id/cancel`
+
+Needs `approvals.decide`. Withdraws an open task: its link stops working and the run waiting on it continues with `{"answered": false, "cancelled": true}`. `409` if the task is not open.
+
+### `GET /api/runs/:id/compensations`
+
+The undos a run recorded: `seq, step_id, action, undo_action, input_json, status` (`pending`, `running`, `done`, `failed`), `created_at, done_at, done_by, error`. See [Guardrails](guardrails.md).
+
+### `POST /api/runs/:id/rollback`
+
+Needs `approvals.decide`. Body `{"note": "why"}` (required). Runs the run's recorded undos newest-first and stops at the first failure; a retry resumes from it. `200 {"ok":true,"results":[{"seq","action","undo","status"}]}`; `409` with `error` when the run is still active, has nothing to roll back, the note is missing, or separation of duties forbids it; `404` for an unknown run.
+
+### `GET /api/posture`
+
+Needs `users.manage` (admin). A ranked report of this install's weak points: `{"ok","findings":[{"id","severity","title","detail","fix","threat"}],"checked":[...],"skipped":[...]}`. Read-only, no network, no model. `ok` is false when any finding is `critical` or `high`.
+
+### `GET /api/queue`
+
+`{"backlog","active","queued","saturated","waiting_timer"}`: runs executing, waiting for a slot, and sleeping.
+
+### `GET /api/dead-letters`
+
+Failed runs: `run_id, workflow_id, event_id, error, created_at, requeued_run`.
+
+### `POST /api/dead-letters/:id/requeue`
+
+Needs `runs.replay`. Starts a fresh run of the same event with the same workflow version. `202 {"ok":true,"run"}`;
+`409` if it was already requeued.
+
+### `GET /api/approvals`
+
+Approvals with `?status=` (default `pending`; also `approved`, `rejected`): `id, run_id, step_idx, message, status,
+requested_at, decided_by, decided_at, note, expires_at, kind, preview_json`. `kind` is `step` for an `approval` step,
+or `rebind` when a covered request changed after it was approved (no `expires_at`; see
+[Concepts](concepts.md#approvals)). `preview_json` is the masked preview of the
+requests the approval covers; an `http` item with a body shows it as `body_preview`, with that step's secrets and task
+links masked and then cut at 4000 characters (the cut is marked). When an `agent` step ran since the previous approval and proposed actions, its `rationale`
+list has one entry per proposal (`step`, `tool`, `as_proposed`, `text`); see [Concepts](concepts.md#approvals).
+`cases`, when present, lists the `case` steps that follow, as they resolve now: `step`, `title` (masked), `severity` and
+`ai_derived`. A case step that is not listed is decided later in the run.
+
+### `POST /api/approvals/:id`
+
+Needs `approvals.decide`. Body `{"decision": "approved"|"rejected", "note"?, "input"?}`. The approver is **you**, the
+authenticated principal; a name in the body is ignored. `200 {"ok":true}`; `409` if already decided, if the run is
+not waiting, or (when approving) if the workflow sets `separation_of_duties` and you triggered the run or last edited the
+workflow, which is audited as `approval.refused`;
+`422` for any other decision. Approving resumes the run at the next step; rejecting ends it.
+
+If the approval step has a `form` (see [Concepts](concepts.md#approvals)), `GET /api/approvals` includes it, and
+approving needs `input` that matches it (closed: unknown fields are refused, at most 16 KB); otherwise
+`422 {"ok":false,"error":"form_invalid","errors":[...]}` and the run does not resume. The answers become
+`steps.<id>.output.input`, untainted because a person typed them.
+
+### `GET /api/ai/noise`
+
+Needs `cases.write`. Alert patterns (one workflow, hook and set of matched rules) that recent agent runs kept judging
+`benign` with confidence of at least 0.8, at least 10 times, with no other verdict, escalation or rejected approval.
+`?days=` is the window (1 to 90, default 14). An array, at most 20, of `{"workflow_id","hook_id","rules","runs",
+"first_at","last_at","mean_confidence","sample_runs","proposal"}`. These are suggestions for a person to review:
+nothing is suppressed.
+
+### `POST /api/cases`
+
+Needs `cases.write`. `{"event_id"}` opens a case from a stored event with no workflow: the title and severity come from
+the event's `answer`, the case is tagged `from-answer`, and the briefing is its first comment, signed `offline-rules`.
+`201 {"case_id","created":true}`. If the event already has a case that was not merged away, `200` with that `case_id` and
+`"created": false`. `404 no_such_event`.
+
+### `GET /api/cases`
+
+`id, title, severity, status, tags_json, event_id, run_id, created_at, assignee, sla_due_at, sla_breached_at,
+resolved_at, merged_into, updated_at`.
+
+### `GET /api/cases/:id`
+
+One case with its links (events, runs, other cases) and its append-only timeline. `404` if there is no such case.
+
+### `GET /api/cases/:id/brief`
+
+A handover brief built from the case record with no model: `{"case_id","headline","state","sla","ai",
+"waiting_on_humans","human_activity","evidence","open_questions","markdown"}`. `ai` repeats what agent steps on linked
+runs concluded, which is still untrusted AI output. `404 not_found` for an unknown case.
+
+### `PATCH /api/cases/:id`
+
+Needs `cases.write`. Body `{"status"?, "assignee"?, "note"?}`. Statuses: `open`, `triage`, `in_progress`, `resolved`,
+`closed` (a case becomes `merged` only by merging); a transition the lifecycle does not allow answers `409`.
+`assignee: null` unassigns. Returns the case.
+
+### `POST /api/cases/:id/comments`
+
+Needs `cases.write`. Body `{"text"}`. `201` with the case.
+
+### `POST /api/cases/:id/evidence`
+
+Needs `cases.write`. Body `{"event_id","note"?}`. Pins a stored event as evidence by its SHA-256, so the case proves
+which raw bytes it refers to. `201` with the case.
+
+### `POST /api/cases/:id/links`
+
+Needs `cases.write`. Body `{"case": "<other case id>"}`. `201` with the case.
+
+### `POST /api/cases/:id/merge`
+
+Needs `cases.write`. Body `{"into": "<case id>"}`. This case becomes `merged`; returns the case it was merged into.
+
+### `GET /api/tables`
+
+Data tables (watchlists, lookups, suppression lists) that `lookup`, `table_upsert` and `table_delete` steps use:
+`name, description, created_at, created_by, rows` (live rows), by name.
+
+### `POST /api/tables`
+
+Needs `workflows.write` (rows steer automation, so writing them is as strong as editing workflows). Body
+`{"name": "[a-z][a-z0-9_]{0,39}", "description"?}`. `201 {"name"}`; `409` if it exists; `413` beyond 200 tables.
+
+### `GET /api/tables/:id`
+
+`{"name","rows":[...]}`, by key, expired rows left out; `?limit=` and `?offset=` page through it. `404` if there is no
+such table.
+
+### `POST /api/tables/:id/rows`
+
+Needs `workflows.write`. Body `{"rows"?: [{"key","value","ttl_s"?}], "delete"?: [keys]}`, at most 1000 entries, applied
+in one transaction. `200 {"upserted","deleted"}`. Keys are up to 256 characters, a row's value at most 16 KB of JSON,
+a table at most 100000 rows (`413` beyond), `ttl_s` 1 second to 365 days. Rows written here are untainted (a person
+wrote them); one `table.rows_written` audit entry names the keys, never the values.
+
+### `GET /api/templates`
+
+`{"templates":[...],"errors":[...]}`. Each: `id, title, summary, category, tags, attack, packs, secrets, egress_hosts,
+fixtures` (names), `installed`, and `readiness` (as for workflows).
+
+### `GET /api/templates/:id`
+
+The whole template (workflow, fixtures, lab) plus `readiness`. `404` if there is no such template.
+
+### `POST /api/templates/:id/try`
+
+Needs `workflows.write`. Body `{"fixture"?: "<name>"}` (default: the first). Dry-runs the template against that
+synthetic event: `200 {"ok":true,"fixture","outcome","steps":[...]}`. Nothing is stored or sent. `422` for an unknown
+template or fixture.
+
+### `POST /api/templates/:id/install`
+
+Needs `hooks.write`. Body `{"hook_id"?, "workflow_id"?}`. Saves the template's workflow **disabled**, bound to that
+hook or to a new signed hook: `201 {"ok":true,"workflow_id","enabled":false,"hook","readiness","fixtures","lab"}`
+(a new hook's secret is in `hook`, shown once). `409 {"error":"workflow_exists"}` if the id is taken (pass
+`workflow_id` for a second copy); `422` for an unknown hook. Try it, fill the readiness checklist, then enable it.
+
+### `GET /api/packs`
+
+`{"packs":[...],"errors":[...]}`. Each pack: `id, name, version, description, vendor, category, verified, docs_url,
+sha256, file, secrets` (names), `egress_hosts, configured`, and `actions` (title, description, input schema,
+`requires_approval`). A caller with `users.manage` also gets `config`, the operator's saved non-secret values, when there
+are any. `errors` lists pack files that were refused, and why.
+
+### `PUT /api/packs/:id/config`
+
+Needs `users.manage` (admin). Body `{"config"?, "egress_hosts"?}`: operator settings for a pack (for example its base
+URL, or a narrower host list). `200`, or `422` with the validation errors.
+
+### `POST /api/packs/reload`
+
+Needs `users.manage` (admin). Re-reads `packs/`. `{"packs":<count>,"errors":[...]}`; audited.
+
+### `GET /api/sources`
+
+Poll sources (for tools that cannot send webhooks): `id, hook_id, def, enabled, next_at, fails, last_status, created_at`.
+
+### `POST /api/sources`
+
+Needs `users.manage` (admin). Body `{"name","url","interval_s","egress_allow":[hosts],"headers"?,"items_path"?,"id_path"?,"max_items"?}`.
+The source GETs `url` every `interval_s` seconds (30 to 86400) and feeds each returned item (found at `items_path`,
+at most 500) into the normal pipeline through a hook of its own, so workflows trigger on that `hook_id`. Nobody can
+POST into a source's hook. `id_path` is each item's idempotency key, so a re-poll never duplicates; requests may only
+reach `egress_allow`; a failing source backs off, doubling up to an hour. `201 {"ok":true,"id","hook_id"}` or
+`422` with errors.
+
+### `GET /api/audit`
+
+Audit entries: `seq, ts, actor, action, data_json, entry_hash`.
+
+### `GET /api/audit/export`
+
+Needs `audit.export`. Downloads a signed export of the whole audit chain (`santo-audit-<seq>.json`): every entry,
+the public key and an Ed25519-signed checkpoint of the head. Verify it anywhere with
+`node verifier/verify-audit.ts <export.json> --public-key <key>`, using a public key obtained out of band, not the one
+inside the export (see `docs/security/OPERATIONS.md`). The export itself is audited (`audit.exported`).
+
+### `GET /api/audit/verify`
+
+`{"ok":true,"count":n,"head":"<hash>"}`, or `{"ok":false,"count":n,"brokenAt":<seq>,"head":"<last good hash>","reason"?}`.
+
+### `GET /api/secrets`
+
+Secret names only, e.g. `["CHAT_TOKEN"]`. Values are never returned.
+
+### `POST /api/secrets`
+
+Needs `secrets.write`. Body `{"name": "[A-Za-z0-9_]{1,64}", "value"}`. Creates or replaces; sealed with AES-256-GCM
+before it is stored.
+
+### `GET /api/secrets/canaries`
+
+Needs `users.manage` (admin only: knowing which secrets are decoys is the point of a decoy). `[{"name","ref","created_at","trips","last_trip_at"}]`:
+each canary secret, how many times something tried to use it, and when last. A trip is audited as `secret.canary_tripped`.
+
+### `POST /api/secrets/:id/canary`
+
+Needs `users.manage`. `:id` is the secret's name. Marks an existing secret as a decoy: nothing legitimate should read it, so any use is a trip
+(see `GET /api/secrets/canaries`). Replies `{"ok":true}`; the marking is audited under an HMAC of the name, not the name.
+
+### `GET /api/packs/:id`
+
+Review a pack before enabling it: `{"pack": <the pack file>, "summary": {...}}`, where the summary states where the pack can send data
+(`egress_hosts`), which secrets it reads, which of its actions act without a gate, and its provenance (`unsigned` or the signing
+publisher and key id). `404 not_found` for an unknown id.
+
+### `POST /api/packs/:id/repin`
+
+Needs `users.manage`. Body `{"kid": "<16 hex>"}`. Pins the pack to a signing key id, then reloads the packs; the change is
+audited as `pack.repinned`. `{"ok":true,"loaded":true|false,"errors":[...]}`: `errors` lists this pack's files that were refused.
+Anything malformed throws and is reported as an error rather than being half applied.
+
+### `POST /api/packs/generate`
+
+Needs `workflows.write`. Body `{"examples":[...], "id"?, "name"?}` (curl-style examples), or `{"openapi": <an OpenAPI 3
+document>, "id"?, "name"?}`. Builds a pack and proves it against a local mock server; it **writes nothing**, like a dry run. `200
+{"ok":true,"pack","notes","skipped","secrets_needed","mock","file"}`, or `422 {"ok":false,"errors":[...],"skipped":[...]}`. `notes` warns, for
+example, when a pack with that id is already installed. Review `pack` and `mock`, then install it.
+
+### `POST /api/packs/install`
+
+Needs `users.manage` (it adds an egress host and secrets). Body `{"pack": <a pack>}`. Validates it, writes
+`installed_packs/<id>.json` **in the data directory** (never the repository's `packs/`), marks it `verified: false`, and reloads:
+`201 {"ok":true,"loaded":true}`, or `422 {"ok":false,"errors":[...]}`. It refuses an id that already exists and never overwrites a file.
+
+### `GET /api/agents`
+
+The agent definitions in the `agents/` folder: `{"agents":[{"id","name","purpose","goal","autonomy","tools",...}],"errors":[{"file","errors":[...]}]}`.
+`autonomy` is `suggest` or `ask` (an automatic mode does not exist yet): an agent proposes, and a person decides. A file that does not validate
+is listed under `errors` with the reasons, not loaded.
+
+### `GET /api/cases/queue`
+
+The working queue: unresolved cases (`open`, `triage`, `in_progress`) with SLA clocks worked out when you ask, never stored, so
+they cannot go stale. Each row has `id, title, severity, status, assignee, sla_due_at, sla_breached_at, created_at, escalations,
+sla_remaining_ms` and `sla_state`: `breached`, `at_risk` (under a quarter of the window left) or `ok`. Breached first, then
+soonest due. `?assignee=<name>` filters; `none` means unassigned, `any` (the default) everyone. `?limit=` defaults to 100, at most 500.
+
+### `POST /api/cases/:id/escalate`
+
+Needs `cases.write`. Body `{"reason", "to"?}`. A person raises an unresolved case one severity step, tightens its SLA to the new
+severity's window if that is sooner, and may hand it to `to`. `reason` is required (`409 invalid`), a resolved or merged case
+cannot be escalated (`409 transition`), and the signed-in user is recorded as the actor in the case timeline. Nothing escalates by
+itself: an SLA breach only marks the case. Replies with the updated case.
+
+### `GET /api/waiting`
+
+Everything a person or the clock is holding up: `[{"run_id","workflow_id","step","since","waiting_on"}]` where `waiting_on` is
+`approval` (with `approval: {id, message, kind, requested_at, expires_at, covers}`), `task` (an end-user task, with `task: {id, status,
+expires_at}`) or `timer` (with `wake_at`). `?limit=` defaults to 100, at most 500 (the engine caps it at 1000).
+
+### `GET /api/schedules`
+
+Every armed schedule: `[{"workflow_id","expr","next_at","last_fired_at","name"}]`. The state lives in the database, so a restart keeps it.
+
+### `POST /api/break-glass`
+
+Needs `tokens.self`. Body `{"reason", "ttl_ms"?}`. A signed-in **analyst or approver** takes a time-boxed elevated session: `reason`
+is 10 to 500 characters (`422` otherwise), `ttl_ms` is clamped to between 1 minute and 1 hour. Reply `201 {"token","expires_at"}`, the
+token shown once. The elevation carries every permission except `users.manage`, so an emergency cannot create users, roles or tokens
+for others. It needs a normal signed-in session (not an API token, not another elevation: `403 forbidden`), is audited when taken
+(`auth.break_glass`) and ended, and shows in the [posture check](guardrails.md#the-posture-check) while active.
+
+### `DELETE /api/break-glass/:id`
+
+Needs `tokens.self`. Ends an elevation early (`:id` is its token id). Its holder may; anyone else needs `users.manage`. `404` if there
+is no such elevation.
+
+### `POST /api/celia/decide`
+
+Needs `cases.write`. Body `{"id","proposer":{"id","kind"},"executor":{"id","kind"},"action","resource","grantId"?}`. Asks the
+[CELIA](../security/CELIA.md) policy gate whether an action may happen: `{"decision":"allow|deny|confirm","rule","reason","caller"}`.
+Default is deny, any error is a deny, and the decision is written to CELIA's own audit chain before the answer returns.
+
+### `GET /api/celia/audit/verify`
+
+Needs `audit.export`. Verifies CELIA's decision chain: `{"ok","count","head"}`, or `ok:false` with `brokenAtLine` and `reason`.
+
+### `POST /api/celia/grants`
+
+Needs `approvals.decide`, and a **signed-in person**: the bootstrap token and API tokens get `403 human_session_required`. Body
+`{"proposer","executor","action","resource","ttl_ms","max_uses"?}`; `ttl_ms` is an integer from 1000 to 3600000 and a grant is
+single-use unless `max_uses` says otherwise (`422 invalid` otherwise). The approver is you; a grant is scoped to one proposer, one executor,
+one action and one resource pattern, expires, and can be revoked.
+
+### `POST /api/celia/grants/:id/revoke`
+
+Needs `approvals.decide`, and a signed-in person (`403 human_session_required` otherwise). Ends the grant `:id` (`gr_` and 16 hex).
+
+### `GET /api/celia/decisions`
+
+Needs `cases.write` (it shows what agents asked for, so it is not viewer data). The most recent CELIA decisions, read from its audit file (never from caller input); `?limit=` (default 50).
+
+### `GET /api/celia/grants`
+
+Needs `cases.write`. Every grant CELIA has issued, with its state, derived from the audit file.
+
+### `GET /api/celia/lint`
+
+Needs `cases.write`. Lints the policy in `celia_policy.json`. With no readable policy it answers one finding, `policy.missing`: the gate denies everything.
+
+### `GET /api/handoff`
+
+Needs `cases.write`, and a **signed-in person** (`403 human_session_required` for the bootstrap token and API tokens). The one shared on-call
+handoff note: `{"text","by","at"}`, empty with `by:null` until someone writes one. Plain text; the console renders it as text.
+
+**Writing it** is `PUT` on the same path: needs `cases.write` and a signed-in person. Body `{"text"}`, a string of at most 4000
+characters (`422 invalid` otherwise). Replaces the note and writes `handoff.updated` to the audit chain (who and how many characters, not the text).
+
+### `POST /api/ana/request`
+
+Needs `cases.write`. Body `{"action","resource","id"?,"grantId"?}`.
+The ANA gate: the proposer is fixed to `ana` and the executor to the santo service, so the body cannot claim another identity. Answers like
+[`/api/celia/decide`](#post-apiceliadecide) plus `request_id` and `"executed":false`, always; nothing runs here, the caller acts only on an allow and only through its own audited path.
+
+## Static console
+
+`GET /`, its assets, `/fonts/<name>.woff2`, and two brand files (`/brand/jewel.mp4`, with `Range` support, and
+`/brand/poster.jpg`), with a strict Content-Security-Policy (`default-src 'none'`, scripts, styles, fonts and media from
+self only, `frame-ancestors 'none'`). No token is needed to load the page; every data call needs
+one.

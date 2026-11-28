@@ -1,0 +1,19 @@
+{
+  "_comment": "Test fixture for tests/otto_selfcheck.py: a made-up 'AppRunner' application. Not a shipped profile. It exercises every profile key: gated scripts, gated patterns, glob prefixes, build tools and the build-neutral flag.",
+  "name": "selfcheck-fixture",
+  "launch_pct": 3,
+  "gated_scripts": ["otto_soak", "otto_verify", "otto_stills", "otto_selftest", "app_soak", "Run-Nightly"],
+  "gated_patterns": [
+    "(?<![\\w-])-game(?![\\w-])",
+    "Nightly",
+    "AppRunner(?!-Cmd)(?:\\.exe)?(?![\\w.-])"
+  ],
+  "glob_prefixes": ["app_"],
+  "build_tools": ["build.bat", "build.sh", "appbuildtool", "appbuildtool.exe", "appbuildtool.dll", "runuat.bat", "runuat",
+                  "runuat.sh", "apprunner-cmd", "apprunner-cmd.exe", "apprunner", "apprunner.exe"],
+  "build_neutral": {"tools": ["build.bat", "build.sh", "appbuildtool"], "flags": ["-game"]},
+  "watch_processes": ["AppRunner*"],
+  "watch_build_regex": "AppBuildTool|build\\.bat",
+  "watch_label": "App",
+  "paused_message": "work in these paths is on hold"
+}

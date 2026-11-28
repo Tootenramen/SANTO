@@ -1,0 +1,128 @@
+{
+  "id": "opsgenie",
+  "name": "Opsgenie",
+  "version": "1.0.0",
+  "vendor": "Atlassian",
+  "category": "paging",
+  "verified": false,
+  "docs_url": "https://docs.opsgenie.com/docs/alert-api",
+  "description": "Create and close Opsgenie alerts with an API integration key. The alias deduplicates repeated alerts for the same condition.",
+  "secrets": [
+    "OPSGENIE_API_KEY"
+  ],
+  "egress_hosts": [
+    "api.opsgenie.com",
+    "api.eu.opsgenie.com"
+  ],
+  "config": {
+    "base_url": "https://api.opsgenie.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_alert": {
+      "title": "Create an alert",
+      "description": "POST /v2/alerts (processed asynchronously; returns a requestId).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "alias"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 130
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 15000
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v2/alerts",
+        "headers": {
+          "authorization": "GenieKey {{ secrets.OPSGENIE_API_KEY }}"
+        },
+        "body": {
+          "message": "{{ input.message }}",
+          "alias": "{{ input.alias }}",
+          "description": "{{ default(input.description, '') }}",
+          "priority": "{{ default(input.priority, 'P3') }}",
+          "source": "santo"
+        }
+      },
+      "output": {
+        "request_id": "{{ response.body.requestId }}"
+      },
+      "ungated_reason": "Pages your own on-call; informs a human, changes nothing in the environment."
+    },
+    "close_alert": {
+      "title": "Close an alert",
+      "description": "POST /v2/alerts/{alias}/close?identifierType=alias. Requires an approval: closing a page can silence an incident that is still live.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "alias"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 200
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 25000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v2/alerts/{{ input.alias }}/close?identifierType=alias",
+        "headers": {
+          "authorization": "GenieKey {{ secrets.OPSGENIE_API_KEY }}"
+        },
+        "body": {
+          "source": "santo",
+          "note": "{{ default(input.note, '') }}"
+        }
+      },
+      "output": {
+        "request_id": "{{ response.body.requestId }}"
+      },
+      "requires_approval": true
+    }
+  }
+}

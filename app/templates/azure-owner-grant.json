@@ -1,0 +1,198 @@
+{
+  "id": "azure-owner-grant",
+  "title": "Owner role granted on an Azure subscription",
+  "category": "cloud",
+  "summary": "An Azure activity-log event shows the Owner role being assigned on a subscription. The workflow reads the assignment back from Azure to confirm it exists, opens a high case, and a human approves deleting it. Owner can change anything, including the logs that would show who did it. If the assignment cannot be read (already gone, or Azure refuses or fails the lookup), the case still opens but nothing is deleted: check the 'assignment' step.",
+  "tags": [
+    "azure",
+    "rbac",
+    "privilege-escalation",
+    "approval"
+  ],
+  "attack": [
+    "T1098.003"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "azure_rbac"
+  ],
+  "lab": [
+    "Send the 'owner granted' fixture: the assignment is read from Azure, a high case opens, then an approval.",
+    "Approve: the role assignment is deleted.",
+    "Send the 'reader granted' fixture: a read-only role is logged only.",
+    "Ask: why read the assignment back instead of trusting the event? (The delete acts on what Azure says exists, not on what an event claims.)"
+  ],
+  "workflow": {
+    "id": "azure-owner-grant",
+    "name": "Owner role granted on an Azure subscription",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.operationName == 'Microsoft.Authorization/roleAssignments/write'"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "owner": "{{ event.body.roleName == 'Owner' }}"
+        }
+      },
+      {
+        "id": "assignment",
+        "type": "action",
+        "action": "azure_rbac.get_assignment",
+        "when": "vars.owner",
+        "input": {
+          "subscription_id": "{{ event.body.subscription_id }}",
+          "assignment_name": "{{ event.body.assignment_name }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.owner",
+        "title": "Owner granted on subscription {{ event.body.subscription_id }} by {{ event.body.caller }} (principal {{ default(steps.assignment.output.principal_id, \"unknown: the lookup failed, or the assignment no longer exists\") }})",
+        "severity": "high",
+        "tags": [
+          "cloud",
+          "azure",
+          "privilege-escalation"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.owner && exists(steps.assignment.output.principal_id)",
+        "message": "Delete role assignment {{ event.body.assignment_name }} (Owner for {{ steps.assignment.output.principal_id }}) granted by {{ event.body.caller }}?"
+      },
+      {
+        "id": "revoke",
+        "type": "action",
+        "action": "azure_rbac.delete_assignment",
+        "when": "vars.owner && exists(steps.assignment.output.principal_id)",
+        "input": {
+          "subscription_id": "{{ event.body.subscription_id }}",
+          "assignment_name": "{{ event.body.assignment_name }}"
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.owner",
+        "message": "Role {{ event.body.roleName }} granted by {{ event.body.caller }}: not Owner."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "owner granted",
+      "event": {
+        "operationName": "Microsoft.Authorization/roleAssignments/write",
+        "roleName": "Owner",
+        "caller": "contractor@corp.example",
+        "subscription_id": "11111111-2222-3333-4444-555555555555",
+        "assignment_name": "66666666-7777-8888-9999-000000000000"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "roleAssignments/66666666",
+          "status": 200,
+          "body": {
+            "properties": {
+              "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/8e3af657",
+              "principalId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "assignment": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET management.azure.com/subscriptions/11111111-2222-3333-4444-555555555555/providers/Microsoft.Authorization/roleAssignments/66666666-7777-8888-9999-000000000000",
+          "DELETE management.azure.com/subscriptions/11111111-2222-3333-4444-555555555555/providers/Microsoft.Authorization/roleAssignments/66666666-7777-8888-9999-000000000000"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reader granted",
+      "event": {
+        "operationName": "Microsoft.Authorization/roleAssignments/write",
+        "roleName": "Reader",
+        "caller": "admin@corp.example",
+        "subscription_id": "11111111-2222-3333-4444-555555555555",
+        "assignment_name": "66666666-7777-8888-9999-000000000001"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "assignment": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    },
+    {
+      "name": "assignment already removed",
+      "event": {
+        "operationName": "Microsoft.Authorization/roleAssignments/write",
+        "roleName": "Owner",
+        "caller": "contractor@corp.example",
+        "subscription_id": "11111111-2222-3333-4444-555555555555",
+        "assignment_name": "66666666-7777-8888-9999-000000000002"
+      },
+      "mocks": [
+        {
+          "url_contains": "roleAssignments/66666666",
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "RoleAssignmentNotFound"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "assignment": "failed",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "revoke": "skipped",
+          "note": "skipped"
+        },
+        "http": [
+          "GET management.azure.com/subscriptions/11111111-2222-3333-4444-555555555555/providers/Microsoft.Authorization/roleAssignments/66666666-7777-8888-9999-000000000002"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  ]
+}

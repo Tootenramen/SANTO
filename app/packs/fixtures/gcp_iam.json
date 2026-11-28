@@ -1,0 +1,48 @@
+{
+  "pack": "gcp_iam",
+  "cases": [
+    {
+      "action": "disable_key",
+      "input": {
+        "project": "acme-prod",
+        "service_account": "ci@acme-prod.iam.gserviceaccount.com",
+        "key_id": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1/projects/acme-prod/serviceAccounts/ci%40acme-prod.iam.gserviceaccount.com/keys/0123456789abcdef0123456789abcdef01234567:disable",
+        "headers": {
+          "authorization": "Bearer fake-gcp_token-0123456789"
+        },
+        "body": {},
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "disable_service_account",
+      "input": {
+        "project": "acme-prod",
+        "service_account": "ci@acme-prod.iam.gserviceaccount.com"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1/projects/acme-prod/serviceAccounts/ci%40acme-prod.iam.gserviceaccount.com:disable",
+        "body": {},
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "disable_key",
+      "input": {
+        "project": "acme-prod",
+        "service_account": "ci@acme-prod.iam.gserviceaccount.com",
+        "key_id": "-"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "pack": "mattermost",
+  "cases": [
+    {
+      "action": "post_message",
+      "input": {
+        "text": "Cert expires in 2 days",
+        "channel": "ops"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/hooks/fake-mattermost_hook_key-0123456789",
+        "body": {
+          "text": "Cert expires in 2 days",
+          "channel": "ops",
+          "username": "santo"
+        }
+      }
+    },
+    {
+      "action": "post_message",
+      "input": {
+        "text": 42
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

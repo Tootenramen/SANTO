@@ -1,0 +1,142 @@
+{
+  "id": "aws_guardduty",
+  "name": "Amazon GuardDuty",
+  "version": "1.0.0",
+  "vendor": "Amazon Web Services",
+  "category": "cloud",
+  "verified": false,
+  "docs_url": "https://docs.aws.amazon.com/guardduty/latest/APIReference/API_GetFindings.html",
+  "description": "Read GuardDuty findings and archive them through the GuardDuty REST API, signed with AWS Signature Version 4 by the platform. Reading is a POST that only reads (read_only); archiving hides a finding from the console, so it requires an approval.",
+  "secrets": [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY"
+  ],
+  "egress_hosts": [
+    "guardduty.us-east-1.amazonaws.com",
+    "guardduty.us-east-2.amazonaws.com",
+    "guardduty.us-west-2.amazonaws.com",
+    "guardduty.eu-west-1.amazonaws.com",
+    "guardduty.eu-central-1.amazonaws.com",
+    "guardduty.ap-southeast-2.amazonaws.com"
+  ],
+  "config": {
+    "base_url": "https://guardduty.us-east-1.amazonaws.com",
+    "region": "us-east-1"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "region"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "region": {
+        "type": "string",
+        "format": "hostname",
+        "maxLength": 20
+      }
+    }
+  },
+  "auth": {
+    "type": "aws_sigv4",
+    "access_key_id": "{{ secrets.AWS_ACCESS_KEY_ID }}",
+    "secret_access_key": "{{ secrets.AWS_SECRET_ACCESS_KEY }}",
+    "region": "{{ config.region }}",
+    "service": "guardduty"
+  },
+  "actions": {
+    "get_findings": {
+      "title": "Get findings",
+      "description": "POST /detector/{detectorId}/findings/get.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detector_id",
+          "finding_ids"
+        ],
+        "properties": {
+          "detector_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "finding_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/detector/{{ input.detector_id }}/findings/get",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "findingIds": "{{ input.finding_ids }}"
+        }
+      },
+      "output": {
+        "findings": "{{ response.body.findings }}"
+      }
+    },
+    "archive_findings": {
+      "title": "Archive findings",
+      "description": "POST /detector/{detectorId}/findings/archive.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detector_id",
+          "finding_ids"
+        ],
+        "properties": {
+          "detector_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "finding_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/detector/{{ input.detector_id }}/findings/archive",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "findingIds": "{{ input.finding_ids }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    }
+  }
+}

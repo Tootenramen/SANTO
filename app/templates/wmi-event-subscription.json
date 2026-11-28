@@ -1,0 +1,51 @@
+{
+  "id": "wmi-event-subscription",
+  "title": "WMI event subscription persistence",
+  "category": "endpoint",
+  "summary": "An EDR event shows a permanent WMI event consumer being created that runs a command or script. It survives reboots without a file in a startup folder; a high case opens and a human approves isolating the host.",
+  "tags": ["edr", "wmi", "persistence", "approval"],
+  "attack": ["T1546.003"],
+  "secrets": ["EDR_ADMIN_URL"],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'command line consumer' fixture: a high case, then an approval.",
+    "Approve: one call isolates the host.",
+    "Send the 'inventory agent' fixture: the known inventory tool's consumer is logged only.",
+    "Ask: why is the consumer name not trusted on its own? (Attackers pick names that look like management software.)"
+  ],
+  "workflow": {
+    "id": "wmi-event-subscription",
+    "name": "WMI event subscription persistence",
+    "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'wmi_consumer_created'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && event.body.signed == true }}" } },
+      { "id": "kase", "type": "case", "when": "vars.rogue && !vars.known", "title": "{{ event.body.consumer_type }} '{{ event.body.name }}' created on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "persistence"] },
+      { "id": "approve", "type": "approval", "when": "vars.rogue && !vars.known", "message": "Isolate {{ event.body.host }}? {{ event.body.creator_process }} created WMI consumer '{{ event.body.name }}'." },
+      { "id": "isolate", "type": "http", "when": "vars.rogue && !vars.known", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
+      { "id": "note", "type": "log", "when": "!(vars.rogue && !vars.known)", "message": "WMI consumer '{{ event.body.name }}' on {{ event.body.host }} is expected." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "command line consumer",
+      "event": { "event_type": "wmi_consumer_created", "consumer_type": "CommandLineEventConsumer", "name": "SCM Updater", "creator_process": "powershell.exe", "signed": true, "host": "srv-db-2" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
+        "http": ["POST edr-admin-url.example.test/hosts/srv-db-2/isolate"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "inventory agent",
+      "event": { "event_type": "wmi_consumer_created", "consumer_type": "CommandLineEventConsumer", "name": "InventoryTick", "creator_process": "InventoryAgent.exe", "signed": true, "host": "ws-9" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "lateral-movement-fanout",
+  "title": "One workstation logs on to many hosts",
+  "category": "endpoint",
+  "summary": "A SIEM correlation reports one source host authenticating over RDP, SMB or WinRM to many distinct hosts in a short window, the shape of lateral movement. From a workstation, ten or more targets open a high case, page on-call, and a human approves containing the source through CrowdStrike. Fewer targets become a Jira ticket; the admin jump hosts are logged only.",
+  "tags": ["lateral-movement", "edr", "crowdstrike", "pagerduty", "jira", "approval"],
+  "attack": ["T1021.001", "T1021.002", "T1021.006"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["pagerduty", "crowdstrike", "jira"],
+  "lab": [
+    "Send the 'workstation reaches 23 servers' fixture: a high case, a page, then an approval to contain the source.",
+    "Approve: CrowdStrike network-contains the source host; the targets are untouched (contain the origin, then investigate the rest).",
+    "Send the 'four hosts' fixture: below the threshold it becomes a Jira ticket, nobody is paged.",
+    "Send the 'jump host' fixture: hosts named jump-* are where admins are supposed to fan out from, so it is logged only.",
+    "Tune: the threshold (10) and the jump-host prefix are plain expressions in the 'flag' step; change them to fit your estate.",
+    "The CrowdStrike pack: Built from public docs. Not tested against CrowdStrike. A 202 reply only means the request was accepted. Send the 'crowdstrike lists an error in its reply' fixture and see the second case."
+  ],
+  "workflow": {
+    "id": "lateral-movement-fanout",
+    "name": "One workstation logs on to many hosts",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.source_host) && exists(event.body.distinct_targets)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": {
+        "jump": "{{ startswith(lower(event.body.source_host), 'jump-') }}",
+        "wide": "{{ num(event.body.distinct_targets) >= 10 }}"
+      } },
+      { "id": "kase", "type": "case", "when": "!vars.jump && vars.wide", "title": "{{ event.body.source_host }} logged on to {{ event.body.distinct_targets }} hosts over {{ event.body.protocol }} in {{ event.body.window_minutes }} min", "severity": "high", "tags": ["endpoint", "lateral-movement"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "!vars.jump && vars.wide", "input": { "summary": "Lateral movement: {{ event.body.source_host }} -> {{ event.body.distinct_targets }} hosts ({{ event.body.protocol }})", "source": "{{ event.body.source_host }}", "severity": "error", "dedup_key": "fanout-{{ event.body.device_id }}" } },
+      { "id": "approve", "type": "approval", "when": "!vars.jump && vars.wide", "message": "Network-contain {{ event.body.source_host }} (account {{ event.body.account }})? It logged on to {{ event.body.distinct_targets }} hosts over {{ event.body.protocol }} in {{ event.body.window_minutes }} minutes." },
+      { "id": "contain", "type": "action", "action": "crowdstrike.contain_host", "when": "!vars.jump && vars.wide", "input": { "device_ids": ["{{ event.body.device_id }}"] } },
+      {"id":"unaccepted","type":"case","when":"exists(steps.contain.output) && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)","title":"{{ event.body.source_host }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.","severity":"high","tags":["endpoint","containment-failed"]},
+      { "id": "ticket", "type": "action", "action": "jira.create_issue", "when": "!vars.jump && !vars.wide", "input": { "project": "SEC", "issue_type": "Task", "summary": "Review logons from {{ event.body.source_host }} to {{ event.body.distinct_targets }} hosts", "description": "Account {{ event.body.account }}, protocol {{ event.body.protocol }}, window {{ event.body.window_minutes }} minutes. Below the containment threshold." } },
+      { "id": "note", "type": "log", "when": "vars.jump", "message": "Jump host {{ event.body.source_host }} reached {{ event.body.distinct_targets }} hosts (expected for admin work)." }
+    ]
+  },
+  "fixtures": [
+    {"name":"workstation reaches 23 servers","event":{"source_host":"WS-FIN-114","device_id":"5f2c0e7a9b1d4c3e8f6a0b2c4d6e8f10","account":"CORP\\j.doe","protocol":"smb","distinct_targets":23,"window_minutes":15},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"skipped","note":"skipped","unaccepted":"skipped"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"5f2c0e7a9b1d4c3e8f6a0b2c4d6e8f10"}],"errors":[]}}]},
+    {"name":"four hosts","event":{"source_host":"WS-ENG-007","device_id":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","account":"CORP\\m.ito","protocol":"rdp","distinct_targets":4,"window_minutes":15},"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"skipped","page":"skipped","approve":"skipped","contain":"skipped","ticket":"succeeded","note":"skipped","unaccepted":"skipped"},"http":["POST your-domain.atlassian.net/rest/api/2/issue"],"cases":[]}},
+    {"name":"jump host","event":{"source_host":"JUMP-ADM-01","device_id":"ffeeddccbbaa99887766554433221100","account":"CORP\\adm.ops","protocol":"winrm","distinct_targets":40,"window_minutes":15},"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"skipped","page":"skipped","approve":"skipped","contain":"skipped","ticket":"skipped","note":"succeeded","unaccepted":"skipped"},"http":[],"cases":[]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"source_host":"WS-FIN-114","device_id":"5f2c0e7a9b1d4c3e8f6a0b2c4d6e8f10","account":"CORP\\j.doe","protocol":"smb","distinct_targets":23,"window_minutes":15},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"skipped","note":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"source_host":"WS-FIN-114","device_id":"5f2c0e7a9b1d4c3e8f6a0b2c4d6e8f10","account":"CORP\\j.doe","protocol":"smb","distinct_targets":23,"window_minutes":15},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"skipped","note":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+  ]
+}

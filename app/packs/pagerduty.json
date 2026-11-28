@@ -1,0 +1,125 @@
+{
+  "id": "pagerduty",
+  "name": "PagerDuty Events API v2",
+  "version": "1.0.0",
+  "vendor": "PagerDuty",
+  "category": "paging",
+  "verified": false,
+  "docs_url": "https://developer.pagerduty.com/docs/events-api-v2/trigger-events/",
+  "description": "Trigger and resolve PagerDuty incidents with a service integration (routing) key. The dedup key makes repeated triggers for the same thing collapse into one incident.",
+  "secrets": [
+    "PAGERDUTY_ROUTING_KEY"
+  ],
+  "egress_hosts": [
+    "events.pagerduty.com",
+    "events.eu.pagerduty.com"
+  ],
+  "config": {
+    "base_url": "https://events.pagerduty.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "trigger": {
+      "title": "Trigger an incident",
+      "description": "event_action trigger with summary, source and severity.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "source",
+          "severity",
+          "dedup_key"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "dedup_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v2/enqueue",
+        "body": {
+          "routing_key": "{{ secrets.PAGERDUTY_ROUTING_KEY }}",
+          "event_action": "trigger",
+          "dedup_key": "{{ input.dedup_key }}",
+          "payload": {
+            "summary": "{{ input.summary }}",
+            "source": "{{ input.source }}",
+            "severity": "{{ input.severity }}"
+          }
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "dedup_key": "{{ response.body.dedup_key }}"
+      },
+      "ungated_reason": "Pages your own on-call; informs a human, changes nothing in the environment."
+    },
+    "resolve": {
+      "title": "Resolve an incident",
+      "description": "event_action resolve for a dedup key. Requires an approval: closing a page can silence an incident that is still live.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dedup_key"
+        ],
+        "properties": {
+          "dedup_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v2/enqueue",
+        "body": {
+          "routing_key": "{{ secrets.PAGERDUTY_ROUTING_KEY }}",
+          "event_action": "resolve",
+          "dedup_key": "{{ input.dedup_key }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}"
+      },
+      "requires_approval": true
+    }
+  }
+}

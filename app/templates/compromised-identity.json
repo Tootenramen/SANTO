@@ -1,0 +1,177 @@
+{
+  "id": "compromised-identity",
+  "title": "Compromised identity response",
+  "category": "identity",
+  "summary": "Credentials for an employee show up in a leak or a risky sign-in is confirmed. AI triages the signals, a case opens, and after one human approval the account is suspended, sessions are revoked and the user's manager is told.",
+  "tags": [
+    "idp",
+    "credential-leak",
+    "suspend",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'credentials in a leak' fixture to a new hook.",
+    "Notice the employee address never reaches the model: the AI step's input shows a placeholder.",
+    "Approve: three calls go out in order (suspend, revoke, notify). Reject instead and nothing goes out.",
+    "Send the 'self-service password change' fixture: rated low, so a low case waits for a person and nothing is called."
+  ],
+  "workflow": {
+    "id": "compromised-identity",
+    "name": "Compromised identity response",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.user_id)"
+    },
+    "steps": [
+      {
+        "id": "triage",
+        "type": "ai",
+        "instruction": "Decide whether this account is likely in an attacker's hands. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body }}",
+        "output_schema": {
+          "type": "object",
+          "required": ["summary", "severity"],
+          "properties": { "summary": { "type": "string" }, "severity": { "type": "string", "enum": ["low", "medium", "high"] } }
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "title": "Possible account takeover: {{ event.body.user }}",
+        "severity": "{{ steps.triage.output.json.severity }}",
+        "tags": [
+          "identity",
+          "account-takeover"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "message": "Suspend {{ event.body.user }}, revoke all sessions and tell their manager {{ event.body.manager }}?"
+      },
+      {
+        "id": "suspend",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/suspend"
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      },
+      {
+        "id": "manager",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "{{ event.body.manager }}: the account of {{ event.body.user }} was suspended as a precaution. Security will contact you."
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "credentials in a leak, approved",
+      "event": {
+        "user": "kim@example.com",
+        "user_id": "00uKIM01",
+        "manager": "pat@example.com",
+        "signals": [
+          "password found in a public credential dump",
+          "sign-in from a new device 2 hours later"
+        ]
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "manager": "succeeded"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uKIM01/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uKIM01/sessions/revoke",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "credentials in a leak, rejected",
+      "event": {
+        "user": "kim@example.com",
+        "user_id": "00uKIM01",
+        "manager": "pat@example.com",
+        "signals": [
+          "password found in a public credential dump"
+        ]
+      },
+      "decisions": [
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "rejected"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "self-service password change",
+      "event": {
+        "user": "ari@example.com",
+        "user_id": "00uARI02",
+        "manager": "pat@example.com",
+        "signals": [
+          "password changed by the user through self-service"
+        ]
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "suspend": "skipped",
+          "revoke": "skipped",
+          "manager": "skipped"
+        },
+        "http": [],
+        "cases": [{ "severity": "low" }]
+      }
+    }
+  ]
+}

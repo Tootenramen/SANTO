@@ -1,0 +1,57 @@
+{
+  "id": "entra-risky-user-response",
+  "title": "Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval",
+  "category": "identity",
+  "summary": "Entra ID Protection reports a user as risky. The workflow reads the live risk level from Graph; only a still-high risk opens a high case and asks a human to approve revoking sign-in sessions. A risk that has since cleared is logged. SIMULATED against a local fake server until run on a real tenant.",
+  "tags": ["entra", "identity-protection", "session-revoke", "approval"],
+  "attack": ["T1078"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["entra_id"],
+  "lab": [
+    "Send the 'still high risk' fixture: the risk is re-read, a high case opens, then an approval.",
+    "Approve: sessions are revoked.",
+    "Send the 'risk cleared' fixture: the live level is low, logged only.",
+    "Ask: why re-read the risk instead of trusting the alert? (Alerts are minutes old; the user may already have remediated.)"
+  ],
+  "workflow": {
+    "id": "entra-risky-user-response",
+    "name": "Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.user_id) && exists(event.body.upn)" },
+    "steps": [
+      { "id": "live", "type": "action", "action": "entra_id.get_risky_user", "input": { "user_id": "{{ event.body.user_id }}" } },
+      { "id": "flag", "type": "set", "vars": { "high": "{{ steps.live.output.risk_level == 'high' }}" } },
+      {"id":"unknown","type":"case","when":"!exists(steps.live.output.risk_level)","title":"{{ event.body.upn }}: Entra ID risk level UNKNOWN, the reply held no risk level","severity":"medium","tags":["identity","entra","lookup-failed"]},
+      { "id": "kase", "type": "case", "when": "vars.high", "title": "{{ event.body.upn }} is high risk in Entra ID Protection ({{ steps.live.output.risk_state }})", "severity": "high", "tags": ["identity", "entra"] },
+      { "id": "approve", "type": "approval", "when": "vars.high", "message": "Revoke sign-in sessions for {{ event.body.upn }}? Live risk level is high." },
+      { "id": "revoke", "type": "action", "action": "entra_id.revoke_sessions", "when": "vars.high", "input": { "user": "{{ event.body.upn }}" } },
+      { "id": "note", "type": "log", "when": "!vars.high && exists(steps.live.output.risk_level)", "message": "{{ event.body.upn }} live risk is {{ steps.live.output.risk_level }}; no action." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "still high risk",
+      "event": { "user_id": "11111111-2222-3333-4444-555555555555", "upn": "dana@example.com" },
+      "decisions": ["approved"],
+      "mocks": [{ "url_contains": "/identityProtection/riskyUsers/", "status": 200, "body": { "riskLevel": "high", "riskState": "atRisk", "userPrincipalName": "dana@example.com" } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "live": "succeeded", "flag": "succeeded", "unknown": "skipped", "kase": "succeeded", "approve": "succeeded", "revoke": "succeeded", "note": "skipped" },
+        "http": ["GET graph.microsoft.com/v1.0/identityProtection/riskyUsers/11111111-2222-3333-4444-555555555555", "POST graph.microsoft.com/v1.0/users/dana%40example.com/revokeSignInSessions"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "risk cleared",
+      "event": { "user_id": "11111111-2222-3333-4444-555555555556", "upn": "bo@example.com" },
+      "mocks": [{ "url_contains": "/identityProtection/riskyUsers/", "status": 200, "body": { "riskLevel": "low", "riskState": "remediated", "userPrincipalName": "bo@example.com" } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "live": "succeeded", "flag": "succeeded", "unknown": "skipped", "kase": "skipped", "approve": "skipped", "revoke": "skipped", "note": "succeeded" },
+        "http": ["GET graph.microsoft.com/v1.0/identityProtection/riskyUsers/11111111-2222-3333-4444-555555555556"],
+        "cases": []
+      }
+    },
+    {"name":"the reply has no data","event":{"user_id":"11111111-2222-3333-4444-555555555556","upn":"bo@example.com"},"mocks":[{"url_contains":"/identityProtection/riskyUsers/","status":200,"body":{}}],"expect":{"status":"succeeded","steps":{"live":"succeeded","flag":"succeeded","unknown":"succeeded","kase":"skipped","approve":"skipped","revoke":"skipped","note":"skipped"},"http":["GET graph.microsoft.com/v1.0/identityProtection/riskyUsers/11111111-2222-3333-4444-555555555556"],"cases":[{"severity":"medium"}]}}
+  ]
+}

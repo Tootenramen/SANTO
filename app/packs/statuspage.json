@@ -1,0 +1,24 @@
+{
+  "id": "statuspage",
+  "name": "Atlassian Statuspage",
+  "version": "1.0.0",
+  "vendor": "Atlassian",
+  "category": "paging",
+  "verified": false,
+  "docs_url": "https://developer.statuspage.io/#operation/postPagesPageIdIncidents",
+  "description": "Open a public status-page incident. Publishing to customers is outward-facing, so this action always requires a human approval earlier in the run.",
+  "secrets": ["STATUSPAGE_API_KEY"],
+  "egress_hosts": ["api.statuspage.io"],
+  "config": { "base_url": "https://api.statuspage.io", "page_id": "your-page-id" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url", "page_id"], "properties": { "base_url": { "type": "string", "format": "uri" }, "page_id": { "type": "string", "minLength": 1, "maxLength": 40 } } },
+  "actions": {
+    "create_incident": {
+      "title": "Publish an incident",
+      "description": "POST /v1/pages/{page_id}/incidents.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["name", "body"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "body": { "type": "string", "minLength": 1, "maxLength": 5000 }, "status": { "type": "string", "enum": ["investigating", "identified", "monitoring", "resolved"] } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/v1/pages/{{ config.page_id }}/incidents", "headers": { "authorization": "OAuth {{ secrets.STATUSPAGE_API_KEY }}" }, "body": { "incident": { "name": "{{ input.name }}", "status": "{{ default(input.status, 'investigating') }}", "body": "{{ input.body }}" } } },
+      "output": { "id": "{{ response.body.id }}", "shortlink": "{{ response.body.shortlink }}" }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "workspace-suspicious-login",
+  "title": "Google Workspace flags a suspicious login",
+  "category": "identity",
+  "summary": "Google Workspace reports a suspicious login for a user. High-risk logins page on-call through Opsgenie and open a high case; a human approves signing the user out of every session. Low-risk ones are logged only, so the page keeps its meaning.",
+  "tags": ["google-workspace", "opsgenie", "suspicious-login", "approval"],
+  "attack": ["T1078"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["google_workspace", "opsgenie"],
+  "lab": [
+    "Send the 'high risk login' fixture: an Opsgenie P2 and a high case, then an approval.",
+    "Approve: the user is signed out of all Google sessions.",
+    "Send the 'low risk login' fixture: logged only, nobody is paged.",
+    "Ask: why sign out and not suspend? (Sign-out ends the attacker's session and leaves the account usable; suspension is the next step if the user confirms they did not log in.)"
+  ],
+  "workflow": {
+    "id": "workspace-suspicious-login",
+    "name": "Google Workspace flags a suspicious login",
+    "trigger": { "hook": "$HOOK", "when": "event.body.event_name == 'suspicious_login'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "high": "{{ lower(event.body.risk) == 'high' }}" } },
+      { "id": "kase", "type": "case", "when": "vars.high", "title": "Suspicious Google login for {{ event.body.user }} from {{ event.body.ip }}", "severity": "high", "tags": ["identity", "google-workspace"] },
+      { "id": "page", "type": "action", "action": "opsgenie.create_alert", "when": "vars.high", "input": { "message": "Suspicious Google login: {{ event.body.user }}", "alias": "gws-login-{{ event.body.event_id }}", "description": "Source IP {{ event.body.ip }}. Case {{ steps.kase.output.case_id }}.", "priority": "P2" } },
+      { "id": "approve", "type": "approval", "when": "vars.high", "message": "Sign {{ event.body.user }} out of all Google sessions? High-risk login from {{ event.body.ip }}." },
+      { "id": "signout", "type": "action", "action": "google_workspace.sign_out", "when": "vars.high", "input": { "user": "{{ event.body.user }}" } },
+      { "id": "note", "type": "log", "when": "!vars.high", "message": "Low-risk Google login for {{ event.body.user }}; no action." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "high risk login",
+      "event": { "event_name": "suspicious_login", "event_id": "e-7781", "user": "ana@corp.example", "ip": "203.0.113.200", "risk": "high" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "signout": "succeeded", "note": "skipped" },
+        "http": ["POST api.opsgenie.com/v2/alerts", "POST admin.googleapis.com/admin/directory/v1/users/ana%40corp.example/signOut"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "low risk login",
+      "event": { "event_name": "suspicious_login", "event_id": "e-7782", "user": "bo@corp.example", "ip": "198.51.100.8", "risk": "low" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "signout": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

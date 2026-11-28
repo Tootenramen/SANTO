@@ -1,0 +1,54 @@
+{
+  "id": "ioc-sweep-elastic",
+  "title": "New indicator: sweep Elastic for past contact, open a case only on a hit",
+  "category": "threat-intel",
+  "summary": "A new indicator of compromise arrives from a feed or an analyst. The workflow searches the Elastic logs for any host that already talked to it. No hits is a quiet, logged answer; any hit opens a high case and tells the hunters in Google Chat. It turns every new indicator into a retrospective check.",
+  "tags": ["threat-hunting", "elastic", "google-chat", "ioc"],
+  "attack": ["T1071"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["elastic", "google_chat"],
+  "lab": [
+    "Send the 'indicator seen in logs' fixture: Elastic returns hits, a high case opens and the hunters are told.",
+    "Send the 'indicator never seen' fixture: no hits, logged only.",
+    "Ask: why sweep backwards when the sensors already alert going forward? (Indicators arrive after the attacker did; the hit that matters may be last week's.)"
+  ],
+  "workflow": {
+    "id": "ioc-sweep-elastic",
+    "name": "New indicator: sweep Elastic for past contact, open a case only on a hit",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.indicator)" },
+    "steps": [
+      { "id": "sweep", "type": "action", "action": "elastic.search", "input": { "index": "logs-network", "size": 20, "query": { "term": { "destination.ip": "{{ event.body.indicator }}" } } } },
+      { "id": "flag", "type": "set", "vars": { "hit": "{{ steps.sweep.output.total > 0 }}" } },
+      {"id":"unknown","type":"case","when":"!exists(steps.sweep.output.total)","title":"Indicator {{ event.body.indicator }}: search result UNKNOWN, the reply held no hit count","severity":"low","tags":["threat-hunting","lookup-failed"]},
+      { "id": "kase", "type": "case", "when": "vars.hit", "title": "{{ steps.sweep.output.total }} past connections to indicator {{ event.body.indicator }}", "severity": "high", "tags": ["threat-hunting"] },
+      { "id": "tell", "type": "action", "action": "google_chat.post_message", "when": "vars.hit", "input": { "text": "Indicator {{ event.body.indicator }} ({{ event.body.source }}) has {{ steps.sweep.output.total }} past connections in the logs. Case {{ steps.kase.output.case_id }}." } },
+      { "id": "note", "type": "log", "when": "!vars.hit && exists(steps.sweep.output.total)", "message": "Indicator {{ event.body.indicator }} ({{ event.body.source }}) not seen in the logs." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "indicator seen in logs",
+      "event": { "indicator": "203.0.113.77", "source": "feed-a" },
+      "mocks": [{ "url_contains": "/_search", "status": 200, "body": { "hits": { "total": { "value": 6 }, "hits": [] } } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "sweep": "succeeded", "flag": "succeeded", "unknown": "skipped", "kase": "succeeded", "tell": "succeeded", "note": "skipped" },
+        "http": ["POST my-deployment.es.us-east-1.aws.elastic-cloud.com/logs-network/_search", "POST chat.googleapis.com/v1/spaces/AAAA/messages"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "indicator never seen",
+      "event": { "indicator": "198.51.100.200", "source": "feed-a" },
+      "mocks": [{ "url_contains": "/_search", "status": 200, "body": { "hits": { "total": { "value": 0 }, "hits": [] } } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "sweep": "succeeded", "flag": "succeeded", "unknown": "skipped", "kase": "skipped", "tell": "skipped", "note": "succeeded" },
+        "http": ["POST my-deployment.es.us-east-1.aws.elastic-cloud.com/logs-network/_search"],
+        "cases": []
+      }
+    },
+    {"name":"the reply has no data","event":{"indicator":"198.51.100.200","source":"feed-a"},"mocks":[{"url_contains":"/_search","status":200,"body":{}}],"expect":{"status":"succeeded","steps":{"sweep":"succeeded","flag":"succeeded","unknown":"succeeded","kase":"skipped","tell":"skipped","note":"skipped"},"http":["POST my-deployment.es.us-east-1.aws.elastic-cloud.com/logs-network/_search"],"cases":[{"severity":"low"}]}}
+  ]
+}

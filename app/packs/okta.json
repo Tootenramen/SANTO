@@ -1,0 +1,48 @@
+{
+  "id": "okta",
+  "name": "Okta",
+  "version": "1.1.0",
+  "vendor": "Okta",
+  "category": "identity",
+  "verified": false,
+  "docs_url": "https://developer.okta.com/docs/api/openapi/okta-management/management/tag/UserLifecycle/",
+  "description": "Look up users, suspend and unsuspend them and clear their sessions through the Okta Management API with an SSWS API token. Suspend and session revocation act on people, so both require an approval.",
+  "secrets": ["OKTA_API_TOKEN"],
+  "egress_hosts": ["*.okta.com", "*.oktapreview.com"],
+  "config": { "base_url": "https://your-org.okta.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "get_user": {
+      "title": "Get a user",
+      "description": "GET /api/v1/users/{login}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["login"], "properties": { "login": { "type": "string", "format": "email" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v1/users/{{ input.login }}", "headers": { "authorization": "SSWS {{ secrets.OKTA_API_TOKEN }}", "accept": "application/json" } },
+      "output": { "id": "{{ response.body.id }}", "status": "{{ response.body.status }}" }
+    },
+    "suspend_user": {
+      "title": "Suspend a user",
+      "description": "POST /api/v1/users/{id}/lifecycle/suspend. A run rollback unsuspends the same user.",
+      "undo": {"action":"unsuspend_user","input":{"user_id":"{{ input.user_id }}"}},
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["user_id"], "properties": { "user_id": { "type": "string", "format": "hostname", "minLength": 3, "maxLength": 40 } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/api/v1/users/{{ input.user_id }}/lifecycle/suspend", "headers": { "authorization": "SSWS {{ secrets.OKTA_API_TOKEN }}", "accept": "application/json" } },
+      "output": { "status": "{{ response.status }}" }
+    },
+    "unsuspend_user": {
+      "title": "Unsuspend a user",
+      "description": "POST /api/v1/users/{id}/lifecycle/unsuspend. Requires an approval: it gives a suspended account its access back.",
+      "requires_approval": true,
+      "input_schema": {"type":"object","additionalProperties":false,"required":["user_id"],"properties":{"user_id":{"type":"string","format":"hostname","minLength":3,"maxLength":40}}},
+      "http": {"method":"POST","url":"{{ config.base_url }}/api/v1/users/{{ input.user_id }}/lifecycle/unsuspend","headers":{"authorization":"SSWS {{ secrets.OKTA_API_TOKEN }}","accept":"application/json"}},
+      "output": {"status":"{{ response.status }}"}
+    },
+    "clear_sessions": {
+      "title": "Clear all sessions",
+      "description": "DELETE /api/v1/users/{id}/sessions, also revoking OAuth tokens.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["user_id"], "properties": { "user_id": { "type": "string", "format": "hostname", "minLength": 3, "maxLength": 40 } } },
+      "http": { "method": "DELETE", "url": "{{ config.base_url }}/api/v1/users/{{ input.user_id }}/sessions?oauthTokens=true", "headers": { "authorization": "SSWS {{ secrets.OKTA_API_TOKEN }}", "accept": "application/json" } },
+      "output": { "status": "{{ response.status }}" }
+    }
+  }
+}

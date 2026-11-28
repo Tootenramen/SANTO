@@ -1,0 +1,436 @@
+# Concepts
+
+Six nouns: **hooks** receive **events**; **workflows** turn an event into a **run**; a run can stop at an
+**approval**; values that came from AI carry **taint**. Everything that happens is appended to the **audit chain**.
+
+This page describes what the code does today. Where a capability is still in the backlog, it says so.
+
+## Hooks
+
+A hook is one listener URL, `POST /hook/<hook-id>` on the ingress port, with its own authentication scheme
+(`santo`, `github`, `slack`, `bearer`, or `none`), secret, rate limit and body size limit. One server can have any
+number of hooks; give each sending tool its own, so one leaked secret only opens one door.
+
+A hook **learns the shape** of what it receives: for every event it records each JSON path and the types seen there
+(`$.alert.severity: ["string"]`, `$.hosts[]: ["object"]`). You can read the shape with `GET /api/hooks`; it is what
+the workflow builder will offer as fields to pick from. The shape is capped: 300 paths per hook, 256 characters per path,
+6 levels deep, and the first 3 items of each array, so a field beyond those limits can be missing from the list even though the event holds it.
+
+A hook can also **redact before storage**: `"redact_paths": ["user.password", "cards.*.number"]` replaces those
+values with `"[redacted]"` before the event is written, so a tool that sends more than it should never puts a
+password or card number on disk. What is stored, hashed and kept immutable is the redacted body.
+
+## Events
+
+An event is one accepted request. SANTO stores it **raw and immutable**: the exact body bytes with their SHA-256,
+the method, content type, query string and headers (credential headers removed). Nothing ever rewrites a stored event.
+
+Workflows see the parsed event as `event`:
+
+| Field | Value |
+|---|---|
+| `event.id` | `evt_<16 hex>` |
+| `event.hook` | the hook id |
+| `event.method`, `event.content_type`, `event.received_at` | request metadata (`received_at` in ms since epoch) |
+| `event.headers`, `event.query` | lower-cased headers (credentials dropped), query parameters |
+| `event.body` | parsed body: JSON value, form fields, `{"text": ...}` or `{"binary": true, "bytes": n}` |
+| `event.raw_sha256` | hash of the stored bytes |
+
+**Idempotency.** If an event carries an idempotency key (`idempotency-key`, `x-idempotency-key` or `x-github-delivery`
+header, or the hook's `idempotency_path` in the body) that this hook has seen before, it is not stored again and starts
+nothing: the listener answers `200` with `"duplicate": true` and the original event id.
+
+**Replay.** `POST /api/events/<id>/replay` starts the matching workflows again for a stored event: useful after you
+fix a workflow.
+
+## Workflows
+
+A workflow is a JSON document: an id, a name, a trigger, and a flat list of steps.
+
+```json
+{
+  "id": "phish-triage",
+  "name": "Triage reported phishing",
+  "trigger": { "hook": "hk_0123456789abcdef", "when": "event.body.kind == 'phish'" },
+  "steps": [
+    { "id": "triage", "type": "ai", "instruction": "Triage this report. Reply as JSON with summary, severity.", "input": "{{ event.body }}", "expect_keys": ["severity"] },
+    { "id": "ask", "type": "approval", "message": "Open a {{ steps.triage.output.json.severity }} case?" },
+    { "id": "open", "type": "case", "title": "Phish: {{ event.body.subject }}", "severity": "{{ steps.triage.output.json.severity }}" }
+  ]
+}
+```
+
+- **Trigger.** Exactly one of `hook` (a hook id, or `*` for every hook) or `schedule` (cron, five fields, UTC, e.g.
+  `"0 */6 * * *"`). `when` is an optional expression; the workflow runs only when it is true. A trigger expression
+  that errors is audited as `trigger_error` and the workflow does not run. A schedule fire is stored as an event like
+  any other, under the pseudo hook `schedule`; after downtime a missed window fires once, never as a burst.
+- **Dry run.** `POST /api/workflows/dry-run` runs a draft or saved workflow against a stored event with every outside
+  effect built and checked but not sent, so you can see what it would do before you enable it.
+- **Steps** run top to bottom, at most 50. Each has a unique `id` (`[a-z0-9][a-z0-9_-]{0,39}`), a `type`, an optional
+  `when` guard (false means the step is recorded as `skipped`), and `continue_on_error` (a failure is recorded and
+  the run goes on).
+- **Flat on purpose.** The top level has no jumps, so every run can be resumed from a step number and always ends.
+  Repetition and fan-out exist only as bounded steps (`foreach`, `parallel`) whose inner steps cannot nest, gate or wait.
+- **Egress allowlist.** An optional `"egress": {"allow": ["api.example.com", "*.example.org"]}` limits which hosts the
+  workflow's `http` steps may reach, on every redirect hop. A literal URL outside the list is refused when the workflow
+  is saved. Without it, any public host is allowed; private and metadata addresses are always refused.
+- **Blast-radius limit.** `"limits": {"max_runs_per_minute": 30, "on_limit": "skip"}` caps how many runs the workflow
+  starts in any 60 seconds. Over the cap an event starts nothing (it stays stored and can be replayed), audited as
+  `workflow.throttled`; with `"on_limit": "pause"` the workflow also disables itself (`workflow.auto_paused`) until a
+  person re-enables it.
+- **Time saved.** An optional `"minutes_saved": 15` is your estimate of the manual work one successful run replaces;
+  `GET /api/metrics` multiplies it out and labels the result an estimate.
+- Saving validates the whole document; any error refuses it (`422`) and nothing is stored. Each change to a saved
+  workflow increments its `version`, every version is kept (`GET /api/workflows/<id>/versions`), a rollback saves an
+  old one as a new version, and every run records the version it ran.
+- **Enabled implies ready.** A workflow whose packs or secrets are not set cannot be enabled (`409 not_ready`), and
+  saving a new version that is not ready disables it. `GET /api/workflows/<id>/readiness` lists what is missing.
+
+### Step types
+
+| `type` | Fields | Output (`steps.<id>.output`) |
+|---|---|---|
+| `set` | `vars`: object of values | the resolved `vars`, also merged into `vars.*` |
+| `log` | `message` | `{"message"}` |
+| `ai` | `instruction`, `input`?, `expect_keys`?, `output_schema`? (closed schema; one repair attempt), `redact`? (default true) | `{"text","json","model","provider","untrusted":true,"redactions","attempts"}` |
+| `approval` | `message`, `form`? (an object schema the approver fills in), `timeout_s`? (rejects at the deadline) | `{"approved_by"}` once approved, plus `"input"` (the answers) with a form |
+| `lookup` | `table`, `key` | `{"found","value","tainted","updated_at","expires_at"}`, or `{"found":false,"value":null}` |
+| `table_upsert` | `table`, `key`, `value`, `ttl_s`? | `{"key","created","tainted"}`; the row expires after `ttl_s` |
+| `table_delete` | `table`, `key` | `{"deleted"}` |
+| `run_workflow` | `workflow` (another workflow's id), `input`? | `{"run_id","workflow"}`; the child runs on its own |
+| `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised` |
+| `http` | `url`, `method`? (GET), `headers`?, `body`?, `timeout_ms`? (10000), `allow_failure`?, `retry`? | `{"status","body","truncated"}` |
+| `action` | `action`: `"<pack>.<action>"`, `input`, `retry`? | what the pack's action declares |
+| `foreach` | `items` (a template yielding an array), `do` (one inner step, no `id`), `max_items`? (100, at most 1000), `concurrency`? (1 to 10) | `{"count","items":[...]}`; inside, `item` and `index` |
+| `parallel` | `branches`: 1 to 10 inner steps, each with its own `id` | `{"<branch id>": "succeeded" \| "skipped" \| "failed"}`; each branch's output is `steps.<branch id>.output` |
+| `wait` | `seconds` (number or template, at most 7 days), or `task` (an `ask` step's `task_id`), not both | the run sleeps as `waiting_timer` and resumes; with `task`: `{"answered": true, "answer": {...}}`, or `{"answered": false, "expired": true}` / `{"answered": false, "cancelled": true}` |
+| `ask` | `title`, `message`?, `form` (an object schema), `ttl_s`?, `remind`? (`{after_s, step}`), `taint`? | `{"task_id","url"}`; the person answers at `url`, see [end-user tasks](end-user-tasks.md) |
+| `agent` | `goal`, `tools`: up to 20 `{"action": "<pack>.<action>", "kind"?: "read" \| "act"}`, `input`? (the event body), `max_steps`?, `max_tokens`?, `budget_usd`?, `min_confidence`?, `autonomy`? (`ask` or `suggest`) | `{"status","final","proposed_actions","escalate","escalate_reasons","trace","usage","untrusted":true,...}` |
+
+Inner steps of `foreach` and `parallel` may be `http`, `action`, `log`, `ai`, `case`, `lookup`, `table_upsert` or
+`table_delete`. An `http` step fails the run on a non-2xx status unless `allow_failure` is true. An `ai` step with `expect_keys` fails if the model's JSON lacks any of
+them. A `foreach` over more items than `max_items` fails rather than silently truncating.
+
+When a step with `continue_on_error` fails, later steps can read `steps.<id>.output.failed` (`true`) and, when the
+failure was an HTTP status, `steps.<id>.output.status`, so a 404 can be told from a rejected key or a rate limit. The
+error message and the response body are not passed on.
+
+**The severity floor.** After an `ai` step that rates or dismisses an event, the offline rules read it again, locally
+(which replies is listed below). Where they read it clearly higher than the model did,
+`output.json.severity`, the value later steps see, is **raised**. It is never lowered. If the model also sent
+`"verdict": "benign"` and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
+`suspicious` or `malicious` (to a word the schema's `verdict` list allows; with no such word it stays, and
+`output.floor.verdict_kept` says so). For a `benign` the rules merely cannot confirm, no severity is raised, and the new
+word is `unknown` instead when the schema's `verdict` list names it, nothing in the event tries to instruct the analyst
+and the severity was not raised. **If your schema lists `unknown`, a gate such as `verdict == 'suspicious'` does not
+match that case:** gate on `verdict != 'benign'` to catch every rewrite. No other verdict is changed and none is added
+where the model sent none.
+
+So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
+`== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
+with the rules that fired, `output.text` still holds the model's reply, and each raise is audited as
+`ai.floor_raised` (verdict rewrites too). The rules only catch what they know: an attack no rule matches is not raised, so do not make the
+model's `low` the only thing between an alert and a case.
+
+**Which replies the floor reads:**
+
+- A `severity` of `low`, `medium`, `high` or `critical`: always compared.
+- A word that only means quiet (`info`, `informational`, `informative`, `none`, `negligible`, `minimal`, `benign` or an
+  empty string): compared as `low`, and the rules may raise it.
+- No `severity` at all: compared as `low` only beside `"verdict": "benign"`, or a verdict that dismisses the event
+  (`false_positive`, `false positive`, `false-positive`, `not_malicious`, `not malicious`, `clean`, `safe`, `harmless`,
+  `legitimate`). A raise then **adds** `output.json.severity`.
+- Any other value, such as `"P1"` or `1`: read only beside one of those verdicts, and **never overwritten**, because it
+  may be your own top band. A `benign` verdict beside it can still be rewritten.
+
+Only the verdict `benign` is ever rewritten. A dismissing word such as `false_positive` stays as the model sent it:
+where the rules disagree, `output.floor` records it, and a gate on the verdict does not see a change. A reply with
+neither a rating nor one of these words is not re-read. In `output.floor`, `model_severity` reads `low` when the model
+sent no severity the rules know; that is the base of the comparison, not something the model said. So ask for a
+`severity` with those four values and a `verdict` with a fixed list, both required, in the step's `output_schema`.
+
+**Sub-workflows.** `run_workflow` starts another (enabled) workflow as its own run, with its own record, approvals and
+receipt: the child sees `input` as `event.body` and the caller in `event.caller` (`run`, `workflow`, `depth`), and is
+recorded as triggered by `run:<parent>`. The parent does not wait for it. Input derived from AI output needs an
+approval first, as for `http`, because the child starts untainted. A workflow cannot call itself, calls nest at most
+5 deep, and the child's own run limit applies.
+
+**Data tables** are small keyed lists that outlive a run: VIP users, known-bad IPs, "already handled" markers. A row
+with `ttl_s` doubles as a suppression window (`lookup` it first, skip with `when` if found). Taint survives storage: a
+row written from AI-derived data is stored tainted, and a run that reads it is tainted from that step on, so AI output
+cannot be laundered through a table into an unapproved action. Tables are managed with
+[`/api/tables`](api.md#get-apitables).
+
+**The agent step** investigates within hard limits (steps, tokens, budget). A tool is `act` unless declared `read`,
+and only a literal `GET`/`HEAD` action (or one its pack marks `read_only`) without `requires_approval` may be
+`read`. Read tools run during the investigation; act tools are only **proposed** in `proposed_actions`. The whole
+output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
+`"autonomy": "suggest"` the agent may have read tools only, and saving is refused when a later top-level step is
+`http`, `action`, `run_workflow`, `table_upsert` or `table_delete`. **That check does not look inside `foreach` or
+`parallel`**, so such a step nested in one is accepted. `ask` is the other mode and the same as leaving `autonomy`
+out; `auto` is refused. The run escalates
+(`escalate: true`, with reasons) when the agent stops early, its confidence is below `min_confidence`, its conclusion
+cites no evidence, or a tool call was refused. It also escalates when the offline rules disagree with a reading that
+would lower the alert, and whenever the model says `benign` and the rules cannot confirm it as routine: a model's
+`benign` alone does not close an agent run. The model's own words stay in the record. A plain `ai` step has its own
+[floor](#step-types).
+
+**Automatic hunt.** When an agent concludes `malicious` or `suspicious`, or the offline rules disagree with it and read
+the alert that way, its output also gets a `hunt` field: where else
+the alert's indicators appeared in stored events (`summary`, `scope`, `truncated`; never other events' bodies). The sweep
+runs on the same process as ingress, so it is skipped (`"skipped": true`, with the reason in `summary`) when another ran
+in the last 5 seconds or the alert is over 256 KB. It reads at most 20 MB of recent event bodies, newest first; when the
+window holds more, `truncated` is true and `summary` says the search was partial. An analyst can still
+[run it by hand](api.md#get-apieventsidhunt), with larger limits.
+
+**Retries.** `http` and `action` steps may declare `"retry": {"max_attempts": 3, "backoff_ms": ..., "max_backoff_ms": ...,
+"on": ["network", "5xx", "429"]}` (those are the defaults for `on`). Delays use capped exponential backoff with full
+jitter, and each retry is audited. Policy refusals (egress, taint, schema) and other 4xx answers are never retried.
+
+A scheduled workflow that checks a list of hosts, with a bounded loop, retries and an egress allowlist:
+
+```json
+{
+  "id": "nightly-health",
+  "name": "Check status pages every night",
+  "trigger": { "schedule": "0 2 * * *" },
+  "egress": { "allow": ["status.example.com"] },
+  "steps": [
+    { "id": "targets", "type": "set", "vars": { "pages": ["api", "auth", "billing"] } },
+    { "id": "check", "type": "foreach", "items": "{{ vars.pages }}", "max_items": 10, "concurrency": 3,
+      "do": { "type": "http", "url": "https://status.example.com/{{ item }}", "allow_failure": true,
+              "retry": { "max_attempts": 3, "on": ["network", "5xx"] } } },
+    { "id": "report", "type": "log", "message": "checked {{ steps.check.output.count }} pages" }
+  ]
+}
+```
+
+## Packs
+
+A pack is a JSON file in `packs/` that declares integration actions: for each action, an input schema and an HTTP
+template, plus the secrets the pack may use and the hosts it may talk to. Packs are data, never code. A workflow calls
+one with `{"type": "action", "action": "discord.send_message", "input": {"content": "..."}}`.
+
+- The input is validated against the action's schema before anything is sent.
+- The pack's template sees only its validated input, its configuration and the secrets it declares; never the event,
+  other steps or other secrets. Values interpolated into the URL are percent-encoded, so input cannot rewrite the path.
+- The request may only reach the pack's declared hosts, on every redirect hop.
+- An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
+  is saved and again at run time).
+- An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack
+  is identified by the SHA-256 of its file, recorded in the audit log and in every step that used it.
+- A pack may declare `auth` and let the engine do the cryptography: `oauth2_client_credentials` (token fetched and
+  cached until it expires), `aws_sigv4` (AWS request signing) or `duo_hmac`, from the pack's declared secrets only;
+  derived tokens and signatures are masked like secrets. `"body_encoding": "form"` sends form-urlencoded bodies.
+- Packs are labelled `"verified": false` until tested against the real service with a real credential.
+
+### Expressions and templates
+
+Any string field may contain `{{ expression }}`. A field that is exactly one template keeps the value's type (an
+object stays an object); otherwise results are inserted as text. `when` fields are bare expressions.
+
+The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
+`event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
+`>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
+`str`, `num`, `exists`, `startswith`, `endswith`, `default`, `urlencode`. Paths read only an object's own properties;
+`__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
+treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
+false.
+`secrets.NAME` is available **only** inside `http` steps.
+
+## Runs
+
+A run is one workflow executing for one event. Statuses:
+
+```
+queued -> running -> succeeded
+                  -> failed            (a step failed, or the 5-minute run deadline passed)
+                  -> waiting_approval -> queued (approved) ...
+                                      -> rejected
+                  -> waiting_timer    -> queued (the wait is over) ...
+```
+
+Every step writes a record (`GET /api/runs/<id>`): its resolved input and output, status, error and timings. Secret
+values in those records are replaced with `***`.
+
+Runs are **durable**: the position is saved after every step, and at startup queued and running runs resume where they
+stopped. The one exception is a run that stopped *inside* a step with an outside effect (`http`, `action`, `case`,
+`foreach`, `parallel`, `run_workflow`): the request may or may not have landed, so the run is failed as `interrupted`
+rather than repeated (at most once is the safe default for security actions). Every failed run also lands in a
+**dead-letter** list ([`GET /api/dead-letters`](api.md#get-apidead-letters)) from which it can be
+[requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version.
+
+## Approvals
+
+An `approval` step creates a pending approval with a message and pauses the run. A person decides with
+`POST /api/approvals/<id>` (`approved` or `rejected`, with a note). Approved: the run resumes at the next step.
+Rejected: the run ends as `rejected` and no later step runs. A decision is final: deciding twice returns `409`.
+
+**What you approve is what is sent.** When an approval opens, the engine works out the `http` and `action` requests
+that follow it, without sending anything, and stores them with the approval as its preview, secrets masked. Before one
+of those requests goes out, it is compared with the previewed one. If it differs (say a table row it reads changed
+while the approval waited), it is **not sent**: the run pauses on a new approval of kind `rebind` that shows the new
+request, audited as `approval.rebind_requested`. For a `foreach` or `parallel` step that the preview covered, all its
+requests are compared before the first one is sent, including items added since, and any difference sends none of them
+and asks again for the whole step.
+
+Only requests the preview could compute are compared. The preview stops at the next `approval`, `ask`, `wait`, `ai`,
+`agent` or `run_workflow` step, at a step that reads the reply of a previewed step or the approval's own output (such
+as form answers), and at a step it cannot evaluate. A stored preview says so with `"complete": false` and `stopped_at`.
+Requests from that point on are not covered by this comparison.
+
+A `rebind` approval has **no deadline**, even when the first approval had `timeout_s`: `expires_at` is empty and the
+run waits until someone decides.
+
+For an agent's proposals the approver also sees why: the proposed action, the conclusion and confidence, the evidence it
+cites and reasons for doubt, built from the agent's record with no further model call. `as_proposed` is true only when a
+previewed request is that tool with those arguments. Otherwise the text says so: the previewed requests are what
+approving covers. This text includes AI output, so treat it as untrusted.
+
+An approval can also ask questions. With `"form": {"type": "object", "required": ["ticket"], "properties": {"ticket":
+{"type": "string", "maxLength": 20}}}` the approver must answer typed fields, validated (closed: no extra fields)
+before the run resumes; later steps read them as `steps.<id>.output.input.ticket`. Those answers are untainted: a
+person typed them.
+
+An approval with `"timeout_s": 3600` (60 seconds to 30 days) that nobody decides in time is **rejected** at the
+deadline by `system-timeout` and audited as `approval.expired`. A timeout never approves. (A `rebind` approval, above,
+is the exception: it never times out.)
+
+Only users whose role holds `approvals.decide` (`approver`, `admin`) can decide, and the decision is recorded under
+the identity that signed in, never a name typed into the request. A workflow with `"separation_of_duties": true`
+also refuses approval from the person who triggered the run (for example by replaying an event) or who last edited
+the workflow. Roles are listed in the [API reference](api.md#who-you-are).
+
+## Users and roles
+
+Four roles: `viewer` reads, `analyst` also edits workflows, replays events and works cases, `approver` also decides
+approvals and works cases, `admin` can do everything. A fresh install has no users; the bootstrap token in
+`data/api.token` acts as admin until the first user is created, and stops working from then on. People sign in with a
+password (12 characters or more, stored as scrypt) and get a 12-hour session; repeated failures are throttled.
+
+## Taint
+
+Model output is untrusted, so the engine tracks where it flows. An `ai` step's output is **tainted**, even when it
+failed validation. Taint follows data and control: any step whose inputs **or `when` condition** read a tainted value
+is tainted too, whatever its outcome, and a variable set from tainted data stays tainted until it is reassigned from
+clean data. Items of a `foreach` over tainted data are tainted. An `http`, `action` or `run_workflow` step, or an
+`agent` step that has read tools, that reads any tainted
+value runs only if an approval step **after** the tainted step has been approved in this run; otherwise it fails with
+`tainted_input_requires_approval`. Details in the [Security model](security-model.md).
+
+## Cases
+
+A `case` step opens a case: title, severity, `open` status, tags, and links to the event and run that created it.
+Each case gets an SLA deadline from its severity (critical 4 hours, high 24 hours, medium 3 days, low 7 days); a case
+still unresolved at its deadline is marked breached. Through the API a case can be assigned, moved through
+`open`, `triage`, `in_progress`, `resolved` and `closed`, commented on, linked to other cases, merged into another
+case, and given **evidence**: a stored event pinned by its SHA-256, so the case proves which raw bytes it refers to.
+Every change is an append-only timeline row and an audit entry.
+
+**Grouping repeats.** A `case` step with `"correlate": {"key": "{{ event.body.user }}", "window_s": 3600}` first looks
+for a case with the same key that the same workflow opened within the window (60 seconds to 30 days, 1 day when not
+set, counted from when that case was opened) and that is still `open`, `triage` or `in_progress`. If there is one, no
+new case opens: the new event is pinned to it as evidence, the run is linked, and its severity can be raised (which
+can bring its deadline closer) but is never lowered. The case keeps its title and tags. A key that is blank or comes
+from a missing field groups nothing, and one workflow's keys never match another's.
+
+## Secrets
+
+Named values (`POST /api/secrets`) sealed with AES-256-GCM under the master key (`SANTO_KEY`, or `data/master.key`
+created on first run). Workflows reference them as `{{ secrets.NAME }}` inside `http` steps only; packs inject their
+own declared secrets. The API lists names, never values. Each use is audited (`secret.used`, never the value). The
+vault underneath also supports per-secret scopes (which workflows or packs may use a secret), versioned rotation with
+a grace window and re-sealing under a new master key; those are not yet exposed in the admin API.
+
+## The audit chain
+
+Every security-relevant action appends an audit entry: who (`ingress`, `engine`, `operator`, `human:<name>`), what
+(`event.received`, `hook.rejected`, `run.queued`, `step`, `approval.approved`, ...), when, and data. Each entry's hash
+is SHA-256 over the previous entry's hash and its own content, so changing, reordering or removing an entry from
+inside the chain breaks it. `GET /api/audit/verify` recomputes the chain and returns the first broken sequence number.
+A chain that was cut off at the end, or rewritten whole, is still consistent with itself:
+[`GET /api/audit/export`](api.md#get-apiauditexport) gives a signed export with an offline verifier, so keep exports or
+the chain head somewhere else ([Proving what ran](receipts.md)). The console's **Audit chain** screen can download
+the export too.
+
+## AI providers
+
+With `ANTHROPIC_API_KEY` set, `ai` steps call the Anthropic Messages API (`SANTO_MODEL` picks the model).
+Without it (and with no local model), the offline analyst (`offline-heuristic`) answers with a deterministic JSON
+triage from named text and field rules: `summary`, `severity` (low, medium or high), `verdict`, the `rules` that fired,
+indicators extracted with regular expressions, `suggested_actions` and a `confidence` that depends on what fired (0.3
+when nothing did). It is not a language model and needs no key and no network.
+
+**Daily budgets.** Two optional caps in US dollars, each counted over the current UTC day from the recorded AI calls, so
+restarting does not reset them:
+
+- `SANTO_AI_DAILY_BUDGET_USD` caps the Anthropic route. Once reached, the route is skipped until midnight UTC and the
+  offline analyst answers. With `ANTHROPIC_API_KEY` set, a value that is not a number of 0 or more stops SANTO
+  from starting.
+- `budget_usd_per_day` on an `ai` or `agent` step caps that workflow: the spend counted is all of the workflow's AI calls
+  today. Once it reaches the step's value, that step uses the offline analyst, other workflows are not affected, and the
+  audit records `ai.workflow_budget_reached`. Saving a workflow with any other kind of value is refused.
+
+A cap is checked before each call, so the call that crosses it can overshoot by its own cost.
+
+### A model on your own network (LABASE)
+
+SANTO can try an OpenAI-compatible server on your own network, such as LM Studio on a second machine, before any
+other provider. A second route, **VERDE**, does the same for a server on this machine (loopback only). The order is
+LABASE, then VERDE, then the rest. Both are off by default. To turn LABASE on, set `SANTO_LABASE_CONFIG`
+(`SANTO_VERDE_CONFIG` for VERDE) to the path of a JSON file:
+
+```json
+{ "enabled": true, "host": "192.168.0.10", "port": 1234, "model": "your-model-name" }
+```
+
+`timeout_ms` (default 120000), `max_tokens` (default 4096) and `base_url` (default `http://<host>:<port>/v1`) are
+optional. `host`, and the host in `base_url`, must be `localhost` or a loopback, private IPv4 or unique-local IPv6
+address, and both must name the same machine. Other names (including `*.local`) and link-local addresses are refused,
+and redirects are not followed. No route is added unless `enabled` is literally `true`. If both configs name the same
+server, LABASE is not used.
+
+**API tokens** come only from the environment: `SANTO_LABASE_TOKEN` and `SANTO_VERDE_TOKEN`. A config file that holds a
+credential is refused, each token goes only to its own server, and it is masked in whatever the server sends back.
+Under `npm start`, a set token variable also stands in for an unset config variable: the matching file in `Tools/`
+(`santo_labase.json` or `santo_verde.json`) is then used, and events go to the server it names if it is enabled.
+Without the token variable those files are ignored. Setting a `SANTO_*_CONFIG` variable to an empty string turns
+that server off. Tenants do not use the `Tools/` files; only an explicit config variable reaches them. At start the
+`AI` line lists the order your event text can travel.
+
+**A failed local call does not stay local if you have also set `ANTHROPIC_API_KEY`.** Providers are tried in order:
+LABASE, VERDE (each only if enabled), then Anthropic (only with a key), then the offline analyst. So when they are down, slow or returns an unusable
+reply, the same request goes to the hosted provider. To keep AI calls off hosted services, leave the key unset: the
+only fallback is then the offline analyst.
+
+**Plain HTTP is not private on a shared network.** The default address is `http://`, so for a server on another
+machine the API token and the event text sent to it can be read by anyone who can watch that network. Put TLS or an
+encrypted tunnel in front of it and use that address, or accept this on a network you trust. The
+[posture check](guardrails.md#the-posture-check) reports this as `models.cleartext_network`, and reports
+`models.hosted_fallback` when a hosted key sits behind a local model.
+
+If the file is missing or refused, SANTO still starts. It prints a warning that says whether AI now goes to the
+hosted provider or stays offline, and audits `ai.labase_refused`.
+
+To check the setup, run the doctor. It reports each step (config, reach, model, one tiny completion) and exits 0 only if
+all pass. Its test prompt contains no event data.
+
+```sh
+node --disable-warning=ExperimentalWarning scripts/labase.ts doctor labase path/to/labase.json
+```
+
+**Bulk jobs.** For batch work outside the app, `evals/bulk.ts` runs a file of jobs on the local models only, LABASE
+first and VERDE for what it does not answer. It never uses a hosted or offline stand-in: a job no local model answers
+is reported as not done, and after 3 such jobs in a row it stops.
+
+```
+node --disable-warning=ExperimentalWarning evals/bulk.ts jobs.jsonl [--out <directory>]
+```
+
+Each line of `jobs.jsonl` is `{"id","system","prompt","event"?,"redact"?}`. The prompt is pseudonymized before it is sent
+(the `system` text is not), and placeholders stay in the replies. `"redact": false` sends a prompt as written: use it only
+for jobs that hold no event data. `results.jsonl`
+holds every reply, marked untrusted; for a job with an `event`, it also says whether a person must look (a `benign`
+stands only when the offline rules read that event as routine). `ran.jsonl` records what ran where, with no prompt,
+reply or token. The default directory is under `Saved/bulk/`. Exit status is 0 when every job was done, 1 when some
+were not, 2 for bad input.

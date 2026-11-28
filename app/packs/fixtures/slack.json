@@ -1,0 +1,95 @@
+{
+  "pack": "slack",
+  "cases": [
+    {
+      "action": "post_message",
+      "input": {
+        "channel": "#soc",
+        "text": "Case opened"
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "ts": "1730000000.000100",
+          "channel": "C0SOC"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/chat.postMessage",
+        "headers": {
+          "authorization": "Bearer fake-slack_bot_token-0123456789"
+        },
+        "body": {
+          "channel": "#soc",
+          "text": "Case opened"
+        },
+        "output": {
+          "ok": true,
+          "ts": "1730000000.000100",
+          "channel": "C0SOC"
+        }
+      }
+    },
+    {
+      "action": "lookup_user_by_email",
+      "input": {
+        "email": "ana@example.com"
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "user": {
+            "id": "U0ANA"
+          }
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/users.lookupByEmail?email=ana%40example.com",
+        "headers": {
+          "authorization": "Bearer fake-slack_bot_token-0123456789"
+        },
+        "output": {
+          "ok": true,
+          "user_id": "U0ANA"
+        }
+      }
+    },
+    {
+      "action": "archive_channel",
+      "input": {
+        "channel": "C0OLD"
+      },
+      "response": {
+        "body": {
+          "ok": true
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/conversations.archive",
+        "body": {
+          "channel": "C0OLD"
+        },
+        "output": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "action": "post_message",
+      "input": {
+        "channel": "#soc"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "lookup_user_by_email",
+      "input": {
+        "email": "not-an-email"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

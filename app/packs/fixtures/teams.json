@@ -1,0 +1,49 @@
+{
+  "pack": "teams",
+  "cases": [
+    {
+      "action": "post_card",
+      "input": {
+        "title": "Case 42",
+        "text": "Host LT-0042 contained."
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=fake-teams_webhook_sig-0123456789",
+        "body": {
+          "type": "message",
+          "attachments": [
+            {
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "content": {
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": [
+                  {
+                    "type": "TextBlock",
+                    "text": "Case 42",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "type": "TextBlock",
+                    "text": "Host LT-0042 contained.",
+                    "wrap": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "post_card",
+      "input": {
+        "title": "",
+        "text": "x"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

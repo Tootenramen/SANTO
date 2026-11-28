@@ -1,0 +1,89 @@
+{
+  "id": "misp",
+  "name": "MISP",
+  "version": "1.0.0",
+  "vendor": "MISP Project",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://www.misp-project.org/openapi/",
+  "description": "Search your own MISP instance for attributes matching an indicator. Self-hosted: set base_url and egress_hosts to your instance when you configure the pack.",
+  "secrets": [
+    "MISP_AUTH_KEY"
+  ],
+  "egress_hosts": [
+    "misp.example.com"
+  ],
+  "config": {
+    "base_url": "https://misp.example.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "search_attributes": {
+      "title": "Search attributes",
+      "description": "POST /attributes/restSearch with a value (and optional type), JSON return format, capped results.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ip-src",
+              "ip-dst",
+              "domain",
+              "hostname",
+              "url",
+              "md5",
+              "sha1",
+              "sha256",
+              "email-src"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/attributes/restSearch",
+        "headers": {
+          "authorization": "{{ secrets.MISP_AUTH_KEY }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "returnFormat": "json",
+          "value": "{{ input.value }}",
+          "type": "{{ input.type }}",
+          "limit": "{{ default(input.limit, 20) }}"
+        }
+      },
+      "output": {
+        "attributes": "{{ response.body.response.Attribute }}"
+      },
+      "read_only": true
+    }
+  }
+}

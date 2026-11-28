@@ -1,0 +1,7 @@
+{
+  "pack": "sendgrid",
+  "cases": [
+    { "action": "send", "input": { "to": "pat@example.com", "subject": "Account suspended", "text": "We suspended the account as a precaution." }, "response": { "status": 202 }, "expect": { "method": "POST", "url": "/v3/mail/send", "headers": { "authorization": "Bearer fake-sendgrid_api_key-0123456789" }, "body": { "personalizations": [{ "to": [{ "email": "pat@example.com" }] }], "from": { "email": "security@example.com" }, "subject": "Account suspended", "content": [{ "type": "text/plain", "value": "We suspended the account as a precaution." }] }, "output": { "accepted": true } } },
+    { "action": "send", "input": { "to": "pat@example.com", "subject": "x", "text": "y", "from": "ceo@example.com" }, "expect_error": "input_invalid" }
+  ]
+}

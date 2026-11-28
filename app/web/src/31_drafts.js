@@ -1,0 +1,69 @@
+// ---------- "SANTO builds it for you": the drafts for one hook (/api/hooks/{id}/drafts) ----------
+// SANTO writes the automation; a person reads exactly what would be turned on and presses one button. Nothing is saved
+// before that press. The approval carries the hash of what was on screen, so anything that changed since is refused.
+function draftsCard(hook) {
+  // The page redraws itself when something is recorded, and a dry run is recorded: keep the card that is already on
+  // screen, or the result a person is reading disappears a moment after it arrives.
+  const standing = document.querySelector(`[data-testid=drafts][data-hook="${CSS.escape(hook.id)}"]`);
+  if (standing) return standing;
+  const body = h("div", { class: "stack", role: "status", "aria-live": "polite" }, h("p", { class: "muted", style: "margin:0" }, "Looking for what SANTO can build…"));
+  const load = async () => {
+    try {
+      const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
+      add((body.replaceChildren(), body), [
+        r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
+        r.drafts.map((d) => draftBlock(hook, d, load)),
+        r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
+        r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings.")]);
+    } catch (e) { body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
+  };
+  load();
+  return h("section", { class: "card flat stack", "data-testid": "drafts", "data-hook": hook.id }, h("h2", null, "SANTO built these for you"),
+    h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), body);
+}
+
+function draftBlock(hook, d, reload) {
+  const out = h("div", { class: "stack", role: "status", "aria-live": "polite" });
+  const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
+  const will = consequences(d.steps, -1);
+  const WHY = { changed: "It changed since it was shown. The list has been reloaded: read it again.", already_installed: "It is already installed on this hook.", not_ready: "It is not ready yet.", invalid: "It did not pass the workflow checks.", unknown_template: "That playbook is gone." };
+  const approve = h("button", { class: "btn primary", type: "button", disabled: !d.readiness.ready, onclick: async () => {
+    if (!(await confirmDialog(`Turn on “${d.title}”?`, "It is saved and switched on. From then on, each event on this hook that matches its trigger starts it. It is recorded under your name.", "Turn it on"))) return;
+    approve.disabled = true;
+    try {
+      await api("POST", `/api/hooks/${hook.id}/drafts/approve`, { drafts: [{ template_id: d.template_id, hash: d.hash }] });
+      toast("Turned on", `“${d.title}” is live on ${hook.name}.`, "ok", "check");
+      await refreshCounts(); await reload(); render(true);
+    } catch (e) {
+      approve.disabled = false;
+      const refused = e.body && e.body.refused;
+      if (e.body && e.body.error === "human_session_required") return say(["Only a person signed in with their own name and password can turn this on. You are connected with a token. Open Access, create your admin user, then sign in with it."]);
+      if (!refused) return say([e.message]);
+      say(refused.flatMap((x) => [WHY[x.reason] || x.reason, ...(x.problems || [])]));
+      if (refused.some((x) => x.reason === "changed" || x.reason === "already_installed")) { const kept = out.cloneNode(true); await reload(); toast("Not turned on", kept.textContent, "warn", "alert"); }
+    }
+  } }, icon("check"), "Approve and turn on");
+  const attempt = h("button", { class: "btn", type: "button", onclick: async () => {
+    out.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Simulating…"));
+    try {
+      const r = await api("POST", `/api/hooks/${hook.id}/drafts/${d.template_id}/try`, {});
+      if (!r.triggered) return say([`The sample “${r.fixture}” would not start this one.`]);
+      add((out.replaceChildren(), out), dryRunView(r));
+    } catch (e) { say((e.body && e.body.errors) || [e.message]); }
+  } }, icon("run"), "Try on a sample (nothing is sent)");
+  const why = [d.because.connected.length ? "you connected " + d.because.connected.join(", ") : null, d.because.fields.length ? "this source has sent " + d.because.fields.join(", ") : null].filter(Boolean).join(", and ");
+  return h("article", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "draft-" + d.template_id },
+    h("div", { class: "row" }, h("h3", { class: "grow", style: "margin:0;font-size:15px" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
+    why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
+    d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.join(", ") + ", so it may not start here.")) : null,
+    h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
+      will.map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block" }, c.t), c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null)))),
+    // each pack's own words are always on screen, not folded away: they say whether it was ever tested against the vendor
+    d.egress.map((p) => h("div", { class: "stack", style: "gap:2px;font-size:13px;overflow-wrap:anywhere" }, h("b", null, p.name + (p.verified ? "" : " (not verified)")), h("span", { class: "muted" }, p.description), h("span", { class: "muted" }, "May send to: " + (p.hosts.join(", ") || "nowhere yet")))),
+    d.web_requests.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Its own web requests (steps " + d.web_requests.join(", ") + ") send data too. Their addresses are in the exact steps below.") : null,
+    d.runs_workflows.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "It also starts " + d.runs_workflows.join(", ") + ". What those do is not shown here.")) : null,
+    h("details", { class: "io" }, h("summary", null, "Exact trigger and steps"), h("pre", { class: "code", style: "max-height:260px" }, pretty({ trigger: d.trigger, steps: d.steps }))),
+    d.readiness.ready ? null : readinessList(d.readiness),
+    h("div", { class: "row", style: "flex-wrap:wrap" }, h("button", { class: "btn ghost", type: "button", onclick: () => anaDraft(d) }, icon("ai"), "Explain this"), can("workflows.write") ? attempt : null, can("users.manage") ? approve : h("span", { class: "muted", style: "font-size:13px" }, "An admin turns these on.")),
+    out);
+}

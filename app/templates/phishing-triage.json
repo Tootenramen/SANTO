@@ -1,0 +1,192 @@
+{
+  "id": "phishing-triage",
+  "title": "Phishing report triage",
+  "category": "phishing",
+  "summary": "A user reports an email. AI triages it (pseudonymized, untrusted), the first link is detonated in a sandbox, every report opens a case at that severity (the model ranks it, it never decides whether a record exists), and a high verdict asks a human before the message is purged from every mailbox.",
+  "tags": [
+    "email",
+    "user-reported",
+    "sandbox",
+    "approval"
+  ],
+  "attack": [
+    "T1566.001",
+    "T1566.002"
+  ],
+  "secrets": [
+    "MAIL_ADMIN_URL",
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Create a hook named 'phish-reports' and point your report-phishing button (or the sample curl) at it.",
+    "Send the 'malicious attachment' fixture. Watch the AI step: its output is marked UNTRUSTED and the reporter's address reaches the model only as a placeholder.",
+    "Open the approval. It names what will be purged and from where. Approve it and see the purge call go out.",
+    "Send the 'newsletter' fixture: nothing is purged, a low case waits for a person, the reporter still gets a thank-you.",
+    "Try removing the approval step and saving: the purge step now fails with tainted_input_requires_approval. That is the safety rail."
+  ],
+  "workflow": {
+    "id": "phishing-triage",
+    "name": "Phishing report triage",
+    "trigger": {
+      "hook": "$HOOK"
+    },
+    "steps": [
+      {
+        "id": "triage",
+        "type": "ai",
+        "instruction": "Assess this user-reported email. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\", \"indicators\": [string]}.",
+        "input": "{{ event.body }}",
+        "output_schema": {
+          "type": "object",
+          "required": ["summary", "severity"],
+          "properties": { "summary": { "type": "string" }, "severity": { "type": "string", "enum": ["low", "medium", "high"] } }
+        }
+      },
+      {
+        "id": "detonate",
+        "type": "action",
+        "action": "urlscan.submit",
+        "when": "len(event.body.urls) > 0",
+        "input": {
+          "url": "{{ event.body.urls[0] }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "title": "Reported email: {{ event.body.subject }}",
+        "severity": "{{ steps.triage.output.json.severity }}",
+        "tags": [
+          "phishing",
+          "user-reported"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "message": "Purge \"{{ event.body.subject }}\" from every mailbox and block sender {{ event.body.sender }}? Sandbox scan failed: {{ steps.detonate.output.failed == true }}."
+      },
+      {
+        "id": "purge",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.MAIL_ADMIN_URL }}/purge",
+        "body": {
+          "subject": "{{ event.body.subject }}",
+          "sender": "{{ event.body.sender }}"
+        }
+      },
+      {
+        "id": "thank",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "Thanks {{ event.body.reporter }}: your report was received and triaged."
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "malicious attachment, approved",
+      "event": {
+        "reporter": "alex@example.com",
+        "sender": "billing@examp1e-pay.test",
+        "subject": "Overdue invoice 4471",
+        "urls": [
+          "http://examp1e-pay.test/inv"
+        ],
+        "body_text": "Please open the attached invoice. The mail gateway flagged the attachment as malware."
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "detonate": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "purge": "succeeded",
+          "thank": "succeeded"
+        },
+        "http": [
+          "POST urlscan.io/api/v1/scan/",
+          "POST mail-admin-url.example.test/purge",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "malicious attachment, rejected",
+      "event": {
+        "reporter": "alex@example.com",
+        "sender": "billing@examp1e-pay.test",
+        "subject": "Overdue invoice 4471",
+        "urls": [
+          "http://examp1e-pay.test/inv"
+        ],
+        "body_text": "Please open the attached invoice. The mail gateway flagged the attachment as malware."
+      },
+      "decisions": [
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "triage": "succeeded",
+          "detonate": "succeeded",
+          "kase": "succeeded",
+          "approve": "rejected"
+        },
+        "http": [
+          "POST urlscan.io/api/v1/scan/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "newsletter",
+      "event": {
+        "reporter": "sam@example.com",
+        "sender": "news@example.org",
+        "subject": "October product newsletter",
+        "urls": [],
+        "body_text": "Here is what shipped this month."
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "detonate": "skipped",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "purge": "skipped",
+          "thank": "succeeded"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [{ "severity": "low" }]
+      }
+    }
+  ],
+  "packs": [
+    "urlscan"
+  ]
+}

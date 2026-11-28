@@ -1,0 +1,51 @@
+{
+  "id": "alert-verdict-feedback",
+  "title": "Analyst verdict on an alert: record it in Splunk, tell the team about true positives",
+  "category": "governance",
+  "summary": "When an analyst closes an alert with a verdict, the verdict is written to Splunk as an event so detection engineers can measure which rules waste time. True positives are also posted to the Mattermost channel; false positives are recorded quietly. The record is what lets a rule be tuned on evidence instead of complaints.",
+  "tags": ["feedback", "detection-engineering", "splunk", "mattermost"],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["splunk_hec", "mattermost"],
+  "lab": [
+    "Send the 'true positive' fixture: the verdict lands in Splunk and the team is told.",
+    "Send the 'false positive' fixture: the verdict lands in Splunk only.",
+    "Ask: why record false positives at all? (A rule that is wrong nine times in ten is only visible if the nine are counted.)"
+  ],
+  "workflow": {
+    "id": "alert-verdict-feedback",
+    "name": "Analyst verdict on an alert: record it in Splunk, tell the team about true positives",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.alert_id) && exists(event.body.verdict)" },
+    "steps": [
+      { "id": "record", "type": "action", "action": "splunk_hec.send_event", "input": { "sourcetype": "santo:verdict", "event": { "alert_id": "{{ event.body.alert_id }}", "rule": "{{ event.body.rule }}", "verdict": "{{ event.body.verdict }}", "analyst": "{{ event.body.analyst }}" } } },
+      { "id": "flag", "type": "set", "vars": { "real": "{{ lower(event.body.verdict) == 'true_positive' }}" } },
+      { "id": "tell", "type": "action", "action": "mattermost.post_message", "when": "vars.real", "input": { "text": "True positive: rule {{ event.body.rule }}, alert {{ event.body.alert_id }}, closed by {{ event.body.analyst }}." } },
+      { "id": "note", "type": "log", "when": "!vars.real", "message": "Verdict {{ event.body.verdict }} recorded for rule {{ event.body.rule }}." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "true positive",
+      "event": { "alert_id": "al-3301", "rule": "impossible-travel", "verdict": "true_positive", "analyst": "ana" },
+      "mocks": [{ "url_contains": "/services/collector/event", "status": 200, "body": { "code": 0, "text": "Success" } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "record": "succeeded", "flag": "succeeded", "tell": "succeeded", "note": "skipped" },
+        "http": ["POST splunk.example.com:8088/services/collector/event", "POST mattermost.example.com/hooks/fake-mattermost_hook_key-0123456789"],
+        "cases": []
+      }
+    },
+    {
+      "name": "false positive",
+      "event": { "alert_id": "al-3302", "rule": "usb-storage", "verdict": "false_positive", "analyst": "bo" },
+      "mocks": [{ "url_contains": "/services/collector/event", "status": 200, "body": { "code": 0, "text": "Success" } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "record": "succeeded", "flag": "succeeded", "tell": "skipped", "note": "succeeded" },
+        "http": ["POST splunk.example.com:8088/services/collector/event"],
+        "cases": []
+      }
+    }
+  ]
+}

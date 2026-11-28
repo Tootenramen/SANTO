@@ -1,0 +1,67 @@
+{
+  "pack": "defender",
+  "cases": [
+    {
+      "action": "isolate",
+      "input": {
+        "machine_id": "1e5bc9d7e413ddd7902c2932e418702b84d0cc07",
+        "comment": "Malware on LT-0042, case c1"
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "act-1",
+          "status": "Pending"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/machines/1e5bc9d7e413ddd7902c2932e418702b84d0cc07/isolate",
+        "headers": {
+          "authorization": "Bearer tok-defender"
+        },
+        "body": {
+          "Comment": "Malware on LT-0042, case c1",
+          "IsolationType": "Full"
+        },
+        "output": {
+          "action_id": "act-1",
+          "status": "Pending"
+        }
+      }
+    },
+    {
+      "action": "unisolate",
+      "input": {
+        "machine_id": "1e5bc9d7e413ddd7902c2932e418702b84d0cc07",
+        "comment": "Cleaned"
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "act-2",
+          "status": "Pending"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/machines/1e5bc9d7e413ddd7902c2932e418702b84d0cc07/unisolate",
+        "body": {
+          "Comment": "Cleaned"
+        },
+        "output": {
+          "action_id": "act-2",
+          "status": "Pending"
+        }
+      }
+    },
+    {
+      "action": "isolate",
+      "input": {
+        "machine_id": "short",
+        "comment": "x"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

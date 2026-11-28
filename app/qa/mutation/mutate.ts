@@ -1,0 +1,473 @@
+// QA-3: mutation-minded check of the security stance (00_BIBLE.md). Each mutant deletes or weakens ONE security rule in a
+// throwaway copy of the repo; the suite must then fail ("killed"). A mutant that survives is a rule no test enforces.
+// The working tree is never touched: the copy lives in the OS temp dir and is deleted afterwards.
+// Usage: node --disable-warning=ExperimentalWarning qa/mutation/mutate.ts [--only <id,id>] [--keep]
+// Evidence: Saved/qa/mutation-<stamp>.json and .md. Exit 0 only if the baseline passes and every mutant is killed.
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync, existsSync, globSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+
+// first: test files that kill the mutant quickly; tried alone before anything else (for a mutant that otherwise hangs a suite).
+export type Mutant = { id: string; rule: string; file: string; edits: [find: string, replace: string][]; all?: boolean; first?: string[] };
+
+// Rule numbers refer to 00_BIBLE.md "Security stance" (S1..S7) and "What it must never do" (N).
+export const MUTANTS: Mutant[] = [
+  { id: "ingress-auth", rule: "S1 deny by default: a bad signature is refused", file: "server/hooks/ingress.ts", edits: [["if (!v.ok) {", "if (false) {"]] },
+  { id: "replay-window", rule: "S1 stale timestamps are refused", file: "server/security/signature.ts", edits: [["> REPLAY_WINDOW_SECONDS)", "> 1e12)"]], all: true },
+  { id: "rate-limit", rule: "S1 per-hook rate limit", file: "server/hooks/ingress.ts", edits: [["if (!this.allow(h))", "if (false)"]] },
+  { id: "body-limit", rule: "S1 oversize body is refused", file: "server/hooks/ingress.ts", edits: [["if (declared > h.max_body)", "if (false)"], ["if (n > h.max_body)", "if (false)"]] },
+  { id: "idempotency", rule: "idempotent delivery: a repeated key is not re-run", file: "server/hooks/ingress.ts", edits: [["if (dup) return", "if (false) return"]] },
+  { id: "unknown-step", rule: "S1 unknown step type is refused at save", file: "server/engine/engine.ts", edits: [["if (!(STEP_TYPES as readonly string[]).includes(s.type)) errs.push", "if (false) errs.push"]] },
+  { id: "events-no-update", rule: "raw events are immutable: an UPDATE is refused", file: "server/store/db.ts", edits: [['db.exec("CREATE TRIGGER IF NOT EXISTS events_no_update', 'void ("CREATE TRIGGER IF NOT EXISTS events_no_update']] },
+  { id: "events-no-delete", rule: "raw events are immutable: a DELETE is refused", file: "server/store/db.ts", edits: [['db.exec("CREATE TRIGGER IF NOT EXISTS events_no_delete', 'void ("CREATE TRIGGER IF NOT EXISTS events_no_delete']] },
+  { id: "admin-loopback", rule: "admin never shares ingress's exposure: it binds loopback only", file: "server/main.ts", edits: [['admin.listen(adminPort, "127.0.0.1"', 'admin.listen(adminPort, "0.0.0.0"']] },
+  { id: "vault-aad", rule: "S3 a sealed secret is bound to its name and version", file: "server/security/vault.ts", edits: [["const aad = (name: string, version: number) => `santo.secret/1|${name}|${version}`;", "const aad = (_name: string, _version: number) => `santo.secret/1`;"]] },
+  { id: "taint-gate", rule: "S2 tainted values never reach http without approval", file: "server/engine/engine.ts", edits: [["if (t >= 0 && !ctx.approvals.some((a) => a > t)) throw", "if (false) throw"]] },
+  { id: "taint-order", rule: "S2 the approval must come AFTER the AI step", file: "server/engine/engine.ts", edits: [["ctx.approvals.some((a) => a > t)", "ctx.approvals.length > 0"]] },
+  { id: "taint-source", rule: "S2 AI output is marked tainted", file: "server/engine/engine.ts", edits: [["        ctx.taint[s.id] = idx; // before validation", "        // before validation"]] },
+  { id: "taint-agent", rule: "S2 agent output is marked tainted", file: "server/engine/engine.ts", edits: [["        ctx.taint[s.id] = idx;\n        this.d.audit.append(\"engine\", \"agent.finished\"", "        this.d.audit.append(\"engine\", \"agent.finished\""]] },
+  // No mutant for the set step's own `if (tainted) ctx.taint[s.id] = t`: it is equivalent (propagateTaint() taints every
+  // step that reads tainted data, see taint-control), measured 2026-10-27: removing it alone survives.
+  { id: "taint-propagation-vars", rule: "S2 a variable assigned from tainted data is tainted", file: "server/engine/engine.ts", edits: [["{ if (tainted) ctx.taint[`vars.${k}`] = t; else", "{ if (false) ctx.taint[`vars.${k}`] = t; else"]] },
+  { id: "taint-control", rule: "S2 taint flows through control (when) and step inputs", file: "server/engine/engine.ts", edits: [["if (t >= 0) ctx.taint[s.id] = Math.max(", "if (false) ctx.taint[s.id] = Math.max("]] },
+  { id: "pseudonymize", rule: "S2 AI never receives raw identifiers", file: "server/engine/engine.ts", edits: [["if (s.redact !== false) {", "if (false) {"]] },
+  { id: "secret-mask", rule: "S3 secrets are masked in every recorded step", file: "server/engine/engine.ts", edits: [["    if (m.length < 4) continue;\n    const pct", "    continue;\n    const pct"]] },
+  { id: "secrets-http-only", rule: "S3 secrets resolve only in http steps", file: "server/engine/expr.ts", edits: [["if (!this.c.secretsOk) throw", "if (false) throw"]] },
+  { id: "ssrf-literal", rule: "S4 private IP literals are refused", file: "server/security/ssrf.ts", edits: [["if (!o.allowPrivate && net.isIP(literal) && isPrivateAddress(literal)) throw", "if (false) throw"]] },
+  { id: "ssrf-dns", rule: "S4 names resolving to private addresses are refused at connect time", file: "server/security/ssrf.ts", edits: [["const bad = addrs.find((a) => isPrivateAddress(a.address));", "const bad = undefined as { address: string } | undefined;"]] },
+  { id: "ssrf-range-loopback4", rule: "S4 127.0.0.0/8 is blocked", file: "server/security/ssrf.ts", edits: [['["127.0.0.0", 8], ', ""]] },
+  { id: "ssrf-range-metadata", rule: "S4 169.254.0.0/16 (cloud metadata) is blocked", file: "server/security/ssrf.ts", edits: [['["169.254.0.0", 16], ', ""]] },
+  { id: "ssrf-range-10", rule: "S4 10.0.0.0/8 is blocked", file: "server/security/ssrf.ts", edits: [['["10.0.0.0", 8], ', ""]] },
+  { id: "ssrf-range-172", rule: "S4 172.16.0.0/12 is blocked", file: "server/security/ssrf.ts", edits: [['["172.16.0.0", 12],', ""]] },
+  { id: "ssrf-range-192", rule: "S4 192.168.0.0/16 is blocked", file: "server/security/ssrf.ts", edits: [['["192.168.0.0", 16], ', ""]] },
+  { id: "ssrf-range-v6-unspec", rule: "S4 ::/96 (incl. ::1) is blocked", file: "server/security/ssrf.ts", edits: [['["::", 96], ', ""]] },
+  { id: "ssrf-range-v6-ula", rule: "S4 fc00::/7 is blocked", file: "server/security/ssrf.ts", edits: [['["fc00::", 7], ', ""]] },
+  { id: "ssrf-range-v6-linklocal", rule: "S4 fe80::/10 is blocked", file: "server/security/ssrf.ts", edits: [['["fe80::", 10], ', ""]] },
+  { id: "redirect-cap", rule: "S4 redirects are capped", file: "server/security/ssrf.ts", edits: [["if (hop >= (o.maxRedirects ?? 3)) throw", "if (false) throw"]] },
+  { id: "redirect-downgrade", rule: "S4 https -> http redirect is refused", file: "server/security/ssrf.ts", edits: [['if (u.protocol === "https:" && next.protocol === "http:") throw', "if (false) throw"]] },
+  { id: "redirect-strip-headers", rule: "S3/S4 cross-origin redirect drops credentials", file: "server/security/ssrf.ts", edits: [["headers = Object.fromEntries(Object.entries(headers).filter(([k]) => CROSS_ORIGIN_SAFE_HEADERS.has(k.toLowerCase())));", ""]] },
+  { id: "admin-host", rule: "S5 admin checks the Host header", file: "server/http/admin.ts", edits: [["if (!allowedHosts.includes(host)) return send(421", "if (false) return send(421"]] },
+  { id: "admin-token", rule: "S5 admin requires the bearer token", file: "server/http/admin.ts", edits: [["if (bearer && safeEqual(bearer, token)) return noUsers() ? BOOTSTRAP : null;", "if (bearer) return noUsers() ? BOOTSTRAP : null;"]] },
+  { id: "admin-bootstrap-retired", rule: "S5 the bootstrap token stops working once the first user exists", file: "server/http/admin.ts", edits: [["if (bearer && safeEqual(bearer, token)) return noUsers() ? BOOTSTRAP : null;", "if (bearer && safeEqual(bearer, token)) return BOOTSTRAP;"]] },
+  { id: "audit-verify", rule: "S6 the audit chain verifier detects tampering", file: "server/store/db.ts", edits: [["if (r.prev_hash !== prev || r.entry_hash !== entryHash(v, prev, r.ts, r.actor, r.action, r.data_json)) return", "if (false) return"]] },
+  { id: "audit-verify-content", rule: "S6 an edited audit entry is detected (not only a broken link)", file: "server/store/db.ts", edits: [["if (r.prev_hash !== prev || r.entry_hash !== entryHash(v, prev, r.ts, r.actor, r.action, r.data_json)) return", "if (r.prev_hash !== prev) return"]] },
+  // Rules that landed after c6b89da (2026-10-27): pack provenance (A7), hook-secret rotation grace (SEC-15), sub-workflows,
+  // pack action approvals, admin CSRF + role checks (SEC-1/13), offline receipt verification (PAR-5).
+  { id: "pack-provenance", rule: "A7 a pack whose signature fails or whose publisher is untrusted is not loaded", file: "server/packs/packs.ts", edits: [["if (!mayLoad(pv, { allowUnsigned: policy.allowUnsigned })) errs.push(", "if (false) errs.push("]] },
+  { id: "pack-unsigned-policy", rule: "A7 unsigned packs load only when the policy allows them", file: "server/security/packsign.ts", edits: [['(p.status === "unsigned" && opts.allowUnsigned === true)', '(p.status === "unsigned")']] },
+  { id: "rotation-grace-expiry", rule: "SEC-15 the previous hook secret stops working when its grace window ends", file: "server/hooks/ingress.ts", edits: [["h.prev_secret_sealed && (h.prev_until ?? 0) > this.now()", "h.prev_secret_sealed"]] },
+  { id: "subflow-taint", rule: "S2 AI-derived input to run_workflow needs a later approval", file: "server/engine/engine.ts", edits: [["        this.requireApprovalForTaint(refs, ctx);\n        const depth =", "        const depth ="]] },
+  { id: "subflow-depth", rule: "sub-workflows cannot recurse without bound", file: "server/engine/engine.ts", edits: [["if (depth > LIMITS.callDepth) throw", "if (false) throw"]] },
+  { id: "subflow-disabled", rule: "a disabled workflow cannot be started through run_workflow", file: "server/engine/engine.ts", edits: [["if (row.enabled !== 1) throw new Error(`run_workflow:", "if (false) throw new Error(`run_workflow:"]] },
+  { id: "action-approval", rule: "S2 a pack action marked requires_approval needs an earlier human approval", file: "server/engine/engine.ts", edits: [["if (found.action.requires_approval && !ctx.approvals.some((a) => a < idx)) throw", "if (false) throw"]] },
+  { id: "admin-csrf-origin", rule: "S5 a foreign Origin cannot drive the admin API", file: "server/http/admin.ts", edits: [["if (origin !== undefined && origin !== ", "if (false && origin !== undefined && origin !== "]] },
+  { id: "admin-csrf-json", rule: "S5 admin bodies must be application/json (forces a CORS preflight)", file: "server/http/admin.ts", edits: [['!== "application/json") return send(415', '!== "application/json" && false) return send(415']] },
+  { id: "admin-authz", rule: "S5 every admin route checks the caller's permission", file: "server/http/admin.ts", edits: [["if (!authorize(p, need)) return send(403", "if (false) return send(403"]] },
+  { id: "token-revoked", rule: "S5 a revoked API token or session stops working at once", file: "server/security/authz.ts", edits: [["if (t.revoked_at !== null || t.expires_at <= this.now()) return null;", "if (t.expires_at <= this.now()) return null;"]] },
+  { id: "token-expired", rule: "S5 an expired API token or session stops working", file: "server/security/authz.ts", edits: [["if (t.revoked_at !== null || t.expires_at <= this.now()) return null;", "if (t.revoked_at !== null) return null;"]] },
+  // No mutant for authenticate()'s `u.disabled`: equivalent today (setDisabled revokes every token and no token can be issued
+  // to a disabled user), measured 2026-10-27: removing it survives even tests/qa_rules.test.ts "user-disabled".
+  { id: "token-scopes", rule: "S5 a narrowed token gets role AND scopes, never the whole role", file: "server/security/authz.ts", edits: [[".filter((p) => scopes.includes(p));", ".filter(() => true);"]] },
+  { id: "login-throttle", rule: "S5 repeated failed logins are throttled", file: "server/security/authz.ts", edits: [["return f.length >= LOGIN_MAX_FAILURES;", "return false;"]] },
+  // PAR-9 end-user tasks, action breaker, atomic decisions (core 4242e29, e5d88a5).
+  { id: "task-token", rule: "S1 a task link only opens with its own token", file: "server/store/tasks.ts", edits: [["if (!ok || r.status !== \"pending\" ||", "if (r.status !== \"pending\" ||"]] },
+  { id: "task-once", rule: "S1 a task is answered at most once", file: "server/store/tasks.ts", edits: [["UPDATE tasks SET status='answered', answered_at=?, answer_json=? WHERE id=? AND status='pending'", "UPDATE tasks SET status='answered', answered_at=?, answer_json=? WHERE id=?"], ["if (!ok || r.status !== \"pending\" ||", "if (!ok ||"]] },
+  { id: "task-schema", rule: "S1 a task answer must match its form (no extra fields)", file: "server/store/tasks.ts", edits: [["if (errors.length) return { ok: false, error: \"invalid\"", "if (false) return { ok: false, error: \"invalid\""]] },
+  { id: "action-breaker", rule: "S2 a workflow stops acting past limits.max_actions_per_hour", file: "server/engine/engine.ts", edits: [["    if (used >= cap) {", "    if (false) {"]] },
+  // No mutant for decide()'s `AND status='pending'` UPDATE guard: equivalent in one process (decide is synchronous and
+  // re-checks pending first; only two processes on one DB could race), measured 2026-10-27: removing it survives.
+  // Approval binding (0b9ba97) and reversible actions (343289f).
+  { id: "approval-binding", rule: "S2 what a human approved is what is sent: a changed request needs a fresh approval", file: "server/engine/engine.ts", edits: [["if (want !== undefined && want !== digest) throw new RebindNeeded([item()]);", "void want;"]] },
+  { id: "approval-binding-group", rule: "S2 a bound foreach/parallel is re-checked as a whole before it runs", file: "server/engine/engine.ts", edits: [["if (changed.length) throw new RebindNeeded(sim.collect);", "if (false) throw new RebindNeeded(sim.collect);"]] },
+  { id: "undo-recorded", rule: "S6 every reversible action records how to undo it", file: "server/engine/engine.ts", edits: [["if (action.undo && !where.dry && where.compensate !== false) {", "if (false) {"]] },
+  // Break-glass elevation (4eb79fe) and case correlation scoping (5cc11ba).
+  { id: "breakglass-session-only", rule: "S5 break-glass needs a normal signed-in session (not an API token, not a second elevation)", file: "server/security/authz.ts", edits: [["if (by.kind !== \"session\" || by.break_glass) throw new AuthError(\"forbidden\", \"break-glass needs", "if (false) throw new AuthError(\"forbidden\", \"break-glass needs"]] },
+  { id: "breakglass-role", rule: "S5 only allowed roles can take break-glass", file: "server/security/authz.ts", edits: [["if (!BREAK_GLASS_ROLES.includes(by.role)) throw", "if (false) throw"]] },
+  { id: "breakglass-ttl-cap", rule: "S5 a break-glass elevation lasts at most BREAK_GLASS_MAX_MS", file: "server/security/authz.ts", edits: [["const ttl = Math.min(Math.max(Math.round(ttlMs), 60_000), BREAK_GLASS_MAX_MS);", "const ttl = Math.max(Math.round(ttlMs), 60_000);"]] },
+  { id: "correlation-scope", rule: "S1 case correlation keys are scoped per workflow (no cross-workflow evidence planting)", file: "server/engine/engine.ts", edits: [["? `${wf.id}|${kstr.slice(0, 200)}` : \"\";", "? `${kstr.slice(0, 200)}` : \"\";"]] },
+  { id: "correlation-missing-key", rule: "S1 a missing correlation key never correlates (no \"undefined\" bucket)", file: "server/engine/engine.ts", edits: [["const ckey = kstr && kstr !== \"undefined\" && kstr !== \"null\" ?", "const ckey = true ?"]] },
+  // Sealed capabilities (4de0a00) and elevated audit tagging (3058e17).
+  { id: "caps-not-persisted", rule: "S3 a task-link token never reaches ctx_json in the clear", file: "server/engine/engine.ts", edits: [["(this.caps.get(runId) ?? []).forEach((tok, i) => { if (tok.length >= 16) j = j.split(tok).join(CAP_REF(i)); });", "void CAP_REF;"]] },
+  { id: "audit-elevated-tag", rule: "S6 audit rows written under a break-glass request are tagged elevated", file: "server/store/db.ts", edits: [["const tagged = auditScope.getStore()?.elevated && data", "const tagged = false && data"]] },
+  // PAR-8 mail parsing (7d0ffdf): untrusted MIME is bounded.
+  { id: "mime-limits", rule: "S1 untrusted MIME is bounded (part count and nesting depth)", file: "server/hooks/mime.ts", edits: [["if (++acc.parts > MIME_LIMITS.parts || depth > MIME_LIMITS.depth) return;", "++acc.parts;"]] },
+  // Mail authentication verdicts (55c7a58, fe7dbf2): a sender must not be able to forge dmarc=pass.
+  { id: "mail-ar-first-header", rule: "S1 only the first (receiver-prepended) Authentication-Results header counts", file: "server/hooks/mime.ts", edits: [["if (first && first[k] === undefined) first[k] = v;", "if (first) first[k] = v;"]] },
+  { id: "mail-ar-first-wins", rule: "S1 the first verdict per method wins (a later forged one is ignored)", file: "server/hooks/mime.ts", edits: [["if (m && verdicts[m[1]!] === undefined) verdicts[m[1]!] = m[2]!;", "if (m) verdicts[m[1]!] = m[2]!;"]] },
+  { id: "mail-ar-quote-aware", rule: "S1 a quoted ';' in Authentication-Results does not start a resinfo", file: "server/hooks/mime.ts", edits: [["if (q) { cur += c; if (c === '\"') q = false; continue; }", "if (false) { cur += c; continue; }"]] },
+  { id: "mail-ar-comment-aware", rule: "S1 a ';' inside an Authentication-Results comment does not start a resinfo", file: "server/hooks/mime.ts", edits: [["if (depth) { if (c === \"(\") depth++; else if (c === \")\") depth--; continue; }", "if (false) { continue; }"]] },
+  // CORE-19 (acec296): with authserv_id set, only that receiver's Authentication-Results gives verdicts.
+  { id: "mail-authserv-trusted", rule: "S1 a hook with authserv_id trusts verdicts only from that receiver", file: "server/hooks/mime.ts", edits: [["const trusted = !want || (infos[0] ?? \"\").trim().split(/\\s+/)[0] === want;", "const trusted = true;"]] },
+  { id: "mail-authserv-replay", rule: "S1 replay (scopeOf) applies the hook's authserv_id like live ingest", file: "server/hooks/ingress.ts", edits: [["parseBody((r.content_type as string) ?? \"\", body, { authservId: this.hook(r.hook_id as string)?.authserv_id })", "parseBody((r.content_type as string) ?? \"\", body)"]] },
+  { id: "mail-authserv-live", rule: "S1 live ingest applies the hook's authserv_id", file: "server/hooks/ingress.ts", edits: [["parseBody(p.contentType, p.body, { authservId: h.authserv_id })", "parseBody(p.contentType, p.body)"]] },
+  { id: "tenant-url-traversal", rule: "S1 tenancy: a dot segment in the path is one 404, never routed", file: "server/security/tenancy.ts", edits: [["if (path.split(\"/\").some((s) => s === \".\" || s === \"..\")) return null;",""]] },
+  { id: "tenant-url-encoded", rule: "S1 tenancy: an encoded slash or dot in the path is refused", file: "server/security/tenancy.ts", edits: [["/%(2f|5c|2e)/i.test(path)","false"]] },
+  { id: "tenant-dir-escape", rule: "S1 tenancy: a tenant dir that is a link out of the tenants root is refused", file: "server/security/tenancy.ts", edits: [["if (real !== join(realBase, id)) throw","if (false) throw"]] },
+  { id: "tenant-id-check", rule: "S1 tenancy: a malformed tenant id in a URL is refused", file: "server/security/tenancy.ts", edits: [["try { checkTenantId(m[1]); } catch { return null; }",""]] },
+  { id: "tenant-rest-strip", rule: "S1 tenancy: the tenant prefix is stripped before the tenant's app sees the path", file: "server/tenant_runtime.ts", edits: [["req.url = r.rest;",""]], all: true },
+  { id: "mail-authserv-validate", rule: "S1 authserv_id is validated before storage", file: "server/app.ts", edits: [["(typeof v !== \"string\" || !/^[A-Za-z0-9._:\\[\\]-]{1,255}$/.test(v))", "false"]] },
+  { id: "admin-csp", rule: "S5 the console is served with a strict CSP (no inline script)", file: "server/http/admin.ts", edits: [["script-src 'self'; style-src", "script-src 'self' 'unsafe-inline'; style-src"]] },
+  { id: "receipt-verify", rule: "S6 an altered signed run receipt fails offline verification (PAR-5)", file: "server/store/receipt.ts", edits: [["return ok ? { ok: true, errors: [] } :", "return true ? { ok: true, errors: [] } :"]] },
+  // Master-key rotation (69ff50e) and key-age posture (296cf33).
+  { id: "rotate-caps", rule: "S3 rotation re-seals task-link capabilities in parked runs", file: "server/security/rotatekey.ts", edits: [["for (const r of runs) db.prepare", "for (const r of [] as typeof runs) db.prepare"]] },
+  { id: "rotate-hook-prev", rule: "S3 rotation re-seals the in-grace previous hook secret", file: "server/security/rotatekey.ts", edits: [["prev: h.prev_secret_sealed ? reseal(oldK, newK, h.prev_secret_sealed) : null", "prev: h.prev_secret_sealed"]] },
+  { id: "rotate-same-key", rule: "S3 rotation refuses a new key equal to the old one", file: "server/security/rotatekey.ts", edits: [["newK.length !== 32 || newK.equals(oldK)", "newK.length !== 32"]] },
+  { id: "rotate-rollback-cleanup", rule: "S3 a failed rotation changes nothing, key file included", file: "server/security/rotatekey.ts", edits: [["db.exec(\"ROLLBACK\"); rmSync(next, { force: true }); throw e;", "db.exec(\"ROLLBACK\"); throw e;"]] },
+  { id: "posture-key-age", rule: "S6 posture flags a master key older than a year", file: "server/security/posture.ts", edits: [["days > POSTURE_LIMITS.masterKeyMaxAgeDays", "days < 0"]] },
+  { id: "posture-tenant-keys", rule: "S6 posture checks key-file permissions inside tenants/<id>/", file: "server/security/posture.ts", edits: [["join(i.dataDir!, \"tenants\")", "join(i.dataDir!, \"tenants-none\")"]] },
+  { id: "tenant-cap-dropped", rule: "PAR-10 each tenant app gets a run cap so one tenant cannot starve the host", file: "server/main.ts", edits: [["createApp({ dataDir: dir, maxConcurrent: Math.max(1, Number(process.env.SANTO_TENANT_MAX_CONCURRENT) || 2) })", "createApp({ dataDir: dir })"]] },
+  { id: "tenant-cap-default", rule: "PAR-10 the per-tenant run cap defaults to 2", file: "server/main.ts", edits: [["SANTO_TENANT_MAX_CONCURRENT) || 2)", "SANTO_TENANT_MAX_CONCURRENT) || 8)"]] },
+  { id: "celia-default-deny", rule: "CELIA default deny: no matching rule means deny", file: "server/security/celia/decide.ts", edits: [["if (!rule) return deny(\"default.deny\", \"no rule allows this\");","if (!rule) return { decision: \"allow\", rule: \"x\", reason: \"x\" };"]] },
+  { id: "celia-deny-wins", rule: "CELIA a matching deny rule beats any other match", file: "server/security/celia/decide.ts", edits: [["const d = hits.find((r) => r.effect === \"deny\");","const d = undefined as Rule | undefined;"]] },
+  { id: "celia-self-approval", rule: "CELIA proposer, approver and executor are three different parties", file: "server/security/celia/decide.ts", edits: [["if (g.approver.id === q.proposer.id || g.approver.id === q.executor.id) return deny(","if (false) return deny("]] },
+  { id: "celia-human-approver", rule: "CELIA only a human may approve", file: "server/security/celia/decide.ts", edits: [["g.approver.kind !== \"human\"","false"]] },
+  { id: "celia-grant-replay", rule: "CELIA a grant is single use by default", file: "server/security/celia/decide.ts", edits: [["if (c.uses(g.id) >= (g.maxUses ?? 1))","if (false)"]] },
+  { id: "celia-grant-expiry", rule: "CELIA an expired grant is refused", file: "server/security/celia/decide.ts", edits: [["if (now >= g.expiresAt)","if (false)"]] },
+  { id: "celia-grant-ttl", rule: "CELIA a grant lifetime above the policy maximum is refused", file: "server/security/celia/decide.ts", edits: [["if (g.expiresAt - g.issuedAt > p.maxGrantTtlMs)","if (false)"]] },
+  { id: "celia-grant-revoked", rule: "CELIA a revoked grant is refused", file: "server/security/celia/decide.ts", edits: [["if (g.revoked)","if (false)"]] },
+  { id: "celia-ssrf-trailing-dot", rule: "CELIA a trailing-dot host (localhost.) is still local", file: "server/security/celia/decide.ts", edits: [[".replace(/\\.+$/, \"\")",""]] },
+  { id: "celia-traversal", rule: "CELIA encoded path tricks in a resource are a hard deny", file: "server/security/celia/decide.ts", edits: [["/%2e|%2f|%5c|%00/i.test(q.resource) ||",""]] },
+  { id: "celia-role-approver", rule: "CELIA F22: a confirm rule only accepts an approver holding an allowed role", file: "server/security/celia/decide.ts", edits: [["if (!held.some((x) => rule.approvers!.includes(x)))","if (false)"]] },
+  { id: "celia-agent-self-exec", rule: "CELIA an agent may not execute its own proposal", file: "server/security/celia/decide.ts", edits: [["q.proposer.id === q.executor.id && q.proposer.kind !== \"human\"","false"]] },
+  { id: "celia-wildcard-grant", rule: "CELIA a grant for action * is refused", file: "server/security/celia/decide.ts", edits: [["g.action === \"*\" || ",""]] },
+  { id: "celia-fail-closed", rule: "CELIA an error inside the gate is a deny", file: "server/security/celia/decide.ts", edits: [["return deny(\"fail.closed\", `error in gate: ${(e as Error).message}`);","return { decision: \"allow\", rule: \"x\", reason: \"x\" };"]] },
+  { id: "celia-gate-audit-fail", rule: "CELIA if the audit write fails the answer is deny", file: "server/security/celia/gate.ts", edits: [["d = { decision: \"deny\", rule: \"fail.closed\", reason: `audit failed:","void { decision: \"deny\", rule: \"fail.closed\", reason: `audit failed:"]] },
+  { id: "celia-gate-uses", rule: "CELIA the gate counts a grant use when it allows", file: "server/security/celia/gate.ts", edits: [["this.used.set(q.grantId, (this.used.get(q.grantId) ?? 0) + 1);",""]] },
+  { id: "celia-restore-revoke", rule: "CELIA restore replays revocations from the audit file", file: "server/security/celia/gate.ts", edits: [["if (g) g.revoked = true;",""]] },
+  { id: "celia-audit-prev", rule: "CELIA audit verify detects a removed or reordered line", file: "server/security/celia/audit.ts", edits: [["if (o.prev !== prev)","if (false)"]] },
+  { id: "celia-audit-hash", rule: "CELIA audit verify detects an edited line", file: "server/security/celia/audit.ts", edits: [["if (o.hash !== hashOf(prev, o))","if (false)"]] },
+  { id: "celia-audit-truncated", rule: "CELIA audit verify detects a truncated last line", file: "server/security/celia/audit.ts", edits: [["text.length && !text.endsWith(\"\\n\")","false"]] },
+  { id: "celia-anchor-truncate", rule: "CELIA anchor detects truncation below the anchored line", file: "server/security/celia/anchor.ts", edits: [["if (v.count < a.line)","if (false)"]] },
+  { id: "celia-anchor-head", rule: "CELIA anchor detects a consistent full-file rewrite", file: "server/security/celia/anchor.ts", edits: [["return at === a.head ? { ok: true }","return true ? { ok: true }"]] },
+  { id: "celia-anchor-kid", rule: "CELIA anchor made by a different key is refused", file: "server/security/celia/anchor.ts", edits: [["if (keyInfo(pk).kid !== a.kid)","if (false)"]] },
+  { id: "celia-anchor-sig", rule: "CELIA a forged anchor signature is refused", file: "server/security/celia/anchor.ts", edits: [["if (!verify(null, message(a), pk, Buffer.from(a.sig, \"base64url\")))","if (false)"]] },
+  { id: "celia-lint-shadow", rule: "CELIA lint reports a shadowed rule", file: "server/security/celia/lint.ts", edits: [["if (r.effect !== \"deny\" && by)","if (false)"]] },
+  { id: "celia-lint-wide", rule: "CELIA lint reports an allow rule with a wildcard", file: "server/security/celia/lint.ts", edits: [["if (r.effect === \"allow\" && (r.actions.includes(\"*\") || r.resources.includes(\"*\")))","if (false)"]] },
+  { id: "celia-lint-unheld", rule: "CELIA lint reports an approver role nobody holds", file: "server/security/celia/lint.ts", edits: [["if (!held.has(role))","if (false)"]] },
+  { id: "celia-lint-ttl", rule: "CELIA lint reports a grant TTL over 24 hours", file: "server/security/celia/lint.ts", edits: [["p.maxGrantTtlMs > 24 * 3600_000","false"]] },
+  { id: "celia-posture-audit", rule: "CELIA posture flags a broken decision audit (critical)", file: "server/security/posture.ts", edits: [["if (!v.ok) findings.push({ id: \"celia.audit_broken\"","if (false) findings.push({ id: \"celia.audit_broken\""]] },
+  { id: "celia-posture-wide", rule: "CELIA posture flags a wide allow rule", file: "server/security/posture.ts", edits: [["if (wide.length) findings.push","if (false) findings.push"]] },
+  { id: "celia-posture-wide-family", rule: "CELIA posture flags an action family on every resource", file: "server/security/posture.ts", edits: [["r.actions.some((a) => a.endsWith(\".*\")) && r.resources.includes(\"*\")","false"]] },
+  { id: "celia-posture-lone", rule: "CELIA posture flags a confirm rule with no approvers", file: "server/security/posture.ts", edits: [["if (lone.length) findings.push","if (false) findings.push"]] },
+  { id: "celia-posture-invalid", rule: "CELIA posture flags an unusable policy", file: "server/security/posture.ts", edits: [["if (bad) findings.push({ id: \"celia.policy_invalid\"","if (false) findings.push({ id: \"celia.policy_invalid\""]] },
+  { id: "case-escalate-status", rule: "A resolved or closed case cannot be escalated", file: "server/store/cases.ts", edits: [["if (![\"open\", \"triage\", \"in_progress\"].includes(r.status)) throw new CaseError(\"transition\", `cannot escalate","if (false) throw new CaseError(\"transition\", `cannot escalate"]] },
+  { id: "case-escalate-reason", rule: "An escalation needs a reason", file: "server/store/cases.ts", edits: [["if (!reason) throw new CaseError(\"invalid\", \"an escalation needs a reason\");",""]] },
+  { id: "case-escalate-cap", rule: "Escalating a critical case keeps it critical", file: "server/store/cases.ts", edits: [["Math.min(sevs.length - 1, Math.max(0, sevs.indexOf(r.severity)) + 1)","Math.max(0, sevs.indexOf(r.severity)) + 1"]] },
+  { id: "case-escalate-sla", rule: "Escalation never loosens the SLA (sooner of old and new)", file: "server/store/cases.ts", edits: [["Math.min(r.sla_due_at ?? Infinity, this.now() + SLA_MS[to]!)","this.now() + SLA_MS[to]!"]] },
+  { id: "case-queue-order", rule: "The queue lists breached cases first", file: "server/store/cases.ts", edits: [["rank[a.sla_state as keyof typeof rank] - rank[b.sla_state as keyof typeof rank] ||",""]] },
+  { id: "case-queue-unassigned", rule: "queue assignee=none lists unassigned cases only", file: "server/store/cases.ts", edits: [["f.assignee === \"none\" ? c.assignee === null","f.assignee === \"none\" ? true"]] },
+  { id: "case-queue-atrisk", rule: "queue marks a case at_risk under a quarter of its window", file: "server/store/cases.ts", edits: [["remaining < window / 4 ? \"at_risk\"","false ? \"at_risk\""]] },
+  { id: "ana-proposer-fixed", rule: "ANA requests always carry proposer ana/agent (body cannot claim another identity)", file: "server/http/admin.ts", edits: [["proposer: { id: \"ana\", kind: \"agent\" as const }", "proposer: { id: String(body.proposer ?? \"ana\"), kind: \"human\" as any }"]] },
+  { id: "ana-executed-false", rule: "ANA request never reports executed:true", file: "server/http/admin.ts", edits: [["executed: false }); // `executed:false`", "executed: d.decision === \"allow\" }); // `executed:false`"]] },
+  { id: "celia-posture-no-anchor", rule: "CELIA posture hints when a non-empty audit has no anchor", file: "server/security/posture.ts", edits: [["else if (!existsSync(join(i.dataDir, \"celia_anchor.json\"))", "else if (false"]] },
+  { id: "handoff-session-only", rule: "SANTO-EXP-4 the on-call handoff note is readable and writable only by a human session", file: "server/http/admin.ts", edits: [["if (p.kind !== \"session\" || p === BOOTSTRAP) return send(403, { error: \"human_session_required\" });\n        if (req.method === \"GET\")", "if (req.method === \"GET\")"]] },
+  { id: "handoff-length-cap", rule: "SANTO-EXP-4 the handoff note is at most 4000 characters", file: "server/http/admin.ts", edits: [["body.text.length > 4000", "false"]] },
+  { id: "handoff-audited", rule: "SANTO-EXP-4 a handoff update is written to the audit chain", file: "server/http/admin.ts", edits: [["audit.append(actor, \"handoff.updated\", { by: p.name, chars: note.text.length });", ""]] },
+  { id: "celia-lint-missing-policy", rule: "EXP-2 a missing celia_policy.json is reported as a finding, not as a clean lint", file: "server/http/admin.ts", edits: [["pol === null ? [{ id: \"policy.missing\"", "pol === null ? [] || [{ id: \"policy.missing\""]] },
+  { id: "celia-grants-session", rule: "CELIA grant issue/revoke refuse a non-session (api) token", file: "server/http/admin.ts", edits: [["p.kind !== \"session\" || ",""]], all: true },
+  { id: "celia-grants-ttl-bounds", rule: "CELIA grant ttl_ms must be 1000..3600000", file: "server/http/admin.ts", edits: [["ttl < 1000 || ttl > 3600000","false"]] },
+  { id: "celia-grants-approver", rule: "CELIA the grant approver is the signed-in user, not a body field", file: "server/http/admin.ts", edits: [["approver: { id: p.name, kind: \"human\" as const }","approver: { id: String(body.proposer), kind: \"human\" as const }"]] },
+  { id: "celia-restore-wired", rule: "CELIA the admin gate restores grants and use counts after a restart", file: "server/http/admin.ts", edits: [["g.restore(join(info.data_dir, \"celia_audit.jsonl\"));","void 0;"]] },
+  { id: "celia-verify-route", rule: "CELIA /audit/verify really verifies the file", file: "server/http/admin.ts", edits: [["return send(200, verifyFile(join(info.data_dir, \"celia_audit.jsonl\")));","return send(200, { ok: true, count: 0, head: \"0\".repeat(64) });"]] },
+  { id: "celia-authz-verify", rule: "CELIA audit verify needs audit.export", file: "server/security/authz.ts", edits: [["if (path === \"/api/celia/audit/verify\") return \"audit.export\";","if (path === \"/api/celia/audit/verify\") return \"read\";"]] },
+  { id: "celia-authz-grants", rule: "CELIA grants need approvals.decide", file: "server/security/authz.ts", edits: [["revoke)?$/, \"approvals.decide\"]", "revoke)?$/, \"cases.write\"]"]] },
+  // AI wiring (core 67ddfd6): budgets (AI-8, AI-15), automatic hunt bounds and analyst-only reads (AI-16, AI-11), honest approval rationale (AI-19).
+  { id: "ai-budget-malformed", rule: "a malformed daily budget never means no cap", file: "server/app.ts", edits: [["if (budget !== undefined && !(Number.isFinite(budget) && budget >= 0)) throw","if (false) throw"]] },
+  { id: "ai-budget-restart-env", rule: "a restart does not reset the daily budget (env-built router)", file: "server/app.ts", edits: [["{ onCall: recordCost, now: o.now, spentSince });","{ onCall: recordCost, now: o.now });"]] },
+  { id: "ai-budget-restart-injected", rule: "a restart does not reset the daily budget (injected router)", file: "server/app.ts", edits: [["o.ai.spentSince ??= spentSince;",""]] },
+  { id: "wfbudget-validate", rule: "an unreadable per-workflow cap is refused at save", file: "server/engine/engine.ts", edits: [["if ((s.type === \"ai\" || s.type === \"agent\") && s.budget_usd_per_day !== undefined && ","if (false && s.budget_usd_per_day !== undefined && "]] },
+  { id: "wfbudget-enforced", rule: "a capped workflow stops using the paid model", file: "server/engine/engine.ts", edits: [["if (typeof s.budget_usd_per_day !== \"number\") return this.d.ai;","return this.d.ai;"]] },
+  { id: "wfbudget-unknown-spend", rule: "unknown workflow spend fails closed", file: "server/ai/wfbudget.ts", edits: [["catch { return Number.POSITIVE_INFINITY; }","catch { return 0; }"]] },
+  { id: "wfbudget-nan", rule: "NaN spend counts as capped", file: "server/ai/wfbudget.ts", edits: [["return !(s < o.limitUsd); };","return s >= o.limitUsd; };"]] },
+  { id: "hunt-rate-limit", rule: "alerts cannot schedule synchronous hunts without bound (rate)", file: "server/engine/engine.ts", edits: [["if (this.now() - this.lastAutoHunt < AUTO_HUNT.minIntervalMs) return","if (false) return"]] },
+  { id: "hunt-size-bound", rule: "alerts cannot schedule synchronous hunts without bound (size)", file: "server/engine/engine.ts", edits: [["retroHunt(this.d.db, eventId, { now: this.now(), maxBytes: AUTO_HUNT.maxBytes })","retroHunt(this.d.db, eventId, { now: this.now() })"]] },
+  // Equivalent, so not listed: the viewer checks INSIDE the hunt and noise handlers (admin.ts). authz.ts already requires
+  // cases.write for both routes (mutant authz-hunt-noise), so no request can observe the handler check being removed
+  // (hunt-viewer-refused survived the full suite on f608d34, 2026-11-26). They stay in the code as defence in depth.
+  { id: "rationale-honest", rule: "S2 an approval never claims a proposal is what will be sent when no previewed request matches", file: "server/engine/engine.ts", edits: [["if (!asProposed) lines[lines.length - 1] =","if (false) lines[lines.length - 1] ="]] },
+  { id: "noise-rejection", rule: "one rejected approval disqualifies a noise suggestion", file: "server/ai/noise.ts", edits: [[" || r.rejected || c < minConf) a.bad = true;"," || c < minConf) a.bad = true;"]] },
+  { id: "noise-escalation", rule: "one escalation disqualifies a noise suggestion", file: "server/ai/noise.ts", edits: [[" || out.escalate === true || r.rejected"," || r.rejected"]] },
+  { id: "authz-hunt-noise", rule: "S5 the store-wide hunt and noise routes need cases.write at route level", file: "server/security/authz.ts", edits: [["if (/^\\/api\\/events\\/[^/]+\\/hunt$/.test(path) || path === \"/api/ai/noise\") return \"cases.write\";",""]] },
+  { id: "authz-agent-replay", rule: "S5 replaying an agent record writes an audit entry: it needs runs.replay, not read", file: "server/security/authz.ts", edits: [["steps\\/[^/]+\\/replay$/, \"runs.replay\"],","steps\\/[^/]+\\/replay$/, \"read\"],"]] },
+  { id: "hunt-alert-size-auto", rule: "one large alert cannot stall ingress through the automatic hunt", file: "server/engine/engine.ts", edits: [["if ((own?.n ?? 0) > AUTO_HUNT.maxAlertBytes) return","if (false) return"]] },
+  { id: "hunt-alert-size-click", rule: "one large alert cannot stall ingress through the on-demand hunt", file: "server/http/admin.ts", edits: [["if ((size?.n ?? 0) > HUNT_MAX_ALERT_BYTES) return","if (false) return"]] },
+  { id: "replay-audit-actor", rule: "S6 the audit chain names the user who replayed an agent record", file: "server/engine/engine.ts", edits: [["this.d.audit.append(`user:${byRaw.replace(/[|\\x00-\\x1f\\x7f]/g, \"_\").slice(0, 60)}`, \"agent.replayed\"","this.d.audit.append(\"engine\", \"agent.replayed\""]] },
+  { id: "import-no-redirect", rule: "S4 a signed import row goes only to the address the operator typed (no redirects)", file: "templates/import.ts", edits: [["body, redirect: \"error\" });","body, redirect: \"follow\" });"]] },
+  { id: "import-unknown-flag", rule: "a mistyped flag never turns a rehearsal into a real send", file: "templates/import.ts", edits: [[" || rest.length > 2 || rest.some((a) => a.startsWith(\"--\")))",")"]] },
+  { id: "expr-missing-eq-null", rule: "a missing field equals null", file: "server/engine/expr.ts", edits: [["return (l ?? null) === (r ?? null);","return l === r;"]] },
+  { id: "expr-missing-ne-null", rule: "`!= null` never fires on a missing field", file: "server/engine/expr.ts", edits: [["return (l ?? null) !== (r ?? null);","return l !== r;"]] },
+  { id: "labase-default-off", rule: "S2 LABASE routes nothing unless enabled is literally true", file: "server/ai/labase.ts", edits: [["const enabled = r.enabled === true;","const enabled = r.enabled !== false;"]] },
+  { id: "labase-private-only", rule: "N alert text never leaves the private network through LABASE", file: "server/ai/labase.ts", edits: [["if (!spec.hostOk(h)) problems.push","if (false) problems.push"]] },
+  { id: "labase-baseurl-checked", rule: "N the address LABASE dials (base_url) is checked, not only host", file: "server/ai/labase.ts", edits: [["new Set(urlHost ? [host, urlHost] : [host])","new Set([host])"]] },
+  { id: "labase-same-machine", rule: "N a LABASE config naming two machines is refused", file: "server/ai/labase.ts", edits: [["if (urlHost && dialHost(urlHost) !== dialHost(host)) problems.push","if (false) problems.push"]] },
+  { id: "labase-names-refused", rule: "N a *.local name is not proof of a private address", file: "server/ai/labase.ts", edits: [["if (h === \"localhost\" || h === \"::1\") return true;","if (h === \"localhost\" || h === \"::1\" || h.endsWith(\".local\")) return true;"]] },
+  { id: "labase-localhost-pin", rule: "N localhost in base_url is pinned to 127.0.0.1, never resolved", file: "server/ai/labase.ts", edits: [["if (origin?.hostname === \"localhost\") origin.hostname","if (false) origin!.hostname"]] },
+  { id: "labase-no-redirect", rule: "N a redirect cannot carry a LABASE prompt to another host", file: "server/ai/labase.ts", edits: [["timeoutMs: cfg.timeout_ms, maxRedirects: 0 });","timeoutMs: cfg.timeout_ms });"]] },
+  { id: "local-redirect-passthrough", rule: "N the OpenAI-compatible adapter honours its redirect limit", file: "server/ai/provider.ts", edits: [["allowPrivate: true, maxRedirects: this.maxRedirects,","allowPrivate: true,"]] },
+  { id: "oneline-breaks", rule: "S2 untrusted one-line text cannot start a new line", file: "server/ai/harden.ts", edits: [[".text.replace(LINE_OR_CONTROL, \" \");",".text;"]] },
+  { id: "brief-oneline", rule: "S2 untrusted text cannot add lines to the case brief", file: "server/ai/brief.ts", edits: [["const t = oneLine(String(s ?? \"\")); ","const t = String(s ?? \"\").replace(/\\r?\\n/g, \" \"); "]] },
+  { id: "report-oneline", rule: "S2 untrusted text cannot add lines to the investigation report", file: "server/ai/investigation.ts", edits: [["=> oneLine(s).replace(","=> s.replace(/\\r?\\n/g, \" \").replace("]] },
+  { id: "rationale-oneline", rule: "S2 untrusted text cannot add lines to the approval rationale", file: "server/ai/rationale.ts", edits: [["const t = oneLine(typeof s === \"string\" ? s : JSON.stringify(s ?? null)); ","const t = (typeof s === \"string\" ? s : JSON.stringify(s ?? null)).replace(/\\r?\\n/g, \" \"); "]] },
+  { id: "redact-cred-linear", rule: "A one event cannot stall the process in pseudonymize (CRED)", file: "server/ai/redact.ts", edits: [["/(?=[^\\s\"'\\\\,;&}]{4})(?<=","/(?<="]] },
+  { id: "redact-email-linear", rule: "A one event cannot stall the process in pseudonymize (EMAIL)", file: "server/ai/redact.ts", edits: [["/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@","/\\b[A-Za-z0-9._%+-]+@"]] },
+  { id: "redact-jwt-linear", rule: "A one event cannot stall the process in pseudonymize (JWT)", file: "server/ai/redact.ts", edits: [["/(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5})[A-Za-z0-9_-]+\\.","/\\beyJ[A-Za-z0-9_-]{5,}\\."]] },
+  { id: "hunt-byte-budget", rule: "A one hunt reads a bounded number of bytes", file: "server/ai/hunt.ts", edits: [["if (bytes > maxBytes) break;","if (false) break;"]] },
+  { id: "hunt-partial-said", rule: "a partial hunt says it was partial", file: "server/ai/hunt.ts", edits: [["summary: summary + partial };","summary };"]] },
+  { id: "hunt-hostname-linear", rule: "A the hostname pattern cannot go quadratic", file: "server/ai/hunt.ts", first: ["tests/qa_hunt_linear.test.ts"], edits: [[".){1,32}[a-z]{2,24}",".)+[a-z]{2,24}"]] },
+  { id: "indicator-token-boundary", rule: "an indicator is not seen inside a longer one", file: "server/ai/correlate.ts", edits: [["return new RegExp(`(?<![A-Za-z0-9_@.-])${","return new RegExp(`${"],["}(?![A-Za-z0-9_-]|\\\\.[A-Za-z0-9])`, \"i\");","}`, \"i\");"]] },
+  { id: "preview-body-masked", rule: "S3 the approval preview never shows a secret or task link in a request body", file: "server/engine/engine.ts", edits: [["const t = maskTaskLinks(maskText(typeof body === \"string\" ? body : JSON.stringify(body) ?? \"\", masks));","const t = typeof body === \"string\" ? body : JSON.stringify(body) ?? \"\";"]] },
+  { id: "preview-body-capped", rule: "a huge request body cannot swamp the approval record", file: "server/engine/engine.ts", edits: [["return t.length > PREVIEW_BODY_MAX ? ","return false ? "]] },
+  { id: "labase-refusal-audited", rule: "a refused LABASE config is on the audit chain, not silent", file: "server/app.ts", edits: [["audit.append(\"system\", \"ai.labase_refused\", { problems, hosted_fallback: !!process.env.ANTHROPIC_API_KEY });",""]] },
+  { id: "labase-wiring-routes", rule: "an enabled LABASE config is tried before any other route", file: "server/app.ts", edits: [["new RoutedProvider(local!.routes(fallbacks), ","new RoutedProvider(fallbacks, "]] },
+  { id: "tenant-ingress-base", rule: "S6 a tenant's admin never points hook URLs at the default install", file: "server/tenant_runtime.ts", edits: [["o.makeAdmin(app, tenantToken(dir), dir, base)","o.makeAdmin(app, tenantToken(dir), dir, o.ingressBase)"]] },
+  { id: "stripfence-linear", rule: "A a model reply cannot stall the process while its fence is stripped", file: "server/ai/structured.ts", edits: [["return t.endsWith(\"```\") ? t.slice(0, -3).trimEnd() : t;","return t.replace(/\\s*```$/g, \"\");"]] },
+  { id: "extract-early-stop", rule: "A indicator extraction stops once the list is full", file: "server/ai/hunt.ts", edits: [["if (++added >= MAX_INDICATORS) break;","added++;"]] },
+  { id: "shape-capped", rule: "A one wide event cannot make shape learning unbounded", file: "server/hooks/ingress.ts", edits: [["if (paths >= SHAPE_MAX_PATHS) return;","if (false) return;"],["{ if (paths >= SHAPE_MAX_PATHS) break; if (path.length","{ if (path.length"]] },
+  { id: "start-recover-after-bind", rule: "a second start never touches the live instance's stored runs", file: "server/main.ts", edits: [["ingress.listen(ingressPort, ingressHost, () => admin.listen(","app.engine.recover();\ningress.listen(ingressPort, ingressHost, () => admin.listen("]] },
+  { id: "answer-unread-never-benign", rule: "an event that was not fully read is never called benign", file: "server/answer.ts", edits: [["const verdict: Verdict = unread && a.verdict === \"benign\" ? \"unknown\" : a.verdict;","const verdict: Verdict = a.verdict;"]] },
+  { id: "answer-worse-reading", rule: "what parsing drops cannot soften the answer (the worse reading wins)", file: "server/answer.ts", edits: [["const a = worse > 0 ? rawReading : parsedReading;","const a = parsedReading;"]] },
+  { id: "answer-repeated-key", rule: "a repeated key that hides a value makes the reading incomplete", file: "server/answer.ts", edits: [["return writtenPairs(raw) === pairs ? \"\" : \"a repeated key hides an earlier value\";","return \"\";"]] },
+  { id: "answer-title-oneline", rule: "S2 event text in the answer title cannot start a new line", file: "server/answer.ts", edits: [["const t = oneLine(v.slice(0, 400)).trim();","const t = v.slice(0, 400).trim();"]] },
+  { id: "case-from-event-once", rule: "one event gets one case from a person's click", file: "server/answer.ts", edits: [["if (had) return { case_id: had.id, created: false };",""]] },
+  { id: "shape-path-chars", rule: "A one long key cannot multiply into a huge learned shape", file: "server/hooks/ingress.ts", edits: [["if (path.length + 1 + k.length <= SHAPE_MAX_PATH_CHARS) walk(","walk("]] },
+  { id: "shape-repair", rule: "an oversized stored shape is repaired by the next event", file: "server/hooks/ingress.ts", edits: [["for (const k of Object.keys(into)) if (k.length > SHAPE_MAX_PATH_CHARS + 16) delete into[k];",""]] },
+  { id: "failed-step-output-bare", rule: "S2 a tolerated failure exposes no message or response body to later steps", file: "server/engine/engine.ts", edits: [["? { status: e.status } : {}) } : null;","? { status: e.status } : {}), message: (e as Error).message } : null;"]] },
+  { id: "severity-replaced-audited", rule: "S6 a replaced case severity is on the audit chain", file: "server/engine/engine.ts", edits: [["if (!sevKnown && !ctx.dry) this.d.audit.append(","if (false) this.d.audit.append("]] },
+  { id: "answer-invisible-stripped", rule: "invisible characters cannot hide an attack from the event answer", file: "server/answer.ts", edits: [["const parsedReading = assess(shown.text);","const parsedReading = assess(text);"],["assess(asSent.text);","assess(sent.slice(0, ANSWER_MAX_CHARS));"]] },
+  { id: "answer-invisible-incomplete", rule: "an event with invisible characters is never called routine", file: "server/answer.ts", edits: [["if (!unread && (shown.invisible || asSent.invisible)) unread =","if (false) unread ="]] },
+  {"id":"instance-lock-off","rule":"one running app per data directory: a second one never runs the first one's stored work","file":"server/main.ts","edits":[["try { instance.exec(\"PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE\"); }","try { }"]]},
+  {"id":"briefing-byte-budget","rule":"the briefing reads a bounded number of new bytes per call","file":"server/briefing.ts","edits":[["if (fresh && spent + bytes > allowed) continue;","if (false) continue;"]]},
+  {"id":"briefing-first-always-read","rule":"one event larger than the budget cannot stop the briefing for good","file":"server/briefing.ts","edits":[["if (fresh && spent + bytes > allowed) continue;","if (spent + bytes > allowed) continue;"]]},
+  {"id":"briefing-unread-said","rule":"events the briefing did not reach are counted, never silently dropped","file":"server/briefing.ts","edits":[["const not_read = received - read;","const not_read = 0;"]]},
+  {"id":"briefing-event-limit","rule":"only the newest events are read, a bounded number","file":"server/briefing.ts","edits":[[".all(since, BRIEFING_MAX_EVENTS)",".all(since, -1)"]]},
+  {"id":"briefing-window-clamp","rule":"the window is between 1 and 168 hours","file":"server/briefing.ts","edits":[["Math.min(Math.max(o.hours!, 1), 168)","o.hours!"]]},
+  {"id":"briefing-markdown-inert","rule":"event text cannot become markup in the briefing","file":"server/briefing.ts","edits":[["const inert = (s: string) => oneLine(s).replace(","const inert = (s: string) => s || oneLine(s).replace("]]},
+  {"id":"briefing-unknown-needs-you","rule":"an event the rules cannot call still needs a person","file":"server/briefing.ts","edits":[["if (r.verdict !== \"benign\" && !(","if (r.verdict !== \"benign\" && r.verdict !== \"unknown\" && !("]]},
+  {"id":"rules-invisible-fields","rule":"invisible characters cannot hide a value from the field rules","file":"server/ai/analyst.ts","edits":[["list.push(typeof v === \"string\" ? visible(v).toLowerCase() : v);","list.push(typeof v === \"string\" ? v.toLowerCase() : v);"]]},
+  {"id":"rules-invisible-text","rule":"invisible characters cannot hide an attack from the text rules","file":"server/ai/analyst.ts","edits":[["visible(text.replace(ESCAPED_INVISIBLE, \"\"))","text.replace(ESCAPED_INVISIBLE, \"\")"]]},
+  {"id":"rules-escaped-invisible","rule":"an invisible character written as a JSON escape cannot blind the rules","file":"server/ai/analyst.ts","edits":[["text.replace(ESCAPED_INVISIBLE, \"\")","text"]]},
+  {"id":"floor-triage-never-lowers","rule":"the rules floor never lowers a model's severity","file":"server/ai/floor.ts","edits":[["raise_to: raise ? f.severity : model_severity","raise_to: f.severity"]]},
+  {"id":"ai-floor-step-wired","rule":"a model alone never ranks an alert down in an ai step","file":"server/engine/engine.ts","edits":[["const floored = this.raiseToFloor(json, s, runId, ctx);","const floored: { json: unknown; floor?: Record<string, unknown> } = { json };"]]},
+  {"id":"ai-floor-critical-needs-schema","rule":"'critical' is written only when the step's schema names it, so a == 'high' gate still holds","file":"server/engine/engine.ts","edits":[["t.raise_to === \"critical\" && Array.isArray(names) && names.includes(\"critical\") ? \"critical\"","t.raise_to === \"critical\" ? \"critical\""]]},
+  {"id":"ai-floor-engine-never-lowers","rule":"the floor never lowers the severity later steps see","file":"server/engine/engine.ts","edits":[["const severity = raised ? word : (json as { severity: unknown }).severity;","const severity = word;"]]},
+  {"id":"ai-floor-verdict-enum","rule":"an escalated verdict is only a word the step's schema allows","file":"server/engine/engine.ts","edits":[[": [target, \"suspicious\", \"malicious\", \"unknown\"].find((v) => allowed.includes(v));",": target;"]]},
+  {"id":"ai-floor-only-benign-changes","rule":"only a benign verdict is ever changed, none is invented","file":"server/engine/engine.ts","edits":[["const verdictWord = !benign ? undefined :","const verdictWord = typeof said !== \"string\" ? undefined :"]]},
+  {"id":"ai-floor-audited","rule":"every floor change is on the audit chain","file":"server/engine/engine.ts","edits":[["if ((raised || verdictWord) && !ctx.dry) this.d.audit.append(","if (false) this.d.audit.append("]]},
+  {"id":"temp-path-service-title","rule":"a service installed from a temp folder is seen when only the title says installed","file":"server/ai/analyst.ts","edits":[[", \"title\", \"eventname\", \"name\")), severity: \"high\"",", \"nokey\")), severity: \"high\""]]},
+  {"id":"verde-loopback-only","rule":"VERDE takes this machine's loopback address only","file":"server/ai/labase.ts","edits":[["hostOk: isLoopbackHost","hostOk: isPrivateHost"]]},
+  {"id":"local-token-echo-masked","rule":"a server that sends the token back cannot get it into any record","file":"server/ai/labase.ts","edits":[["return token ? text.split(token).join(\"[token removed]\") : text;","return text;"]]},
+  {"id":"local-file-credential-refused","rule":"a credential in a local-model config file is refused","file":"server/ai/labase.ts","edits":[["if (Object.keys(r).some((k) => SECRET_KEY.test(","if (false && Object.keys(r).some((k) => SECRET_KEY.test("]]},
+  {"id":"local-default-needs-token","rule":"N a shipped config is never used unless the operator saved that server's token","file":"server/ai/labase.ts","edits":[["if (file === undefined && o.autoDefaults && env[spec.tokenEnv]?.trim()) {","if (file === undefined && o.autoDefaults) {"]]},
+  {"id":"local-default-real-app-only","rule":"N tenants and embedders never pick up a local model by themselves","file":"server/app.ts","edits":[["{ autoDefaults: !!o.autoLocalModels }","{ autoDefaults: true }"]]},
+  {"id":"local-same-server-refused","rule":"two configs naming one server never send a token to the wrong one","file":"server/ai/labase.ts","edits":[["if (a?.enabled && b?.enabled && endpoint(a) === endpoint(b)) {","if (false) {"]]},
+  {"id":"floor-disagreement-hunts","rule":"a model's benign cannot switch off the search for scope when the rules disagree","file":"server/engine/engine.ts","edits":[[" || (!!r.floor?.disagreements.length && bad(r.floor.verdict))",""]]},
+  {"id":"briefing-alike-grouped","rule":"a noisy rule cannot push other alerts off the briefing list","file":"server/briefing.ts","edits":[["const key = JSON.stringify([","const key = i.event_id + JSON.stringify(["]]},
+  {"id":"briefing-no-dismissal-by-group","rule":"a case on one event dismisses none of its look-alikes","file":"server/briefing.ts","edits":[["i.complete, i.simulated, i.case_id, i.runs > 0]","i.complete, i.simulated, i.runs > 0]"]]},
+  {"id":"routine-headline-only","rule":"one sentence in a note or command line cannot turn an unknown event into routine","file":"server/ai/analyst.ts","edits":[["BENIGN_RULES.filter((r) => fires(r, own, f));","BENIGN_RULES.filter((r) => fires(r, t, f));"]]},
+  {"id":"routine-nested-not-headline","rule":"a routine phrase under a field that is not a headline or container is not read","file":"server/ai/analyst.ts","edits":[["if (HEADLINE_KEY.test(key) || CONTAINER_KEY.test(key)) { const inner","if (true) { const inner"]]},
+  {"id":"bulk-pseudonymized","rule":"a bulk prompt is pseudonymized before a model sees it","file":"server/ai/bulk.ts","edits":[["const sent = job.redact === false ? { text: job.prompt, count: 0 } : pseudonymize(job.prompt, salt);","const sent = { text: job.prompt, count: 0 };"]]},
+  {"id":"bulk-redact-only-explicit","rule":"only an explicit redact: false skips pseudonymization","file":"server/ai/bulk.ts","edits":[["const sent = job.redact === false ?","const sent = !job.redact ?"]]},
+  {"id":"posture-cleartext-model","rule":"a model reached over the network without TLS is a finding","file":"server/security/posture.ts","edits":[["if (clear.length) findings.push({ id: \"models.cleartext_network\"","if (false) findings.push({ id: \"models.cleartext_network\""]]},
+  {"id":"posture-hosted-fallback","rule":"a hosted fallback behind a local model is a finding","file":"server/security/posture.ts","edits":[["if (local.enabled.length && env.ANTHROPIC_API_KEY) findings.push","if (false) findings.push"]]},
+  {"id":"floor-unconfirmed-benign-escalates","rule":"a model's benign the rules cannot confirm goes to a person","file":"server/ai/floor.ts","edits":[["if (final.verdict === \"benign\" && a.verdict === \"unknown\") out.disagreements.push(UNCONFIRMED);",""]]},
+  {"id":"floor-plain-sent-benign-reported","rule":"a benign verdict a plain ai step sent is never left to the model alone","file":"server/ai/floor.ts","edits":[["if (said !== \"benign\") f.disagreements","f.disagreements"]]},
+  {"id":"routine-clipped-event-unread","rule":"a clipped or prefixed JSON event never reads as routine","file":"server/ai/analyst.ts","edits":[["? \"\" : text);","? text : text);"]]},
+  {"id":"routine-message-beside-title","rule":"a message next to a title is body text, not a headline","file":"server/ai/analyst.ts","edits":[["if (titled && typeof x === \"string\" && BODY_KEY.test(key)) continue;",""]]},
+  {"id":"correlate-byte-budget","rule":"one correlation lookup reads a bounded number of bytes on the listener's thread","file":"server/ai/correlate.ts","edits":[["if (bytes > maxBytes) break;",""]]},
+  {"id":"correlate-partial-said","rule":"a partial correlation search says it was partial","file":"server/ai/correlate.ts","edits":[["scanned, truncated: scanned < inWindow,","scanned, truncated: false,"]]},
+  {"id":"correlate-claim-partial","rule":"a search that stopped early never claims a first sighting","file":"server/ai/offline_agent.ts","edits":[["if (seen !== undefined && /\"truncated\":true/.test(s)) {","if (false) {"]]},
+  {"id":"web-home-partial-not-quiet","rule":"Home never says all quiet while events are unread","file":"web/src/20_home.js","edits":[[": brief.not_read ? ",": false ? "]]},
+  {"id":"web-home-failed-not-quiet","rule":"a briefing that failed to load is never read as nothing needs a person","file":"web/src/20_home.js","edits":[["!brief ? \"The briefing could not be loaded, so what needs a person is not known.\"","!brief ? \"Nothing from the last 24 hours needs a person.\""]]},
+  {"id":"web-floor-verdict-said","rule":"a model verdict the rules did not accept is never left unsaid","file":"web/src/88_insight.js","edits":[["if (f.model_verdict !== undefined) out.push(","if (false) out.push("]]},
+  {"id":"web-floor-loop-items","rule":"inside a loop, an answer the rules changed is still said","file":"web/src/88_insight.js","edits":[["const entries = Array.isArray(out && out.items) ?","const entries = false ?"]]},
+  {"id":"template-failed-lookup-not-clean","rule":"a failed reputation lookup never passes for a clean address","file":"templates/ioc-enrichment.json","edits":[["\"when\": \"!vars.malicious && vars.unchecked\"","\"when\": \"false\""]]},
+  {"id":"memory-extra-keys","rule":"a request body cannot supply who confirmed a fact, or anything else","file":"server/ai/memory.ts","edits":[["if (extra.length) return","if (false) return"]]},
+  {"id":"memory-role-fits","rule":"a fact's role must fit its subject","file":"server/ai/memory.ts","edits":[[" || !ROLES[o.role]!.subjects.includes(subject)) return",") return"]]},
+  {"id":"memory-strict-value","rule":"no free text can be stored as a fact","file":"server/ai/memory.ts","edits":[["if (!VALUE[subject](value)) return","if (!value) return"]]},
+  {"id":"memory-days-bound","rule":"a fact cannot stand longer than the maximum","file":"server/ai/memory.ts","edits":[[" || days > MAX_FACT_DAYS) return",") return"]]},
+  {"id":"memory-needs-person","rule":"a fact needs the signed-in person who confirms it","file":"server/ai/memory.ts","edits":[["if (!user) return","if (false) return"]]},
+  {"id":"memory-expiry","rule":"an expired fact gives no note","file":"server/ai/memory.ts","edits":[["if (!(typeof f.expires_at === \"number\" && f.expires_at > now) ||","if ("]]},
+  {"id":"memory-stored-value","rule":"a stored row is checked again: a value of the wrong form is ignored","file":"server/ai/memory.ts","edits":[[" || !VALUE[f.subject](f.value)) continue;",") continue;"]]},
+  {"id":"memory-nested-kind","rule":"a nested identity counts only under an object of its own kind","file":"server/ai/memory.ts","edits":[[" || !SUBJECT_KEYS[subject].includes(plainKey(k))) continue;",") continue;"]]},
+  {"id":"memory-walk-bound","rule":"a hostile body cannot make the memory walk go far","file":"server/ai/memory.ts","edits":[["todo.length && n < MAX_NODES;","todo.length;"]]},
+  {"id":"memory-not-benign","rule":"a confirmed fact adds nothing to a routine reading","file":"server/ai/priority.ts","edits":[["  if (i.verdict === \"benign\") return { score: total(parts), parts };\n  if (i.important?.length) add(IMPORTANT_POINTS, `it involves ${i.important[0]} you confirmed`);","  if (i.important?.length) add(IMPORTANT_POINTS, `it involves ${i.important[0]} you confirmed`);\n  if (i.verdict === \"benign\") return { score: total(parts), parts };"]]},
+  {"id":"readable-types","rule":"a field is not claimed readable when its type cannot be read","file":"server/ai/readable.ts","edits":[["if (WORD_KEYS.has(l.key)) return l.types.includes(\"string\");","if (WORD_KEYS.has(l.key)) return true;"]]},
+  {"id":"readable-body-headline","rule":"a message beside a title is not counted as a routine headline","file":"server/ai/readable.ts","edits":[["!(BODY_NAMES.test(l.key) && titled.has(parent(l.path)))","true"]]},
+  {"id":"readable-trigger-all","rule":"a template is listed only when every trigger field was seen","file":"server/ai/readable.ts","edits":[["!trigger.every(has)","!trigger.some(has)"]]},
+  {"id":"readable-oneline","rule":"sender-chosen field names are shown on one bounded line","file":"server/ai/readable.ts","edits":[["paths.slice(0, 8).map((p) => oneLine(p).slice(0, 120))","paths.slice(0, 8)"]]},
+  {"id":"detect-browser-excluded","rule":"a browser reading its own password store is not flagged","file":"server/ai/analyst.ts","edits":[[" && !f.has(BROWSER, ...PROCESS_KEYS)",""]]},
+  {"id":"detect-store-needs-process","rule":"a store file with no process named is not called theft","file":"server/ai/analyst.ts","edits":[["&& f.has(/./, ...PROCESS_KEYS) ",""]]},
+  {"id":"detect-beacon-jitter","rule":"irregular traffic is not a beacon","file":"server/ai/analyst.ts","edits":[["?? 100) <= 10 &&","?? 100) <= 100 &&"]]},
+  {"id":"floor-unknown-raised","first":["tests/qa_rules.test.ts"],"rule":"a benign the rules rate higher is never softened to unknown","file":"server/engine/engine.ts","edits":[[" && !t.steering && !raised && "," && !t.steering && "]]},
+  {"id":"floor-unknown-named-only","first":["server/engine/ai_floor.test.ts"],"rule":"'unknown' is written only when the step's schema names it","file":"server/engine/engine.ts","edits":[["Array.isArray(allowed) && allowed.includes(\"unknown\");","(!Array.isArray(allowed) || allowed.includes(\"unknown\"));"]]},
+  {"id":"case-title-fallback","first":["server/engine/step_outcomes.test.ts"],"rule":"a case title never reads undefined","file":"server/engine/engine.ts","edits":[["return (t.trim() ? t : titleOf(ev.body, `Event ${ev.id}`)).slice(0, 200);","return String(v).slice(0, 200);"]]},
+  {"id":"preview-ai-marked","first":["server/engine/preview_case.test.ts"],"rule":"the approval preview marks a case that comes from AI output","file":"server/engine/engine.ts","edits":[["ai_derived: this.taintOf(refs, sim) >= 0","ai_derived: false"]]},
+  {"id":"preview-taint-through-step","first":["tests/qa_rules.test.ts"],"rule":"AI output stays marked in the preview after passing through another step's output","file":"server/engine/engine.ts","edits":[["this.propagateTaint(s, refs, sim); // so what is derived","// so what is derived"]]},
+  {"id":"canary-admin-only","rule":"only users.manage is told which hooks are decoys","file":"server/http/admin.ts","edits":[["(authorize(p, \"users.manage\") ? \"h.canary,\" : \"\")","\"h.canary,\""]]},
+  {"id":"pack-config-admin-only","rule":"only users.manage reads back a pack's saved config","file":"server/http/admin.ts","edits":[["...(authorize(p, \"users.manage\") && app.packConfig(k.id)?.config ?","...(app.packConfig(k.id)?.config ?"]]},
+  {"id":"briefing-do-first-focus","rule":"Do first names only the top share, not every row","file":"server/briefing.ts","edits":[[".filter((r) => r.focus).slice(0, BRIEFING_DO_FIRST)",".slice(0, BRIEFING_DO_FIRST)"]]},
+  {"id":"briefing-do-first-cap","rule":"Do first is capped","file":"server/briefing.ts","edits":[[".filter((r) => r.focus).slice(0, BRIEFING_DO_FIRST)",".filter((r) => r.focus)"]]},
+  {"id":"web-no-case-only-when-read","rule":"'no case' is never claimed from a list that was cut short","file":"web/src/88_insight.js","edits":[["return mine ? mine.id : rows.length >= 500 ? undefined : null;","return mine ? mine.id : null;"]]},
+  {"id":"web-action-waiting-said","rule":"a run waiting for a person is said to be waiting","file":"web/src/88_insight.js","edits":[["if (waiting) return","if (false) return"]]},
+  {"id":"web-pack-host-lookalike","rule":"a look-alike host is not an allowed host","file":"web/src/80_more.js","edits":[["if (!hosts.includes(u.host) && !hosts.includes(u.hostname)) return","if (!hosts.some((h) => value.includes(h))) return"]]},
+  {"id":"web-requeue-acted-named","rule":"steps that will act a second time are named before a retry","file":"web/src/60_runs.js","edits":[["[\"http\", \"action\", \"case\", \"foreach\", \"agent\"].includes(s.type)","[\"http\", \"action\"].includes(s.type)"]]},
+  {"id":"web-requeue-old-version","rule":"a retry says it runs the old version, not the newer one","file":"web/src/60_runs.js","edits":[["current && current !== run.workflow_version ?","false ?"]]},
+  {"id":"pack-unsuspend-gated","first":["packs/rollback.test.ts"],"rule":"giving a suspended account its access back needs a person","file":"packs/okta.json","edits":[["\"description\": \"POST /api/v1/users/{id}/lifecycle/unsuspend. Requires an approval: it gives a suspended account its access back.\",\n      \"requires_approval\": true,","\"description\": \"POST /api/v1/users/{id}/lifecycle/unsuspend. Requires an approval: it gives a suspended account its access back.\",\n      \"requires_approval\": false,"]]},
+  {"id":"pack-no-leaked-key-rollback","first":["packs/rollback.test.ts"],"rule":"a rollback never re-activates a deactivated (possibly leaked) access key","file":"packs/aws_iam.json","edits":[["call activate_access_key yourself.\",\n","call activate_access_key yourself.\",\n      \"undo\": {\"action\":\"activate_access_key\",\"input\":{}},\n"]]},
+  {"id":"pack-undo-created-rule-only","first":["packs/rollback.test.ts"],"rule":"a rollback deletes the rule this call created, by the id in the reply","file":"packs/cloudflare.json","edits":[["\"rule_id\":\"{{ response.body.result.id }}\"","\"rule_id\":\"00000000000000000000000000000000\""]]},
+  // 2d0239b: a 200 reply without the expected data is not an answer. The gallery's fixtures and SAID rows pin it.
+  {"id":"template-empty-reply-entra","first":["templates/gallery.test.ts"],"rule":"an Entra reply with no risk level opens an UNKNOWN case","file":"templates/entra-risky-user-response.json","edits":[["\"when\":\"!exists(steps.live.output.risk_level)\"","\"when\":\"false\""]]},
+  {"id":"template-empty-reply-elastic","first":["templates/gallery.test.ts"],"rule":"a search reply with no hit count opens an UNKNOWN case","file":"templates/ioc-sweep-elastic.json","edits":[["\"when\":\"!exists(steps.sweep.output.total)\"","\"when\":\"false\""]]},
+  {"id":"template-empty-reply-shodan","first":["templates/gallery.test.ts"],"rule":"a Shodan reply with no port list counts as unchecked, not as no exposure","file":"templates/new-public-ip-exposure.json","edits":[["\"unchecked\": \"{{ !exists(steps.lookup.output.ports) && steps.lookup.output.status != 404 }}\"","\"unchecked\": \"{{ steps.lookup.output.failed == true && steps.lookup.output.status != 404 }}\""]]},
+  {"id":"template-empty-reply-two-source","first":["templates/gallery.test.ts"],"rule":"an OTX or MISP reply with no counts is unchecked, not a clean source","file":"templates/ioc-two-source-incident.json","edits":[["\"unchecked\": \"{{ !exists(steps.otx.output.pulses) || !exists(steps.misp.output.attributes) }}\"","\"unchecked\": \"{{ steps.otx.output.failed == true || steps.misp.output.failed == true }}\""]]},
+  {"id":"containment-partial-directory","first":["tests/qa_containment_confirm.test.ts"],"rule":"a 202 that lists an error is not confirmed, even when it also accepts a device","file":"templates/directory-enumeration.json","edits":[["len(steps.contain.output.errors) > 0 || ",""]]},
+  {"id":"containment-partial-endpoint","first":["tests/qa_containment_confirm.test.ts"],"rule":"a 202 that lists an error is not confirmed, even when it also accepts a device","file":"templates/endpoint-isolation.json","edits":[["len(steps.contain.output.errors) > 0 || ",""]]},
+  {"id":"containment-partial-lateral","first":["tests/qa_containment_confirm.test.ts"],"rule":"a 202 that lists an error is not confirmed, even when it also accepts a device","file":"templates/lateral-movement-fanout.json","edits":[["len(steps.contain.output.errors) > 0 || ",""]]},
+  {"id":"containment-partial-ransomware","first":["tests/qa_containment_confirm.test.ts"],"rule":"a 202 that lists an error is not confirmed, even when it also accepts a device","file":"templates/ransomware-containment.json","edits":[["len(steps.contain.output.errors) > 0 || ",""]]},
+  {"id":"floor-verdict-only","first":["server/ai/floor.test.ts"],"rule":"a benign with no severity the rules know is still re-read","file":"server/ai/floor.ts","edits":[["if (!known && !quietWord && said !== \"benign\" && !DISMISSALS.has(said)) return undefined;","if (!known) return undefined;"]]},
+  {"id":"floor-own-band-kept","first":["server/ai/floor.test.ts"],"rule":"a severity word the rules do not know (the author's own band) is never overwritten","file":"server/ai/floor.ts","edits":[["const raise = (known || quiet) && RANK[f.severity] > RANK[model_severity];","const raise = RANK[f.severity] > RANK[model_severity];"]]},
+  {"id":"floor-quiet-word","first":["server/ai/floor.test.ts"],"rule":"a severity word that only means quiet is compared as low and may be raised","file":"server/ai/floor.ts","edits":[["const quiet = quietWord || j.severity === undefined || j.severity === null;","const quiet = j.severity === undefined || j.severity === null;"]]},
+  {"id":"floor-dismissal-words","first":["server/ai/floor.test.ts"],"rule":"a verdict that dismisses the alert in another word is re-read too","file":"server/ai/floor.ts","edits":[["said !== \"benign\" && !DISMISSALS.has(said)) return undefined;","said !== \"benign\") return undefined;"]]},
+];
+
+const root = join(import.meta.dirname, "..", "..");
+const SKIP_DIRS = new Set(["node_modules", ".git", "Saved", "data", "Tools", ".otto_locks", "dist", "reports"]);
+// The typecheck test needs node_modules and judges types, not behaviour; a mutant failing it would be a false kill.
+// The browser gate (QA-5) judges the console, not the server rules, and takes minutes per run.
+const SKIP_TESTS = ["tests/typecheck.test.ts", "tests/browser_gate.test.ts"];
+// The globs of `npm test`, except docs/**: one of those tests needs a .git directory, which neither the copy nor an export
+// has, so the baseline would be red. tests/mutants.test.ts is where a missing glob would otherwise go unnoticed.
+const TEST_GLOBS = ["tests/*.test.ts", "templates/*.test.ts", "packs/*.test.ts", "server/**/*.test.ts", "web/*.test.ts"];
+
+function copyRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), "santo-mut-"));
+  cpSync(root, dir, { recursive: true, filter: (src) => {
+    const rel = relative(root, src);
+    if (!rel) return true;
+    const top = rel.split(sep)[0]!;
+    return !SKIP_DIRS.has(top) && !SKIP_TESTS.includes(rel.split(sep).join("/"));
+  } });
+  // Tools/ is skipped (agent tooling), but a test parses the two shipped local-model configs.
+  mkdirSync(join(dir, "Tools"), { recursive: true });
+  for (const f of ["santo_labase.json", "santo_verde.json"]) if (existsSync(join(root, "Tools", f))) cpSync(join(root, "Tools", f), join(dir, "Tools", f));
+  return dir;
+}
+
+// The whole suite took over 240 s on this machine once the gallery reached 81 templates and other lanes were busy.
+const SUITE_TIMEOUT_MS = 600_000;
+
+/** The test files that import the mutated module. The gallery is left to the full run: it alone takes minutes. */
+function relatedTests(dir: string, file: string): string[] {
+  const name = file.split("/").pop()!;
+  return TEST_GLOBS.flatMap((g) => globSync(g, { cwd: dir }))
+    .filter((t) => {
+      if (t.endsWith("gallery.test.ts")) return false;
+      const s = readFileSync(join(dir, t), "utf8");
+      return s.includes(`/${name}"`) || (file.startsWith("web/") && s.includes(`"${name}"`));
+    });
+}
+
+/** The tests beside the mutated file, plus tests/ (many of which drive the whole app through helpers and so import no
+ *  module by name). A middle step between the related tests and the full suite: the other folders are left out. */
+function neighbourTests(dir: string, file: string): string[] {
+  if (!file.startsWith("server/")) return [];
+  return globSync([`${file.slice(0, file.lastIndexOf("/"))}/*.test.ts`, "tests/*.test.ts"], { cwd: dir });
+}
+
+/** The parent environment without anything that turns on a real local model server: the suite starts the app, and the app
+ *  would call LABASE or VERDE when their variables are set. Tests that need one set their own. */
+function hermeticEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: "" };
+  for (const k of ["SANTO_LABASE_TOKEN", "SANTO_VERDE_TOKEN", "SANTO_LABASE_CONFIG", "SANTO_VERDE_CONFIG"]) delete env[k];
+  return env;
+}
+
+function runSuite(dir: string, only?: string[]): { code: number; pass: string; fail: string; ms: number; failed: string[]; timedOut: boolean } {
+  const t = Date.now();
+  const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--test", "--test-concurrency=4", ...(only ?? TEST_GLOBS.filter((g) => !g.startsWith("templates") || existsSync(join(dir, "templates"))))],
+    { cwd: dir, encoding: "utf8", timeout: SUITE_TIMEOUT_MS, env: hermeticEnv() });
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  // TAP ("not ok N - name") or the default spec reporter ("✖ name (12ms)"), deduplicated.
+  const failed = [...new Set([...out.matchAll(/^\s*not ok \d+ - (.+)$|^\s*✖ (?!failing tests)(.+?)(?: \([\d.]+m?s\))?$/gm)].map((m) => (m[1] ?? m[2])!.trim()))].slice(0, 20);
+  return { failed, timedOut: r.status === null, code: r.status ?? -1, pass: /ℹ pass (\d+)/.exec(out)?.[1] ?? "?", fail: /ℹ fail (\d+)/.exec(out)?.[1] ?? "?", ms: Date.now() - t };
+}
+
+/** Apply a mutant; returns an error string when the source no longer matches (the mutant itself needs updating). */
+export function applyMutant(src: string, m: Mutant): string | { out: string } {
+  let out = src;
+  for (const [find, rep] of m.edits) {
+    const n = out.split(find).length - 1;
+    if (n === 0) return `pattern not found: ${JSON.stringify(find.slice(0, 80))}`;
+    if (n > 1 && !m.all) return `pattern is ambiguous (${n} matches): ${JSON.stringify(find.slice(0, 80))}`;
+    out = out.split(find).join(rep);
+  }
+  return out === src ? "mutation changed nothing" : { out };
+}
+
+async function main() {
+  const onlyIdx = process.argv.indexOf("--only");
+  const only = onlyIdx > 0 ? new Set(process.argv[onlyIdx + 1]!.split(",")) : null;
+  const dup = MUTANTS.map((m) => m.id).filter((id, i, a) => a.indexOf(id) !== i);
+  if (dup.length) throw new Error(`duplicate mutant ids: ${dup.join(", ")}`);
+  const mutants = MUTANTS.filter((m) => !only || only.has(m.id));
+  const dir = copyRepo();
+  const results: Record<string, unknown>[] = [];
+  let baseline: ReturnType<typeof runSuite> | null = null;
+  try {
+    baseline = runSuite(dir);
+    console.log(`baseline: exit ${baseline.code} pass ${baseline.pass} fail ${baseline.fail} (${baseline.ms} ms)`);
+    if (baseline.code !== 0) console.log(`baseline failures:\n  ${baseline.failed.join("\n  ")}`);
+    if (baseline.code !== 0) throw new Error("baseline suite is red in the copy: mutation results would be meaningless");
+    // MUTATE_PAUSE_FILE: while that file exists the run waits between two mutants with no child process alive, so another
+    // lane can have the machine (release the build lock, take it back, delete the file) without losing the baseline.
+    const pauseFile = process.env.MUTATE_PAUSE_FILE;
+    for (const m of mutants) {
+      if (pauseFile && existsSync(pauseFile)) {
+        console.log(`paused before ${m.id}`);
+        while (existsSync(pauseFile)) await new Promise((r) => setTimeout(r, 2000));
+        console.log("resumed");
+      }
+      const path = join(dir, m.file);
+      const orig = readFileSync(path, "utf8");
+      const a = applyMutant(orig, m);
+      if (typeof a === "string") { results.push({ id: m.id, rule: m.rule, file: m.file, status: "STALE", detail: a }); console.log(`STALE    ${m.id}: ${a}`); continue; }
+      writeFileSync(path, a.out);
+      // Cheapest first. A narrower step can only report a kill: SURVIVED is declared by the full suite alone.
+      const stages: [string, string[] | undefined][] = ([["its own test", m.first ?? []], ["related tests", relatedTests(dir, m.file)],
+        ["neighbour tests", neighbourTests(dir, m.file)]] as [string, string[]][]).filter(([, files]) => files.length > 0);
+      stages.push(["full suite", undefined]);
+      let r!: ReturnType<typeof runSuite>, stage = "";
+      for (const [name, files] of stages) {
+        r = runSuite(dir, files); stage = name;
+        if (r.code !== 0) break;
+      }
+      writeFileSync(path, orig);
+      // A suite that hangs until the timeout does catch the mutant, but only slowly: reported apart so it gets a fast test.
+      const status = r.code === 0 ? "SURVIVED" : r.timedOut ? "killed (timeout)" : "killed";
+      results.push({ id: m.id, rule: m.rule, file: m.file, status, stage, pass: r.pass, fail: r.fail, ms: r.ms, failed: r.failed.slice(0, 3) });
+      console.log(`${status.padEnd(8)} ${m.id}  (${stage}, fail ${r.fail}, ${r.ms} ms)  ${m.rule}`);
+      if (r.code !== 0) console.log(`           by: ${r.failed.slice(0, 2).join(" | ")}`);
+    }
+  } catch (e) {
+    console.error(String((e as Error).message));
+  } finally {
+    // A process a test left behind can hold the copy (EPERM). That must never cost the evidence written below.
+    if (process.argv.includes("--keep")) console.log(`kept ${dir}`);
+    else try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch (e) { console.error(`could not remove ${dir}: ${(e as Error).message}`); }
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-");
+  const outDir = join(root, "Saved", "qa");
+  mkdirSync(outDir, { recursive: true });
+  const killed = results.filter((r) => String(r.status).startsWith("killed")).length;
+  const bad = results.filter((r) => !String(r.status).startsWith("killed"));
+  const ok = baseline?.code === 0 && bad.length === 0 && results.length === mutants.length;
+  writeFileSync(join(outDir, `mutation-${stamp}.json`), JSON.stringify({ baseline, results }, null, 2));
+  const md = [`# QA-3 mutation check: ${ok ? "GREEN" : "RED"}`, "", `baseline: exit ${baseline?.code} pass ${baseline?.pass}; killed ${killed}/${mutants.length}`, "",
+    "| mutant | rule | status |", "|---|---|---|", ...results.map((r) => `| ${r.id} | ${r.rule} | ${r.status}${r.detail ? ` (${r.detail})` : ""} |`), ""].join("\n");
+  writeFileSync(join(outDir, `mutation-${stamp}.md`), md);
+  console.log(`killed ${killed}/${mutants.length}; evidence Saved/qa/mutation-${stamp}.md`);
+  process.exitCode = ok ? 0 : 1;
+}
+
+if (import.meta.main) await main();

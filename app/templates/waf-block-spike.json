@@ -1,0 +1,158 @@
+{
+  "id": "waf-block-spike",
+  "title": "WAF block spike from one source",
+  "category": "network",
+  "summary": "Your WAF reports blocked requests per rule and top source. Over 1,000 blocks in the window opens a medium case and tells the web team; a human can then escalate the top source to a full network block at the edge.",
+  "tags": [
+    "waf",
+    "cloudflare",
+    "rate",
+    "approval"
+  ],
+  "attack": [
+    "T1190",
+    "T1595"
+  ],
+  "secrets": [
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the '5,400 blocks' fixture: a case, a chat message, then an approval.",
+    "Approve: the top source is blocked account-wide through the Cloudflare API.",
+    "Reject instead: the chat message has already gone (it only informs), the block does not.",
+    "Send the 'normal background noise' fixture: nothing beyond the run record."
+  ],
+  "workflow": {
+    "id": "waf-block-spike",
+    "name": "WAF block spike from one source",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.blocked) && exists(event.body.top_source)"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "event.body.blocked > 1000",
+        "title": "WAF rule {{ event.body.rule }} blocked {{ event.body.blocked }} requests; top source {{ event.body.top_source }}",
+        "severity": "medium",
+        "tags": [
+          "waf"
+        ]
+      },
+      {
+        "id": "tell",
+        "type": "http",
+        "when": "event.body.blocked > 1000",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "WAF spike on {{ event.body.zone }}: rule {{ event.body.rule }} blocked {{ event.body.blocked }} requests in {{ event.body.window_minutes }} min."
+        }
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.blocked > 1000",
+        "message": "Block {{ event.body.top_source }} for the whole account (not just this rule)?"
+      },
+      {
+        "id": "block",
+        "type": "action",
+        "action": "cloudflare.block_ip",
+        "when": "event.body.blocked > 1000",
+        "input": {
+          "ip": "{{ event.body.top_source }}",
+          "note": "santo waf-block-spike"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "5,400 blocks, approved",
+      "event": {
+        "zone": "shop.example.com",
+        "rule": "sqli-generic",
+        "blocked": 5400,
+        "window_minutes": 5,
+        "top_source": "198.51.100.150"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "tell": "succeeded",
+          "approve": "succeeded",
+          "block": "succeeded"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/",
+          "POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "5,400 blocks, rejected",
+      "event": {
+        "zone": "shop.example.com",
+        "rule": "sqli-generic",
+        "blocked": 5400,
+        "window_minutes": 5,
+        "top_source": "198.51.100.150"
+      },
+      "decisions": [
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "kase": "succeeded",
+          "tell": "succeeded",
+          "approve": "rejected"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "normal background noise",
+      "event": {
+        "zone": "shop.example.com",
+        "rule": "bad-bots",
+        "blocked": 40,
+        "window_minutes": 5,
+        "top_source": "198.51.100.151"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "tell": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "cloudflare"
+  ]
+}

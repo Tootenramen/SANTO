@@ -1,0 +1,125 @@
+{
+  "id": "firewall-change-review",
+  "title": "Firewall rule opens a management port to the internet",
+  "category": "governance",
+  "summary": "A firewall or security-group change is reported. A rule that opens SSH, RDP or a database port to 0.0.0.0/0 or ::/0 opens a high case and asks a human whether to revert it; every other change is logged for the change record.",
+  "tags": [
+    "firewall",
+    "security-group",
+    "change-review",
+    "approval"
+  ],
+  "attack": [
+    "T1562.007"
+  ],
+  "secrets": [
+    "NETWORK_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'SSH open to the world' fixture.",
+    "Read the guard: source 0.0.0.0/0 or ::/0 (anywhere, IPv4 or IPv6) AND a port from a short list.",
+    "Approve the revert; one DELETE goes to your network admin endpoint.",
+    "Send the 'HTTPS from the office' fixture: logged only."
+  ],
+  "workflow": {
+    "id": "firewall-change-review",
+    "name": "Firewall rule opens a management port to the internet",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.rule_id) && exists(event.body.port)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "exposed": "{{ (event.body.source == '0.0.0.0/0' || event.body.source == '::/0') && (num(event.body.port) == 22 || num(event.body.port) == 3389 || num(event.body.port) == 5432 || num(event.body.port) == 3306) }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.exposed",
+        "title": "Port {{ event.body.port }} opened to the internet by {{ event.body.author }} ({{ event.body.rule_id }})",
+        "severity": "high",
+        "tags": [
+          "firewall",
+          "exposure"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.exposed",
+        "message": "Revert rule {{ event.body.rule_id }} (port {{ event.body.port }} from {{ event.body.source }}, added by {{ event.body.author }})?"
+      },
+      {
+        "id": "revert",
+        "type": "http",
+        "when": "vars.exposed",
+        "method": "DELETE",
+        "url": "{{ secrets.NETWORK_ADMIN_URL }}/rules/{{ urlencode(event.body.rule_id) }}"
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.exposed",
+        "message": "Rule {{ event.body.rule_id }} by {{ event.body.author }}: port {{ event.body.port }} from {{ event.body.source }}."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "SSH open to the world",
+      "event": {
+        "rule_id": "sgr-0a1b",
+        "port": 22,
+        "source": "0.0.0.0/0",
+        "author": "dev-ana"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revert": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "DELETE network-admin-url.example.test/rules/sgr-0a1b"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HTTPS from the office",
+      "event": {
+        "rule_id": "sgr-0c2d",
+        "port": 443,
+        "source": "192.0.2.0/24",
+        "author": "netops"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revert": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

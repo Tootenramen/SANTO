@@ -1,0 +1,145 @@
+{
+  "id": "stale-account-review",
+  "title": "Dormant account review",
+  "category": "governance",
+  "summary": "An access-review export lists accounts with their last sign-in. Accounts unused for 90 days or more ask the owner's manager to confirm disabling; dormant accounts with admin rights also open a medium case. Active accounts are logged.",
+  "tags": [
+    "access-review",
+    "dormant",
+    "least-privilege",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'dormant admin' fixture: a case and an approval.",
+    "Approve: one call disables the account (reversible at your identity provider).",
+    "Send the 'dormant admin, manager says keep' fixture: reject, nothing is disabled, the case stays for audit.",
+    "Send the 'active account' fixture: logged only."
+  ],
+  "workflow": {
+    "id": "stale-account-review",
+    "name": "Dormant account review",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.last_login_days)"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "event.body.last_login_days >= 90 && event.body.has_admin",
+        "title": "Dormant admin account {{ event.body.user }} ({{ event.body.last_login_days }} days)",
+        "severity": "medium",
+        "tags": [
+          "access-review",
+          "dormant",
+          "admin"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.last_login_days >= 90",
+        "message": "{{ event.body.manager }}: disable {{ event.body.user }}? No sign-in for {{ event.body.last_login_days }} days. Admin rights: {{ event.body.has_admin }}."
+      },
+      {
+        "id": "disable",
+        "type": "http",
+        "when": "event.body.last_login_days >= 90",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/deactivate"
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "event.body.last_login_days < 90",
+        "message": "{{ event.body.user }} active {{ event.body.last_login_days }} days ago."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "dormant admin",
+      "event": {
+        "user": "old-admin@example.com",
+        "user_id": "00uOLD",
+        "manager": "cio@example.com",
+        "last_login_days": 210,
+        "has_admin": true
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "disable": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uOLD/lifecycle/deactivate"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dormant admin, manager says keep",
+      "event": {
+        "user": "old-admin@example.com",
+        "user_id": "00uOLD",
+        "manager": "cio@example.com",
+        "last_login_days": 210,
+        "has_admin": true
+      },
+      "decisions": [
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "kase": "succeeded",
+          "approve": "rejected"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "active account",
+      "event": {
+        "user": "sue@example.com",
+        "user_id": "00uSUE",
+        "manager": "cio@example.com",
+        "last_login_days": 2,
+        "has_admin": false
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "approve": "skipped",
+          "disable": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

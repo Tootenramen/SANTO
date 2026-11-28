@@ -1,0 +1,77 @@
+{
+  "pack": "okta",
+  "cases": [
+    {
+      "action": "get_user",
+      "input": {
+        "login": "kim@example.com"
+      },
+      "response": {
+        "body": {
+          "id": "00uKIM01",
+          "status": "ACTIVE"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/v1/users/kim%40example.com",
+        "headers": {
+          "authorization": "SSWS fake-okta_api_token-0123456789"
+        },
+        "output": {
+          "id": "00uKIM01",
+          "status": "ACTIVE"
+        }
+      }
+    },
+    {
+      "action": "suspend_user",
+      "input": {
+        "user_id": "00uKIM01"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/v1/users/00uKIM01/lifecycle/suspend",
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "unsuspend_user",
+      "input": {
+        "user_id": "00uKIM01"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/v1/users/00uKIM01/lifecycle/unsuspend",
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "clear_sessions",
+      "input": {
+        "user_id": "00uKIM01"
+      },
+      "response": {
+        "status": 204
+      },
+      "expect": {
+        "method": "DELETE",
+        "url": "/api/v1/users/00uKIM01/sessions?oauthTokens=true",
+        "output": {
+          "status": 204
+        }
+      }
+    },
+    {
+      "action": "suspend_user",
+      "input": {
+        "user_id": "00u/../groups"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

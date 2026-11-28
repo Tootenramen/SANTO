@@ -1,0 +1,8 @@
+{
+  "pack": "pagerduty",
+  "cases": [
+    { "action": "trigger", "input": { "summary": "Ransomware behaviour on FS-02", "source": "FS-02", "severity": "critical", "dedup_key": "ransom-dev-fs02" }, "response": { "status": 202, "body": { "status": "success", "dedup_key": "ransom-dev-fs02" } }, "expect": { "method": "POST", "url": "/v2/enqueue", "body": { "routing_key": "fake-pagerduty_routing_key-0123456789", "event_action": "trigger", "dedup_key": "ransom-dev-fs02", "payload": { "summary": "Ransomware behaviour on FS-02", "source": "FS-02", "severity": "critical" } }, "output": { "status": "success", "dedup_key": "ransom-dev-fs02" } } },
+    { "action": "resolve", "input": { "dedup_key": "ransom-dev-fs02" }, "response": { "status": 202, "body": { "status": "success" } }, "expect": { "method": "POST", "url": "/v2/enqueue", "body": { "routing_key": "fake-pagerduty_routing_key-0123456789", "event_action": "resolve", "dedup_key": "ransom-dev-fs02" }, "output": { "status": "success" } } },
+    { "action": "trigger", "input": { "summary": "x", "source": "y", "severity": "sev1", "dedup_key": "z" }, "expect_error": "input_invalid" }
+  ]
+}

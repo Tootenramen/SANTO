@@ -1,0 +1,106 @@
+{
+  "id": "ransomware-containment",
+  "title": "Ransomware behaviour: contain fast, with a human",
+  "category": "endpoint",
+  "summary": "An EDR reports mass file encryption or a ransom note. A critical case opens and on-call is paged immediately; a single approval then contains the host and suspends the logged-in user. Lower-confidence behaviour is only ticketed.",
+  "tags": [
+    "ransomware",
+    "edr",
+    "pagerduty",
+    "containment",
+    "approval"
+  ],
+  "attack": [
+    "T1486"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "TICKETS_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'files being encrypted' fixture: a critical case and a page go out before any human is asked anything (notifying is not acting).",
+    "Approve containment: the host is isolated and the user suspended, in that order.",
+    "Send the 'single rename burst' fixture: only a ticket.",
+    "Discuss: why is paging automatic while containment waits for a person? (Paging is reversible and tells; containment acts.)",
+    "The CrowdStrike pack: Built from public docs. Not tested against CrowdStrike. A 202 reply only means the request was accepted. Send the 'crowdstrike lists an error in its reply' fixture and see the second case."
+  ],
+  "workflow": {
+    "id": "ransomware-containment",
+    "name": "Ransomware behaviour: contain fast, with a human",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.device_id) && exists(event.body.confidence)"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "event.body.confidence >= 80",
+        "title": "Ransomware behaviour on {{ event.body.hostname }} ({{ event.body.behaviour }})",
+        "severity": "critical",
+        "tags": [
+          "ransomware"
+        ]
+      },
+      {
+        "id": "page",
+        "type": "action",
+        "action": "pagerduty.trigger",
+        "when": "event.body.confidence >= 80",
+        "input": {
+          "summary": "Ransomware behaviour on {{ event.body.hostname }}",
+          "source": "{{ event.body.hostname }}",
+          "severity": "critical",
+          "dedup_key": "ransom-{{ event.body.device_id }}"
+        }
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.confidence >= 80",
+        "message": "Contain {{ event.body.hostname }} and suspend {{ event.body.user }} now? Behaviour: {{ event.body.behaviour }} ({{ event.body.confidence }}% confidence)."
+      },
+      {
+        "id": "contain",
+        "type": "action",
+        "action": "crowdstrike.contain_host",
+        "when": "event.body.confidence >= 80",
+        "input": {
+          "device_ids": [
+            "{{ event.body.device_id }}"
+          ]
+        }
+      },
+      {"id":"unaccepted","type":"case","when":"exists(steps.contain.output) && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)","title":"{{ event.body.hostname }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.","severity":"critical","tags":["endpoint","containment-failed"]},
+      {
+        "id": "suspend",
+        "type": "http",
+        "when": "event.body.confidence >= 80",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/suspend"
+      },
+      {
+        "id": "ticket",
+        "type": "http",
+        "when": "event.body.confidence < 80",
+        "method": "POST",
+        "url": "{{ secrets.TICKETS_URL }}/api/tickets",
+        "body": {
+          "title": "Review: {{ event.body.behaviour }} on {{ event.body.hostname }}",
+          "queue": "soc"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {"name":"files being encrypted","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"skipped"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-fs02"}],"errors":[]}}]},
+    {"name":"single rename burst","event":{"hostname":"LT-0311","device_id":"dev-0311","user":"photo-team","user_id":"00uPHO","behaviour":"120 images renamed by a batch tool","confidence":35},"expect":{"status":"succeeded","steps":{"kase":"skipped","page":"skipped","approve":"skipped","contain":"skipped","suspend":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+  ],
+  "packs": [
+    "crowdstrike",
+    "pagerduty"
+  ]
+}

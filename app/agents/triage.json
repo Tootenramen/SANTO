@@ -1,0 +1,17 @@
+{
+  "id": "triage",
+  "name": "Triage",
+  "purpose": "Reads a new alert, checks whether the same indicator has been seen before, and recommends a severity. It never changes anything.",
+  "goal": "Triage this alert: say what it is, how serious it is, and whether the same indicator appeared in other events. Cite the event or observation behind every claim.",
+  "autonomy": "suggest",
+  "tools": [
+    {
+      "builtin": "santo.related_events"
+    },
+    {
+      "action": "abuseipdb.check",
+      "kind": "read"
+    }
+  ],
+  "max_steps": 6
+}

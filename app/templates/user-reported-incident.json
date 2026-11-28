@@ -1,0 +1,116 @@
+{
+  "id": "user-reported-incident",
+  "title": "Employee-reported security concern",
+  "category": "intake",
+  "summary": "An internal form posts what an employee noticed. AI triages the free text (untrusted, pseudonymized) into a severity; every report opens a case at that severity (the model ranks it, it never decides whether a record exists), and the reporter always gets an acknowledgement that contains no AI text.",
+  "tags": [
+    "intake",
+    "form",
+    "triage",
+    "acknowledgement"
+  ],
+  "attack": [],
+  "secrets": [
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Point your intranet 'report a concern' form at a new hook.",
+    "Send the 'strange program on my laptop' fixture: the AI rates it and a case opens at that severity.",
+    "Notice the acknowledgement uses only the reporter's own fields, so no approval is needed for it.",
+    "Send the 'question about passwords' fixture: rated low, so a low case waits for a person, and the reporter is still acknowledged."
+  ],
+  "workflow": {
+    "id": "user-reported-incident",
+    "name": "Employee-reported security concern",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.description)"
+    },
+    "steps": [
+      {
+        "id": "triage",
+        "type": "ai",
+        "instruction": "An employee describes something they noticed. Rate it. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body.description }}",
+        "output_schema": {
+          "type": "object",
+          "required": ["summary", "severity"],
+          "properties": { "summary": { "type": "string" }, "severity": { "type": "string", "enum": ["low", "medium", "high"] } }
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "title": "Reported by {{ event.body.reporter }}: {{ event.body.headline }}",
+        "severity": "{{ steps.triage.output.json.severity }}",
+        "tags": [
+          "user-reported"
+        ]
+      },
+      {
+        "id": "rated_low",
+        "type": "log",
+        "when": "steps.triage.output.json.severity == 'low'",
+        "message": "The model rated this report low (its rating is untrusted). The case stays open for a person to close."
+      },
+      {
+        "id": "ack",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "Thanks {{ event.body.reporter }}. We received '{{ event.body.headline }}' and will follow up."
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "strange program on my laptop",
+      "event": {
+        "reporter": "nia@example.com",
+        "headline": "Pop-ups and a new program",
+        "description": "After opening a download a program I did not install appeared and my antivirus said malware was blocked."
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "rated_low": "skipped",
+          "ack": "succeeded"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "question about passwords",
+      "event": {
+        "reporter": "omar@example.com",
+        "headline": "Password manager question",
+        "description": "Is it fine to store my work passwords in the company password manager?"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "rated_low": "succeeded",
+          "ack": "succeeded"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [{ "severity": "low" }]
+      }
+    }
+  ]
+}

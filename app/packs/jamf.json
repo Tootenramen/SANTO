@@ -1,0 +1,125 @@
+{
+  "id": "jamf",
+  "name": "Jamf Pro",
+  "version": "1.0.0",
+  "vendor": "Jamf",
+  "category": "device-management",
+  "verified": false,
+  "docs_url": "https://developer.jamf.com/jamf-pro/reference/post_v2-mdm-commands",
+  "description": "Read a Mac's inventory record and send it an MDM device-lock command through the Jamf Pro API. The platform mints tokens from a Jamf API client (JAMF_CLIENT_ID, JAMF_CLIENT_SECRET) at {base_url}/api/oauth/token. Locking a device acts on a person, so it requires an approval.",
+  "secrets": [
+    "JAMF_CLIENT_ID",
+    "JAMF_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "*.jamfcloud.com"
+  ],
+  "config": {
+    "base_url": "https://your-instance.jamfcloud.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.base_url }}/api/oauth/token",
+    "client_id": "{{ secrets.JAMF_CLIENT_ID }}",
+    "client_secret": "{{ secrets.JAMF_CLIENT_SECRET }}"
+  },
+  "actions": {
+    "get_computer": {
+      "title": "Get a computer's inventory",
+      "description": "GET /api/v1/computers-inventory/{id}?section=GENERAL.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "computer_id"
+        ],
+        "properties": {
+          "computer_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 12
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/v1/computers-inventory/{{ input.computer_id }}?section=GENERAL",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "output": {
+        "name": "{{ response.body.general.name }}",
+        "management_id": "{{ response.body.general.managementId }}",
+        "last_contact": "{{ response.body.general.lastContactTime }}"
+      }
+    },
+    "lock_computer": {
+      "title": "Lock a computer (MDM DEVICE_LOCK)",
+      "description": "POST /api/v2/mdm/commands with commandType DEVICE_LOCK. The 6-digit PIN unlocks it; it is recorded in the run, so rotate it after use.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "management_id",
+          "pin"
+        ],
+        "properties": {
+          "management_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "pin": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 6
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v2/mdm/commands",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "clientData": [
+            {
+              "managementId": "{{ input.management_id }}"
+            }
+          ],
+          "commandData": {
+            "commandType": "DEVICE_LOCK",
+            "pin": "{{ input.pin }}",
+            "message": "{{ input.message }}"
+          }
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}",
+        "commands": "{{ response.body }}"
+      }
+    }
+  }
+}

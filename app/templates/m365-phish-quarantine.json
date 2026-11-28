@@ -1,0 +1,58 @@
+{
+  "id": "m365-phish-quarantine",
+  "title": "Reported phish in Microsoft 365: read it, then move it to Junk after approval",
+  "category": "phishing",
+  "summary": "A user reports a message in their Microsoft 365 mailbox. The workflow reads the message through Graph, opens a medium case naming the sender, and a human approves moving it to Junk. Moving is reversible and nothing is deleted. SIMULATED against a local fake server until run on a real tenant.",
+  "tags": ["m365", "graph", "phishing", "approval"],
+  "attack": ["T1566.001"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["m365_mail"],
+  "lab": [
+    "Send the 'reported message' fixture: the message is read, a case opens, then an approval.",
+    "Approve: the message is moved to Junk.",
+    "Send the 'report without a message id' fixture: nothing to act on, logged only.",
+    "Ask: why Junk and not delete? (A wrong call is one click to undo; a delete is not.)"
+  ],
+  "workflow": {
+    "id": "m365-phish-quarantine",
+    "name": "Reported phish in Microsoft 365: read it, then move it to Junk after approval",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.mailbox)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) }}" } },
+      { "id": "msg", "type": "action", "action": "m365_mail.get_message", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
+      { "id": "kase", "type": "case", "when": "vars.actionable", "title": "Reported message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }}", "severity": "medium", "tags": ["phishing", "m365"] },
+      { "id": "approve", "type": "approval", "when": "vars.actionable", "message": "Move the message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }} to Junk?" },
+      { "id": "junk", "type": "action", "action": "m365_mail.move_to_junk", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
+      { "id": "note", "type": "log", "when": "!vars.actionable", "message": "Report from {{ event.body.mailbox }} has no message id; nothing to act on." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "reported message",
+      "event": { "mailbox": "dana@example.com", "message_id": "AAMk-abc=" },
+      "decisions": ["approved"],
+      "mocks": [
+        { "url_contains": "/messages/AAMk-abc%3D?", "status": 200, "body": { "subject": "Invoice", "from": { "emailAddress": { "address": "evil@bad.example" } }, "receivedDateTime": "2026-11-22T09:00:00Z" } },
+        { "url_contains": "/move", "status": 201, "body": { "id": "AAMk-new" } }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "msg": "succeeded", "kase": "succeeded", "approve": "succeeded", "junk": "succeeded", "note": "skipped" },
+        "http": ["GET graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D", "POST graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D/move"],
+        "cases": [{ "severity": "medium" }]
+      }
+    },
+    {
+      "name": "report without a message id",
+      "event": { "mailbox": "bo@example.com" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "msg": "skipped", "kase": "skipped", "approve": "skipped", "junk": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    },
+    {"name":"the reply has no data","event":{"mailbox":"dana@example.com","message_id":"AAMk-abc="},"decisions":["rejected"],"mocks":[{"url_contains":"/messages/AAMk-abc%3D?","status":200,"body":{}},{"url_contains":"/move","status":201,"body":{"id":"AAMk-new"}}],"expect":{"status":"rejected","steps":{"flag":"succeeded","msg":"succeeded","kase":"succeeded","approve":"rejected"},"http":["GET graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D"],"cases":[{"severity":"medium"}]}}
+  ]
+}

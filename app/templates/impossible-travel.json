@@ -1,0 +1,239 @@
+{
+  "id": "impossible-travel",
+  "title": "Impossible travel sign-in",
+  "category": "identity",
+  "summary": "Your identity provider reports two sign-ins too far apart to be one person. The source address is geolocated, AI triages the pair, a case opens, and after a human approves every session of the user is revoked.",
+  "tags": [
+    "idp",
+    "sign-in",
+    "geolocation",
+    "session-revoke",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Create a hook 'idp-risk' and send the 'two continents in 40 minutes' fixture.",
+    "Read the geolocation step output: it is plain enrichment data (not tainted), unlike the AI step next to it.",
+    "Approve the revocation and see one call to your identity provider's admin endpoint, with the secret URL masked in the run record.",
+    "Send the 'corporate VPN egress' fixture: the AI rates it low: a low case records it, no approval is asked and nobody is paged."
+  ],
+  "workflow": {
+    "id": "impossible-travel",
+    "name": "Impossible travel sign-in",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.user_id) && exists(event.body.current_ip)"
+    },
+    "steps": [
+      {
+        "id": "geo",
+        "type": "action",
+        "action": "ipinfo.lookup",
+        "input": {
+          "ip": "{{ event.body.current_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "triage",
+        "type": "ai",
+        "instruction": "Two sign-ins for one account are described below with locations and times. Decide whether one person could have made both. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": {
+          "signal": "{{ event.body }}",
+          "geo": "{{ steps.geo.output }}"
+        },
+        "output_schema": {
+          "type": "object",
+          "required": ["summary", "severity"],
+          "properties": { "summary": { "type": "string" }, "severity": { "type": "string", "enum": ["low", "medium", "high"] } }
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "title": "Impossible travel: {{ event.body.user }}",
+        "severity": "{{ steps.triage.output.json.severity }}",
+        "tags": [
+          "identity",
+          "impossible-travel"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "message": "Revoke every session of {{ event.body.user }} (last sign-in from {{ event.body.current_ip }}) and force re-authentication? Location lookup failed: {{ !exists(steps.geo.output.country) }}."
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      },
+      {
+        "id": "tell",
+        "type": "http",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "Sessions of {{ event.body.user }} were revoked after an impossible-travel alert. Case {{ steps.kase.output.case_id }}."
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "two continents in 40 minutes",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Singapore",
+            "country": "SG",
+            "org": "AS64500 Example Hosting"
+          }
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded",
+          "tell": "succeeded"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST idp-admin-url.example.test/users/00u1a2b3/sessions/revoke",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "corporate VPN egress",
+      "event": {
+        "user": "lee@example.com",
+        "user_id": "00u9z8y7",
+        "previous": {
+          "city": "Porto",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Frankfurt",
+          "at": "2026-10-26T08:05:00Z"
+        },
+        "current_ip": "198.51.100.77",
+        "risk": "new location; matches the corporate VPN egress range"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Frankfurt",
+            "country": "DE",
+            "org": "AS64501 Example Corp VPN"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "revoke": "skipped",
+          "tell": "skipped"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.77/json"
+        ],
+        "cases": [{ "severity": "low" }]
+      }
+    },
+    {
+      "name": "geolocation lookup fails",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "status": 503,
+          "body": {}
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "failed",
+          "triage": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded",
+          "tell": "succeeded"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST idp-admin-url.example.test/users/00u1a2b3/sessions/revoke",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  ],
+  "packs": [
+    "ipinfo"
+  ]
+}

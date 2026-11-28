@@ -1,0 +1,51 @@
+{
+  "id": "mail-gateway-rule-tampered",
+  "title": "Email gateway rule weakened or bypassed",
+  "category": "phishing",
+  "summary": "A mail-gateway audit event shows a quarantine, spam or attachment-scanning rule being disabled, or a sender or domain added to the allow list. An attacker clears the way for phishing this way; a high case opens and a human approves reverting the change.",
+  "tags": ["email", "gateway", "defense-evasion", "approval"],
+  "attack": ["T1562"],
+  "secrets": ["MAIL_GATEWAY_ADMIN_URL"],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'scanning disabled' fixture: a high case, then an approval.",
+    "Approve: one call reverts the change.",
+    "Send the 'rule renamed' fixture: a cosmetic edit is logged only.",
+    "Ask: why revert before investigating? (Each minute the rule is off, mail is arriving unchecked.)"
+  ],
+  "workflow": {
+    "id": "mail-gateway-rule-tampered",
+    "name": "Email gateway rule weakened or bypassed",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.change_id) && exists(event.body.change_type)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "weak": "{{ event.body.change_type == 'rule_disabled' || event.body.change_type == 'allowlist_added' }}" } },
+      { "id": "kase", "type": "case", "when": "vars.weak", "title": "{{ event.body.change_type }} on '{{ event.body.rule }}' by {{ event.body.admin }}", "severity": "high", "tags": ["email", "defense-evasion"] },
+      { "id": "approve", "type": "approval", "when": "vars.weak", "message": "Revert gateway change {{ event.body.change_id }} ({{ event.body.change_type }} on '{{ event.body.rule }}') made by {{ event.body.admin }}?" },
+      { "id": "revert", "type": "http", "when": "vars.weak", "method": "POST", "url": "{{ secrets.MAIL_GATEWAY_ADMIN_URL }}/changes/{{ urlencode(event.body.change_id) }}/revert" },
+      { "id": "note", "type": "log", "when": "!vars.weak", "message": "Gateway change {{ event.body.change_id }} ({{ event.body.change_type }}) does not weaken protection." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "scanning disabled",
+      "event": { "change_id": "gw-5521", "change_type": "rule_disabled", "rule": "Attachment sandbox", "admin": "helpdesk-temp" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "revert": "succeeded", "note": "skipped" },
+        "http": ["POST mail-gateway-admin-url.example.test/changes/gw-5521/revert"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "rule renamed",
+      "event": { "change_id": "gw-5522", "change_type": "rule_renamed", "rule": "Bulk mail", "admin": "mail-admin" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "revert": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "pack": "greynoise",
+  "cases": [
+    { "action": "community_ip", "input": { "ip": "198.51.100.150" }, "response": { "body": { "ip": "198.51.100.150", "noise": true, "riot": false, "classification": "malicious", "name": "unknown" } }, "expect": { "method": "GET", "url": "/v3/community/198.51.100.150", "headers": { "key": "fake-greynoise_api_key-0123456789" }, "output": { "noise": true, "riot": false, "classification": "malicious", "name": "unknown" } } },
+    { "action": "community_ip", "input": { "ip": "2001:db8::1" }, "expect_error": "input_invalid" }
+  ]
+}

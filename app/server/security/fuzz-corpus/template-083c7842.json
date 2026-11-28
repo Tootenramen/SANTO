@@ -1,0 +1,11 @@
+{
+  "target": "template",
+  "input": {
+    "t": "{{ event.body.s[\"%ff\"] < event.body }}",
+    "seed": 625399254
+  },
+  "error": "non-ExprError TypeError: Cannot convert object to primitive value",
+  "status": "fixed",
+  "owner": "core (server/engine/expr.ts), fixed 364e232",
+  "note": "relational operators (< <= > >=) coerce an event object through its own valueOf/toString"
+}

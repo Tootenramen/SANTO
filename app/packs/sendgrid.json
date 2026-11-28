@@ -1,0 +1,101 @@
+{
+  "id": "sendgrid",
+  "name": "SendGrid Mail Send",
+  "version": "1.0.0",
+  "vendor": "Twilio SendGrid",
+  "category": "email",
+  "verified": false,
+  "docs_url": "https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send",
+  "description": "Send a plain-text email to one recipient through the SendGrid v3 Mail Send API. The sender is fixed in config, so a workflow cannot spoof another From address.",
+  "secrets": [
+    "SENDGRID_API_KEY"
+  ],
+  "egress_hosts": [
+    "api.sendgrid.com"
+  ],
+  "config": {
+    "base_url": "https://api.sendgrid.com",
+    "from": "security@example.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "from"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "from": {
+        "type": "string",
+        "format": "email"
+      }
+    }
+  },
+  "actions": {
+    "send": {
+      "title": "Send an email",
+      "description": "POST /v3/mail/send (202 Accepted with an empty body). Requires an approval: email can leave the organisation.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "subject",
+          "text"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "format": "email"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v3/mail/send",
+        "headers": {
+          "authorization": "Bearer {{ secrets.SENDGRID_API_KEY }}"
+        },
+        "body": {
+          "personalizations": [
+            {
+              "to": [
+                {
+                  "email": "{{ input.to }}"
+                }
+              ]
+            }
+          ],
+          "from": {
+            "email": "{{ config.from }}"
+          },
+          "subject": "{{ input.subject }}",
+          "content": [
+            {
+              "type": "text/plain",
+              "value": "{{ input.text }}"
+            }
+          ]
+        }
+      },
+      "output": {
+        "accepted": "{{ response.status == 202 }}"
+      },
+      "requires_approval": true
+    }
+  }
+}

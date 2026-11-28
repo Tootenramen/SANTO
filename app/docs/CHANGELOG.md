@@ -1,0 +1,222 @@
+# Changelog
+
+What changed for someone running or building on Hyperflow, newest first. Each entry names the commit that delivered
+it; `docs/guide/docs.test.ts` checks that every commit named here exists. No releases have been tagged yet.
+
+Entries dated before 2026-11-21 name commits from the standalone Hyperflow repository. When the engine was imported into SANTO
+(2026-11-21) its history was squashed into one commit, so those hashes no longer exist in this repository; the test
+checks only entries dated 2026-11-21 or later.
+
+## 2026-11-27
+
+**New**
+- The [watch briefing](guide/api.md#get-apibriefing) starts with what to do first: `do_first`, the top fifth by a
+  score whose named parts are shown (abd7795). This replaces the entry below about a ranking that nothing used.
+- Five pack actions can now be [rolled back](guide/guardrails.md#which-shipped-pack-actions-can-be-undone):
+  Cloudflare, CrowdStrike, Defender, Okta and SentinelOne. Tested against a mock only. Okta gains `unsuspend_user`,
+  which needs an approval. AWS keys are left out on purpose (4deec20).
+- An opened event offers verdict, briefing, case, report and action in one place (1fe6572). "Open the case" opens that
+  case, not the whole queue (c0dec94).
+- Console: the run queue being full is said on Home and Runs (40e86b9); admins can set and watch decoy secrets
+  (12cb484); a pack can be pointed at your own instance from the Library (c835728).
+- The offline analyst reads six more structured detections, such as regular beaconing and a burst of RC4 ticket
+  requests. Its offline score rose on the examples used to tune it and did not change on the held-out set (20b2c59).
+- Approval previews show the cases that following steps would open (2865ed2). `users.manage` can read back a pack's
+  saved config and which hooks are decoys (633e02b).
+- In the code only, with no route or screen yet: facts about your environment that a person confirms (cc822d9), and
+  which rules and templates a new source's fields could serve (68d04e4).
+
+**Changed**
+- A model's `benign` that the offline rules merely cannot confirm becomes `unknown` when the step's `verdict` list names
+  it, where it became `suspicious`. A gate on `== 'suspicious'` does not match it; see
+  [the severity floor](guide/concepts.md#step-types) (2976929).
+- A case whose title template resolves to nothing takes the event's own title instead of `undefined` (ce24627).
+- A viewer's console no longer shows lists or buttons the role cannot use as errors or as empty (a640a32).
+
+**Fixed**
+- An `ai` step's `benign` that came with no `severity`, or with one the rules cannot read, was never re-checked, so a
+  recognised attack could end with no case. It is now re-read by the offline rules. A severity word the rules do not know
+  is not overwritten unless it only means quiet, and only the verdict `benign` is rewritten
+  ([which replies are read](guide/concepts.md#step-types)) (a2e94ee).
+
+**New (earlier the same day)**
+- The console can send eight SIMULATED sample alerts at once, with nothing built or switched on, and then shows the
+  briefing (631954c, 094bf92). [Your first watch](guide/first-watch.md) does the same through the API.
+- Home leads with what needs a person: the first three briefing rows, with nothing built. A briefing that failed or
+  read only part is not shown as quiet (19bfbf8). A fresh install's home greets you until the first event (46c5d28).
+- The posture check reports a local model reached over plain HTTP, and a hosted fallback behind a local model
+  (ad3cbf1).
+- A first, explainable ranking of what needs a person exists in the code (`server/ai/priority.ts`, 928ecf7). No screen
+  or route uses it yet.
+
+- The console's Approvals screen shows who else is being waited on, and can withdraw a link (2da1b73), and the Audit
+  chain screen downloads the signed export (d3e8ca8).
+- A failed run can be run again from its page, after the console says which finished steps would act again (cb98f26).
+  Scheduled workflows can be built, reopened and saved in the console (9c7a078).
+
+**Changed**
+- If the "was this you?" notification cannot be delivered, `impossible-travel-ask` now still opens the case and the
+  revoke approval, where it used to stop with no case. Approvals also say when a lookup they rest on failed (d6a9759).
+- **Bulk jobs:** prompts are now pseudonymized unless a job says `"redact": false` (7ed8d07).
+- Templates that look something up now say when the lookup failed, and several open an `UNKNOWN` case where they used
+  to end quietly or report a clean result (631954c, 4c3cc9a).
+- The same now holds when a service answers 200 but the reply lacks the data the template reads (2d0239b, tested against
+  mocks only). The Entra risky-user and Elastic sweep templates open an `UNKNOWN` case; the Shodan, OTX with MISP, and
+  VirusTotal with AbuseIPDB lookups count as unchecked; approvals say the lookup failed. A missing device name or
+  message sender is shown as "not returned". Workflows you already installed from a template keep their old steps.
+- Four containment templates (endpoint isolation, ransomware, lateral movement, directory enumeration) open a high
+  "containment NOT confirmed" case when CrowdStrike's reply lists an error or names no accepted device. The pack's
+  output now includes `errors`. The pack is built from public documentation, read through search results, and **has not
+  been tested against CrowdStrike** ([sources](../packs/CROWDSTRIKE_SOURCES.md)). A rollback does not read those
+  errors: [rolling a run back](guide/guardrails.md#rolling-a-run-back) (6ed1f95).
+- The offline analyst no longer lists a failed lookup as a finding, and says what an earlier sighting was of (6bad115).
+- Console fixes: an agent step's card no longer claims a severity was raised when nothing changed (5e2a869), a loop
+  says which items' answers the rules changed (6393c31), and screens no longer scroll sideways when resized (5e1e16b).
+
+**Documentation**
+- [Your first watch, with nothing built](guide/first-watch.md), executed, and what each
+  [offline verdict](guide/api.md#get-apieventsid) means and does not mean.
+
+## 2026-11-26
+
+**New**
+- The console is named SANTO, looks like the preview page and is dark by default (895e023).
+- `evals/bulk.ts` runs batch jobs on the local models only, and logs what ran where (d597412).
+- Every stored event has an `answer` with no workflow built: a verdict, the rules that fired, what to check and a
+  briefing, from offline rules; reading it changes nothing (3398245). One request opens a case from it (877dbe4).
+- A case's severity is accepted in any letter case, and a replaced value is audited; a step that fails with
+  `continue_on_error` now outputs `failed` and the HTTP status (f463e7c).
+- Invisible characters can no longer hide an attack from an event's answer (34956c1), and a very long key can no longer
+  blow up a hook's learned shape (993f978).
+- A watch briefing, `GET /api/briefing`: what came in, what needs a person first and what was not read, from offline
+  rules with no workflow (5199da6).
+- The console shows the answer when you open an event, with one press to open a case (eb3818d), and has a Briefing
+  screen (1bc4542).
+- A second server on a busy port (40fbcb9), or on a data directory another server is using (bf6cbe5), now says so and
+  exits instead of touching stored runs.
+
+**Changed**
+- **Check your environment:** if `SANTO_LABASE_TOKEN` or `SANTO_VERDE_TOKEN` is set, `npm start` now uses the matching
+  local model config in `Tools/`. An empty `HYPERFLOW_LABASE_CONFIG` or `HYPERFLOW_VERDE_CONFIG` turns it off (2751e3f,
+  3fa321b).
+- A model's `benign` that the offline rules cannot confirm now escalates an agent run (81c69dd), and a plain `ai` step
+  rewrites it to `suspicious` (a0ac39f).
+- Checking the audit chain no longer stalls the webhook listener, and large stores are faster to list and brief
+  (9c0fcca, 06238fa, 3b2fabe, f9ad6a5).
+- The watch briefing groups alike events into one row with a count (a30007d).
+- **An `ai` step's severity can be higher than the model said.** Where the offline rules read the event clearly higher,
+  later steps see the raised value, and a model's `benign` verdict is escalated when the rules disagree;
+  `output.floor` keeps what the model said and the change is audited (e465db7, 28f75d7). See
+  [the severity floor](guide/concepts.md#step-types).
+- A missing field now equals `null`, so `x != null` no longer matches events that lack `x` (3252072). Check any
+  workflow condition that relied on the old answer.
+- An approval shows the HTTP body being approved, with secrets masked and cut at 4000 characters (cf579f1); the
+  console stops understating what approving or enabling will do (2a534d5).
+- A model on your own network (LABASE) can be switched on; it is off by default (2880d4b). A configuration whose
+  address is not private is refused (c123b84).
+- Fixed: hostile event text could stall the server through redaction and indicator extraction (c123b84), and a
+  payload with very many keys was slow to learn (0f1be45).
+- The automatic hunt now skips only alerts over 256 KB, waits 5 seconds between runs and reads up to 20 MB, saying
+  when the search was partial; the on-demand limit is 1 MB (922ccfb).
+- Each tenant's console reports its own webhook address (11478fc). The first run in the console ends with a
+  playbook switched on (d095a62).
+
+**Documentation**
+- [Which models can see your data](guide/models-and-data.md), and the self-host walkthrough now gets its first answer
+  with nothing built.
+- A new README, and [the SANTO page and the app compared](guide/page-vs-app.md), claim by claim.
+- [Working a case](guide/cases.md) covers bringing cases over from another tool's export; executed.
+
+## 2026-11-22
+
+**Documentation**
+- `api.md` now documents the case queue and escalation, the waiting inbox, schedules, break-glass, the CELIA routes
+  (decide, audit verify, grants) and secret canaries; its permission check also covers grant ids.
+- [Template catalog](guide/templates-catalog.md): every playbook template with its ATT&CK techniques, packs and
+  secrets, generated by `docs/guide/catalog.ts` from `templates/*.json`.
+- [Watch the guardrail work](guide/taint-in-action.md): an AI answer is refused at an outbound call
+  (`tainted_input_requires_approval`), then an approval step makes it legal and a rejection stops it; executed.
+- [Start from a playbook template](guide/templates.md): try a template on a synthetic event, install it disabled,
+  fix what the dry run says is missing, enable it; every command executed by the docs test.
+- [Architecture](guide/architecture.md): the components, trust boundaries, where the CELIA gate fits, and a
+  verified / simulated / not-built table with a measured test count.
+- [Self-host, offline](guide/selfhost.md): a first case from a clean copy of the folder with no install and no API
+  key; its commands run on a `git archive` export in the docs test.
+- Two executed guide pages: [Ask the person who did it](guide/end-user-tasks.md) (`ask` + `wait {task}`, hook forms,
+  `HYPERFLOW_PUBLIC_URL`) and [Guardrails](guide/guardrails.md) (`limits.max_actions_per_hour`, pack `undo` and
+  `POST /api/runs/:id/rollback`, `GET /api/posture`). `api.md` gains the task, compensation, rollback and posture
+  routes; `troubleshooting.md` explains `breaker_tripped`, `ask`, `body_must_be_object`, `metadata_address`,
+  `human_session_required` and `audit_unavailable`. This entry names no commit: it is written in the commit that adds
+  the pages.
+
+## 2026-10-27
+
+**Operator console**
+- New console: sidebar navigation, live pipeline, first-run wizard, visual workflow builder, run explainer, approvals
+  that show what will happen (76dcba9).
+
+**Accounts and access**
+- Users with roles (`viewer`, `analyst`, `approver`, `admin`), password sessions, personal API tokens with scopes, login
+  throttling, separation of duties on approvals (e425356, wired in 7952c0c). The bootstrap `data/api.token` now works
+  only until the first user exists. Approvals are recorded under the signed-in identity; a `by` field in the request
+  is ignored.
+- Admin API refuses cross-site writes (foreign `Origin` gets `403`) and non-JSON bodies (`415`) (364e232).
+- Re-queuing a dead-lettered run needs `runs.replay` instead of admin (1f54de4).
+- Admin routes for API tokens (minted once, listed, revoked), listing users, changing a role and disabling a user;
+  the last active admin cannot be demoted or disabled (f5bdb6b).
+
+**Workflows**
+- `action` steps call integration packs (7dcb1d7); 41 declarative packs, each tested against a local mock, all
+  labelled unverified against the live service (9536706).
+- `foreach`, `parallel` and `wait` steps, retries with capped backoff, per-workflow `egress.allow`, taint that follows
+  control flow (29d7dc0, cb4618a).
+- Schedule triggers (UTC cron), dry runs (`POST /api/workflows/dry-run`), case management with SLA, timeline,
+  evidence, links and merge (7952c0c).
+- Durable runs: resume after restart, at-most-once for interrupted outside effects, dead-letter list (7dcb1d7).
+- Dedup windows and poll sources for tools that cannot send webhooks; live updates over `GET /api/stream` (364e232).
+- Template gallery: 31 playbooks with synthetic fixtures (b1d63a4), tagged with ATT&CK techniques (996a956), 14 of them
+  calling vendors through packs (a611b21); an ATT&CK coverage table of which techniques the templates handle, with
+  the gaps named (459f7ed).
+- Poll sources can be created and listed over the admin API (f5bdb6b).
+- Data tables and watchlists with `lookup`, `table_upsert` and `table_delete` steps, where taint survives storage;
+  approval forms with typed fields; schema-checked AI output; pack auth helpers (OAuth2 client credentials, AWS SigV4,
+  Duo) and form bodies; templates that install disabled with a readiness checklist; simulate a draft against stored
+  events next to the live version (02f6974).
+- Enabled implies ready; per-hook redaction before storage; event search; approval timeouts that reject; per-workflow
+  run limits that skip or pause; version history with append-only rollback; signed, offline-verifiable run receipts;
+  metrics (MTTD, MTTR, MTTA, success rates, estimated time saved, AI cost) with CSV export (c1fb42f).
+- `run_workflow` sub-workflows; hook secret rotation with a grace window; the store refuses to update or delete a raw
+  event (3a7f62f).
+
+**AI**
+- Bounded agent step, prompt-injection corpus, offline eval harness (186cb40, dbb8cd3).
+- Provider routing with fallback, timeouts, circuit breaker and a token/cost ledger (a34dcab).
+- Structured output with one repair attempt; deterministic run explainer (17e75d9).
+- Workflow authoring assistant (a module; no API route or console screen yet): drafts a workflow from a hook's learned event
+  shape, validates and repairs it, and always puts an approval between AI and any action (26ef25e).
+
+**Security**
+- Egress: IPv6-literal SSRF bypass fixed; allowlists checked on every redirect hop (a9422cf, 659786e).
+- Signed audit export with a standalone offline verifier (4dd0192); audit entries hashed in an unambiguous v2 form
+  (7952c0c, 6d73271).
+- Secret vault: scopes, rotation with grace, usage audit, master-key re-seal (d62cbc4).
+- Built-in TLS 1.2+ and mutual TLS for ingress (fd9aeb8); flood-resistant ingress: rate budget spent only after
+  authentication, rejected rows rolled up (7952c0c).
+- Fuzzers for seven parsers and the live listener, with a replayed crash corpus (ead6e13, c452b64).
+- Pack provenance (1f54de4); threat model (bbc85fb) and operations runbook (deb3016).
+- Regression tests for encoded-secret masking and mutual TLS end to end (4fb84e0); a mutation check that weakens one
+  security rule at a time in a throwaway copy and requires the tests to fail (3dc3de9).
+
+**Docs**
+- Quickstart, concepts, security model, API reference and comparison note, each executed or checked by a test
+  (fd2c386, 2d9801f); users and roles walkthrough (c28ad15).
+- Executed guides for cases and for run receipts with version rollback, a pack authoring guide whose pack the test
+  loads and calls, troubleshooting for every error code, a guide index, link and anchor checks (2ee1ee7, b6f5e8f,
+  700c2cf).
+
+## 2026-10-26
+
+- Foundation: universal webhook listener (five authentication schemes, replay window, idempotency, limits, learned
+  shapes), flat resumable workflows with approvals and taint tracking, sealed secrets, connect-time egress guard,
+  hash-chained audit, offline and Anthropic AI providers, admin API and a minimal console (26c1125).
+- Capability matrix of seven vendors with cited sources (947549b); typecheck gate (38aeabf).

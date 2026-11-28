@@ -1,0 +1,96 @@
+{
+  "id": "duo",
+  "name": "Duo Admin API (users)",
+  "version": "1.0.0",
+  "vendor": "Cisco Duo",
+  "category": "identity",
+  "verified": false,
+  "docs_url": "https://duo.com/docs/adminapi",
+  "description": "Look up a Duo user and lock them out of Duo two-factor through the Admin API. Requests are signed by the platform with Duo's HMAC scheme (DUO_IKEY, DUO_SKEY); set base_url to your api-XXXXXXXX.duosecurity.com host. Locking out acts on a person, so it requires an approval.",
+  "secrets": [
+    "DUO_IKEY",
+    "DUO_SKEY"
+  ],
+  "egress_hosts": [
+    "*.duosecurity.com"
+  ],
+  "config": {
+    "base_url": "https://api-xxxxxxxx.duosecurity.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "auth": {
+    "type": "duo_hmac",
+    "integration_key": "{{ secrets.DUO_IKEY }}",
+    "secret_key": "{{ secrets.DUO_SKEY }}"
+  },
+  "actions": {
+    "get_user": {
+      "title": "Find a user by username",
+      "description": "GET /admin/v1/users?username={username}.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/admin/v1/users?username={{ input.username }}"
+      },
+      "output": {
+        "users": "{{ response.body.response }}"
+      }
+    },
+    "lock_out_user": {
+      "title": "Lock a user out of Duo",
+      "description": "POST /admin/v1/users/{user_id} with status=locked out (form).",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 20,
+            "maxLength": 20
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/admin/v1/users/{{ input.user_id }}",
+        "body_encoding": "form",
+        "body": {
+          "status": "locked out"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.response.status }}"
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code · SANTO</title>
+<link rel="stylesheet" href="/claude.css">
+</head>
+<body>
+<header>
+  <h1>Claude Code <small>in SANTO</small></h1>
+  <span id="status" role="status">Connecting</span>
+  <label>Mode
+    <select id="mode">
+      <option value="manual">Ask me first</option>
+      <option value="plan">Plan only</option>
+      <option value="acceptEdits">Edit files without asking</option>
+    </select>
+  </label>
+  <button type="button" id="new">New conversation</button>
+</header>
+<main id="log" aria-live="polite"></main>
+<div id="asks"></div>
+<form id="compose">
+  <label class="sr" for="text">Message to Claude Code</label>
+  <textarea id="text" rows="2" placeholder="Talk to Claude Code. Enter sends, Shift+Enter adds a line."></textarea>
+  <button type="submit" id="send">Send</button>
+  <button type="button" id="stop" hidden>Stop</button>
+</form>
+<script src="/claude.js"></script>
+</body>
+</html>

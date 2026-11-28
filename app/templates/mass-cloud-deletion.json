@@ -1,0 +1,53 @@
+{
+  "id": "mass-cloud-deletion",
+  "title": "Mass deletion of cloud resources or backups",
+  "category": "cloud",
+  "summary": "A cloud audit rollup shows one principal deleting many resources or any backup, snapshot or recovery point. Production deletions open a critical case and page on-call; a human approves disabling the principal's keys.",
+  "tags": ["cloud", "impact", "backups", "pagerduty", "approval"],
+  "attack": ["T1485", "T1490"],
+  "secrets": ["CLOUD_ADMIN_URL"],
+  "egress_hosts": [],
+  "packs": ["pagerduty"],
+  "lab": [
+    "Send the 'backup vault emptied' fixture: a critical case and a page, then an approval.",
+    "Approve: one call disables the principal's access keys.",
+    "Send the 'routine cleanup' fixture: a few sandbox deletes are logged only.",
+    "Ask: why does a single deleted backup page even when the count is low? (Backups are the recovery path; losing one is the signal.)"
+  ],
+  "workflow": {
+    "id": "mass-cloud-deletion",
+    "name": "Mass deletion of cloud resources or backups",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.delete_count)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "alarm": "{{ !startswith(event.body.account_name, 'sandbox-') && (event.body.delete_count >= 20 || event.body.backup_deleted == true) }}" } },
+      { "id": "kase", "type": "case", "when": "vars.alarm", "title": "{{ event.body.delete_count }} deletions by {{ event.body.principal }} in {{ event.body.account_name }}", "severity": "critical", "tags": ["cloud", "impact"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.alarm", "input": { "summary": "Mass deletion by {{ event.body.principal }} in {{ event.body.account_name }}", "source": "{{ event.body.account_name }}", "severity": "critical", "dedup_key": "deletion-{{ event.body.principal }}" } },
+      { "id": "approve", "type": "approval", "when": "vars.alarm", "message": "Disable access keys for {{ event.body.principal }}? {{ event.body.delete_count }} deletions, backup deleted: {{ event.body.backup_deleted }}." },
+      { "id": "disable", "type": "http", "when": "vars.alarm", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/principals/{{ urlencode(event.body.principal) }}/disable-keys" },
+      { "id": "note", "type": "log", "when": "!vars.alarm", "message": "Deletions by {{ event.body.principal }} in {{ event.body.account_name }} are within the routine envelope." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "backup vault emptied",
+      "event": { "delete_count": 140, "backup_deleted": true, "principal": "ci-deployer", "account_name": "prod-core" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "disable": "succeeded", "note": "skipped" },
+        "http": ["POST events.pagerduty.com/v2/enqueue", "POST cloud-admin-url.example.test/principals/ci-deployer/disable-keys"],
+        "cases": [{ "severity": "critical" }]
+      }
+    },
+    {
+      "name": "routine cleanup",
+      "event": { "delete_count": 4, "backup_deleted": false, "principal": "dev-bot", "account_name": "sandbox-lab" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "disable": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "gcp_iam",
+  "name": "Google Cloud IAM (service accounts)",
+  "version": "1.0.0",
+  "vendor": "Google",
+  "category": "cloud",
+  "verified": false,
+  "docs_url": "https://cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts.keys/disable",
+  "description": "Disable a leaked service-account key or a whole service account through the IAM API. Takes a pre-issued OAuth bearer token (GCP_TOKEN). Both actions require an approval.",
+  "secrets": ["GCP_TOKEN"],
+  "egress_hosts": ["iam.googleapis.com"],
+  "config": { "base_url": "https://iam.googleapis.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "disable_key": {
+      "title": "Disable a service-account key",
+      "description": "POST /v1/projects/{project}/serviceAccounts/{email}/keys/{key}:disable.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["project", "service_account", "key_id"], "properties": { "project": { "type": "string", "format": "hostname", "maxLength": 30 }, "service_account": { "type": "string", "format": "email" }, "key_id": { "type": "string", "format": "hostname", "minLength": 40, "maxLength": 40 } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/v1/projects/{{ input.project }}/serviceAccounts/{{ input.service_account }}/keys/{{ input.key_id }}:disable", "headers": { "authorization": "Bearer {{ secrets.GCP_TOKEN }}" }, "body": {} },
+      "output": { "status": "{{ response.status }}" }
+    },
+    "disable_service_account": {
+      "title": "Disable a service account",
+      "description": "POST /v1/projects/{project}/serviceAccounts/{email}:disable.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["project", "service_account"], "properties": { "project": { "type": "string", "format": "hostname", "maxLength": 30 }, "service_account": { "type": "string", "format": "email" } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/v1/projects/{{ input.project }}/serviceAccounts/{{ input.service_account }}:disable", "headers": { "authorization": "Bearer {{ secrets.GCP_TOKEN }}" }, "body": {} },
+      "output": { "status": "{{ response.status }}" }
+    }
+  }
+}

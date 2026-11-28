@@ -1,0 +1,53 @@
+{
+  "id": "persistence-new-service",
+  "title": "Unsigned service or scheduled task created on a server",
+  "category": "endpoint",
+  "summary": "The EDR reports a new Windows service or scheduled task on a server whose binary is not signed by a trusted publisher, a common way to survive a reboot. A high case opens, the SOC channel hears about it in Slack, and a human approves disconnecting the server from the network through SentinelOne. Trusted, signed binaries are logged only.",
+  "tags": ["persistence", "edr", "sentinelone", "slack", "approval"],
+  "attack": ["T1543.003", "T1053.005"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["slack", "sentinelone"],
+  "lab": [
+    "Send the 'unsigned service from a temp folder' fixture: a high case, a Slack message, then an approval.",
+    "Approve: SentinelOne disconnects the agent's machine from the network; the agent keeps reporting, so you can still investigate.",
+    "Send the 'signed updater task' fixture: a trusted signature means a log line, nothing else.",
+    "Discuss: why disconnect instead of deleting the service? (Deleting destroys evidence and the attacker may have a second foothold.)"
+  ],
+  "workflow": {
+    "id": "persistence-new-service",
+    "name": "Unsigned service or scheduled task created on a server",
+    "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'service_created' || event.body.event_type == 'scheduled_task_created'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "untrusted": "{{ event.body.signature_status != 'signed_trusted' }}" } },
+      { "id": "kase", "type": "case", "when": "vars.untrusted", "title": "{{ event.body.event_type }} '{{ event.body.name }}' on {{ event.body.hostname }} ({{ event.body.signature_status }})", "severity": "high", "tags": ["endpoint", "persistence"] },
+      { "id": "tell", "type": "action", "action": "slack.post_message", "when": "vars.untrusted", "input": { "channel": "#soc", "text": "New {{ event.body.event_type }} '{{ event.body.name }}' on {{ event.body.hostname }} runs {{ event.body.image_path }} ({{ event.body.signature_status }}). Case {{ steps.kase.output.case_id }}." } },
+      { "id": "approve", "type": "approval", "when": "vars.untrusted", "message": "Disconnect {{ event.body.hostname }} from the network? It gained {{ event.body.event_type }} '{{ event.body.name }}' running {{ event.body.image_path }} ({{ event.body.signature_status }}), created by {{ event.body.created_by }}." },
+      { "id": "disconnect", "type": "action", "action": "sentinelone.disconnect_agent", "when": "vars.untrusted", "input": { "agent_ids": ["{{ event.body.agent_id }}"] } },
+      { "id": "note", "type": "log", "when": "!vars.untrusted", "message": "Signed {{ event.body.event_type }} '{{ event.body.name }}' on {{ event.body.hostname }}." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "unsigned service from a temp folder",
+      "event": { "event_type": "service_created", "hostname": "SRV-FILE-03", "agent_id": "1834507712903456789", "name": "WinSvcHelper", "image_path": "C:\\Windows\\Temp\\svch.exe", "signature_status": "unsigned", "created_by": "CORP\\svc-backup" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "disconnect": "succeeded", "note": "skipped" },
+        "http": ["POST slack.com/api/chat.postMessage", "POST your-tenant.sentinelone.net/web/api/v2.1/agents/actions/disconnect"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "signed updater task",
+      "event": { "event_type": "scheduled_task_created", "hostname": "SRV-APP-11", "agent_id": "1834507712903450000", "name": "VendorUpdate", "image_path": "C:\\Program Files\\Vendor\\update.exe", "signature_status": "signed_trusted", "created_by": "NT AUTHORITY\\SYSTEM" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "disconnect": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

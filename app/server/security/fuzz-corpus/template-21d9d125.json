@@ -1,0 +1,11 @@
+{
+  "target": "template",
+  "input": {
+    "t": "valueOf1e309{{ steps[\"﻿\"] != exists(null != default(urlencode(lower(steps.a.output.json.b)), \"valueOf\")) }}{{ vars[\"constructor\"] }}",
+    "seed": 673195803
+  },
+  "error": "non-ExprError URIError: URI malformed",
+  "status": "fixed",
+  "owner": "core (server/engine/expr.ts), fixed in cb4618a",
+  "note": "urlencode on a lone surrogate from event data"
+}

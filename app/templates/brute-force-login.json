@@ -1,0 +1,169 @@
+{
+  "id": "brute-force-login",
+  "title": "Password spraying and brute force",
+  "category": "identity",
+  "summary": "Your sign-in logs report a burst of failures from one source. Twenty or more failures open a case; if a sign-in then succeeded the case is high and a human approves blocking the source at the edge and resetting the account.",
+  "tags": [
+    "sign-in",
+    "brute-force",
+    "waf",
+    "deterministic",
+    "approval"
+  ],
+  "attack": [
+    "T1110.001",
+    "T1110.003"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'spray then success' fixture: a high case and an approval naming the source and the account.",
+    "Approve: the source is blocked through the Cloudflare API and the password is reset. Both secrets are masked in the record.",
+    "Send the 'a few typos' fixture: under the threshold, nothing happens beyond the run record.",
+    "Raise the threshold in the 'when' expressions and replay the first event."
+  ],
+  "workflow": {
+    "id": "brute-force-login",
+    "name": "Password spraying and brute force",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.failures) && exists(event.body.source_ip)"
+    },
+    "steps": [
+      {
+        "id": "noisy",
+        "type": "case",
+        "when": "event.body.failures >= 20 && !event.body.succeeded_after",
+        "title": "{{ event.body.failures }} failed sign-ins for {{ event.body.user }} from {{ event.body.source_ip }}",
+        "severity": "medium",
+        "tags": [
+          "brute-force"
+        ]
+      },
+      {
+        "id": "breached",
+        "type": "case",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "title": "Sign-in SUCCEEDED for {{ event.body.user }} after {{ event.body.failures }} failures from {{ event.body.source_ip }}",
+        "severity": "high",
+        "tags": [
+          "brute-force",
+          "account-takeover"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "message": "Block {{ event.body.source_ip }} at the edge and reset the password of {{ event.body.user }}?"
+      },
+      {
+        "id": "block",
+        "type": "action",
+        "action": "cloudflare.block_ip",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "input": {
+          "ip": "{{ event.body.source_ip }}",
+          "note": "santo brute-force-login"
+        }
+      },
+      {
+        "id": "reset",
+        "type": "http",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/reset_password"
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "spray then success",
+      "event": {
+        "user": "ops@example.com",
+        "user_id": "00uOPS",
+        "source_ip": "198.51.100.200",
+        "failures": 140,
+        "window_minutes": 10,
+        "succeeded_after": true
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "noisy": "skipped",
+          "breached": "succeeded",
+          "approve": "succeeded",
+          "block": "succeeded",
+          "reset": "succeeded"
+        },
+        "http": [
+          "POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules",
+          "POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "spray, nothing got in",
+      "event": {
+        "user": "ops@example.com",
+        "user_id": "00uOPS",
+        "source_ip": "198.51.100.201",
+        "failures": 60,
+        "window_minutes": 10,
+        "succeeded_after": false
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "noisy": "succeeded",
+          "breached": "skipped",
+          "approve": "skipped",
+          "block": "skipped",
+          "reset": "skipped"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a few typos",
+      "event": {
+        "user": "ana@example.com",
+        "user_id": "00uANA",
+        "source_ip": "198.51.100.202",
+        "failures": 3,
+        "window_minutes": 10,
+        "succeeded_after": true
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "noisy": "skipped",
+          "breached": "skipped",
+          "approve": "skipped",
+          "block": "skipped",
+          "reset": "skipped"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "cloudflare"
+  ]
+}

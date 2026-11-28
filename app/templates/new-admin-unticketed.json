@@ -1,0 +1,145 @@
+{
+  "id": "new-admin-unticketed",
+  "title": "Admin role granted without a change ticket",
+  "category": "identity",
+  "summary": "Your identity provider reports an admin role assignment. The change system is asked whether an approved change references the user; if none exists a high case opens and a human approves removing the role.",
+  "tags": [
+    "idp",
+    "admin",
+    "change-management",
+    "approval"
+  ],
+  "attack": [
+    "T1098"
+  ],
+  "secrets": [
+    "CHANGES_URL",
+    "IDP_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'no change ticket' fixture: the change lookup returns zero results, so a case opens.",
+    "Approve the removal: one call to your identity provider.",
+    "Send the 'approved change exists' fixture: the lookup finds CHG-1042 and nothing else happens.",
+    "Note the lookup is ordinary enrichment data, not AI output, so no extra approval is required to act on it."
+  ],
+  "workflow": {
+    "id": "new-admin-unticketed",
+    "name": "Admin role granted without a change ticket",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.eventType == 'user.role.granted' && endswith(lower(event.body.role), 'admin')"
+    },
+    "steps": [
+      {
+        "id": "change",
+        "type": "http",
+        "url": "{{ secrets.CHANGES_URL }}/api/changes?state=approved&mentions={{ urlencode(event.body.target_id) }}"
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "len(steps.change.output.body.result) == 0",
+        "title": "{{ event.body.role }} granted to {{ event.body.target }} by {{ event.body.actor }} with no approved change",
+        "severity": "high",
+        "tags": [
+          "identity",
+          "admin",
+          "unticketed"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "len(steps.change.output.body.result) == 0",
+        "message": "Remove {{ event.body.role }} from {{ event.body.target }}? No approved change mentions them. Granted by {{ event.body.actor }}."
+      },
+      {
+        "id": "remove",
+        "type": "http",
+        "when": "len(steps.change.output.body.result) == 0",
+        "method": "DELETE",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.target_id) }}/roles/{{ urlencode(event.body.role_id) }}"
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "no change ticket",
+      "event": {
+        "eventType": "user.role.granted",
+        "role": "Super Admin",
+        "role_id": "r-super",
+        "target": "temp@example.com",
+        "target_id": "00uTMP",
+        "actor": "it-helpdesk@example.com"
+      },
+      "mocks": [
+        {
+          "url_contains": "changes-url",
+          "body": {
+            "result": []
+          }
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "change": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "remove": "succeeded"
+        },
+        "http": [
+          "GET changes-url.example.test/api/changes",
+          "DELETE idp-admin-url.example.test/users/00uTMP/roles/r-super"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "approved change exists",
+      "event": {
+        "eventType": "user.role.granted",
+        "role": "Org Admin",
+        "role_id": "r-org",
+        "target": "new-lead@example.com",
+        "target_id": "00uLEAD",
+        "actor": "cto@example.com"
+      },
+      "mocks": [
+        {
+          "url_contains": "changes-url",
+          "body": {
+            "result": [
+              {
+                "number": "CHG-1042",
+                "state": "approved"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "change": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "remove": "skipped"
+        },
+        "http": [
+          "GET changes-url.example.test/api/changes"
+        ],
+        "cases": []
+      }
+    }
+  ]
+}

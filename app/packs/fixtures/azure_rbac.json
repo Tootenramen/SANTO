@@ -1,0 +1,8 @@
+{
+  "pack": "azure_rbac",
+  "cases": [
+    { "action": "get_assignment", "input": { "subscription_id": "00000000-0000-0000-0000-000000000001", "assignment_name": "11111111-2222-3333-4444-555555555555" }, "response": { "body": { "properties": { "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635", "principalId": "p-1" } } }, "expect": { "method": "GET", "url": "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleAssignments/11111111-2222-3333-4444-555555555555?api-version=2022-04-01", "headers": { "authorization": "Bearer fake-arm_token-0123456789" }, "output": { "role_definition_id": "/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635", "principal_id": "p-1" } } },
+    { "action": "delete_assignment", "input": { "subscription_id": "00000000-0000-0000-0000-000000000001", "assignment_name": "11111111-2222-3333-4444-555555555555" }, "expect": { "method": "DELETE", "url": "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleAssignments/11111111-2222-3333-4444-555555555555?api-version=2022-04-01", "output": { "status": 200 } } },
+    { "action": "delete_assignment", "input": { "subscription_id": "00000000-0000-0000-0000-000000000001/resourceGroups/x", "assignment_name": "11111111-2222-3333-4444-555555555555" }, "expect_error": "input_invalid" }
+  ]
+}

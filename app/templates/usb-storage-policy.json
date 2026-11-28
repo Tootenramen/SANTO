@@ -1,0 +1,112 @@
+{
+  "id": "usb-storage-policy",
+  "title": "Unapproved USB storage connected",
+  "category": "endpoint",
+  "summary": "Your endpoint agent reports a removable storage device. Devices not on the approved list open a low case and the user gets a friendly policy reminder; approved encrypted drives are logged. Nothing is blocked automatically.",
+  "tags": [
+    "usb",
+    "device-control",
+    "awareness",
+    "education"
+  ],
+  "attack": [
+    "T1052.001"
+  ],
+  "secrets": [
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'unknown thumb drive' fixture: a low case and a reminder to the user.",
+    "Send the 'approved encrypted drive' fixture: one log line.",
+    "Discuss: some workflows exist to educate, not to block. The reminder links your policy page.",
+    "Add a third branch that pages security when the device class is 'mass_storage' on a server."
+  ],
+  "workflow": {
+    "id": "usb-storage-policy",
+    "name": "Unapproved USB storage connected",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.device_class == 'mass_storage'"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "!event.body.approved_device",
+        "title": "Unapproved USB storage on {{ event.body.hostname }} ({{ event.body.vendor }} {{ event.body.serial }})",
+        "severity": "low",
+        "tags": [
+          "usb",
+          "device-control"
+        ]
+      },
+      {
+        "id": "remind",
+        "type": "http",
+        "when": "!event.body.approved_device",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "Hi {{ event.body.user }}, a USB drive that is not on the approved list was connected to {{ event.body.hostname }}. Please use an approved encrypted drive; see the removable media policy."
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "event.body.approved_device",
+        "message": "Approved drive {{ event.body.serial }} on {{ event.body.hostname }}."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "unknown thumb drive",
+      "event": {
+        "device_class": "mass_storage",
+        "hostname": "LT-0090",
+        "user": "ida@example.com",
+        "vendor": "GenericFlash",
+        "serial": "GF-0001",
+        "approved_device": false
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "remind": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": [
+          {
+            "severity": "low"
+          }
+        ]
+      }
+    },
+    {
+      "name": "approved encrypted drive",
+      "event": {
+        "device_class": "mass_storage",
+        "hostname": "LT-0090",
+        "user": "ida@example.com",
+        "vendor": "SecureVault",
+        "serial": "SV-7788",
+        "approved_device": true
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "remind": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

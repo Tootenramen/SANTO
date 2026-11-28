@@ -1,0 +1,53 @@
+{
+  "id": "aws-key-exposed",
+  "title": "AWS access key exposed: deactivate it",
+  "category": "cloud",
+  "summary": "A secret scanner or AWS's own exposed-credential notice reports an IAM access key in a public place. A critical case opens, on-call is paged, and a human approves deactivating the key through the AWS IAM pack (deactivate, not delete, so a wrong call is one click to undo). Keys already inactive are logged.",
+  "tags": ["aws", "iam", "secret-leak", "pagerduty", "approval"],
+  "attack": ["T1552.001", "T1078.004"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["pagerduty", "aws_iam"],
+  "lab": [
+    "Send the 'key pushed to a public repo' fixture: a critical case, a page, then an approval naming the user and key id.",
+    "Approve: the IAM pack sends a SigV4-signed UpdateAccessKey with Status=Inactive.",
+    "Send the 'already inactive' fixture: logged only.",
+    "Discuss: after deactivating, what do you check in CloudTrail for that key id?"
+  ],
+  "workflow": {
+    "id": "aws-key-exposed",
+    "name": "AWS access key exposed: deactivate it",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.access_key_id) && exists(event.body.user_name)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "live": "{{ event.body.key_status != 'Inactive' }}" } },
+      { "id": "kase", "type": "case", "when": "vars.live", "title": "AWS key {{ event.body.access_key_id }} of {{ event.body.user_name }} exposed at {{ event.body.where }}", "severity": "critical", "tags": ["cloud", "secret-leak"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.live", "input": { "summary": "Exposed AWS key {{ event.body.access_key_id }} ({{ event.body.user_name }})", "source": "{{ event.body.account }}", "severity": "critical", "dedup_key": "aws-key-{{ event.body.access_key_id }}" } },
+      { "id": "approve", "type": "approval", "when": "vars.live", "message": "Deactivate access key {{ event.body.access_key_id }} of IAM user {{ event.body.user_name }} in account {{ event.body.account }}? Exposed at {{ event.body.where }}." },
+      { "id": "deactivate", "type": "action", "action": "aws_iam.deactivate_access_key", "when": "vars.live", "input": { "user_name": "{{ event.body.user_name }}", "access_key_id": "{{ event.body.access_key_id }}" } },
+      { "id": "note", "type": "log", "when": "!vars.live", "message": "Key {{ event.body.access_key_id }} was already inactive." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "key pushed to a public repo",
+      "event": { "access_key_id": "AKIAIOSFODNN7EXAMPLE", "user_name": "ci-deployer", "account": "111122223333", "where": "github.com/example/demo commit 1a2b3c", "key_status": "Active" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "deactivate": "succeeded", "note": "skipped" },
+        "http": ["POST events.pagerduty.com/v2/enqueue", "POST iam.amazonaws.com/"],
+        "cases": [{ "severity": "critical" }]
+      }
+    },
+    {
+      "name": "already inactive",
+      "event": { "access_key_id": "AKIAI44QH8DHBEXAMPLE", "user_name": "old-bot", "account": "111122223333", "where": "pastebin mirror", "key_status": "Inactive" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "deactivate": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

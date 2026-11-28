@@ -1,0 +1,8 @@
+{
+  "pack": "cloudflare",
+  "cases": [
+    { "action": "block_ip", "input": { "ip": "198.51.100.200", "note": "santo brute-force-login" }, "response": { "body": { "success": true, "result": { "id": "92f17202ed8bd63d69a66b86a49a8f6b" } } }, "expect": { "method": "POST", "url": "/client/v4/accounts/your-account-id/firewall/access_rules/rules", "headers": { "authorization": "Bearer fake-cf_api_token-0123456789" }, "body": { "mode": "block", "configuration": { "target": "ip", "value": "198.51.100.200" }, "notes": "santo brute-force-login" }, "output": { "rule_id": "92f17202ed8bd63d69a66b86a49a8f6b", "success": true } } },
+    { "action": "delete_rule", "input": { "rule_id": "92f17202ed8bd63d69a66b86a49a8f6b" }, "response": { "body": { "success": true } }, "expect": { "method": "DELETE", "url": "/client/v4/accounts/your-account-id/firewall/access_rules/rules/92f17202ed8bd63d69a66b86a49a8f6b", "output": { "success": true } } },
+    { "action": "block_ip", "input": { "ip": "198.51.100.0/24", "note": "x" }, "expect_error": "input_invalid" }
+  ]
+}

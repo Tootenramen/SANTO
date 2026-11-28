@@ -1,0 +1,135 @@
+{
+  "id": "jira",
+  "name": "Jira Cloud",
+  "version": "1.0.0",
+  "vendor": "Atlassian",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://developer.atlassian.com/cloud/jira/platform/rest/v2/api-group-issues/",
+  "description": "Create issues and add comments in Jira Cloud. Authenticates with basic auth: store base64(email:api_token) as JIRA_BASIC_B64.",
+  "secrets": [
+    "JIRA_BASIC_B64"
+  ],
+  "egress_hosts": [
+    "*.atlassian.net"
+  ],
+  "config": {
+    "base_url": "https://your-domain.atlassian.net"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_issue": {
+      "title": "Create an issue",
+      "description": "POST /rest/api/2/issue with a plain-text description.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project",
+          "summary"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000
+          },
+          "issue_type": {
+            "type": "string",
+            "enum": [
+              "Task",
+              "Bug",
+              "Incident",
+              "Story"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/rest/api/2/issue",
+        "headers": {
+          "authorization": "Basic {{ secrets.JIRA_BASIC_B64 }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "fields": {
+            "project": {
+              "key": "{{ input.project }}"
+            },
+            "summary": "{{ input.summary }}",
+            "description": "{{ default(input.description, '') }}",
+            "issuetype": {
+              "name": "{{ default(input.issue_type, 'Task') }}"
+            }
+          }
+        }
+      },
+      "output": {
+        "key": "{{ response.body.key }}",
+        "id": "{{ response.body.id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    },
+    "add_comment": {
+      "title": "Comment on an issue",
+      "description": "POST /rest/api/2/issue/{key}/comment.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "body"
+        ],
+        "properties": {
+          "issue": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 32
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/rest/api/2/issue/{{ input.issue }}/comment",
+        "headers": {
+          "authorization": "Basic {{ secrets.JIRA_BASIC_B64 }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "body": "{{ input.body }}"
+        }
+      },
+      "output": {
+        "id": "{{ response.body.id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

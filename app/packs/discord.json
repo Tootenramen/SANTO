@@ -1,0 +1,69 @@
+{
+  "id": "discord",
+  "name": "Discord (webhook)",
+  "version": "1.0.0",
+  "vendor": "Discord",
+  "category": "chat",
+  "verified": false,
+  "docs_url": "https://discord.com/developers/docs/resources/webhook#execute-webhook",
+  "description": "Send a message to a Discord channel through an incoming webhook. The webhook id and token are sealed as secrets; mentions are disabled.",
+  "secrets": [
+    "DISCORD_WEBHOOK_ID",
+    "DISCORD_WEBHOOK_TOKEN"
+  ],
+  "egress_hosts": [
+    "discord.com"
+  ],
+  "actions": {
+    "send_message": {
+      "title": "Send a message",
+      "description": "Execute Webhook with plain content; mentions are disabled so alert text cannot ping everyone.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/webhooks/{{ secrets.DISCORD_WEBHOOK_ID }}/{{ secrets.DISCORD_WEBHOOK_TOKEN }}",
+        "body": {
+          "content": "{{ input.content }}",
+          "username": "{{ default(input.username, 'SANTO') }}",
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      },
+      "ungated_reason": "Notifies your own workspace; informs, changes nothing."
+    }
+  },
+  "config": {
+    "base_url": "https://discord.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  }
+}

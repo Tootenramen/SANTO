@@ -1,0 +1,31 @@
+{
+  "id": "azure_rbac",
+  "name": "Azure role assignments (ARM)",
+  "version": "1.0.0",
+  "vendor": "Microsoft",
+  "category": "cloud",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/rest/api/authorization/role-assignments/delete",
+  "description": "Read and delete Azure RBAC role assignments at subscription scope through Azure Resource Manager. Takes a pre-issued ARM bearer token (ARM_TOKEN). Deleting an assignment requires an approval.",
+  "secrets": ["ARM_TOKEN"],
+  "egress_hosts": ["management.azure.com"],
+  "config": { "base_url": "https://management.azure.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "get_assignment": {
+      "title": "Get a role assignment",
+      "description": "GET /subscriptions/{sub}/providers/Microsoft.Authorization/roleAssignments/{name}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["subscription_id", "assignment_name"], "properties": { "subscription_id": { "type": "string", "format": "hostname", "minLength": 36, "maxLength": 36 }, "assignment_name": { "type": "string", "format": "hostname", "minLength": 36, "maxLength": 36 } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/subscriptions/{{ input.subscription_id }}/providers/Microsoft.Authorization/roleAssignments/{{ input.assignment_name }}?api-version=2022-04-01", "headers": { "authorization": "Bearer {{ secrets.ARM_TOKEN }}" } },
+      "output": { "role_definition_id": "{{ response.body.properties.roleDefinitionId }}", "principal_id": "{{ response.body.properties.principalId }}" }
+    },
+    "delete_assignment": {
+      "title": "Delete a role assignment",
+      "description": "DELETE the same resource.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["subscription_id", "assignment_name"], "properties": { "subscription_id": { "type": "string", "format": "hostname", "minLength": 36, "maxLength": 36 }, "assignment_name": { "type": "string", "format": "hostname", "minLength": 36, "maxLength": 36 } } },
+      "http": { "method": "DELETE", "url": "{{ config.base_url }}/subscriptions/{{ input.subscription_id }}/providers/Microsoft.Authorization/roleAssignments/{{ input.assignment_name }}?api-version=2022-04-01", "headers": { "authorization": "Bearer {{ secrets.ARM_TOKEN }}" } },
+      "output": { "status": "{{ response.status }}" }
+    }
+  }
+}

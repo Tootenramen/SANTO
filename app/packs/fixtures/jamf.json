@@ -1,0 +1,87 @@
+{
+  "pack": "jamf",
+  "cases": [
+    {
+      "action": "get_computer",
+      "input": {
+        "computer_id": "117"
+      },
+      "response": {
+        "body": {
+          "general": {
+            "name": "MBP-ANA",
+            "managementId": "a1b2c3d4-0000-4000-8000-00000000abcd",
+            "lastContactTime": "2026-10-27T08:00:00Z"
+          }
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/v1/computers-inventory/117?section=GENERAL",
+        "headers": {
+          "authorization": "Bearer tok-jamf"
+        },
+        "output": {
+          "name": "MBP-ANA",
+          "management_id": "a1b2c3d4-0000-4000-8000-00000000abcd",
+          "last_contact": "2026-10-27T08:00:00Z"
+        }
+      }
+    },
+    {
+      "action": "lock_computer",
+      "input": {
+        "management_id": "a1b2c3d4-0000-4000-8000-00000000abcd",
+        "pin": "482913",
+        "message": "Locked by security. Call the help desk."
+      },
+      "response": {
+        "status": 201,
+        "body": [
+          {
+            "id": "cmd-1"
+          }
+        ]
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/v2/mdm/commands",
+        "body": {
+          "clientData": [
+            {
+              "managementId": "a1b2c3d4-0000-4000-8000-00000000abcd"
+            }
+          ],
+          "commandData": {
+            "commandType": "DEVICE_LOCK",
+            "pin": "482913",
+            "message": "Locked by security. Call the help desk."
+          }
+        },
+        "output": {
+          "status": 201,
+          "commands": [
+            {
+              "id": "cmd-1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_computer",
+      "input": {
+        "computer_id": "../../api/v1/users"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "lock_computer",
+      "input": {
+        "management_id": "a1b2c3d4-0000-4000-8000-00000000abcd",
+        "pin": "12"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

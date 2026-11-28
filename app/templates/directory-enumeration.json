@@ -1,0 +1,48 @@
+{
+  "id": "directory-enumeration",
+  "title": "Burst of directory enumeration from one host",
+  "category": "identity",
+  "summary": "Directory logs show one account querying hundreds of users, groups or admin memberships in minutes, the reconnaissance that precedes privilege escalation (BloodHound-style collection). For accounts that are not approved scanners, a high case opens and a human approves containing the querying host through CrowdStrike. Approved scanner accounts are logged.",
+  "tags": ["discovery", "active-directory", "crowdstrike", "approval"],
+  "attack": ["T1087.002", "T1069.002"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["crowdstrike"],
+  "lab": [
+    "Send the 'thousands of LDAP queries from a laptop' fixture: a high case and an approval to contain the laptop.",
+    "Approve: the host is network-contained; the account is left for the investigator to decide (it may be a stolen session on a real user).",
+    "Send the 'nightly inventory scanner' fixture: accounts named svc-scan* are expected to enumerate, so it is logged.",
+    "Change the threshold (500 objects) in the trigger to match your directory's normal noise.",
+    "The CrowdStrike pack: Built from public docs. Not tested against CrowdStrike. A 202 reply only means the request was accepted. Send the 'crowdstrike lists an error in its reply' fixture and see the second case."
+  ],
+  "workflow": {
+    "id": "directory-enumeration",
+    "name": "Burst of directory enumeration from one host",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.account) && num(event.body.objects_queried) >= 500" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "scanner": "{{ startswith(lower(event.body.account), 'svc-scan') }}" } },
+      { "id": "kase", "type": "case", "when": "!vars.scanner", "title": "{{ event.body.account }} enumerated {{ event.body.objects_queried }} directory objects from {{ event.body.hostname }}", "severity": "high", "tags": ["identity", "discovery"] },
+      { "id": "approve", "type": "approval", "when": "!vars.scanner", "message": "Network-contain {{ event.body.hostname }}? Account {{ event.body.account }} queried {{ event.body.objects_queried }} directory objects (including {{ event.body.privileged_groups_queried }} privileged groups) in {{ event.body.window_minutes }} minutes." },
+      { "id": "contain", "type": "action", "action": "crowdstrike.contain_host", "when": "!vars.scanner", "input": { "device_ids": ["{{ event.body.device_id }}"] } },
+      {"id":"unaccepted","type":"case","when":"exists(steps.contain.output) && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)","title":"{{ event.body.hostname }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.","severity":"high","tags":["endpoint","containment-failed"]},
+      { "id": "note", "type": "log", "when": "vars.scanner", "message": "Scanner account {{ event.body.account }} enumerated {{ event.body.objects_queried }} objects." }
+    ]
+  },
+  "fixtures": [
+    {"name":"thousands of LDAP queries from a laptop","event":{"account":"r.silva","hostname":"LT-SALES-42","device_id":"9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a49","objects_queried":4812,"privileged_groups_queried":37,"window_minutes":6},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","note":"skipped","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}],"errors":[]}}]},
+    {"name":"nightly inventory scanner","event":{"account":"svc-scan-inventory","hostname":"SRV-MGMT-01","device_id":"1a2b3c4d5e6f708192a3b4c5d6e7f809","objects_queried":22000,"privileged_groups_queried":120,"window_minutes":30},"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"skipped","approve":"skipped","contain":"skipped","note":"succeeded","unaccepted":"skipped"},"http":[],"cases":[]}},
+    {
+      "name": "analyst denies containment",
+      "event": { "account": "k.osei", "hostname": "LT-IT-03", "device_id": "abcdefabcdefabcdefabcdefabcdef12", "objects_queried": 900, "privileged_groups_queried": 4, "window_minutes": 10 },
+      "decisions": ["rejected"],
+      "expect": {
+        "status": "rejected",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "rejected" },
+        "http": [],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {"name":"crowdstrike lists an error in its reply","event":{"account":"r.silva","hostname":"LT-SALES-42","device_id":"9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a49","objects_queried":4812,"privileged_groups_queried":37,"window_minutes":6},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","note":"skipped","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"account":"r.silva","hostname":"LT-SALES-42","device_id":"9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a49","objects_queried":4812,"privileged_groups_queried":37,"window_minutes":6},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","note":"skipped","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+  ]
+}

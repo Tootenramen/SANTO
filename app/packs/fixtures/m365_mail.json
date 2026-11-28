@@ -1,0 +1,72 @@
+{
+  "pack": "m365_mail",
+  "cases": [
+    {
+      "action": "get_message",
+      "input": {
+        "user": "dana@example.com",
+        "message_id": "AAMk-abc="
+      },
+      "response": {
+        "body": {
+          "subject": "Invoice",
+          "from": {
+            "emailAddress": {
+              "address": "evil@bad.example"
+            }
+          },
+          "receivedDateTime": "2026-11-22T09:00:00Z"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v1.0/users/dana%40example.com/messages/AAMk-abc%3D?$select=subject,from,receivedDateTime",
+        "headers": {
+          "authorization": "Bearer tok-m365_mail"
+        },
+        "output": {
+          "subject": "Invoice",
+          "from": "evil@bad.example",
+          "received": "2026-11-22T09:00:00Z"
+        }
+      }
+    },
+    {
+      "action": "get_message",
+      "input": {
+        "user": "not-an-email",
+        "message_id": "x"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "move_to_junk",
+      "input": {
+        "user": "dana@example.com",
+        "message_id": "AAMk-abc="
+      },
+      "response": {
+        "body": {
+          "id": "AAMk-new"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/users/dana%40example.com/messages/AAMk-abc%3D/move",
+        "body": {
+          "destinationId": "junkemail"
+        },
+        "output": {
+          "id": "AAMk-new"
+        }
+      }
+    },
+    {
+      "action": "move_to_junk",
+      "input": {
+        "user": "dana@example.com"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

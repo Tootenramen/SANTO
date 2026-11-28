@@ -1,0 +1,105 @@
+{
+  "id": "urlscan",
+  "name": "urlscan.io",
+  "version": "1.0.0",
+  "vendor": "urlscan GmbH",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://urlscan.io/docs/api/",
+  "description": "Submit a URL to the urlscan.io sandbox (private visibility by default) and fetch the verdicts of a finished scan.",
+  "secrets": [
+    "URLSCAN_API_KEY"
+  ],
+  "egress_hosts": [
+    "urlscan.io"
+  ],
+  "config": {
+    "base_url": "https://urlscan.io"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "submit": {
+      "title": "Submit a URL",
+      "description": "POST /api/v1/scan/. Public visibility is not offered: a public scan publishes the URL.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2000
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "unlisted"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v1/scan/",
+        "headers": {
+          "api-key": "{{ secrets.URLSCAN_API_KEY }}"
+        },
+        "body": {
+          "url": "{{ input.url }}",
+          "visibility": "{{ default(input.visibility, 'private') }}"
+        }
+      },
+      "output": {
+        "uuid": "{{ response.body.uuid }}",
+        "result": "{{ response.body.result }}"
+      },
+      "ungated_reason": "Private or unlisted sandbox scan of a URL already in your data; read-style enrichment."
+    },
+    "result": {
+      "title": "Get scan verdicts",
+      "description": "GET /api/v1/result/{uuid}/ (404 until the scan finishes).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uuid"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 36,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/v1/result/{{ input.uuid }}/",
+        "headers": {
+          "api-key": "{{ secrets.URLSCAN_API_KEY }}"
+        }
+      },
+      "output": {
+        "malicious": "{{ response.body.verdicts.overall.malicious }}",
+        "score": "{{ response.body.verdicts.overall.score }}"
+      }
+    }
+  }
+}

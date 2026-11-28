@@ -1,0 +1,50 @@
+{
+  "id": "sast-finding-to-engineering",
+  "title": "High-severity code finding: file it where engineers work and say so in chat",
+  "category": "devsecops",
+  "summary": "A static-analysis scan reports a finding. High and critical ones become a Linear issue for the owning team and a Discord message in the engineering channel; the rest are only logged, so engineers keep trusting the channel. Filing an internal issue is reversible, so nothing waits for approval.",
+  "tags": ["sast", "linear", "discord", "devsecops"],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["linear", "discord"],
+  "lab": [
+    "Send the 'sql injection in orders' fixture: a Linear issue and a Discord message appear.",
+    "Send the 'informational finding' fixture: logged only.",
+    "Ask: why no approval step here when other templates have one? (Everything this workflow does is internal and undoable; approvals are for actions that reach people or systems you cannot take back.)"
+  ],
+  "workflow": {
+    "id": "sast-finding-to-engineering",
+    "name": "High-severity code finding: file it where engineers work and say so in chat",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.rule_id) && exists(event.body.severity)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "urgent": "{{ lower(event.body.severity) == 'high' || lower(event.body.severity) == 'critical' }}" } },
+      { "id": "issue", "type": "action", "action": "linear.create_issue", "when": "vars.urgent", "input": { "team_id": "{{ event.body.team_id }}", "title": "{{ event.body.rule_id }} in {{ event.body.file }}", "description": "{{ event.body.severity }} finding on line {{ event.body.line }} of {{ event.body.file }} in {{ event.body.repo }}.", "priority": 2 } },
+      { "id": "tell", "type": "action", "action": "discord.send_message", "when": "vars.urgent", "input": { "content": "{{ event.body.severity }} code finding {{ event.body.rule_id }} in {{ event.body.repo }}: {{ event.body.file }}:{{ event.body.line }}" } },
+      { "id": "note", "type": "log", "when": "!vars.urgent", "message": "{{ event.body.severity }} finding {{ event.body.rule_id }} in {{ event.body.repo }} logged." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "sql injection in orders",
+      "event": { "rule_id": "sql-injection", "severity": "high", "repo": "shop-api", "file": "orders/search.ts", "line": 88, "team_id": "team-checkout" },
+      "mocks": [{ "url_contains": "/graphql", "status": 200, "body": { "data": { "issueCreate": { "success": true, "issue": { "id": "iss1" } } } } }],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "issue": "succeeded", "tell": "succeeded", "note": "skipped" },
+        "http": ["POST api.linear.app/graphql", "POST discord.com/api/webhooks/fake-discord_webhook_id-0123456789/fake-discord_webhook_token-0123456789"],
+        "cases": []
+      }
+    },
+    {
+      "name": "informational finding",
+      "event": { "rule_id": "todo-comment", "severity": "info", "repo": "shop-api", "file": "orders/search.ts", "line": 3, "team_id": "team-checkout" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "issue": "skipped", "tell": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

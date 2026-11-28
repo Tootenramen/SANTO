@@ -1,0 +1,19 @@
+{
+  "_comment": "Example: a Python service. Running the service or the integration suite is a 'launch'; unit tests, linters and packaging are not.",
+  "name": "python-service",
+  "launch_pct": 3,
+  "gated_scripts": ["otto_verify", "otto_integration", "run_service"],
+  "gated_patterns": [
+    "(?<![\\w-])uvicorn(?![\\w-])",
+    "(?<![\\w-])gunicorn(?![\\w-])",
+    "(?<![\\w-])flask\\s+run(?![\\w-])",
+    "(?<![\\w-])pytest\\s+[^|;&]*tests/integration"
+  ],
+  "glob_prefixes": ["otto_", "run_"],
+  "build_tools": ["pip", "pip3", "uv", "poetry", "hatch", "build", "setup.py"],
+  "build_neutral": {"tools": [], "flags": []},
+  "watch_processes": ["python*", "uvicorn*"],
+  "watch_build_regex": "pip install|poetry|uv sync|hatch",
+  "watch_label": "service",
+  "paused_message": "work in these paths is on hold"
+}

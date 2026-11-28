@@ -1,0 +1,138 @@
+{
+  "id": "public-storage-bucket",
+  "title": "Storage bucket made public",
+  "category": "cloud",
+  "summary": "A cloud configuration event shows a storage bucket's access changed to public. Unless the bucket is tagged as an intended public website, a high case opens and a human approves re-enabling the public-access block.",
+  "tags": [
+    "aws",
+    "s3",
+    "misconfiguration",
+    "approval"
+  ],
+  "attack": [
+    "T1530"
+  ],
+  "secrets": [
+    "CLOUD_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'reports bucket made public' fixture.",
+    "Approve: one call re-enables the public-access block on that bucket.",
+    "Send the 'static website bucket' fixture: it carries the 'public-website' tag, so it is logged only.",
+    "Discuss: an allow-tag keeps intended exceptions explicit and reviewable."
+  ],
+  "workflow": {
+    "id": "public-storage-bucket",
+    "name": "Storage bucket made public",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.bucket) && exists(event.body.acl)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "exposed": "{{ startswith(event.body.acl, 'public') && !(event.body.tags contains 'public-website') }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.exposed",
+        "title": "Bucket {{ event.body.bucket }} set to {{ event.body.acl }} by {{ event.body.actor }}",
+        "severity": "high",
+        "tags": [
+          "cloud",
+          "storage",
+          "exposure"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.exposed",
+        "message": "Re-enable the public-access block on {{ event.body.bucket }} (account {{ event.body.account }})?"
+      },
+      {
+        "id": "lock",
+        "type": "http",
+        "when": "vars.exposed",
+        "method": "PUT",
+        "url": "{{ secrets.CLOUD_ADMIN_URL }}/storage/{{ urlencode(event.body.bucket) }}/public-access-block",
+        "body": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.exposed",
+        "message": "{{ event.body.bucket }} access is {{ event.body.acl }}; within policy."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "reports bucket made public",
+      "event": {
+        "bucket": "acme-finance-reports",
+        "acl": "public-read",
+        "actor": "arn:aws:iam::111122223333:user/temp-dev",
+        "account": "111122223333",
+        "tags": [
+          "finance"
+        ]
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "lock": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "PUT cloud-admin-url.example.test/storage/acme-finance-reports/public-access-block"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "static website bucket",
+      "event": {
+        "bucket": "acme-www",
+        "acl": "public-read",
+        "actor": "arn:aws:iam::111122223333:role/site-deploy",
+        "account": "111122223333",
+        "tags": [
+          "public-website"
+        ]
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "lock": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

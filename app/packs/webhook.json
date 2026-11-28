@@ -1,0 +1,71 @@
+{
+  "id": "webhook",
+  "name": "Generic JSON webhook",
+  "version": "1.0.0",
+  "vendor": "Any",
+  "category": "generic",
+  "verified": false,
+  "docs_url": "https://www.rfc-editor.org/rfc/rfc9110#name-post",
+  "description": "POST a JSON document to any endpoint you own. Set base_url to the full URL and add its host to egress_hosts when you configure the pack; the bearer token is sealed as a secret.",
+  "secrets": [
+    "WEBHOOK_BEARER"
+  ],
+  "egress_hosts": [
+    "hooks.example.com"
+  ],
+  "actions": {
+    "post_json": {
+      "title": "POST JSON",
+      "description": "Sends {event_type, data} with a bearer token.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_type",
+          "data"
+        ],
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.WEBHOOK_BEARER }}"
+        },
+        "body": {
+          "event_type": "{{ input.event_type }}",
+          "data": "{{ input.data }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      },
+      "ungated_reason": "Posts to an endpoint you own and configured yourself."
+    }
+  },
+  "config": {
+    "base_url": "https://hooks.example.com/santo"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  }
+}

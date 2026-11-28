@@ -1,0 +1,192 @@
+{
+  "id": "critical-alert-sms-escalation",
+  "title": "Critical alert from a hostile source: enrich it, then text on-call after approval",
+  "category": "intake",
+  "summary": "A critical alert names a source IP. CrowdSec CTI says what it knows about that address; a critical case opens with the reputation in the title, and a human approves sending an SMS to the on-call number through Twilio. Texting a person at night is an action, so it waits for a yes. If CrowdSec has no data or is down, the alert still escalates with \"no CrowdSec data\", and the case and the approval say whether the lookup failed (a 404, an address CrowdSec does not know, is not a failure).",
+  "tags": [
+    "crowdsec",
+    "twilio",
+    "sms",
+    "on-call",
+    "approval"
+  ],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "crowdsec",
+    "twilio"
+  ],
+  "lab": [
+    "Send the 'malicious source' fixture: CrowdSec is queried, a critical case opens, then an approval.",
+    "Approve: one SMS is sent to the on-call number.",
+    "Send the 'warning severity' fixture: below critical, logged only.",
+    "Ask: why not text automatically on every critical? (On-call that is woken by false alarms stops answering the real one.)"
+  ],
+  "workflow": {
+    "id": "critical-alert-sms-escalation",
+    "name": "Critical alert from a hostile source: enrich it, then text on-call after approval",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.src_ip) && exists(event.body.severity)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "critical": "{{ lower(event.body.severity) == 'critical' }}"
+        }
+      },
+      {
+        "id": "intel",
+        "type": "action",
+        "action": "crowdsec.smoke",
+        "when": "vars.critical",
+        "input": {
+          "ip": "{{ event.body.src_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.critical",
+        "title": "{{ event.body.title }} from {{ event.body.src_ip }} (CrowdSec: {{ default(steps.intel.output.reputation, \"no CrowdSec data\") }}; lookup failed: {{ !exists(steps.intel.output.reputation) && steps.intel.output.status != 404 }})",
+        "severity": "critical",
+        "tags": [
+          "intake",
+          "on-call"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.critical",
+        "message": "Text on-call {{ event.body.oncall_phone }} about '{{ event.body.title }}'? Source {{ event.body.src_ip }}, CrowdSec reputation {{ default(steps.intel.output.reputation, \"no CrowdSec data\") }}. CrowdSec lookup failed: {{ !exists(steps.intel.output.reputation) && steps.intel.output.status != 404 }}."
+      },
+      {
+        "id": "sms",
+        "type": "action",
+        "action": "twilio.send_sms",
+        "when": "vars.critical",
+        "input": {
+          "to": "{{ event.body.oncall_phone }}",
+          "body": "CRITICAL: {{ event.body.title }} from {{ event.body.src_ip }}. Case {{ steps.kase.output.case_id }}."
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.critical",
+        "message": "{{ event.body.severity }} alert '{{ event.body.title }}' is below critical; not escalated by SMS."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "malicious source",
+      "event": {
+        "title": "Webshell upload to payroll portal",
+        "severity": "critical",
+        "src_ip": "203.0.113.45",
+        "oncall_phone": "+15555550123"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "/v2/smoke/",
+          "status": 200,
+          "body": {
+            "reputation": "malicious",
+            "background_noise_score": 3,
+            "behaviors": []
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "intel": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "sms": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET cti.api.crowdsec.net/v2/smoke/203.0.113.45",
+          "POST api.twilio.com/2010-04-01/Accounts/ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Messages.json"
+        ],
+        "cases": [
+          {
+            "severity": "critical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "warning severity",
+      "event": {
+        "title": "Odd login hour",
+        "severity": "warning",
+        "src_ip": "198.51.100.14",
+        "oncall_phone": "+15555550123"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "intel": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "sms": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    },
+    {
+      "name": "crowdsec has no data",
+      "event": {
+        "title": "Webshell upload to payroll portal",
+        "severity": "critical",
+        "src_ip": "203.0.113.46",
+        "oncall_phone": "+15555550123"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "/v2/smoke/",
+          "status": 404,
+          "body": {}
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "intel": "failed",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "sms": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET cti.api.crowdsec.net/v2/smoke/203.0.113.46",
+          "POST api.twilio.com/2010-04-01/Accounts/ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Messages.json"
+        ],
+        "cases": [
+          {
+            "severity": "critical"
+          }
+        ]
+      }
+    }
+  ]
+}

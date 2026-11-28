@@ -1,0 +1,125 @@
+{
+  "id": "certificate-expiry",
+  "title": "TLS certificate about to expire",
+  "category": "it-ops",
+  "summary": "A certificate monitor reports days until expiry. Fourteen days or fewer files a ticket for the owner; three days or fewer also pages on-call. Anything further out is logged and left alone.",
+  "tags": [
+    "tls",
+    "certificates",
+    "ticket",
+    "pagerduty",
+    "deterministic"
+  ],
+  "attack": [],
+  "secrets": [
+    "TICKETS_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the '2 days left' fixture: a ticket and a page.",
+    "Send the '10 days left' fixture: only a ticket.",
+    "Send the '60 days left' fixture: a log line only.",
+    "Note the page uses a dedup key per domain, so a daily monitor does not page twice for the same certificate."
+  ],
+  "workflow": {
+    "id": "certificate-expiry",
+    "name": "TLS certificate about to expire",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.domain) && exists(event.body.days_left)"
+    },
+    "steps": [
+      {
+        "id": "ticket",
+        "type": "http",
+        "when": "event.body.days_left <= 14",
+        "method": "POST",
+        "url": "{{ secrets.TICKETS_URL }}/api/tickets",
+        "body": {
+          "title": "Renew TLS certificate for {{ event.body.domain }} ({{ event.body.days_left }} days left)",
+          "queue": "{{ default(event.body.owner_queue, 'platform') }}"
+        }
+      },
+      {
+        "id": "page",
+        "type": "action",
+        "action": "pagerduty.trigger",
+        "when": "event.body.days_left <= 3",
+        "input": {
+          "summary": "TLS certificate for {{ event.body.domain }} expires in {{ event.body.days_left }} days",
+          "source": "{{ event.body.domain }}",
+          "severity": "error",
+          "dedup_key": "cert-{{ event.body.domain }}"
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "event.body.days_left > 14",
+        "message": "{{ event.body.domain }}: {{ event.body.days_left }} days left, nothing to do."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "2 days left",
+      "event": {
+        "domain": "shop.example.com",
+        "days_left": 2,
+        "owner_queue": "web"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ticket": "succeeded",
+          "page": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST tickets-url.example.test/api/tickets",
+          "POST events.pagerduty.com/v2/enqueue"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "10 days left",
+      "event": {
+        "domain": "api.example.com",
+        "days_left": 10
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ticket": "succeeded",
+          "page": "skipped",
+          "note": "skipped"
+        },
+        "http": [
+          "POST tickets-url.example.test/api/tickets"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "60 days left",
+      "event": {
+        "domain": "docs.example.com",
+        "days_left": 60
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ticket": "skipped",
+          "page": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "pagerduty"
+  ]
+}

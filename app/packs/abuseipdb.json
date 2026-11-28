@@ -1,0 +1,31 @@
+{
+  "id": "abuseipdb",
+  "name": "AbuseIPDB",
+  "version": "1.0.0",
+  "vendor": "AbuseIPDB",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://docs.abuseipdb.com/",
+  "description": "Check an IP's abuse confidence score, and report an abusive IP to the community. Reporting publishes data outside your organisation, so it requires an approval.",
+  "secrets": ["ABUSEIPDB_KEY"],
+  "egress_hosts": ["api.abuseipdb.com"],
+  "config": { "base_url": "https://api.abuseipdb.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "check": {
+      "title": "Check an IP",
+      "description": "GET /api/v2/check?ipAddress=...&maxAgeInDays=90.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" }, "max_age_days": { "type": "integer", "minimum": 1, "maximum": 365 } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v2/check?ipAddress={{ input.ip }}&maxAgeInDays={{ default(input.max_age_days, 90) }}", "headers": { "key": "{{ secrets.ABUSEIPDB_KEY }}", "accept": "application/json" } },
+      "output": { "score": "{{ response.body.data.abuseConfidenceScore }}", "reports": "{{ response.body.data.totalReports }}", "country": "{{ response.body.data.countryCode }}" }
+    },
+    "report": {
+      "title": "Report an IP",
+      "description": "POST /api/v2/report with category ids and a comment.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip", "categories", "comment"], "properties": { "ip": { "type": "string", "format": "ipv4" }, "categories": { "type": "string", "minLength": 1, "maxLength": 40 }, "comment": { "type": "string", "minLength": 1, "maxLength": 1024 } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/api/v2/report", "headers": { "key": "{{ secrets.ABUSEIPDB_KEY }}", "accept": "application/json" }, "body": { "ip": "{{ input.ip }}", "categories": "{{ input.categories }}", "comment": "{{ input.comment }}" } },
+      "output": { "score": "{{ response.body.data.abuseConfidenceScore }}" }
+    }
+  }
+}

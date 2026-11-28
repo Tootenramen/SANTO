@@ -1,0 +1,53 @@
+{
+  "id": "cloud-audit-disabled",
+  "title": "Cloud audit logging turned off",
+  "category": "cloud",
+  "summary": "A cloud audit event shows a trail being stopped or deleted, which blinds every other detection. Outside sandbox accounts a critical case opens and on-call is paged at once; a human approves turning logging back on.",
+  "tags": ["aws", "cloudtrail", "defense-evasion", "pagerduty", "approval"],
+  "attack": ["T1562.008"],
+  "secrets": ["CLOUD_ADMIN_URL"],
+  "egress_hosts": [],
+  "packs": ["pagerduty"],
+  "lab": [
+    "Send the 'production trail stopped' fixture: a critical case and a page, then an approval.",
+    "Approve: one call restarts logging on that trail.",
+    "Send the 'sandbox trail deleted' fixture: trails named sandbox-* are logged only.",
+    "Ask: why page before asking? (Losing the audit trail is time-critical; paging informs, it does not act.)"
+  ],
+  "workflow": {
+    "id": "cloud-audit-disabled",
+    "name": "Cloud audit logging turned off",
+    "trigger": { "hook": "$HOOK", "when": "event.body.eventName == 'StopLogging' || event.body.eventName == 'DeleteTrail'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "prod": "{{ !startswith(event.body.requestParameters.name, 'sandbox-') }}" } },
+      { "id": "kase", "type": "case", "when": "vars.prod", "title": "{{ event.body.eventName }} on trail {{ event.body.requestParameters.name }} by {{ event.body.userIdentity.arn }}", "severity": "critical", "tags": ["cloud", "audit", "defense-evasion"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.prod", "input": { "summary": "Cloud audit trail {{ event.body.requestParameters.name }}: {{ event.body.eventName }}", "source": "{{ event.body.recipientAccountId }}", "severity": "critical", "dedup_key": "trail-{{ event.body.requestParameters.name }}" } },
+      { "id": "approve", "type": "approval", "when": "vars.prod", "message": "Restart logging on trail {{ event.body.requestParameters.name }} in account {{ event.body.recipientAccountId }}? It was changed by {{ event.body.userIdentity.arn }}." },
+      { "id": "restart", "type": "http", "when": "vars.prod", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/audit/trails/{{ urlencode(event.body.requestParameters.name) }}/start-logging" },
+      { "id": "note", "type": "log", "when": "!vars.prod", "message": "Sandbox trail {{ event.body.requestParameters.name }}: {{ event.body.eventName }}." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "production trail stopped",
+      "event": { "eventName": "StopLogging", "recipientAccountId": "111122223333", "userIdentity": { "arn": "arn:aws:iam::111122223333:user/temp-dev" }, "requestParameters": { "name": "org-trail" } },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "restart": "succeeded", "note": "skipped" },
+        "http": ["POST events.pagerduty.com/v2/enqueue", "POST cloud-admin-url.example.test/audit/trails/org-trail/start-logging"],
+        "cases": [{ "severity": "critical" }]
+      }
+    },
+    {
+      "name": "sandbox trail deleted",
+      "event": { "eventName": "DeleteTrail", "recipientAccountId": "444455556666", "userIdentity": { "arn": "arn:aws:iam::444455556666:user/lab" }, "requestParameters": { "name": "sandbox-lab-7" } },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "restart": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

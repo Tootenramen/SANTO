@@ -1,0 +1,54 @@
+{
+  "id": "exfil-personal-web-storage",
+  "title": "Bulk transfer to personal web storage",
+  "category": "data-protection",
+  "summary": "A web proxy rollup shows a user sending a large volume to a consumer file-sharing or paste service. Over the threshold a medium case opens and the SOC is told; a human approves adding the service to the proxy block list.",
+  "tags": ["exfiltration", "web-proxy", "netskope", "slack", "approval"],
+  "attack": ["T1567"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["netskope", "slack"],
+  "lab": [
+    "Send the 'two gigabytes to a file share' fixture: a medium case and a chat note, then an approval.",
+    "Approve: the domain is appended to the block list and the list is deployed.",
+    "Send the 'small paste' fixture: under the threshold, logged only.",
+    "Ask: why block the service and not the user? (Blocking stops the channel for everyone; the case decides what happens to the person.)"
+  ],
+  "workflow": {
+    "id": "exfil-personal-web-storage",
+    "name": "Bulk transfer to personal web storage",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.bytes_out)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "bulk": "{{ event.body.bytes_out >= 500000000 && lower(event.body.category) == 'personal-storage' }}" } },
+      { "id": "kase", "type": "case", "when": "vars.bulk", "title": "{{ event.body.user }} sent {{ event.body.bytes_out }} bytes to {{ event.body.domain }}", "severity": "medium", "tags": ["data-protection", "exfiltration"] },
+      { "id": "tell", "type": "action", "action": "slack.post_message", "when": "vars.bulk", "input": { "channel": "#soc", "text": "{{ event.body.user }} uploaded {{ event.body.bytes_out }} bytes to {{ event.body.domain }}. Case {{ steps.kase.output.case_id }}." } },
+      { "id": "approve", "type": "approval", "when": "vars.bulk", "message": "Block {{ event.body.domain }} at the web proxy? {{ event.body.user }} sent {{ event.body.bytes_out }} bytes there." },
+      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "vars.bulk", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
+      { "id": "deploy", "type": "action", "action": "netskope.deploy", "when": "vars.bulk", "input": {} },
+      { "id": "note", "type": "log", "when": "!vars.bulk", "message": "{{ event.body.user }} to {{ event.body.domain }}: {{ event.body.bytes_out }} bytes, under the threshold." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "two gigabytes to a file share",
+      "event": { "user": "ana@corp.example", "domain": "files.consumer-share.example", "category": "personal-storage", "bytes_out": 2100000000 },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "note": "skipped" },
+        "http": ["POST slack.com/api/chat.postMessage", "PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append", "POST your-tenant.goskope.com/api/v2/policy/urllist/deploy"],
+        "cases": [{ "severity": "medium" }]
+      }
+    },
+    {
+      "name": "small paste",
+      "event": { "user": "bo@corp.example", "domain": "paste.consumer-share.example", "category": "personal-storage", "bytes_out": 4200 },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "add": "skipped", "deploy": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

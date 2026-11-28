@@ -1,0 +1,343 @@
+{
+  "id": "ioc-enrichment",
+  "title": "IP indicator enrichment and block",
+  "category": "threat-intel",
+  "summary": "An IP indicator arrives from any tool. It is enriched with two reputation services in sequence; if either is confident it is malicious, a case opens with both results and a human approves adding it to the firewall block list. If neither is, but a lookup failed (a bad key, a rate limit, an outage), a low case says the reputation is unknown, so an address nobody checked never passes for a clean one.",
+  "tags": [
+    "virustotal",
+    "abuseipdb",
+    "enrichment",
+    "firewall",
+    "deterministic"
+  ],
+  "attack": [
+    "T1071"
+  ],
+  "secrets": [
+    "FIREWALL_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'known scanner IP' fixture to a new hook.",
+    "Open both enrichment steps: their outputs are the raw API answers (mocked here; label: unverified against the live APIs).",
+    "The decision is an expression over those answers. Approve the block and see the firewall call.",
+    "Send the 'clean IP' fixture: enrichment runs, nothing else does."
+  ],
+  "workflow": {
+    "id": "ioc-enrichment",
+    "name": "IP indicator enrichment and block",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.ip)"
+    },
+    "steps": [
+      {
+        "id": "vt",
+        "type": "action",
+        "action": "virustotal.ip_report",
+        "input": {
+          "ip": "{{ event.body.ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "abuse",
+        "type": "action",
+        "action": "abuseipdb.check",
+        "input": {
+          "ip": "{{ event.body.ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "verdict",
+        "type": "set",
+        "vars": {
+          "malicious": "{{ default(steps.vt.output.malicious, 0) >= 3 || default(steps.abuse.output.score, 0) >= 75 }}",
+          "unchecked": "{{ (!exists(steps.vt.output.malicious) && steps.vt.output.status != 404) || !exists(steps.abuse.output.score) }}"
+        }
+      },
+      {
+        "id": "unknown",
+        "type": "case",
+        "when": "!vars.malicious && vars.unchecked",
+        "title": "IP {{ event.body.ip }}: reputation UNKNOWN, a lookup failed. VirusTotal malicious engines: {{ default(steps.vt.output.malicious, \"unavailable\") }}; AbuseIPDB confidence: {{ default(steps.abuse.output.score, \"unavailable\") }}.",
+        "severity": "low",
+        "tags": ["ioc", "ip", "lookup-failed"]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.malicious",
+        "title": "Malicious IP {{ event.body.ip }} seen by {{ event.body.source }}",
+        "severity": "high",
+        "tags": [
+          "ioc",
+          "ip"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.malicious",
+        "message": "Block {{ event.body.ip }} at the firewall? VirusTotal malicious engines: {{ default(steps.vt.output.malicious, \"unavailable\") }}; AbuseIPDB confidence: {{ default(steps.abuse.output.score, \"unavailable\") }}."
+      },
+      {
+        "id": "block",
+        "type": "http",
+        "when": "vars.malicious",
+        "method": "POST",
+        "url": "{{ secrets.FIREWALL_URL }}/blocklist",
+        "body": {
+          "ip": "{{ event.body.ip }}",
+          "reason": "santo ioc-enrichment"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "known scanner IP",
+      "event": {
+        "ip": "198.51.100.66",
+        "source": "web proxy"
+      },
+      "mocks": [
+        {
+          "url_contains": "virustotal",
+          "body": {
+            "data": {
+              "attributes": {
+                "last_analysis_stats": {
+                  "malicious": 12,
+                  "harmless": 50
+                }
+              }
+            }
+          }
+        },
+        {
+          "url_contains": "abuseipdb",
+          "body": {
+            "data": {
+              "abuseConfidenceScore": 100
+            }
+          }
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vt": "succeeded",
+          "abuse": "succeeded",
+          "verdict": "succeeded",
+          "unknown": "skipped",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "block": "succeeded"
+        },
+        "http": [
+          "GET www.virustotal.com/api/v3/ip_addresses/198.51.100.66",
+          "GET api.abuseipdb.com/api/v2/check",
+          "POST firewall-url.example.test/blocklist"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "clean IP",
+      "event": {
+        "ip": "198.51.100.5",
+        "source": "web proxy"
+      },
+      "mocks": [
+        {
+          "url_contains": "virustotal",
+          "body": {
+            "data": {
+              "attributes": {
+                "last_analysis_stats": {
+                  "malicious": 0,
+                  "harmless": 70
+                }
+              }
+            }
+          }
+        },
+        {
+          "url_contains": "abuseipdb",
+          "body": {
+            "data": {
+              "abuseConfidenceScore": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vt": "succeeded",
+          "abuse": "succeeded",
+          "verdict": "succeeded",
+          "unknown": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [
+          "GET www.virustotal.com/api/v3/ip_addresses/198.51.100.5",
+          "GET api.abuseipdb.com/api/v2/check"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "enrichment down, fail safe",
+      "event": {
+        "ip": "198.51.100.9",
+        "source": "web proxy"
+      },
+      "mocks": [
+        {
+          "url_contains": "virustotal",
+          "status": 503,
+          "body": {
+            "error": "unavailable"
+          }
+        },
+        {
+          "url_contains": "abuseipdb",
+          "status": 503,
+          "body": {
+            "error": "unavailable"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vt": "failed",
+          "abuse": "failed",
+          "verdict": "succeeded",
+          "unknown": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [
+          "GET www.virustotal.com/api/v3/ip_addresses/198.51.100.9",
+          "GET api.abuseipdb.com/api/v2/check"
+        ],
+        "cases": [
+          {
+            "severity": "low"
+          }
+        ]
+      }
+    },
+    {
+      "name": "virustotal has no record",
+      "event": {
+        "ip": "198.51.100.6",
+        "source": "web proxy"
+      },
+      "mocks": [
+        {
+          "url_contains": "virustotal",
+          "body": {
+            "error": {
+              "code": "NotFoundError"
+            }
+          },
+          "status": 404
+        },
+        {
+          "url_contains": "abuseipdb",
+          "body": {
+            "data": {
+              "abuseConfidenceScore": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vt": "failed",
+          "abuse": "succeeded",
+          "verdict": "succeeded",
+          "unknown": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [
+          "GET www.virustotal.com/api/v3/ip_addresses/198.51.100.6",
+          "GET api.abuseipdb.com/api/v2/check"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "abuseipdb rate limited, virustotal clean",
+      "event": {
+        "ip": "198.51.100.7",
+        "source": "web proxy"
+      },
+      "mocks": [
+        {
+          "url_contains": "virustotal",
+          "body": {
+            "data": {
+              "attributes": {
+                "last_analysis_stats": {
+                  "malicious": 0,
+                  "harmless": 70
+                }
+              }
+            }
+          }
+        },
+        {
+          "url_contains": "abuseipdb",
+          "body": {},
+          "status": 429
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "vt": "succeeded",
+          "abuse": "failed",
+          "verdict": "succeeded",
+          "unknown": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [
+          "GET www.virustotal.com/api/v3/ip_addresses/198.51.100.7",
+          "GET api.abuseipdb.com/api/v2/check"
+        ],
+        "cases": [
+          {
+            "severity": "low"
+          }
+        ]
+      }
+    },
+    {"name":"virustotal reply has no data","event":{"ip":"198.51.100.5","source":"web proxy"},"mocks":[{"url_contains":"virustotal","body":{},"status":200},{"url_contains":"abuseipdb","body":{"data":{"abuseConfidenceScore":0}}}],"expect":{"status":"succeeded","steps":{"vt":"succeeded","abuse":"succeeded","verdict":"succeeded","unknown":"succeeded","kase":"skipped","approve":"skipped","block":"skipped"},"http":["GET www.virustotal.com/api/v3/ip_addresses/198.51.100.5","GET api.abuseipdb.com/api/v2/check"],"cases":[{"severity":"low"}]}},
+    {"name":"abuseipdb reply has no data","event":{"ip":"198.51.100.5","source":"web proxy"},"mocks":[{"url_contains":"virustotal","body":{"data":{"attributes":{"last_analysis_stats":{"malicious":0,"harmless":70}}}}},{"url_contains":"abuseipdb","body":{},"status":200}],"expect":{"status":"succeeded","steps":{"vt":"succeeded","abuse":"succeeded","verdict":"succeeded","unknown":"succeeded","kase":"skipped","approve":"skipped","block":"skipped"},"http":["GET www.virustotal.com/api/v3/ip_addresses/198.51.100.5","GET api.abuseipdb.com/api/v2/check"],"cases":[{"severity":"low"}]}}
+  ],
+  "packs": [
+    "abuseipdb",
+    "virustotal"
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "id": "thehive",
+  "name": "TheHive",
+  "version": "1.0.0",
+  "vendor": "StrangeBee",
+  "category": "case-management",
+  "verified": false,
+  "docs_url": "https://docs.strangebee.com/thehive/api-docs/",
+  "description": "Raise alerts and add case comments in a TheHive 5 instance, for teams that run case management there. Self-hosted: set base_url and egress_hosts to your instance.",
+  "secrets": [
+    "THEHIVE_API_KEY"
+  ],
+  "egress_hosts": [
+    "thehive.example.com"
+  ],
+  "config": {
+    "base_url": "https://thehive.example.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_alert": {
+      "title": "Create an alert",
+      "description": "POST /api/v1/alert. sourceRef deduplicates (TheHive refuses a second alert with the same type+source+sourceRef).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "description",
+          "source_ref",
+          "severity"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "severity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v1/alert",
+        "headers": {
+          "authorization": "Bearer {{ secrets.THEHIVE_API_KEY }}"
+        },
+        "body": {
+          "type": "santo",
+          "source": "santo",
+          "sourceRef": "{{ input.source_ref }}",
+          "title": "{{ input.title }}",
+          "description": "{{ input.description }}",
+          "severity": "{{ input.severity }}",
+          "tags": "{{ input.tags }}"
+        }
+      },
+      "output": {
+        "id": "{{ response.body._id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    },
+    "comment_case": {
+      "title": "Comment on a case",
+      "description": "POST /api/v1/case/{id}/comment.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "message"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 64
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v1/case/{{ input.case_id }}/comment",
+        "headers": {
+          "authorization": "Bearer {{ secrets.THEHIVE_API_KEY }}"
+        },
+        "body": {
+          "message": "{{ input.message }}"
+        }
+      },
+      "output": {
+        "id": "{{ response.body._id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

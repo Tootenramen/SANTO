@@ -1,0 +1,127 @@
+{
+  "id": "dlp-large-upload",
+  "title": "Large upload to an unsanctioned destination",
+  "category": "data-protection",
+  "summary": "Your DLP or proxy reports an upload. Uploads over 1 GB to a destination outside the sanctioned list open a high case and a human decides whether to suspend the user's external sharing; sanctioned destinations are only logged.",
+  "tags": [
+    "dlp",
+    "proxy",
+    "data-loss",
+    "approval"
+  ],
+  "attack": [
+    "T1567.002"
+  ],
+  "secrets": [
+    "WORKSPACE_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'personal cloud drive, 4 GB' fixture: a high case and an approval naming the user, size and destination.",
+    "Approve and see one call that suspends external sharing.",
+    "Send the 'corporate storage' fixture: sanctioned, logged only.",
+    "Edit the sanctioned list inside the 'when' expression to add your own storage domain."
+  ],
+  "workflow": {
+    "id": "dlp-large-upload",
+    "name": "Large upload to an unsanctioned destination",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.bytes) && exists(event.body.destination)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "risky": "{{ event.body.bytes > 1000000000 && !(endswith(event.body.destination, '.corp.example') || event.body.destination == 'storage.example.com') }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.risky",
+        "title": "{{ event.body.user }} uploaded {{ event.body.bytes }} bytes to {{ event.body.destination }}",
+        "severity": "high",
+        "tags": [
+          "dlp",
+          "upload"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.risky",
+        "message": "Suspend external sharing for {{ event.body.user }} while this upload to {{ event.body.destination }} is investigated?"
+      },
+      {
+        "id": "suspend",
+        "type": "http",
+        "when": "vars.risky",
+        "method": "POST",
+        "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sharing/suspend"
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.risky",
+        "message": "Upload by {{ event.body.user }} to {{ event.body.destination }} is within policy."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "personal cloud drive, 4 GB",
+      "event": {
+        "user": "max@example.com",
+        "user_id": "00uMAX",
+        "bytes": 4200000000,
+        "destination": "drive.personal-cloud.test",
+        "files": 812
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST workspace-admin-url.example.test/users/00uMAX/sharing/suspend"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "corporate storage",
+      "event": {
+        "user": "max@example.com",
+        "user_id": "00uMAX",
+        "bytes": 9000000000,
+        "destination": "backup.corp.example",
+        "files": 20
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "suspend": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

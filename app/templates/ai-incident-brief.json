@@ -1,0 +1,130 @@
+{
+  "id": "ai-incident-brief",
+  "title": "AI incident brief, posted after a human reads it",
+  "category": "intake",
+  "summary": "Shows the taint rule working for you: AI drafts a brief of an incident (untrusted, pseudonymized), a human reads the draft inside the approval, and only then is the AI text posted to the incident channel. Without that approval the post is refused by the engine.",
+  "tags": [
+    "ai",
+    "taint",
+    "approval",
+    "education",
+    "communications"
+  ],
+  "attack": [],
+  "secrets": [
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'incident opened' fixture. The AI step's output carries untrusted: true.",
+    "The approval message shows the AI draft. Approve it: the brief is posted.",
+    "Reject it instead: nothing is posted, the run ends 'rejected'.",
+    "Delete the approval step and save: the post step now fails with tainted_input_requires_approval. AI text never leaves without a human.",
+    "Send the 'minor incident' fixture: briefs are only drafted for sev1 and sev2."
+  ],
+  "workflow": {
+    "id": "ai-incident-brief",
+    "name": "AI incident brief, posted after a human reads it",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.incident_id)"
+    },
+    "steps": [
+      {
+        "id": "draft",
+        "type": "ai",
+        "when": "lower(event.body.level) == 'sev1' || lower(event.body.level) == 'sev2'",
+        "instruction": "Draft a three-sentence brief of this incident for the incident channel: what happened, impact, next update time. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body }}",
+        "expect_keys": [
+          "summary"
+        ]
+      },
+      {
+        "id": "review",
+        "type": "approval",
+        "when": "lower(event.body.level) == 'sev1' || lower(event.body.level) == 'sev2'",
+        "message": "Post this AI-drafted brief to the incident channel? DRAFT (untrusted): {{ steps.draft.output.json.summary }}"
+      },
+      {
+        "id": "post",
+        "type": "http",
+        "when": "lower(event.body.level) == 'sev1' || lower(event.body.level) == 'sev2'",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "[{{ event.body.incident_id }}] {{ steps.draft.output.json.summary }}"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "incident opened, brief approved",
+      "event": {
+        "incident_id": "INC-77",
+        "level": "sev1",
+        "title": "Checkout errors for EU customers",
+        "impact": "about 20% of EU checkouts failing",
+        "next_update": "30 minutes"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "draft": "succeeded",
+          "review": "succeeded",
+          "post": "succeeded"
+        },
+        "http": [
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "incident opened, brief rejected",
+      "event": {
+        "incident_id": "INC-78",
+        "level": "sev2",
+        "title": "Slow search",
+        "impact": "search latency doubled",
+        "next_update": "60 minutes"
+      },
+      "decisions": [
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "draft": "succeeded",
+          "review": "rejected"
+        },
+        "http": [],
+        "cases": []
+      }
+    },
+    {
+      "name": "minor incident",
+      "event": {
+        "incident_id": "INC-79",
+        "level": "sev4",
+        "title": "Typo on status page",
+        "impact": "none",
+        "next_update": "none"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "draft": "skipped",
+          "review": "skipped",
+          "post": "skipped"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,375 @@
+{
+  "updated": "2026-10-11",
+  "legend": {
+    "verified": "exercised with real data or an automated test; evidence named",
+    "implemented": "built and wired, not yet proven end to end",
+    "blocked": "cannot be done or proven without something outside the app",
+    "deferred": "intentionally not done yet"
+  },
+  "items": [
+    {
+      "id": "0.1",
+      "section": "§0 Known facts",
+      "text": "Verify the project root, git, authority docs, locks, evidence folder, logs, Claude Code files and runtimes",
+      "status": "verified",
+      "evidence": "Inspection at start-up of a real project: git history, locks, evidence folder, Claude Code transcripts, Node 24, Python 3.13, git."
+    },
+    {
+      "id": "0.2",
+      "section": "§0 Known facts",
+      "text": "Frozen archives never read; docs/archive labelled archive",
+      "status": "verified",
+      "evidence": "Evidence adapter skips configured frozen archives; excerpt endpoint refuses them; archive docs indexed with [ARCHIVE] and shown with an archive badge."
+    },
+    {
+      "id": "3.1",
+      "section": "§3 Architecture",
+      "text": "Data dir outside the project and outside OneDrive: %LOCALAPPDATA%\\OttoMissionControl\\<project>",
+      "status": "verified",
+      "evidence": "server/config.ts DATA_DIR (override OTTO_MC_DATA_DIR); the database and config.json live there, never in the project."
+    },
+    {
+      "id": "3.2",
+      "section": "§3 Architecture",
+      "text": "TypeScript, React (Vite), Tailwind, Radix, SQLite WAL + FTS5, zod, migrations, typed APIs, lockfile",
+      "status": "verified",
+      "evidence": "node:sqlite (no native build), migrations v1→v2 applied with automatic backup copy; tsc server + web clean; package-lock.json committed."
+    },
+    {
+      "id": "3.3",
+      "section": "§3 Architecture",
+      "text": "localhost only; one command to start; clean shutdown; sleep recovery",
+      "status": "verified",
+      "evidence": "Binds 127.0.0.1:4719; npm start; POST /api/system/shutdown checkpoints the DB; timer-drift resume reconcile."
+    },
+    {
+      "id": "3.4",
+      "section": "§3 Architecture",
+      "text": "Optional Windows autostart",
+      "status": "implemented",
+      "evidence": "scripts/install-autostart.ps1 (per-user task, start.ps1 restart loop). Not installed: persistent configuration is the DIRECTOR's call."
+    },
+    {
+      "id": "3.5",
+      "section": "§3 Architecture",
+      "text": "Remote/phone access only as explicit opt-in with auth + TLS",
+      "status": "deferred",
+      "evidence": "Not built; the service refuses non-local Host headers. Phone push (ntfy, generic text) is the only outbound channel and is off."
+    },
+    {
+      "id": "4.1",
+      "section": "§4 Source of truth",
+      "text": "BACKLOG.md is the board; app-only fields marked and stored separately with history + undo",
+      "status": "verified",
+      "evidence": "Board API derives cards from backlog_items; card_meta/card_history with undo; UI badges 'app-only move'."
+    },
+    {
+      "id": "4.2",
+      "section": "§4 Source of truth",
+      "text": "Write-back: diff, approval, otto_lock.sh checkout/checkin, commit only that path, commit hash recorded; refuse when held or dirty",
+      "status": "verified",
+      "evidence": "test/adapters.test.ts 'BACKLOG write-back' against a real git repo with the real otto_lock.sh: committed only BACKLOG.md, left staged work alone, refused when another agent held it and when the file had uncommitted edits. Not run against the live game repo (no write requested)."
+    },
+    {
+      "id": "4.3",
+      "section": "§4 Source of truth",
+      "text": "Never mark done from a file change or commit",
+      "status": "verified",
+      "evidence": "Done column only from [x] in BACKLOG.md; an app-only move to Done shows a warning that the file still says [ ]."
+    },
+    {
+      "id": "5.1",
+      "section": "§5 Ingestion",
+      "text": "Git: commits, numstat, proof lines, diffs, LFS as binaries, working tree, worktrees, dirty tree attention",
+      "status": "verified",
+      "evidence": "36 commits ingested; tree dirty (5 LFS binaries + 1 untracked source file) surfaced in Overview and briefing; LFS diff returns pointer, never text."
+    },
+    {
+      "id": "5.2",
+      "section": "§5 Ingestion",
+      "text": "Project files: watched scope, exclusions (.gitignore, vendor packs), metadata-only binaries, debounce, retries, restart reconcile, no duplicates",
+      "status": "verified",
+      "evidence": "Live: docs/MISSION_CONTROL_VERIFY_SCRATCH.md created/modified/reverted/deleted → exactly 4 events, visible 0.9–1.3 s after each write, file removed afterwards. Test: restart re-ingests nothing; vendor-pack path ignored; .env metadata only."
+    },
+    {
+      "id": "5.3",
+      "section": "§5 Ingestion",
+      "text": "Claude Code: transcripts (verified format), memory with history, live sessions, tool calls, files, commands, errors, tokens where present; redaction; metadata-only mode",
+      "status": "verified",
+      "evidence": "43 transcripts (29 relevant), 12 memory files; test proves usage counted once per API message, thinking never read, curl/API-key secrets absent from DB bytes."
+    },
+    {
+      "id": "5.4",
+      "section": "§5 Ingestion",
+      "text": "Claude Code hooks as a gated opt-in (fast, non-blocking, fail-open)",
+      "status": "implemented",
+      "evidence": "hooks.install plan shows settings.json diff; scripts/claude-hook.mjs 2 s cap, always exit 0, secret-authenticated. Not installed (edits Claude settings; DIRECTOR approval needed)."
+    },
+    {
+      "id": "5.5",
+      "section": "§5 Ingestion",
+      "text": "Lock activity first-class; >90 min stale",
+      "status": "verified",
+      "evidence": "Live: real Tools/otto_lock.sh take/release of 'mc-verify' visible in ~20 ms; 5 real stale checkouts (otto-agent, 103 min) flagged; test with a 2 h-old claim."
+    },
+    {
+      "id": "5.6",
+      "section": "§5 Ingestion",
+      "text": "Engine log tail, crash reports, build-log parsing and an MCP probe: removed in the universal edition (OTTO is engine-neutral)",
+      "status": "deferred",
+      "evidence": "Removed 2026-10-11 on purpose: nothing engine-specific ships. The watched-application source (5.10) keeps process awareness; a project that wants a log tail adds its own source."
+    },
+    {
+      "id": "5.7",
+      "section": "§5 Ingestion",
+      "text": "MCP current level / PIE state with a live editor: removed with 5.6",
+      "status": "deferred",
+      "evidence": "Removed 2026-10-11 with the engine integration."
+    },
+    {
+      "id": "5.8",
+      "section": "§5 Ingestion",
+      "text": "Optional engine telemetry plugin: not part of the universal edition",
+      "status": "deferred",
+      "evidence": "Designed in docs/INTEGRATIONS.md for the original project; not carried over."
+    },
+    {
+      "id": "5.9",
+      "section": "§5 Ingestion",
+      "text": "System health: free space per drive against the stop line, evidence drive mounted",
+      "status": "verified",
+      "evidence": "statfs per configured drive; disk-low events fire at the configured stop line. GPU sampling was engine-gated and was removed."
+    },
+    {
+      "id": "5.10",
+      "section": "§5 Ingestion",
+      "text": "Human entries: quick capture Ctrl+J with kinds incl. playtest build ref and REFERENCE tag",
+      "status": "verified",
+      "evidence": "QuickCapture + POST /api/journal; test: journal entry searchable; revisions on edit/hide/restore."
+    },
+    {
+      "id": "5.11",
+      "section": "§5 Ingestion",
+      "text": "Backfill history from day one with coverage per day",
+      "status": "verified",
+      "evidence": "Full git history, every committed BACKLOG.md version (77 backlog events), all Z: nightlies/reports, all transcripts/logs; Settings → Sources coverage heatmap with gap hatching."
+    },
+    {
+      "id": "5.12",
+      "section": "§5 Ingestion",
+      "text": "Watched application: processes named by watch_processes / watch_build_regex in Tools/otto_profile.json, with lock and lane awareness",
+      "status": "implemented",
+      "evidence": "server/sources/app.ts; type-checked and wired into actions, lanes and the loop view. Exercised in tests only with nothing watched."
+    },
+    {
+      "id": "6.1",
+      "section": "§6 Evidence",
+      "text": "Normalized event with provenance, confidence, redaction, content hash, source refs; links store method",
+      "status": "verified",
+      "evidence": "docs/DATA_MODEL.md; link methods hash_in_backlog/hash_in_report/path_in_message/backlog_diff in use."
+    },
+    {
+      "id": "6.2",
+      "section": "§6 Evidence",
+      "text": "Timezone display with UTC on hover",
+      "status": "verified",
+      "evidence": "dayRange and localDate tested against a named IANA zone; every time shows UTC on hover."
+    },
+    {
+      "id": "6.3",
+      "section": "§6 Evidence",
+      "text": "Flag suspect evidence (47×904 captures)",
+      "status": "verified",
+      "evidence": "10 real lookdev stills (47×904 / 47×879) flagged; Overview attention item; briefing warns; test on generated PNG headers."
+    },
+    {
+      "id": "7.1",
+      "section": "§7 Views",
+      "text": "Overview, Live Activity, Board, Decisions, Journal, Git, Verification, Agents, Roadmap, Bible & Knowledge, Artifacts, Search, Settings, Requirements, Morning report",
+      "status": "verified",
+      "evidence": "All views render; the home board and every nav view were opened in a browser against a fixture project (2026-10-11). Earlier per-view screenshots predate the universal edition and are not shipped."
+    },
+    {
+      "id": "7.2",
+      "section": "§7 Views",
+      "text": "Decisions inbox: open [DIRECTOR] + latest REPORT.md numbered decisions with recommendation and ASK FIRST tags",
+      "status": "verified",
+      "evidence": "13 waiting: 12 from nightly/2026-09-12_1601/REPORT.md (e.g. #1 ladder, #11 not yet · money+publishing) + M3 airport district."
+    },
+    {
+      "id": "7.3",
+      "section": "§7 Views",
+      "text": "Kanban drag-and-drop with keyboard alternative, saved filters, custom columns",
+      "status": "implemented",
+      "evidence": "dnd-kit pointer + keyboard sensors and a per-card 'Move to' select; not yet walked with a keyboard-only session."
+    },
+    {
+      "id": "7.4",
+      "section": "§7 Views",
+      "text": "Per-commit visuals only from real captures; before/after only for true pairs",
+      "status": "implemented",
+      "evidence": "Commit detail shows stills from nightlies at that tree or evidence folders named in the message; slider only for the same capture slot + resolution in consecutive nightlies."
+    },
+    {
+      "id": "8.1",
+      "section": "§8 JARVIS",
+      "text": "Grounded answers with citations; FACT/HYPOTHESIS/RECOMMENDATION; gaps; untrusted data; no provider = graceful",
+      "status": "verified",
+      "evidence": "Computed digest with evidence ids by default; uncited model facts demoted; system prompt treats evidence as data."
+    },
+    {
+      "id": "8.2",
+      "section": "§8 JARVIS",
+      "text": "Local Claude Code CLI as zero-new-cost provider (verified supported), preview, budgets",
+      "status": "verified",
+      "evidence": "claude 2.1.268 -p --output-format json --tools \"\" --no-session-persistence --max-budget-usd --json-schema returned structured {ok:true} for USD 0.006. Provider left at 'none' by default."
+    },
+    {
+      "id": "8.3",
+      "section": "§8 JARVIS",
+      "text": "Spoken briefing with a voice-reactive orb; Anger Translator style",
+      "status": "verified",
+      "evidence": "12 cited sentences from real data; Piper (alan/joe) + WinRT voices; orb state 'speaking' with measured output volume; pre-rendered, 'Brief me' responds in 54 ms."
+    },
+    {
+      "id": "9.1",
+      "section": "§9 Notifications",
+      "text": "Opt-in desktop/phone notifications with quiet hours, digest, generic text",
+      "status": "implemented",
+      "evidence": "Notifier + Windows toast + ntfy; test covers quiet hours and no notifications for backfill. Desktop toast not fired (notifications are off by default)."
+    },
+    {
+      "id": "10.1",
+      "section": "§10 Actions",
+      "text": "Allow-listed gated actions with exact command, lock checks, typed confirmation, audit log, cancellation; never shell/force-push/reset/delete/publish/spend",
+      "status": "verified",
+      "evidence": "Test: unknown kind 'shell.exec' refused; wrong confirmation refused; blocked plans cannot be approved. Harness actions (verify, verify_quick, soak) are planned and checked but not executed by the app's own tests; editor start/stop actions were removed."
+    },
+    {
+      "id": "11.1",
+      "section": "§11 Design",
+      "text": "Premium dark-default UI, light/system, density, skins, Lucide icons, motion with reduced-motion, Luro-style charts, cinematic captures",
+      "status": "verified",
+      "evidence": "Design tokens with validated chart violet; JARVIS HUD + BBS skins; Lumina viewer on real stills; reduced-motion honoured (see VERIFICATION.md)."
+    },
+    {
+      "id": "12.1",
+      "section": "§12 Accessibility",
+      "text": "WCAG 2.2 AA: keyboard, focus, contrast, labels, dialogs, drag alternatives, status not by colour alone",
+      "status": "verified",
+      "evidence": "axe-core WCAG 2.2 AA scan of 16 views × dark/light: 0 violations after fixes; keyboard walk 40/40 with visible focus; reduced motion honoured; docs/screenshots/summary.json. Automated checks only — no screen-reader session."
+    },
+    {
+      "id": "13.1",
+      "section": "§13 Security",
+      "text": "Host/Origin/CSRF, path + junction guard, redaction, safe rendering, CSP",
+      "status": "verified",
+      "evidence": "Tests: DNS-rebinding Host 421, cross-site 403, junction escape refused, seeded secrets absent from DB bytes; live POST without CSRF → 403; CSP blocked the axe injection until the harness bypassed it."
+    },
+    {
+      "id": "13.2",
+      "section": "§13 Security",
+      "text": "App deletes only its own data with confirmation; explains effects",
+      "status": "verified",
+      "evidence": "Settings → Privacy purge actions require 'DELETE APP DATA'; effects text; journal delete hides + keeps revisions."
+    },
+    {
+      "id": "14.1",
+      "section": "§14 Reliability",
+      "text": "Backup + tested restore",
+      "status": "verified",
+      "evidence": "Test 'backup + tested restore recovers journal rows and attachments'; migration backup mission-control.sqlite.pre-v2.bak created on the real DB."
+    },
+    {
+      "id": "14.2",
+      "section": "§14 Reliability",
+      "text": "Large history (1M events) responsive",
+      "status": "verified",
+      "evidence": "docs/perf-1m.json: newest page 0.6 ms, filter by source 0.6 ms, page 500k deep 0.5 ms, day range 13 ms, FTS 34 ms, facets 117 ms; 145 MB RSS."
+    },
+    {
+      "id": "14.3",
+      "section": "§14 Reliability",
+      "text": "Budgets: backend RAM < 400 MB; UI interactive < 2 s; file event visible < 2 s",
+      "status": "verified",
+      "evidence": "RSS 100–112 MB with full history; file events visible in 0.9–1.3 s; UI interactive times in docs/screenshots/summary.json."
+    },
+    {
+      "id": "14.4",
+      "section": "§14 Reliability",
+      "text": "Budget: idle CPU < 1%",
+      "status": "implemented",
+      "evidence": "NOT MET: 2.0% of one core over 120 s (Get-Process CPU time, 103 MB), down from 2.4–3.9% after profiling (spawn/watch costs cut). Measured while a Claude session wrote its transcript continuously. See VERIFICATION.md."
+    },
+    {
+      "id": "14.5",
+      "section": "§14 Reliability",
+      "text": "No measurable slowdown of the project's build or verification command (off vs on)",
+      "status": "blocked",
+      "evidence": "Needs a real build lane. Mitigations in place: below-normal priority, --no-optional-locks, shared-read file access, no binaries read."
+    },
+    {
+      "id": "15.1",
+      "section": "§15 Demo",
+      "text": "Demo mode: synthetic, labelled, separate DB, one-click reset",
+      "status": "implemented",
+      "evidence": "demo.sqlite with [DEMO] records and a banner; reset in Settings. Not screenshotted."
+    },
+    {
+      "id": "16.1",
+      "section": "§16 Universal edition",
+      "text": "Engine-neutral: no engine-specific source, route, view, fixture or test remains",
+      "status": "verified",
+      "evidence": "2026-10-11: type-check 0 errors, 43 server tests pass; a search of server/ and web/ for engine and game terms finds only the original schema migrations, which create the engine-health tables and version 4 then drops them."
+    },
+    {
+      "id": "16.2",
+      "section": "§16 Universal edition",
+      "text": "Home page is the factory board: lanes from the registry, four tiles, feed grouped by lane, waiting, trouble, proof; lands light",
+      "status": "verified",
+      "evidence": "Rendered in a browser against a fixture project built from a real supervisor digest; no console errors; the previous overview sections remain below it."
+    },
+    {
+      "id": "16.3",
+      "section": "§16 Universal edition",
+      "text": "Verification view (replaces the engine health view): verdict trend, suite check counts per suite, runs and harness runs, disks",
+      "status": "implemented",
+      "evidence": "Type-checked and built; harness kinds are discovered from <kind>/<stamp>/RESULT.md. Not yet exercised with a large real history."
+    },
+    {
+      "id": "16.4",
+      "section": "§16 Universal edition",
+      "text": "Report parsing is suite-based: '<suite> SELFTEST PASS | N checks' lines and 'SUITES GREEN - p / t suites'",
+      "status": "verified",
+      "evidence": "test/parsers.test.ts asserts exact counts on the green and red fixtures."
+    },
+    {
+      "id": "17.1",
+      "section": "§17 Verification",
+      "text": "BACKLOG.md parser exact counts from the real file",
+      "status": "verified",
+      "evidence": "6 milestones, 4 bands, 47 items, 23 ticked, 24 open, 1 open [DIRECTOR], 6 answered; independent regex agrees."
+    },
+    {
+      "id": "17.2",
+      "section": "§17 Verification",
+      "text": "A new commit appears with correct metadata, numstat, diff and LFS binaries",
+      "status": "verified",
+      "evidence": "Write-back test commit ingested; real history shows LFS files as binary pointers."
+    },
+    {
+      "id": "17.3",
+      "section": "§17 Verification",
+      "text": "Playwright screenshots of every view, light and dark",
+      "status": "verified",
+      "evidence": "scripts/screenshots.ts with the installed Edge: 32 screenshots (16 views × 2 themes) + mobile, 0 console errors, interactive 0.60–1.08 s; docs/screenshots."
+    },
+    {
+      "id": "18.1",
+      "section": "§18 Deliverables",
+      "text": "README, architecture, data model, integrations with limitations, operations, verification, config example, requirements checklist",
+      "status": "verified",
+      "evidence": "README.md, docs/*.md, config.example.json, REQUIREMENTS.md, this file."
+    }
+  ]
+}

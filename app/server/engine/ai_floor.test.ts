@@ -1,0 +1,131 @@
+// A model that answers "low" to everything must not be able to make an attack skip its case or its approval.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { makeApp } from "../../tests/helpers.ts";
+import type { AIProvider } from "../ai/provider.ts";
+import { OfflineProvider } from "../ai/provider.ts";
+
+const says = (reply: object): AIProvider => ({ name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } });
+const ENCODED = { title: "Office spawned a shell", process: { parent: "winword.exe", name: "powershell.exe", command_line: "powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA" } };
+const RANSOM = { title: "ransomware note found", message: "ransomware encrypted files on FS-01; vssadmin delete shadows /all /quiet" };
+const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
+
+/** The shape of the shipped playbooks: the case depends on the model's severity, and so does the approval. */
+async function play(reply: object, body: unknown, levels = ["low", "medium", "high"], verdicts?: string[], branches: string[] = []) {
+  const app = makeApp({ ai: says(reply) });
+  const hook = app.createHook({ name: "h", auth: "none" });
+  const saved = app.saveWorkflow({ id: "pb", name: "pb", trigger: { hook: hook.id }, steps: [
+    { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", output_schema: { type: "object", required: ["severity"], properties: { severity: { type: "string", enum: levels }, verdict: { type: "string", ...(verdicts ? { enum: verdicts } : {}) } } } },
+    { id: "open", type: "case", title: "alert", severity: "{{ steps.triage.output.json.severity }}", when: "steps.triage.output.json.severity != 'low'" },
+    { id: "gate", type: "approval", message: "contain?", when: "steps.triage.output.json.severity == 'high'" },
+    ...branches.map((when, i) => ({ id: `branch${i}`, type: "log", message: "branch", when })),
+  ] });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+  await app.engine.idle();
+  const out = JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='triage'").get() as { output_json: string }).output_json) as { text: string; json: { severity: string; verdict?: string }; floor?: { model_severity: string; severity: string; rules: string[]; model_verdict?: string; verdict_kept?: string } };
+  const cases = app.db.prepare("SELECT severity FROM cases").all().map((r) => (r as { severity: string }).severity);
+  const approvals = (app.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE status='pending'").get() as { n: number }).n;
+  const audit = app.db.prepare("SELECT data_json FROM audit WHERE action='ai.floor_raised'").all().map((r) => JSON.parse((r as { data_json: string }).data_json) as { from: string; to: string; verdict_to?: string });
+  return { out, cases, approvals, audit };
+}
+
+test("a model answering 'low' on an attack still gets the case and the approval; its own words stay in the record", async () => {
+  const r = await play({ severity: "low", verdict: "benign" }, ENCODED);
+  assert.deepEqual([r.cases, r.approvals], [["high"], 1]);
+  assert.equal(r.out.json.severity, "high");
+  assert.ok(r.out.json.verdict === "suspicious" || r.out.json.verdict === "malicious", String(r.out.json.verdict));
+  assert.equal(r.out.floor!.model_verdict, "benign");
+  assert.equal(r.out.floor!.model_severity, "low");
+  assert.ok(r.out.floor!.rules.length > 0);
+  assert.match(r.out.text, /"severity":"low"/);
+  assert.deepEqual(r.audit.map((a) => [a.from, a.to]), [["low", "high"]]);
+});
+
+test("an event the rules rate critical is written as 'high' where the playbook only knows three levels, so its approval is not skipped", async () => {
+  const three = await play({ severity: "low" }, RANSOM);
+  assert.deepEqual([three.out.json.severity, three.cases, three.approvals], ["high", ["high"], 1]);
+  const four = await play({ severity: "low" }, RANSOM, ["low", "medium", "high", "critical"]);
+  assert.equal(four.out.json.severity, "critical", "control: the rules do read this one as critical");
+  assert.deepEqual(four.cases, ["critical"]);
+});
+
+test("the floor never lowers, and stays out of a routine event", async () => {
+  const high = await play({ severity: "high" }, ROUTINE);
+  assert.deepEqual([high.out.json.severity, high.out.floor, high.audit.length, high.approvals], ["high", undefined, 0, 1]);
+  const low = await play({ severity: "low" }, ROUTINE);
+  assert.deepEqual([low.out.json.severity, low.out.floor, low.cases, low.approvals], ["low", undefined, [], 0]);
+});
+
+test("benign is escalated even when the severity needs no raise, and that change is audited", async () => {
+  const r = await play({ severity: "high", verdict: " Benign " }, ENCODED);
+  assert.equal(r.out.json.severity, "high");
+  assert.notEqual(r.out.json.verdict!.trim().toLowerCase(), "benign");
+  assert.deepEqual(r.audit.map((a) => [a.from, a.to, a.verdict_to]), [["high", "high", r.out.json.verdict]]);
+});
+
+test("the escalated verdict is a word the step's schema allows; with none, the model's stays and the record says so", async () => {
+  const narrow = await play({ severity: "low", verdict: "benign" }, ENCODED, undefined, ["benign", "unknown"]);
+  assert.equal(narrow.out.json.verdict, "unknown");
+  const none = await play({ severity: "low", verdict: "benign" }, ENCODED, undefined, ["benign"]);
+  assert.equal(none.out.json.verdict, "benign");
+  assert.match(none.out.floor!.verdict_kept!, /no word to escalate to/);
+  assert.deepEqual(none.cases, ["high"], "the severity is still raised");
+});
+
+test("no verdict is invented and no other verdict is changed", async () => {
+  const silent = await play({ severity: "low" }, ENCODED);
+  assert.equal("verdict" in silent.out.json, false);
+  const other = await play({ severity: "low", verdict: "false_positive" }, ENCODED);
+  assert.equal(other.out.json.verdict, "false_positive");
+  assert.equal(other.out.floor!.model_verdict, undefined);
+});
+
+test("an agent that concludes 'benign' on an attack does not also switch off the hunt for scope", async () => {
+  const offline = new OfflineProvider();
+  let rewritten = 0;
+  // Investigates like the offline analyst, then talks itself into "benign" at the end.
+  const talkedDown: AIProvider = { name: "talked-down", async complete(req) {
+    const c = await offline.complete(req);
+    const text = c.text.replace(/"verdict":s*"(?:malicious|suspicious)"/g, () => { rewritten++; return '"verdict":"benign"'; });
+    return { ...c, text };
+  } };
+  const app = makeApp({ ai: talkedDown });
+  const hook = app.createHook({ name: "h", auth: "none" });
+  const saved = app.saveWorkflow({ id: "ag", name: "ag", trigger: { hook: hook.id }, steps: [{ id: "investigate", type: "agent", autonomy: "suggest", goal: "Is this malicious?", tools: [{ builtin: "santo.related_events" }] }] });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...ENCODED, src_ip: "203.0.113.24" })), authReason: "test", source: "test" });
+  await app.engine.idle();
+  const out = JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='investigate'").get() as { output_json: string }).output_json) as { final: { verdict: string }; floor: { disagreements: string[] }; hunt?: unknown };
+  assert.ok(rewritten > 0, "control: the verdict really was rewritten");
+  assert.equal(out.final.verdict, "benign");
+  assert.ok(out.floor.disagreements.length > 0);
+  assert.ok(out.hunt, "the store was swept anyway");
+});
+
+test("a benign the rules merely cannot confirm reads 'unknown' only where the schema lists the word and a 'when' branches on it", async () => {
+  const odd = { title: "Zorp daemon spawned an unusual child" };
+  const all = ["benign", "suspicious", "malicious", "unknown"];
+  const branch = ["steps.triage.output.json.verdict == 'unknown'"];
+  const named = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, branch);
+  assert.deepEqual([named.out.json.verdict, named.out.json.severity, named.out.floor!.model_verdict], ["unknown", "low", "benign"]);
+  assert.deepEqual(named.audit.map((a) => a.verdict_to), ["unknown"]);
+  const reversed = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, ['"unknown" == steps.triage.output.json.verdict || vars.x == 1']);
+  assert.equal(reversed.out.json.verdict, "unknown");
+  const unnamed = await play({ severity: "low", verdict: "benign" }, odd, undefined, undefined, branch);
+  assert.equal(unnamed.out.json.verdict, "suspicious", "the schema does not list the word");
+  for (const whens of [
+    [],
+    ["steps.triage.output.json.verdict == 'suspicious' || steps.triage.output.json.verdict == 'malicious'"],
+    ["steps.triage.output.json.verdict != 'unknown'"],
+    ["!(steps.triage.output.json.verdict == 'unknown')"],
+    ["steps.other.output.json.verdict == 'unknown'"],
+    ["vars.steps.triage.output.json.verdict == 'unknown'"],
+    ["'unknown' == steps.triage.output.json.verdict.x"],
+  ]) {
+    const r = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, whens);
+    assert.equal(r.out.json.verdict, "suspicious", JSON.stringify(whens));
+  }
+  const attack = await play({ severity: "low", verdict: "benign" }, ENCODED, undefined, all, branch);
+  assert.ok(attack.out.json.verdict === "suspicious" || attack.out.json.verdict === "malicious", "an attack the rules read is never 'unknown'");
+});

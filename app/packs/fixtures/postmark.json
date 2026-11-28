@@ -1,0 +1,7 @@
+{
+  "pack": "postmark",
+  "cases": [
+    { "action": "send", "input": { "to": "nia@example.com", "subject": "Thanks for your report", "text": "We received it." }, "response": { "body": { "MessageID": "m-1", "ErrorCode": 0 } }, "expect": { "method": "POST", "url": "/email", "headers": { "x-postmark-server-token": "fake-postmark_server_token-0123456789" }, "body": { "From": "security@example.com", "To": "nia@example.com", "Subject": "Thanks for your report", "TextBody": "We received it.", "MessageStream": "outbound" }, "output": { "message_id": "m-1", "error_code": 0 } } },
+    { "action": "send", "input": { "to": "a@example.com, b@example.com", "subject": "x", "text": "y" }, "expect_error": "input_invalid" }
+  ]
+}

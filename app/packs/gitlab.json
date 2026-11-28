@@ -1,0 +1,81 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "version": "1.0.0",
+  "vendor": "GitLab",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://docs.gitlab.com/api/issues/",
+  "description": "Open issues in a GitLab project (gitlab.com or self-managed: override base_url and egress_hosts) with a project or personal access token.",
+  "secrets": [
+    "GITLAB_TOKEN"
+  ],
+  "egress_hosts": [
+    "gitlab.com"
+  ],
+  "config": {
+    "base_url": "https://gitlab.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_issue": {
+      "title": "Open an issue",
+      "description": "POST /api/v4/projects/{id}/issues using the numeric project id.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project_id",
+          "title"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 100000
+          },
+          "confidential": {
+            "type": "boolean"
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v4/projects/{{ input.project_id }}/issues",
+        "headers": {
+          "private-token": "{{ secrets.GITLAB_TOKEN }}"
+        },
+        "body": {
+          "title": "{{ input.title }}",
+          "description": "{{ default(input.description, '') }}",
+          "confidential": "{{ default(input.confidential, true) }}"
+        }
+      },
+      "output": {
+        "iid": "{{ response.body.iid }}",
+        "url": "{{ response.body.web_url }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

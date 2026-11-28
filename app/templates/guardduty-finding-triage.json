@@ -1,0 +1,203 @@
+{
+  "id": "guardduty-finding-triage",
+  "title": "GuardDuty finding: read the detail, escalate high, archive noise on approval",
+  "category": "cloud",
+  "summary": "An Amazon GuardDuty finding arrives. The workflow reads the full finding with a signed API call. High severity opens a high case; low severity asks a human whether to archive it, and archives only after yes. Nothing is archived by the workflow on its own. If the detail call fails the finding is still triaged from the event.",
+  "tags": [
+    "aws",
+    "guardduty",
+    "triage",
+    "approval"
+  ],
+  "attack": [
+    "T1078.004"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "aws_guardduty"
+  ],
+  "lab": [
+    "Send the 'high severity finding' fixture: the finding detail is read and a high case opens.",
+    "Send the 'low severity finding' fixture: a human is asked whether to archive; approve and the finding is archived.",
+    "Ask: why does archiving need a human when the finding is low severity? (Archiving hides it from every other tool; a wrong call is invisible later.)"
+  ],
+  "workflow": {
+    "id": "guardduty-finding-triage",
+    "name": "GuardDuty finding: read the detail, escalate high, archive noise on approval",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.finding_id) && exists(event.body.detector_id)"
+    },
+    "steps": [
+      {
+        "id": "detail",
+        "type": "action",
+        "action": "aws_guardduty.get_findings",
+        "input": {
+          "detector_id": "{{ event.body.detector_id }}",
+          "finding_ids": [
+            "{{ event.body.finding_id }}"
+          ]
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "high": "{{ event.body.severity >= 7 }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.high",
+        "title": "GuardDuty {{ event.body.type }} (severity {{ event.body.severity }}) in {{ event.body.account }}",
+        "severity": "high",
+        "tags": [
+          "cloud",
+          "aws",
+          "guardduty"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "!vars.high",
+        "message": "Archive GuardDuty finding {{ event.body.finding_id }} ({{ event.body.type }}, severity {{ event.body.severity }})? Finding detail lookup failed: {{ !exists(steps.detail.output.findings) }}."
+      },
+      {
+        "id": "archive",
+        "type": "action",
+        "action": "aws_guardduty.archive_findings",
+        "when": "!vars.high",
+        "input": {
+          "detector_id": "{{ event.body.detector_id }}",
+          "finding_ids": [
+            "{{ event.body.finding_id }}"
+          ]
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "high severity finding",
+      "event": {
+        "finding_id": "f0e1d2c3b4a5",
+        "detector_id": "12abc34d567e8fa901bc2d34e56789f0",
+        "type": "UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B",
+        "severity": 8,
+        "account": "111122223333"
+      },
+      "mocks": [
+        {
+          "url_contains": "/findings/get",
+          "status": 200,
+          "body": {
+            "findings": [
+              {
+                "Id": "f0e1d2c3b4a5"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "detail": "succeeded",
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "archive": "skipped"
+        },
+        "http": [
+          "POST guardduty.us-east-1.amazonaws.com/detector/12abc34d567e8fa901bc2d34e56789f0/findings/get"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "low severity finding",
+      "event": {
+        "finding_id": "a1b2c3d4e5f6",
+        "detector_id": "12abc34d567e8fa901bc2d34e56789f0",
+        "type": "Recon:EC2/PortProbeUnprotectedPort",
+        "severity": 2,
+        "account": "111122223333"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "/findings/get",
+          "status": 200,
+          "body": {
+            "findings": [
+              {
+                "Id": "a1b2c3d4e5f6"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "detail": "succeeded",
+          "flag": "succeeded",
+          "kase": "skipped",
+          "approve": "succeeded",
+          "archive": "succeeded"
+        },
+        "http": [
+          "POST guardduty.us-east-1.amazonaws.com/detector/12abc34d567e8fa901bc2d34e56789f0/findings/get",
+          "POST guardduty.us-east-1.amazonaws.com/detector/12abc34d567e8fa901bc2d34e56789f0/findings/archive"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "detail call fails",
+      "event": {
+        "finding_id": "c3d4e5f6a7b8",
+        "detector_id": "12abc34d567e8fa901bc2d34e56789f0",
+        "type": "CryptoCurrency:EC2/BitcoinTool.B",
+        "severity": 8,
+        "account": "111122223333"
+      },
+      "mocks": [
+        {
+          "url_contains": "/findings/get",
+          "status": 500,
+          "body": {}
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "detail": "failed",
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "skipped",
+          "archive": "skipped"
+        },
+        "http": [
+          "POST guardduty.us-east-1.amazonaws.com/detector/12abc34d567e8fa901bc2d34e56789f0/findings/get"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "idp-federation-trust-added",
+  "title": "New federation trust or admin MFA method",
+  "category": "identity",
+  "summary": "An identity-provider audit event adds a federated domain or trust, or registers a new MFA method on an admin. Both are persistence that survives a password reset: a high case opens and a human approves removing it.",
+  "tags": ["identity", "persistence", "federation", "mfa", "approval"],
+  "attack": ["T1484.002", "T1098.005"],
+  "secrets": ["IDP_ADMIN_URL"],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'federation added' fixture: a high case, then an approval.",
+    "Approve: one call removes the trust.",
+    "Send the 'user adds own factor' fixture: a non-admin enrolling a factor is not an alarm.",
+    "Ask: why does a password reset not fix this? (The attacker no longer needs the password.)"
+  ],
+  "workflow": {
+    "id": "idp-federation-trust-added",
+    "name": "New federation trust or admin MFA method",
+    "trigger": { "hook": "$HOOK", "when": "event.body.action == 'domain.federation.add' || event.body.action == 'mfa.factor.enroll'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "alarm": "{{ event.body.action == 'domain.federation.add' || (event.body.target_is_admin == true && event.body.actor != event.body.target) }}" } },
+      { "id": "kase", "type": "case", "when": "vars.alarm", "title": "{{ event.body.action }} by {{ event.body.actor }} on {{ event.body.target }}", "severity": "high", "tags": ["identity", "persistence"] },
+      { "id": "approve", "type": "approval", "when": "vars.alarm", "message": "Remove {{ event.body.action }} on {{ event.body.target }} made by {{ event.body.actor }}?" },
+      { "id": "remove", "type": "http", "when": "vars.alarm", "method": "POST", "url": "{{ secrets.IDP_ADMIN_URL }}/rollback/{{ urlencode(event.body.change_id) }}" },
+      { "id": "note", "type": "log", "when": "!vars.alarm", "message": "{{ event.body.action }} on {{ event.body.target }} is routine." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "federation added",
+      "event": { "action": "domain.federation.add", "actor": "svc-helpdesk", "target": "corp.example", "target_is_admin": false, "change_id": "chg-901" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "remove": "succeeded", "note": "skipped" },
+        "http": ["POST idp-admin-url.example.test/rollback/chg-901"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "user adds own factor",
+      "event": { "action": "mfa.factor.enroll", "actor": "ana", "target": "ana", "target_is_admin": false, "change_id": "chg-902" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "remove": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "pack": "webhook",
+  "cases": [
+    {
+      "action": "post_json",
+      "input": {
+        "event_type": "case.opened",
+        "data": {
+          "case": "c1",
+          "severity": "high"
+        }
+      },
+      "response": {
+        "status": 202
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/",
+        "headers": {
+          "authorization": "Bearer fake-webhook_bearer-0123456789"
+        },
+        "body": {
+          "event_type": "case.opened",
+          "data": {
+            "case": "c1",
+            "severity": "high"
+          }
+        },
+        "output": {
+          "status": 202
+        }
+      }
+    },
+    {
+      "action": "post_json",
+      "input": {
+        "event_type": "x",
+        "data": "not an object"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

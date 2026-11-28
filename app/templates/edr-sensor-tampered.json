@@ -1,0 +1,52 @@
+{
+  "id": "edr-sensor-tampered",
+  "title": "EDR sensor stopped outside maintenance",
+  "category": "endpoint",
+  "summary": "An endpoint's EDR sensor stops reporting or is uninstalled. Outside an approved maintenance window that is treated as defense evasion: a high case opens, on-call is paged, and a human approves isolating the machine through Defender for Endpoint.",
+  "tags": ["edr", "defense-evasion", "defender", "pagerduty", "approval"],
+  "attack": ["T1562.001"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["pagerduty", "defender"],
+  "lab": [
+    "Send the 'sensor stopped at 03:00' fixture: a case, a page, and an approval to isolate.",
+    "Approve: Defender isolates the machine; the comment names the case reason.",
+    "Send the 'patch night' fixture (maintenance window flag set): logged, nobody woken up.",
+    "Point your change calendar at the 'maintenance_window' field so the flag is set automatically."
+  ],
+  "workflow": {
+    "id": "edr-sensor-tampered",
+    "name": "EDR sensor stopped outside maintenance",
+    "trigger": { "hook": "$HOOK", "when": "event.body.status == 'sensor_stopped' || event.body.status == 'sensor_uninstalled'" },
+    "steps": [
+      { "id": "kase", "type": "case", "when": "!event.body.maintenance_window", "title": "EDR {{ event.body.status }} on {{ event.body.hostname }} (last user {{ event.body.last_user }})", "severity": "high", "tags": ["endpoint", "defense-evasion"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "!event.body.maintenance_window", "input": { "summary": "EDR {{ event.body.status }} on {{ event.body.hostname }}", "source": "{{ event.body.hostname }}", "severity": "error", "dedup_key": "edr-tamper-{{ event.body.machine_id }}" } },
+      { "id": "approve", "type": "approval", "when": "!event.body.maintenance_window", "message": "Isolate {{ event.body.hostname }}? Its EDR sensor reported '{{ event.body.status }}' outside any maintenance window." },
+      { "id": "isolate", "type": "action", "action": "defender.isolate", "when": "!event.body.maintenance_window", "input": { "machine_id": "{{ event.body.machine_id }}", "comment": "SANTO: EDR {{ event.body.status }} outside maintenance" } },
+      { "id": "note", "type": "log", "when": "event.body.maintenance_window", "message": "{{ event.body.hostname }}: {{ event.body.status }} during maintenance." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "sensor stopped at 03:00",
+      "event": { "status": "sensor_stopped", "hostname": "SRV-DB-02", "machine_id": "aa11bb22cc33dd44ee55ff66aa77bb88cc99dd00", "last_user": "svc-backup", "maintenance_window": false },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
+        "http": ["POST events.pagerduty.com/v2/enqueue", "POST api.security.microsoft.com/api/machines/aa11bb22cc33dd44ee55ff66aa77bb88cc99dd00/isolate"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "patch night",
+      "event": { "status": "sensor_stopped", "hostname": "SRV-DB-02", "machine_id": "aa11bb22cc33dd44ee55ff66aa77bb88cc99dd00", "last_user": "patch-bot", "maintenance_window": true },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "kase": "skipped", "page": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

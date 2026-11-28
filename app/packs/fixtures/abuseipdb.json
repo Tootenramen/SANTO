@@ -1,0 +1,8 @@
+{
+  "pack": "abuseipdb",
+  "cases": [
+    { "action": "check", "input": { "ip": "198.51.100.66" }, "response": { "body": { "data": { "abuseConfidenceScore": 100, "totalReports": 312, "countryCode": "ZZ" } } }, "expect": { "method": "GET", "url": "/api/v2/check?ipAddress=198.51.100.66&maxAgeInDays=90", "headers": { "key": "fake-abuseipdb_key-0123456789" }, "output": { "score": 100, "reports": 312, "country": "ZZ" } } },
+    { "action": "report", "input": { "ip": "198.51.100.66", "categories": "18,22", "comment": "SSH brute force against our edge" }, "response": { "body": { "data": { "abuseConfidenceScore": 100 } } }, "expect": { "method": "POST", "url": "/api/v2/report", "body": { "ip": "198.51.100.66", "categories": "18,22", "comment": "SSH brute force against our edge" }, "output": { "score": 100 } } },
+    { "action": "check", "input": { "ip": "198.51.100.66&maxAgeInDays=1" }, "expect_error": "input_invalid" }
+  ]
+}

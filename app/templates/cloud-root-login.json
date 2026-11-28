@@ -1,0 +1,50 @@
+{
+  "id": "cloud-root-login",
+  "title": "Cloud root account signed in",
+  "category": "cloud",
+  "summary": "A cloud audit event shows the account's root user signing in to the console. Root should almost never be used: without MFA it opens a critical case and pages on-call at once; with MFA it opens a medium case for the owner to confirm. Nothing is acted on automatically, because the root user cannot be suspended by an API.",
+  "tags": ["aws", "cloudtrail", "root", "pagerduty", "valid-accounts"],
+  "attack": ["T1078.004"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["pagerduty"],
+  "lab": [
+    "Send the 'root without MFA' fixture: a critical case and a page.",
+    "Send the 'root with MFA' fixture: a medium case only, so the account owner can confirm it was them.",
+    "Note that the template has no approval step: it only tells people, and telling does not act.",
+    "Discuss: what would you check first in the case (source IP, user agent, what root did next)?"
+  ],
+  "workflow": {
+    "id": "cloud-root-login",
+    "name": "Cloud root account signed in",
+    "trigger": { "hook": "$HOOK", "when": "event.body.eventName == 'ConsoleLogin' && event.body.userIdentity.type == 'Root'" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "nomfa": "{{ event.body.additionalEventData.MFAUsed != 'Yes' }}" } },
+      { "id": "kase_hot", "type": "case", "when": "vars.nomfa", "title": "Root console sign-in WITHOUT MFA to {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}", "severity": "critical", "tags": ["cloud", "root", "valid-accounts"] },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.nomfa", "input": { "summary": "Root sign-in without MFA: account {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}", "source": "{{ event.body.recipientAccountId }}", "severity": "critical", "dedup_key": "root-login-{{ event.body.recipientAccountId }}" } },
+      { "id": "kase_cool", "type": "case", "when": "!vars.nomfa", "title": "Root console sign-in (MFA) to {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}: confirm with the owner", "severity": "medium", "tags": ["cloud", "root"] }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "root without MFA",
+      "event": { "eventName": "ConsoleLogin", "recipientAccountId": "111122223333", "sourceIPAddress": "203.0.113.50", "userIdentity": { "type": "Root", "arn": "arn:aws:iam::111122223333:root" }, "additionalEventData": { "MFAUsed": "No" }, "responseElements": { "ConsoleLogin": "Success" } },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase_hot": "succeeded", "page": "succeeded", "kase_cool": "skipped" },
+        "http": ["POST events.pagerduty.com/v2/enqueue"],
+        "cases": [{ "severity": "critical" }]
+      }
+    },
+    {
+      "name": "root with MFA",
+      "event": { "eventName": "ConsoleLogin", "recipientAccountId": "444455556666", "sourceIPAddress": "198.51.100.7", "userIdentity": { "type": "Root", "arn": "arn:aws:iam::444455556666:root" }, "additionalEventData": { "MFAUsed": "Yes" }, "responseElements": { "ConsoleLogin": "Success" } },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase_hot": "skipped", "page": "skipped", "kase_cool": "succeeded" },
+        "http": [],
+        "cases": [{ "severity": "medium" }]
+      }
+    }
+  ]
+}

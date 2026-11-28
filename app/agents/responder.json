@@ -1,0 +1,23 @@
+{
+  "id": "responder",
+  "name": "Responder",
+  "purpose": "Investigates, then proposes the containment step. A person approves every proposed action before it runs.",
+  "goal": "Investigate this alert and, if the evidence supports it, propose the smallest containment action. Cite the evidence for the proposal.",
+  "autonomy": "ask",
+  "tools": [
+    {
+      "builtin": "santo.related_events"
+    },
+    {
+      "action": "okta.get_user",
+      "kind": "read"
+    },
+    {
+      "action": "okta.suspend_user"
+    },
+    {
+      "action": "okta.clear_sessions"
+    }
+  ],
+  "max_steps": 8
+}

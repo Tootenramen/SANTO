@@ -1,0 +1,86 @@
+{
+  "pack": "entra_id",
+  "cases": [
+    {
+      "action": "revoke_sessions",
+      "input": {
+        "user": "dana@example.com"
+      },
+      "response": {
+        "body": {
+          "value": true
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/users/dana%40example.com/revokeSignInSessions",
+        "headers": {
+          "authorization": "Bearer tok-entra_id"
+        },
+        "output": {
+          "value": true
+        }
+      }
+    },
+    {
+      "action": "set_account_enabled",
+      "input": {
+        "user": "dana@example.com",
+        "enabled": false
+      },
+      "response": {
+        "status": 204
+      },
+      "expect": {
+        "method": "PATCH",
+        "url": "/v1.0/users/dana%40example.com",
+        "body": {
+          "accountEnabled": false
+        },
+        "output": {
+          "status": 204
+        }
+      }
+    },
+    {
+      "action": "set_account_enabled",
+      "input": {
+        "user": "dana@example.com",
+        "enabled": "false"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "get_risky_user",
+      "input": {
+        "user_id": "11111111-2222-3333-4444-555555555555"
+      },
+      "response": {
+        "body": {
+          "riskLevel": "high",
+          "riskState": "atRisk",
+          "userPrincipalName": "dana@example.com"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v1.0/identityProtection/riskyUsers/11111111-2222-3333-4444-555555555555",
+        "headers": {
+          "authorization": "Bearer tok-entra_id"
+        },
+        "output": {
+          "risk_level": "high",
+          "risk_state": "atRisk",
+          "upn": "dana@example.com"
+        }
+      }
+    },
+    {
+      "action": "get_risky_user",
+      "input": {
+        "user_id": "not-a-guid"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

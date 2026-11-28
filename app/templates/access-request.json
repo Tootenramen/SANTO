@@ -1,0 +1,155 @@
+{
+  "id": "access-request",
+  "title": "Access request with two-step approval",
+  "category": "governance",
+  "summary": "Someone requests a role on a system. AI writes a short risk note for the reviewers (shown as untrusted), the manager approves, admin roles additionally need security's approval, and only then is the role granted and the requester told.",
+  "tags": [
+    "access",
+    "least-privilege",
+    "approval",
+    "separation-of-duties"
+  ],
+  "attack": [],
+  "secrets": [
+    "IAM_URL",
+    "CHAT_WEBHOOK_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'viewer role' fixture: one approval, then the grant.",
+    "Send the 'admin role' fixture: two approvals in sequence. The second only appears after the first.",
+    "Read the AI risk note inside the approval message: it informs the human, it never grants anything.",
+    "Reject the first approval of any request: nothing is granted and the run ends 'rejected'."
+  ],
+  "workflow": {
+    "id": "access-request",
+    "name": "Access request with two-step approval",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.requester) && exists(event.body.role)"
+    },
+    "steps": [
+      {
+        "id": "risk",
+        "type": "ai",
+        "instruction": "Write a one-sentence risk note for a reviewer of this access request. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body }}",
+        "expect_keys": [
+          "summary"
+        ]
+      },
+      {
+        "id": "manager",
+        "type": "approval",
+        "message": "Manager: grant role '{{ event.body.role }}' on {{ event.body.resource }} to {{ event.body.requester }}? Justification: {{ event.body.justification }}. AI risk note (untrusted): {{ steps.risk.output.json.summary }}"
+      },
+      {
+        "id": "security",
+        "type": "approval",
+        "when": "lower(event.body.role) == 'admin'",
+        "message": "Security: second approval for ADMIN on {{ event.body.resource }} for {{ event.body.requester }}."
+      },
+      {
+        "id": "grant",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.IAM_URL }}/grants",
+        "body": {
+          "user": "{{ event.body.requester }}",
+          "resource": "{{ event.body.resource }}",
+          "role": "{{ event.body.role }}",
+          "expires_days": 90
+        }
+      },
+      {
+        "id": "tell",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
+        "body": {
+          "text": "{{ event.body.requester }}: '{{ event.body.role }}' on {{ event.body.resource }} was granted for 90 days."
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "viewer role",
+      "event": {
+        "requester": "ana@example.com",
+        "resource": "billing-dashboard",
+        "role": "viewer",
+        "justification": "Quarterly report"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "risk": "succeeded",
+          "manager": "succeeded",
+          "security": "skipped",
+          "grant": "succeeded",
+          "tell": "succeeded"
+        },
+        "http": [
+          "POST iam-url.example.test/grants",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "admin role",
+      "event": {
+        "requester": "ben@example.com",
+        "resource": "prod-database",
+        "role": "admin",
+        "justification": "Migration weekend"
+      },
+      "decisions": [
+        "approved",
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "risk": "succeeded",
+          "manager": "succeeded",
+          "security": "succeeded",
+          "grant": "succeeded",
+          "tell": "succeeded"
+        },
+        "http": [
+          "POST iam-url.example.test/grants",
+          "POST chat-webhook-url.example.test/"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "admin role, security says no",
+      "event": {
+        "requester": "ben@example.com",
+        "resource": "prod-database",
+        "role": "admin",
+        "justification": "Just in case"
+      },
+      "decisions": [
+        "approved",
+        "rejected"
+      ],
+      "expect": {
+        "status": "rejected",
+        "steps": {
+          "risk": "succeeded",
+          "manager": "succeeded",
+          "security": "rejected"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

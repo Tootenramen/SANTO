@@ -1,0 +1,130 @@
+{
+  "id": "cloud-admin-grant",
+  "title": "Cloud privilege escalation: admin policy attached",
+  "category": "cloud",
+  "summary": "A cloud audit event shows an administrator policy attached to a user. The rule is deterministic (no AI decides): a high case opens and a human approves detaching the policy. Every other policy change is logged and left alone.",
+  "tags": [
+    "aws",
+    "iam",
+    "cloudtrail",
+    "deterministic",
+    "approval"
+  ],
+  "attack": [
+    "T1098.003"
+  ],
+  "secrets": [
+    "CLOUD_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Point your cloud audit forwarder at a new hook; send the 'AdministratorAccess attached' fixture.",
+    "Note there is no AI step: the decision is a plain expression on the event, so it is explainable by reading it.",
+    "Approve the detach and see one call to your cloud admin endpoint.",
+    "Send the 'read-only policy' fixture: the log step records it and nothing else happens."
+  ],
+  "workflow": {
+    "id": "cloud-admin-grant",
+    "name": "Cloud privilege escalation: admin policy attached",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.eventName == 'AttachUserPolicy'"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "title": "Admin policy attached to {{ event.body.requestParameters.userName }} by {{ event.body.userIdentity.arn }}",
+        "severity": "high",
+        "tags": [
+          "cloud",
+          "iam",
+          "privilege"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "message": "Detach {{ event.body.requestParameters.policyArn }} from {{ event.body.requestParameters.userName }}? Granted by {{ event.body.userIdentity.arn }}."
+      },
+      {
+        "id": "detach",
+        "type": "http",
+        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "method": "POST",
+        "url": "{{ secrets.CLOUD_ADMIN_URL }}/iam/detach-user-policy",
+        "body": {
+          "user": "{{ event.body.requestParameters.userName }}",
+          "policy": "{{ event.body.requestParameters.policyArn }}"
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "message": "Policy {{ event.body.requestParameters.policyArn }} attached to {{ event.body.requestParameters.userName }}: not an admin grant."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "AdministratorAccess attached",
+      "event": {
+        "eventName": "AttachUserPolicy",
+        "userIdentity": {
+          "arn": "arn:aws:iam::111122223333:user/build-bot"
+        },
+        "requestParameters": {
+          "userName": "intern-7",
+          "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+        }
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "detach": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST cloud-admin-url.example.test/iam/detach-user-policy"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read-only policy",
+      "event": {
+        "eventName": "AttachUserPolicy",
+        "userIdentity": {
+          "arn": "arn:aws:iam::111122223333:user/alice"
+        },
+        "requestParameters": {
+          "userName": "auditor-2",
+          "policyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+        }
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "approve": "skipped",
+          "detach": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

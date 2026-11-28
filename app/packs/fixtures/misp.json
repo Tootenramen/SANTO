@@ -1,0 +1,7 @@
+{
+  "pack": "misp",
+  "cases": [
+    { "action": "search_attributes", "input": { "value": "198.51.100.66", "type": "ip-dst" }, "response": { "body": { "response": { "Attribute": [{ "id": "1", "event_id": "42", "value": "198.51.100.66" }] } } }, "expect": { "method": "POST", "url": "/attributes/restSearch", "headers": { "authorization": "fake-misp_auth_key-0123456789" }, "body": { "returnFormat": "json", "value": "198.51.100.66", "type": "ip-dst", "limit": 20 }, "output": { "attributes": [{ "id": "1", "event_id": "42", "value": "198.51.100.66" }] } } },
+    { "action": "search_attributes", "input": { "value": "x", "limit": 100000 }, "expect_error": "input_invalid" }
+  ]
+}

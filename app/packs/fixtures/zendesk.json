@@ -1,0 +1,7 @@
+{
+  "pack": "zendesk",
+  "cases": [
+    { "action": "create_ticket", "input": { "subject": "Checkout errors", "body": "Investigating.", "priority": "high" }, "response": { "status": 201, "body": { "ticket": { "id": 35436 } } }, "expect": { "method": "POST", "url": "/api/v2/tickets.json", "headers": { "authorization": "Basic fake-zendesk_basic_b64-0123456789" }, "body": { "ticket": { "subject": "Checkout errors", "comment": { "body": "Investigating.", "public": false }, "priority": "high" } }, "output": { "id": 35436 } } },
+    { "action": "create_ticket", "input": { "subject": "x", "body": "y", "priority": "p1" }, "expect_error": "input_invalid" }
+  ]
+}

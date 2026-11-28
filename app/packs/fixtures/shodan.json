@@ -1,0 +1,7 @@
+{
+  "pack": "shodan",
+  "cases": [
+    { "action": "host", "input": { "ip": "198.51.100.23" }, "response": { "body": { "ports": [22, 443], "vulns": ["CVE-2024-3400"], "org": "Example Hosting" } }, "expect": { "method": "GET", "url": "/shodan/host/198.51.100.23?key=fake-shodan_api_key-0123456789&minify=true", "output": { "ports": [22, 443], "vulns": ["CVE-2024-3400"], "org": "Example Hosting" } } },
+    { "action": "host", "input": {}, "expect_error": "input_invalid" }
+  ]
+}

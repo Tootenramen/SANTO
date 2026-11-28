@@ -1,0 +1,71 @@
+{
+  "id": "lost-device-lock",
+  "title": "Lost or stolen laptop: lock it remotely",
+  "category": "data-protection",
+  "summary": "The help desk reports a lost or stolen laptop. The workflow looks the device up in your MDM (Intune for Windows, Jamf for Macs), opens a case with what it found, and a human approves the remote lock. Lock, not wipe: a found laptop is unlocked by IT and nothing is lost.",
+  "tags": ["lost-device", "mdm", "intune", "jamf", "approval"],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["intune", "jamf"],
+  "lab": [
+    "Send the 'Windows laptop left on a train' fixture: Intune returns the device, a case opens, an approval names the device and its user.",
+    "Approve: Intune remote-locks it.",
+    "Send the 'MacBook stolen from a car' fixture: the same flow through Jamf, with the 6-digit unlock PIN the help desk chose.",
+    "Send the 'reporter changes their mind' fixture and reject: nothing is locked, the case stays for the record.",
+    "Discuss: why lock rather than wipe first? (Wiping is irreversible; locking buys time to find it.)"
+  ],
+  "workflow": {
+    "id": "lost-device-lock",
+    "name": "Lost or stolen laptop: lock it remotely",
+    "trigger": { "hook": "$HOOK", "when": "event.body.report == 'lost_device' && exists(event.body.platform)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "mac": "{{ lower(event.body.platform) == 'macos' }}" } },
+      { "id": "win_info", "type": "action", "action": "intune.get_device", "when": "!vars.mac", "input": { "device_id": "{{ event.body.device_id }}" } },
+      { "id": "mac_info", "type": "action", "action": "jamf.get_computer", "when": "vars.mac", "input": { "computer_id": "{{ event.body.device_id }}" } },
+      { "id": "kase", "type": "case", "title": "Lost {{ event.body.platform }} device {{ default(default(steps.win_info.output.name, steps.mac_info.output.name), \"(name not returned)\") }} reported by {{ event.body.reported_by }}", "severity": "medium", "tags": ["lost-device"] },
+      { "id": "approve", "type": "approval", "message": "Remote-lock {{ default(default(steps.win_info.output.name, steps.mac_info.output.name), \"(name not returned)\") }} ({{ event.body.platform }}, user {{ default(steps.win_info.output.user, event.body.reported_by) }})? Reported: {{ event.body.circumstances }}." },
+      { "id": "lock_win", "type": "action", "action": "intune.remote_lock", "when": "!vars.mac", "input": { "device_id": "{{ event.body.device_id }}" } },
+      { "id": "lock_mac", "type": "action", "action": "jamf.lock_computer", "when": "vars.mac", "input": { "management_id": "{{ steps.mac_info.output.management_id }}", "pin": "{{ event.body.unlock_pin }}", "message": "This Mac is locked by IT security. If found, call the help desk." } }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "Windows laptop left on a train",
+      "event": { "report": "lost_device", "platform": "windows", "device_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "reported_by": "ana@example.com", "circumstances": "left on the 18:05 train" },
+      "mocks": [{ "url_contains": "managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "status": 200, "body": { "deviceName": "LT-ANA", "operatingSystem": "Windows", "complianceState": "compliant", "userPrincipalName": "ana@example.com", "lastSyncDateTime": "2026-10-27T07:00:00Z" } }],
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "win_info": "succeeded", "mac_info": "skipped", "kase": "succeeded", "approve": "succeeded", "lock_win": "succeeded", "lock_mac": "skipped" },
+        "http": ["GET graph.microsoft.com/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "POST graph.microsoft.com/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0/remoteLock"],
+        "cases": [{ "severity": "medium" }]
+      }
+    },
+    {
+      "name": "MacBook stolen from a car",
+      "event": { "report": "lost_device", "platform": "macos", "device_id": "117", "reported_by": "ben@example.com", "circumstances": "stolen from a parked car", "unlock_pin": "482913" },
+      "mocks": [{ "url_contains": "computers-inventory/117", "status": 200, "body": { "general": { "name": "MBP-BEN", "managementId": "a1b2c3d4-0000-4000-8000-00000000abcd", "lastContactTime": "2026-10-27T08:00:00Z" } } }],
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "win_info": "skipped", "mac_info": "succeeded", "kase": "succeeded", "approve": "succeeded", "lock_win": "skipped", "lock_mac": "succeeded" },
+        "http": ["GET your-instance.jamfcloud.com/api/v1/computers-inventory/117", "POST your-instance.jamfcloud.com/api/v2/mdm/commands"],
+        "cases": [{ "severity": "medium" }]
+      }
+    },
+    {
+      "name": "reporter changes their mind",
+      "event": { "report": "lost_device", "platform": "windows", "device_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "reported_by": "ana@example.com", "circumstances": "maybe at home" },
+      "mocks": [{ "url_contains": "managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "status": 200, "body": { "deviceName": "LT-ANA", "userPrincipalName": "ana@example.com" } }],
+      "decisions": ["rejected"],
+      "expect": {
+        "status": "rejected",
+        "steps": { "flag": "succeeded", "win_info": "succeeded", "mac_info": "skipped", "kase": "succeeded", "approve": "rejected" },
+        "http": ["GET graph.microsoft.com/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"],
+        "cases": [{ "severity": "medium" }]
+      }
+    },
+    {"name":"the reply has no data","event":{"report":"lost_device","platform":"windows","device_id":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","reported_by":"ana@example.com","circumstances":"left on the 18:05 train"},"mocks":[{"url_contains":"managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","status":200,"body":{}}],"decisions":["rejected"],"expect":{"status":"rejected","steps":{"flag":"succeeded","win_info":"succeeded","mac_info":"skipped","kase":"succeeded","approve":"rejected"},"http":["GET graph.microsoft.com/v1.0/deviceManagement/managedDevices/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"],"cases":[{"severity":"medium"}]}}
+  ]
+}

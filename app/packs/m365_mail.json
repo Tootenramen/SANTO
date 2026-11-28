@@ -1,0 +1,124 @@
+{
+  "id": "m365_mail",
+  "name": "Microsoft 365 Mail (Graph)",
+  "version": "1.0.0",
+  "vendor": "Microsoft",
+  "category": "email",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/graph/api/message-move",
+  "description": "Read a message and move it to the Junk folder in a user mailbox through Microsoft Graph. Moving is reversible; nothing is deleted. Uses its own app registration (M365_MAIL_CLIENT_ID, M365_MAIL_CLIENT_SECRET, config tenant_id) so mail permissions are not shared with the identity pack. SIMULATED: validated against a local fake server only, not a real tenant.",
+  "secrets": [
+    "M365_MAIL_CLIENT_ID",
+    "M365_MAIL_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "graph.microsoft.com",
+    "login.microsoftonline.com"
+  ],
+  "config": {
+    "base_url": "https://graph.microsoft.com",
+    "login_base": "https://login.microsoftonline.com",
+    "tenant_id": "your-tenant-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "login_base",
+      "tenant_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "login_base": {
+        "type": "string",
+        "format": "uri"
+      },
+      "tenant_id": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.login_base }}/{{ config.tenant_id }}/oauth2/v2.0/token",
+    "client_id": "{{ secrets.M365_MAIL_CLIENT_ID }}",
+    "client_secret": "{{ secrets.M365_MAIL_CLIENT_SECRET }}",
+    "scope": "https://graph.microsoft.com/.default"
+  },
+  "actions": {
+    "get_message": {
+      "title": "Read a message",
+      "description": "GET /v1.0/users/{user}/messages/{id}?$select=subject,from,receivedDateTime. Read only.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user",
+          "message_id"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "email"
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v1.0/users/{{ input.user }}/messages/{{ input.message_id }}?$select=subject,from,receivedDateTime"
+      },
+      "output": {
+        "subject": "{{ response.body.subject }}",
+        "from": "{{ response.body.from.emailAddress.address }}",
+        "received": "{{ response.body.receivedDateTime }}"
+      }
+    },
+    "move_to_junk": {
+      "title": "Move a message to Junk",
+      "description": "POST /v1.0/users/{user}/messages/{id}/move with destinationId junkemail. Reversible.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user",
+          "message_id"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "email"
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/users/{{ input.user }}/messages/{{ input.message_id }}/move",
+        "body": {
+          "destinationId": "junkemail"
+        }
+      },
+      "output": {
+        "id": "{{ response.body.id }}"
+      }
+    }
+  }
+}

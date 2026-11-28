@@ -1,0 +1,112 @@
+# Writing a pack
+
+A pack teaches SANTO to talk to one service. It is a JSON file in `packs/`: data, never code. This page builds a
+pack for a made-up ticketing service, calls it from a workflow, and shows the exact request it sends.
+
+`docs/guide/docs.test.ts` loads the pack below from this page, points it at a local mock service, runs the workflow
+below, and checks that the mock received exactly the request shown at the end. If the page and the code disagree,
+the test fails.
+
+## The pack
+
+Save as `packs/acme_tickets.json`:
+
+```json
+{
+  "id": "acme_tickets",
+  "name": "Acme Tickets",
+  "version": "1.0.0",
+  "vendor": "Acme (example)",
+  "category": "ticketing",
+  "verified": false,
+  "description": "Open a ticket in the Acme service.",
+  "secrets": ["ACME_TOKEN"],
+  "egress_hosts": ["api.acme.example"],
+  "config": { "base_url": "https://api.acme.example" },
+  "actions": {
+    "create_ticket": {
+      "title": "Create a ticket",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "severity"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1/tickets",
+        "headers": { "authorization": "Bearer {{ secrets.ACME_TOKEN }}" },
+        "body": { "title": "{{ input.title }}", "priority": "{{ input.severity }}" }
+      },
+      "output": { "ticket_id": "{{ response.body.id }}" }
+    }
+  }
+}
+```
+
+What each part does:
+
+- **`id`** (`[a-z0-9_]`, up to 40) names the pack; workflows call `acme_tickets.create_ticket`.
+- **`secrets`** lists the only secret names the pack's templates may read. Set the value once with
+  `POST /api/secrets {"name":"ACME_TOKEN","value":"..."}`; a template that reads an undeclared secret is refused when
+  the pack loads.
+- **`egress_hosts`** lists the only hosts the pack may reach, on every redirect hop. Private and metadata addresses
+  stay blocked whatever this says.
+- **`config`** holds defaults an operator may override per install (`PUT /api/packs/acme_tickets/config`), for example
+  a different `base_url`, or a narrower or different host list in `egress_hosts`.
+- **`input_schema`** is a closed subset of JSON Schema (`type`, `enum`, `const`, `minLength`/`maxLength`,
+  `minimum`/`maximum`, `properties`, `required`, `additionalProperties`, `items`, `minItems`/`maxItems`, and `format`
+  `email`/`uri`/`ipv4`/`hostname`). Unknown keywords are refused, so a typo cannot silently disable a check. Input that
+  does not match fails the step before anything is sent.
+- **`http`** is the request template. It sees only `input` (already validated), `config` and its declared
+  `secrets`: never the event or other steps. Values placed into the URL are percent-encoded (except `config.*`), so
+  input like `../admin` cannot change the path.
+- **`output`** shapes what the workflow gets back as `steps.<id>.output`; it sees `response`, `input` and `config`.
+- **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.
+- **`verified`** stays `false` until the pack has been tested against the real service with a real credential.
+
+After adding or changing a file, `POST /api/packs/reload` (admin) loads it; `GET /api/packs` shows what loaded and,
+under `errors`, every file that was refused and why. Each loaded pack is identified by the SHA-256 of its file in
+the audit log and in every step that uses it.
+
+## Calling it from a workflow
+
+The workflow triages the event with AI, asks a person, then opens the ticket with the AI's severity:
+
+```json
+{
+  "id": "travel-to-ticket",
+  "name": "Impossible travel opens a ticket",
+  "trigger": { "hook": "*" },
+  "steps": [
+    { "id": "triage", "type": "ai", "instruction": "Triage this sign-in alert. Reply as JSON with summary, severity.",
+      "input": "{{ event.body }}", "expect_keys": ["severity"] },
+    { "id": "ask", "type": "approval", "message": "Open a {{ steps.triage.output.json.severity }} ticket for {{ event.body.user }}?" },
+    { "id": "ticket", "type": "action", "action": "acme_tickets.create_ticket",
+      "input": { "title": "{{ event.body.title }}", "severity": "{{ steps.triage.output.json.severity }}" } },
+    { "id": "note", "type": "log", "message": "opened {{ steps.ticket.output.ticket_id }}" }
+  ]
+}
+```
+
+The `severity` comes from the model, so it is tainted: without the `ask` step before it, the `ticket` step would
+fail with `tainted_input_requires_approval` and send nothing.
+
+## What gets sent
+
+For the event `{"title":"Impossible travel for bob","user":"bob"}`, the offline provider rates it `high` (it
+mentions impossible travel). After the approval, the pack sends:
+
+```http
+POST /v1/tickets
+authorization: Bearer <ACME_TOKEN>
+content-type: application/json
+
+{"title":"Impossible travel for bob","priority":"high"}
+```
+
+and, when the service answers `{"id":"T-42"}`, the `note` step logs `opened T-42`. In the run record the
+`authorization` header appears as `Bearer ***`.

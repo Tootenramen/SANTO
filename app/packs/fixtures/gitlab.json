@@ -1,0 +1,7 @@
+{
+  "pack": "gitlab",
+  "cases": [
+    { "action": "create_issue", "input": { "project_id": 42, "title": "Secret committed" }, "response": { "status": 201, "body": { "iid": 3, "web_url": "https://gitlab.com/acme/api/-/issues/3" } }, "expect": { "method": "POST", "url": "/api/v4/projects/42/issues", "headers": { "private-token": "fake-gitlab_token-0123456789" }, "body": { "title": "Secret committed", "description": "", "confidential": true }, "output": { "iid": 3, "url": "https://gitlab.com/acme/api/-/issues/3" } } },
+    { "action": "create_issue", "input": { "project_id": "acme%2Fapi", "title": "x" }, "expect_error": "input_invalid" }
+  ]
+}

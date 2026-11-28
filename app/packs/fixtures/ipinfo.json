@@ -1,0 +1,7 @@
+{
+  "pack": "ipinfo",
+  "cases": [
+    { "action": "lookup", "input": { "ip": "198.51.100.23" }, "response": { "body": { "city": "Singapore", "country": "SG", "org": "AS64500 Example Hosting", "loc": "1.29,103.85" } }, "expect": { "method": "GET", "url": "/198.51.100.23/json", "headers": { "authorization": "Bearer fake-ipinfo_token-0123456789" }, "output": { "city": "Singapore", "country": "SG", "org": "AS64500 Example Hosting", "loc": "1.29,103.85" } } },
+    { "action": "lookup", "input": { "ip": "999.1.1.1" }, "expect_error": "input_invalid" }
+  ]
+}

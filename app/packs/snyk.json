@@ -1,0 +1,112 @@
+{
+  "id": "snyk",
+  "name": "Snyk (REST API)",
+  "version": "1.0.0",
+  "vendor": "Snyk",
+  "category": "vulnerability",
+  "verified": false,
+  "docs_url": "https://docs.snyk.io/snyk-api/reference/issues",
+  "description": "Read a Snyk project and list its open issues through the Snyk REST API (version 2024-10-15) with an API token. Read only; set base_url to api.eu.snyk.io or api.au.snyk.io for other regions.",
+  "secrets": [
+    "SNYK_TOKEN"
+  ],
+  "egress_hosts": [
+    "api.snyk.io",
+    "api.eu.snyk.io",
+    "api.au.snyk.io"
+  ],
+  "config": {
+    "base_url": "https://api.snyk.io"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "get_project": {
+      "title": "Get a project",
+      "description": "GET /rest/orgs/{org_id}/projects/{project_id}?version=2024-10-15.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "org_id",
+          "project_id"
+        ],
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          },
+          "project_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/rest/orgs/{{ input.org_id }}/projects/{{ input.project_id }}?version=2024-10-15",
+        "headers": {
+          "authorization": "token {{ secrets.SNYK_TOKEN }}",
+          "accept": "application/vnd.api+json"
+        }
+      },
+      "output": {
+        "name": "{{ response.body.data.attributes.name }}",
+        "type": "{{ response.body.data.attributes.type }}"
+      }
+    },
+    "list_project_issues": {
+      "title": "List a project's issues",
+      "description": "GET /rest/orgs/{org_id}/issues?scan_item.id={project_id}&scan_item.type=project&limit=100.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "org_id",
+          "project_id"
+        ],
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          },
+          "project_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/rest/orgs/{{ input.org_id }}/issues?version=2024-10-15&scan_item.id={{ input.project_id }}&scan_item.type=project&limit=100",
+        "headers": {
+          "authorization": "token {{ secrets.SNYK_TOKEN }}",
+          "accept": "application/vnd.api+json"
+        }
+      },
+      "output": {
+        "issues": "{{ response.body.data }}",
+        "next": "{{ response.body.links.next }}"
+      }
+    }
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "id": "case-import-row",
+  "title": "Import one row of another tool's export as a case",
+  "category": "intake",
+  "summary": "Move to SANTO without a migration project: send each row of a neutral JSON or CSV-to-JSON export (title, severity, source, original id) to this hook and it becomes a case, with the original id and source kept in the tags so nothing is lost. Common severity words (crit, p1, urgent, med, info) are mapped; anything unrecognised becomes medium and says so.",
+  "tags": [
+    "import",
+    "migration",
+    "onboarding",
+    "cases"
+  ],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'p1 ticket from another tool' fixture: a critical case appears, tagged with the original id and source.",
+    "Send the 'unknown severity word' fixture: the case is medium and the title says the original severity was not recognised.",
+    "Send the 'row without a title' fixture: nothing is created and the reason is logged.",
+    "Ask: why keep the original id in a tag? (So a person can always find the record they came from, and a second import of the same row can be recognised.)",
+    "To import a whole CSV or JSON file: enable this workflow first, then run templates/import.ts (see 'Importing another tool's export' in templates/README.md). Running the same file twice adds no cases."
+  ],
+  "workflow": {
+    "id": "case-import-row",
+    "name": "Import one row of another tool's export as a case",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.title) || exists(event.body.original_id)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "ok": "{{ exists(event.body.title) && len(event.body.title) > 0 }}",
+          "crit": "{{ lower(event.body.severity) == 'critical' || lower(event.body.severity) == 'crit' || lower(event.body.severity) == 'p1' || lower(event.body.severity) == 'urgent' }}",
+          "high": "{{ lower(event.body.severity) == 'high' || lower(event.body.severity) == 'p2' }}",
+          "low": "{{ lower(event.body.severity) == 'low' || lower(event.body.severity) == 'info' || lower(event.body.severity) == 'p4' || lower(event.body.severity) == 'p5' }}",
+          "med": "{{ lower(event.body.severity) == 'medium' || lower(event.body.severity) == 'med' || lower(event.body.severity) == 'p3' }}"
+        }
+      },
+      {
+        "id": "c_crit",
+        "type": "case",
+        "when": "vars.ok && vars.crit",
+        "title": "{{ event.body.title }}",
+        "severity": "critical",
+        "tags": [
+          "imported",
+          "src:{{ event.body.source }}",
+          "id:{{ event.body.original_id }}"
+        ]
+      },
+      {
+        "id": "c_high",
+        "type": "case",
+        "when": "vars.ok && vars.high",
+        "title": "{{ event.body.title }}",
+        "severity": "high",
+        "tags": [
+          "imported",
+          "src:{{ event.body.source }}",
+          "id:{{ event.body.original_id }}"
+        ]
+      },
+      {
+        "id": "c_med",
+        "type": "case",
+        "when": "vars.ok && vars.med",
+        "title": "{{ event.body.title }}",
+        "severity": "medium",
+        "tags": [
+          "imported",
+          "src:{{ event.body.source }}",
+          "id:{{ event.body.original_id }}"
+        ]
+      },
+      {
+        "id": "c_low",
+        "type": "case",
+        "when": "vars.ok && vars.low",
+        "title": "{{ event.body.title }}",
+        "severity": "low",
+        "tags": [
+          "imported",
+          "src:{{ event.body.source }}",
+          "id:{{ event.body.original_id }}"
+        ]
+      },
+      {
+        "id": "c_unknown",
+        "type": "case",
+        "when": "vars.ok && !vars.crit && !vars.high && !vars.med && !vars.low",
+        "title": "{{ event.body.title }} (original severity '{{ event.body.severity }}' not recognised)",
+        "severity": "medium",
+        "tags": [
+          "imported",
+          "severity-unmapped",
+          "src:{{ event.body.source }}",
+          "id:{{ event.body.original_id }}"
+        ]
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.ok",
+        "message": "Row {{ event.body.original_id }} from {{ event.body.source }} has no title; not imported."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "p1 ticket from another tool",
+      "event": {
+        "title": "Domain controller offline",
+        "severity": "P1",
+        "source": "oldtool",
+        "original_id": "OT-1001"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "c_crit": "succeeded",
+          "c_high": "skipped",
+          "c_med": "skipped",
+          "c_low": "skipped",
+          "c_unknown": "skipped",
+          "note": "skipped"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "critical",
+            "tags": [
+              "imported",
+              "src:oldtool",
+              "id:OT-1001"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown severity word",
+      "event": {
+        "title": "Odd badge swipe",
+        "severity": "spicy",
+        "source": "oldtool",
+        "original_id": "OT-1002"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "c_crit": "skipped",
+          "c_high": "skipped",
+          "c_med": "skipped",
+          "c_low": "skipped",
+          "c_unknown": "succeeded",
+          "note": "skipped"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "medium",
+            "tags": [
+              "imported",
+              "severity-unmapped",
+              "src:oldtool",
+              "id:OT-1002"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "row without a title",
+      "event": {
+        "title": "",
+        "severity": "high",
+        "source": "oldtool",
+        "original_id": "OT-1003"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "c_crit": "skipped",
+          "c_high": "skipped",
+          "c_med": "skipped",
+          "c_low": "skipped",
+          "c_unknown": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "id": "tenable",
+  "name": "Tenable Vulnerability Management",
+  "version": "1.0.0",
+  "vendor": "Tenable",
+  "category": "vulnerability",
+  "verified": false,
+  "docs_url": "https://developer.tenable.com/reference/workbenches-asset-vulnerabilities",
+  "description": "Read an asset and its open vulnerabilities from Tenable Vulnerability Management (tenable.io) with an API key pair sent in the X-ApiKeys header. Read only.",
+  "secrets": [
+    "TENABLE_ACCESS_KEY",
+    "TENABLE_SECRET_KEY"
+  ],
+  "egress_hosts": [
+    "cloud.tenable.com",
+    "fedcloud.tenable.com"
+  ],
+  "config": {
+    "base_url": "https://cloud.tenable.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "get_asset": {
+      "title": "Get an asset",
+      "description": "GET /assets/{asset_uuid}.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset_uuid"
+        ],
+        "properties": {
+          "asset_uuid": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/assets/{{ input.asset_uuid }}",
+        "headers": {
+          "x-apikeys": "accessKey={{ secrets.TENABLE_ACCESS_KEY }};secretKey={{ secrets.TENABLE_SECRET_KEY }}",
+          "accept": "application/json"
+        }
+      },
+      "output": {
+        "hostname": "{{ response.body.hostname }}",
+        "ipv4": "{{ response.body.ipv4 }}",
+        "last_seen": "{{ response.body.last_seen }}"
+      }
+    },
+    "asset_vulnerabilities": {
+      "title": "List an asset's vulnerabilities",
+      "description": "GET /workbenches/assets/{asset_uuid}/vulnerabilities.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset_uuid"
+        ],
+        "properties": {
+          "asset_uuid": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/workbenches/assets/{{ input.asset_uuid }}/vulnerabilities",
+        "headers": {
+          "x-apikeys": "accessKey={{ secrets.TENABLE_ACCESS_KEY }};secretKey={{ secrets.TENABLE_SECRET_KEY }}",
+          "accept": "application/json"
+        }
+      },
+      "output": {
+        "vulnerabilities": "{{ response.body.vulnerabilities }}",
+        "total": "{{ response.body.total_vulnerability_count }}"
+      }
+    }
+  }
+}

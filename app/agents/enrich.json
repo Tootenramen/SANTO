@@ -1,0 +1,22 @@
+{
+  "id": "enrich",
+  "name": "Enrich",
+  "purpose": "Looks up an IP or domain in the reputation sources you have connected and reports what each one says. It never changes anything.",
+  "goal": "Enrich the indicators in this event using the available lookups. Report what each source says, and cite the observation for each claim.",
+  "autonomy": "suggest",
+  "tools": [
+    {
+      "action": "abuseipdb.check",
+      "kind": "read"
+    },
+    {
+      "action": "greynoise.community_ip",
+      "kind": "read"
+    },
+    {
+      "action": "otx.ip_general",
+      "kind": "read"
+    }
+  ],
+  "max_steps": 6
+}

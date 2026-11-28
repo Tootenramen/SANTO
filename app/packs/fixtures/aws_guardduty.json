@@ -1,0 +1,74 @@
+{
+  "pack": "aws_guardduty",
+  "cases": [
+    {
+      "action": "get_findings",
+      "input": {
+        "detector_id": "12abc34d567e8fa901bc2d34e56789f0",
+        "finding_ids": [
+          "f-1"
+        ]
+      },
+      "response": {
+        "body": {
+          "findings": [
+            {
+              "id": "f-1",
+              "type": "CryptoCurrency:EC2/BitcoinTool.B!DNS",
+              "severity": 8
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/detector/12abc34d567e8fa901bc2d34e56789f0/findings/get",
+        "body": {
+          "findingIds": [
+            "f-1"
+          ]
+        },
+        "output": {
+          "findings": [
+            {
+              "id": "f-1",
+              "type": "CryptoCurrency:EC2/BitcoinTool.B!DNS",
+              "severity": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "archive_findings",
+      "input": {
+        "detector_id": "12abc34d567e8fa901bc2d34e56789f0",
+        "finding_ids": [
+          "f-1"
+        ]
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/detector/12abc34d567e8fa901bc2d34e56789f0/findings/archive",
+        "body": {
+          "findingIds": [
+            "f-1"
+          ]
+        },
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "get_findings",
+      "input": {
+        "detector_id": "../../x",
+        "finding_ids": [
+          "f-1"
+        ]
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

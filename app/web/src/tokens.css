@@ -1,0 +1,134 @@
+/* =====================================================================================================
+   SANTO design tokens. THE ONE FILE A RESKIN TOUCHES: product colours, type, radii, motion.
+   Identity from the SANTO page (docs/design/santo-page/): graphite ground, cool white ink, one cool accent, amber
+   labels, glass-thin lines. The only colour wave is on the word "Color" and the jewel itself. Dark is the default;
+   light is a remembered toggle. Every text/ground pair is chosen for >= 4.5:1; axe checks it on every screenshot run.
+   Type is the page's: Helvetica, with the platform's metric twin behind it. Inter (SIL OFL) stays as the last bundled
+   fallback, served from web/fonts (CSP font-src 'self').
+   ===================================================================================================== */
+
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700 800; font-display: swap; src: url("/fonts/inter-700.woff2") format("woff2"); }
+
+:root {
+  --brand-name: "SANTO";
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r: 14px;
+  --r-lg: 20px;
+  --r-card: 18px;
+  --sidebar-w: 248px;
+}
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --bg: #eceef2;
+  --bg-grad: radial-gradient(1100px 700px at 90% -10%, #dfe6f3 0%, transparent 60%), #eceef2;
+  --card: #ffffff;
+  --soft: #f4f5f8;
+  --soft-2: #e8eaef;
+  --line: #dcdfe6;
+  --line-strong: #bfc4cf;
+  --ink: #14151a;
+  --muted: #464d58;
+  --subtle: #565e6a;
+  --hover: rgba(20, 21, 26, 0.05);
+  --press: rgba(20, 21, 26, 0.09);
+
+  --frame-a: #b9cdea;
+  --frame-b: #6f8fc4;
+  --frame-c: #2f4a7a;
+  --frame-glow: 0 18px 44px rgba(20, 21, 26, 0.08);
+
+  /* the four characters: events, runs, approvals, cases */
+  --c-blue: #1f56c9;
+  --c-purple: #5f3fd0;
+  --c-pink: #a8155a;
+  --c-orange: #96470a;
+  --c-teal: #0d655e;
+
+  --accent: #2f4a7a;
+  --accent-strong: #1f355c;
+  --accent-fg: #ffffff;
+  --accent-soft: #e2e9f5;
+  --cta: #14151a;
+  --cta-fg: #ffffff;
+  --brand-amber: #875000;
+
+  --ok: #12662f;      --ok-bg: #dcfce7;
+  --bad: #a51b1b;     --bad-bg: #fee2e2;
+  --warn: #7c370c;    --warn-bg: #fef3c7;
+  --idle: #414b59;    --idle-bg: #ebedf2;
+  --info: #1f4296;    --info-bg: #e2e9f5;
+
+  /* untrusted AI output: a striped amber band that never looks like trusted UI */
+  --untrusted: #7c370c;
+  --untrusted-bg: repeating-linear-gradient(135deg, #fffbeb 0 10px, #fef3c7 10px 20px);
+  --untrusted-line: #f59e0b;
+
+  --code-bg: #f7f8fa;
+  --shadow: 0 10px 28px rgba(20, 21, 26, 0.07);
+  --shadow-lg: 0 24px 60px rgba(20, 21, 26, 0.18);
+  --scrim: rgba(20, 21, 26, 0.4);
+  --focus: #2f4a7a;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #2a2b30;
+  --bg-grad: radial-gradient(1100px 700px at 90% -10%, rgba(185, 205, 234, 0.07) 0%, transparent 60%), #2a2b30;
+  --card: #303137;
+  --soft: #36383f;
+  --soft-2: #404249;
+  --line: #45474f;
+  --line-strong: #5d606a;
+  --ink: #f3f5f8;
+  --muted: #bdc4ce;
+  --subtle: #b2b9c3;
+  --hover: rgba(255, 255, 255, 0.06);
+  --press: rgba(255, 255, 255, 0.1);
+
+  --frame-a: #45474f;
+  --frame-b: #5d606a;
+  --frame-c: #45474f;
+  --frame-glow: 0 24px 60px rgba(0, 0, 0, 0.28);
+
+  --c-blue: #9cc2ff;
+  --c-purple: #c6b6ff;
+  --c-pink: #ffa6d1;
+  --c-orange: #ffc27a;
+  --c-teal: #6fe6d4;
+
+  --accent: #b9cdea;
+  --accent-strong: #d8e4f7;
+  --accent-fg: #14151a;
+  --accent-soft: rgba(185, 205, 234, 0.14);
+  --cta: #f3f5f8;
+  --cta-fg: #14151a;
+  --brand-amber: #ffb454;
+
+  --ok: #6ee7a2;      --ok-bg: #1f3a2e;
+  --bad: #ffb4b4;     --bad-bg: #4a262a;
+  --warn: #ffd584;    --warn-bg: #45361b;
+  --idle: #cbd2dc;    --idle-bg: #40434b;
+  --info: #c9dbf7;    --info-bg: #2c3a53;
+
+  --untrusted: #ffd584;
+  --untrusted-bg: repeating-linear-gradient(135deg, #3a3122 0 10px, #433722 10px 20px);
+  --untrusted-line: #c8891f;
+
+  --code-bg: #25262b;
+  --shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(10, 10, 12, 0.6);
+  --focus: #ffb454;
+}

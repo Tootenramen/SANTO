@@ -1,0 +1,143 @@
+{
+  "id": "entra_id",
+  "name": "Microsoft Entra ID (Graph)",
+  "version": "1.2.0",
+  "vendor": "Microsoft",
+  "category": "identity",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/graph/api/user-revokesigninsessions",
+  "description": "Revoke sign-in sessions and disable or enable users through Microsoft Graph. The platform mints app-only tokens from an Entra app registration (client credentials: GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, config tenant_id) and caches them until shortly before expiry. Also reads a user risk level from Entra ID Protection. SIMULATED: validated against a local fake server only, not a real tenant.",
+  "secrets": [
+    "GRAPH_CLIENT_ID",
+    "GRAPH_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "graph.microsoft.com",
+    "login.microsoftonline.com"
+  ],
+  "config": {
+    "base_url": "https://graph.microsoft.com",
+    "login_base": "https://login.microsoftonline.com",
+    "tenant_id": "your-tenant-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "login_base",
+      "tenant_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "login_base": {
+        "type": "string",
+        "format": "uri"
+      },
+      "tenant_id": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.login_base }}/{{ config.tenant_id }}/oauth2/v2.0/token",
+    "client_id": "{{ secrets.GRAPH_CLIENT_ID }}",
+    "client_secret": "{{ secrets.GRAPH_CLIENT_SECRET }}",
+    "scope": "https://graph.microsoft.com/.default"
+  },
+  "actions": {
+    "revoke_sessions": {
+      "title": "Revoke sign-in sessions",
+      "description": "POST /v1.0/users/{id}/revokeSignInSessions.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/users/{{ input.user }}/revokeSignInSessions"
+      },
+      "output": {
+        "value": "{{ response.body.value }}"
+      }
+    },
+    "set_account_enabled": {
+      "title": "Disable or enable a user",
+      "description": "PATCH /v1.0/users/{id} with accountEnabled.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user",
+          "enabled"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "email"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "http": {
+        "method": "PATCH",
+        "url": "{{ config.base_url }}/v1.0/users/{{ input.user }}",
+        "body": {
+          "accountEnabled": "{{ input.enabled }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    },
+    "get_risky_user": {
+      "title": "Read a user risk level",
+      "description": "GET /v1.0/identityProtection/riskyUsers/{id} (needs IdentityRiskyUser.Read.All). Read only.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 36,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v1.0/identityProtection/riskyUsers/{{ input.user_id }}"
+      },
+      "output": {
+        "risk_level": "{{ response.body.riskLevel }}",
+        "risk_state": "{{ response.body.riskState }}",
+        "upn": "{{ response.body.userPrincipalName }}"
+      }
+    }
+  }
+}

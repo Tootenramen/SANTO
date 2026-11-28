@@ -1,0 +1,30 @@
+{
+  "id": "otx",
+  "name": "AlienVault OTX",
+  "version": "1.0.0",
+  "vendor": "LevelBlue (AlienVault)",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://otx.alienvault.com/api",
+  "description": "Look up how many OTX community pulses reference an IPv4 address or a domain, as a quick reputation signal.",
+  "secrets": ["OTX_API_KEY"],
+  "egress_hosts": ["otx.alienvault.com"],
+  "config": { "base_url": "https://otx.alienvault.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "ip_general": {
+      "title": "IPv4 general info",
+      "description": "GET /api/v1/indicators/IPv4/{ip}/general.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v1/indicators/IPv4/{{ input.ip }}/general", "headers": { "x-otx-api-key": "{{ secrets.OTX_API_KEY }}" } },
+      "output": { "pulses": "{{ response.body.pulse_info.count }}", "reputation": "{{ response.body.reputation }}" }
+    },
+    "domain_general": {
+      "title": "Domain general info",
+      "description": "GET /api/v1/indicators/domain/{domain}/general.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["domain"], "properties": { "domain": { "type": "string", "format": "hostname" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v1/indicators/domain/{{ input.domain }}/general", "headers": { "x-otx-api-key": "{{ secrets.OTX_API_KEY }}" } },
+      "output": { "pulses": "{{ response.body.pulse_info.count }}" }
+    }
+  }
+}

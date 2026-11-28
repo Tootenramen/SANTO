@@ -1,0 +1,11 @@
+{
+  "target": "expr",
+  "input": {
+    "src": "!(event.body < event.body.a)",
+    "seed": 502666483
+  },
+  "error": "non-ExprError TypeError: Cannot convert object to primitive value",
+  "status": "fixed",
+  "owner": "core (server/engine/expr.ts), fixed 364e232",
+  "note": "relational operators (< <= > >=) coerce an event object through its own valueOf/toString"
+}

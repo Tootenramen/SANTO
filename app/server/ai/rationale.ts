@@ -1,0 +1,38 @@
+// Approval rationale (ai lane, 2026-10-27): a human approving an agent's proposed action should see WHY, in one screen,
+// not a bare tool name and arguments. Built deterministically from the agent result (no model): the exact action, the
+// conclusion and confidence, the findings that cite evidence, the evidence itself (which lookup returned what), the
+// deterministic floor's reading, and what rejecting means. Untrusted text is escaped and clipped; the rationale adds no
+// authority (the approval itself is the engine's, and the engine sends exactly the args shown here).
+import type { AgentResult, ToolCall } from "./agent.ts";
+import { oneLine } from "./harden.ts";
+
+export type Rationale = { action: string; conclusion: string; supporting: string[]; evidence: string[]; caution: string[]; if_rejected: string; text: string };
+
+const inert = (s: unknown, n = 200) => { const t = oneLine(typeof s === "string" ? s : JSON.stringify(s ?? null)); return (t.length > n ? `${t.slice(0, n)}...` : t).replace(/[\\`*_[\]<>|#!]/g, (c) => `\\${c}`); };
+
+export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
+  const f = r.final;
+  const act = `${inert(action.tool, 64)} ${inert(action.args, 240)}`;
+  const conclusion = f ? `${f.verdict.toUpperCase()} / ${f.severity} / confidence ${f.confidence.toFixed(2)}: ${inert(f.summary, 240)}` : `the investigation did not conclude (${inert(r.stop_reason, 40)})`;
+  const findings = f?.findings.length ? f.findings : f ? [{ claim: f.summary, citations: f.citations }] : [];
+  const supporting = findings.map((x) => `${inert(x.claim, 200)} (${x.citations.map((c) => inert(c, 20)).join(", ")})`);
+  const cited = new Set(findings.flatMap((x) => x.citations));
+  const evidence = r.observations.filter((o) => cited.has(o.id)).map((o) => `${o.id}: ${inert(o.tool, 64)} ${inert(o.args, 120)} -> ${o.error ? `error ${inert(o.error, 120)}` : inert(o.result, 200)}`);
+  const caution: string[] = [];
+  if (!f) caution.push("there is no conclusion behind this proposal");
+  else if (f.confidence < 0.6) caution.push(`low confidence (${f.confidence.toFixed(2)})`);
+  if (f && (f.verdict === "benign" || f.verdict === "unknown")) caution.push(`the AI's own verdict is ${f.verdict}, yet it proposes to act`);
+  if (r.floor?.disagreements.length) caution.push(`the deterministic rules disagree: they read ${r.floor.verdict} / ${r.floor.severity}`);
+  if (!evidence.length) caution.push("no lookup result supports this; it rests on the event text alone");
+  const refused = r.trace.filter((t) => t.kind === "refused").length;
+  if (refused) caution.push(`${refused} tool call(s) were refused during this investigation (possible injection)`);
+  const if_rejected = "nothing is sent; the run records the rejection and the case stays open for a human decision";
+  const text = [
+    `Approve: ${act}`, `Because: ${conclusion}`,
+    ...(supporting.length ? ["Findings:", ...supporting.map((s) => `- ${s}`)] : []),
+    ...(evidence.length ? ["Evidence:", ...evidence.map((e) => `- ${e}`)] : []),
+    ...(caution.length ? ["Check before approving:", ...caution.map((c) => `- ${c}`)] : []),
+    `If you reject: ${if_rejected}.`, "AI output is untrusted; the action runs with exactly the arguments shown.",
+  ].join("\n");
+  return { action: act, conclusion, supporting, evidence, caution, if_rejected, text };
+}

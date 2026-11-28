@@ -1,0 +1,8 @@
+{
+  "pack": "elastic",
+  "cases": [
+    { "action": "index_document", "input": { "index": "santo-decisions", "document": { "run": "run_1", "decision": "approved" } }, "response": { "status": 201, "body": { "_id": "d1", "result": "created" } }, "expect": { "method": "POST", "url": "/santo-decisions/_doc", "headers": { "authorization": "ApiKey fake-elastic_api_key-0123456789" }, "body": { "run": "run_1", "decision": "approved" }, "output": { "id": "d1", "result": "created" } } },
+    { "action": "search", "input": { "index": "logs-auth", "query": { "term": { "user.name": "kim" } } }, "response": { "body": { "hits": { "total": { "value": 1 }, "hits": [{ "_id": "x" }] } } }, "expect": { "method": "POST", "url": "/logs-auth/_search", "body": { "query": { "term": { "user.name": "kim" } }, "size": 10 }, "output": { "total": 1, "hits": [{ "_id": "x" }] } } },
+    { "action": "search", "input": { "index": "_all/../_cluster", "query": {} }, "expect_error": "input_invalid" }
+  ]
+}

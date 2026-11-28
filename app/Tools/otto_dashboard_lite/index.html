@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OTTO Factory</title>
+<style>
+  :root {
+    --page1: #cfe2ff; --page2: #eaf1ff; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e3e8f0; --soft: #f6f8fc;
+    --term: #fcfdff; --termline: #eef1f7;
+    --blue: #3b82f6; --purple: #7c5cf6; --pink: #ec4899; --orange: #f59e0b; --green: #16a34a; --teal: #14b8a6; --red: #dc2626;
+    --okbg: #dcfce7; --okfg: #15803d; --badbg: #fee2e2; --badfg: #b91c1c; --warnbg: #fef3c7; --warnfg: #92400e; --idlebg: #eef1f6; --idlefg: #475569;
+    --shadow: 0 30px 80px rgba(37, 99, 235, .30), 0 4px 12px rgba(15, 23, 42, .08);
+  }
+  :root[data-theme="dark"] {
+    --page1: #0a1020; --page2: #0e1628; --card: #121a2b; --ink: #e8edf6; --muted: #94a3b8; --line: #243049; --soft: #18223a;
+    --term: #0e1526; --termline: #1c2740;
+    --okbg: #12301f; --okfg: #4ade80; --badbg: #3a1517; --badfg: #fca5a5; --warnbg: #36290b; --warnfg: #fcd34d; --idlebg: #1c2740; --idlefg: #a8b3c7;
+    --shadow: 0 30px 80px rgba(0, 0, 0, .55);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; color: var(--ink);
+    font: 15px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1100px 560px at 15% -10%, var(--page1), transparent 62%), radial-gradient(900px 500px at 100% 110%, var(--page1), transparent 60%), var(--page2);
+    background-attachment: fixed;
+  }
+  .mono { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace; }
+  .stage { padding: clamp(10px, 2.6vw, 30px); }
+  .card {
+    max-width: 1120px; margin: 0 auto; border-radius: 26px; padding: clamp(14px, 2.4vw, 24px); box-shadow: var(--shadow);
+    border: 5px solid transparent;
+    background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, #93c5fd, #3b82f6 55%, #1d4ed8) border-box;
+  }
+
+  /* header */
+  .top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .logo { width: 48px; height: 48px; flex: none; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); display: grid; place-items: center; }
+  .logo svg { width: 36px; height: 36px; }
+  .titles { min-width: 0; flex: 1 1 240px; }
+  h1 { margin: 0; font-size: clamp(20px, 3vw, 25px); letter-spacing: -.015em; line-height: 1.15; }
+  h1 .slash { color: var(--blue); font-weight: 700; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .08em; background: var(--card); color: var(--idlefg); border: 1.5px solid var(--line); white-space: nowrap; }
+  .pill.ok { color: var(--okfg); border-color: color-mix(in srgb, var(--okfg) 55%, transparent); } .pill.bad { color: var(--badfg); border-color: color-mix(in srgb, var(--badfg) 55%, transparent); }
+  .pill.warn { color: var(--warnfg); border-color: color-mix(in srgb, var(--warnfg) 55%, transparent); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.ok .dot { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+  .tag { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; padding: 3px 8px; border-radius: 6px; background: var(--warnbg); color: var(--warnfg); }
+  .themebtn { border: 1px solid var(--line); background: var(--soft); color: var(--muted); border-radius: 8px; font: 800 10px/1 inherit; letter-spacing: .1em; padding: 7px 9px; cursor: pointer; }
+  .themebtn:hover { color: var(--ink); } .themebtn:focus-visible { outline: 2px solid var(--blue); }
+
+  /* stat strip */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); margin: 18px 0 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+  .tile { padding: 14px 20px 13px; border-right: 1px solid var(--line); min-width: 0; }
+  .tile:last-child { border-right: 0; }
+  .tile .k { font-size: 10px; font-weight: 800; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+  .tile .v { font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .tile:nth-child(1) .v { color: var(--blue); } .tile:nth-child(2) .v { color: var(--purple); } .tile:nth-child(3) .v { color: var(--pink); } .tile:nth-child(4) .v { color: var(--orange); }
+  .tile .v small { font-size: .46em; color: var(--muted); font-weight: 600; margin-left: 4px; }
+  .bar { height: 4px; border-radius: 2px; background: var(--idlebg); margin-top: 9px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 2px; transition: width .9s cubic-bezier(.2, .8, .2, 1); background: var(--blue); }
+
+  /* roster */
+  .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 9px; padding: 8px 2px 14px; }
+  .who { text-align: center; border-radius: 16px; padding: 9px 6px 10px; cursor: pointer; border: 1.5px solid transparent; position: relative; font: inherit; color: inherit;
+         background: linear-gradient(180deg, color-mix(in srgb, var(--c, #94a3b8) 16%, var(--card)), color-mix(in srgb, var(--c, #94a3b8) 5%, var(--card)));
+         transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+  .who.dir { --c: #64748b; border-color: var(--line); }
+  .who:hover { transform: translateY(-2px); }
+  .who:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .who.sel { border-color: var(--c); transform: translateY(-5px); box-shadow: 0 12px 28px color-mix(in srgb, var(--c) 32%, transparent), 0 0 0 3px color-mix(in srgb, var(--c) 14%, transparent); }
+  .who .role { font-size: 9px; font-weight: 800; letter-spacing: .16em; color: color-mix(in srgb, var(--c) 70%, var(--ink)); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .mascot { width: 62px; height: 62px; margin: 5px auto 3px; display: block; overflow: visible; }
+  .who.run .mascot { animation: bob 2.4s ease-in-out infinite; }
+  .who.off .mascot, .who.queued .mascot { filter: saturate(.55); }
+  .who.bad { --c: var(--red); }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  .who .agent { font-size: 9.5px; color: var(--muted); margin: 0 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .badge { display: inline-flex; gap: 5px; align-items: center; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 2px 9px; border-radius: 999px; background: var(--card); color: var(--idlefg); border: 1px solid var(--line); }
+  .who.run .badge { color: var(--okfg); border-color: color-mix(in srgb, var(--okfg) 40%, transparent); }
+  .who.bad .badge { color: var(--badfg); border-color: color-mix(in srgb, var(--badfg) 40%, transparent); }
+  .who .badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .who .ctx { height: 3px; border-radius: 2px; background: var(--idlebg); margin: 7px 10px 0; overflow: hidden; }
+  .who .ctx > i { display: block; height: 100%; background: var(--c); transition: width .9s ease; }
+
+  /* terminal */
+  .term { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--term); }
+  .termbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--termline); background: var(--card); }
+  .lights { display: flex; gap: 5px; } .lights i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .path { color: var(--muted); font-size: 12px; flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--card); color: var(--muted); font: 800 10px/1 inherit; letter-spacing: .14em; padding: 6px 9px; border-radius: 7px; cursor: pointer; text-transform: uppercase; }
+  .tab:hover { color: var(--ink); } .tab[aria-selected="true"] { background: var(--soft); color: var(--ink); border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
+  .tab:focus-visible { outline: 2px solid var(--blue); }
+  .tab .n { margin-left: 5px; color: var(--blue); }
+  .bodywrap { position: relative; }
+  .body { padding: 10px 4px 10px; min-height: 150px; max-height: 480px; overflow: auto; font-size: 12.5px; }
+  .bodywrap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38px; pointer-events: none; background: linear-gradient(transparent, var(--term)); }
+  .sec { margin: 6px 10px 4px; border-radius: 9px; padding: 6px 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline;
+         background: color-mix(in srgb, var(--c) 12%, transparent); color: color-mix(in srgb, var(--c) 78%, var(--ink)); font-weight: 800; }
+  .sec b { font-size: 12.5px; } .sec .chip { font-size: 9px; letter-spacing: .12em; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--c) 20%, transparent); }
+  .sec .r { margin-left: auto; font-size: 10.5px; letter-spacing: .06em; opacity: .85; }
+  .row { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; align-items: center; padding: 3px 16px; border-radius: 6px; margin: 0 10px; }
+  .row .no { color: var(--muted); opacity: .7; } .row .tx { overflow-wrap: anywhere; }
+  .row.now { background: color-mix(in srgb, var(--pink) 12%, transparent); box-shadow: inset 3px 0 0 var(--pink); }
+  .row.now .tx::after { content: "\258C"; margin-left: 3px; color: var(--pink); animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .b { font-size: 9.5px; font-weight: 800; letter-spacing: .1em; padding: 2px 7px; border-radius: 5px; background: var(--idlebg); color: var(--idlefg); }
+  .b.ok { background: var(--okbg); color: var(--okfg); } .b.bad { background: var(--badbg); color: var(--badfg); } .b.warn { background: var(--warnbg); color: var(--warnfg); }
+  .hint { color: var(--muted); padding: 10px 18px 4px; } .hint b { color: var(--blue); }
+  .empty { color: var(--muted); font-style: italic; padding: 14px 18px; }
+  .kv { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 4px 14px; padding: 6px 18px 10px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  table { width: calc(100% - 20px); margin: 4px 10px; border-collapse: collapse; } th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--termline); }
+  th { color: var(--muted); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; }
+  .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding: 8px 12px; }
+  .dcard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+  .dcard h4 { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+
+  .foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 11px 16px; border-top: 1px solid var(--termline); background: var(--card); font-size: 12px; }
+  .foot .lab { font-size: 9.5px; letter-spacing: .14em; color: var(--muted); font-weight: 800; line-height: 1.2; }
+  .foot .cmd { flex: 1 1 280px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot .cmd .p { color: var(--blue); margin-right: 8px; }
+  .foot .prog { flex: 0 1 230px; display: flex; align-items: center; gap: 9px; font-weight: 800; }
+  .foot .prog .bar { flex: 1; margin: 0; height: 5px; } .foot .prog .bar > i { background: var(--blue); }
+  .meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 16px 9px; font-size: 9.5px; letter-spacing: .08em; color: var(--muted); border-top: 1px solid var(--termline); background: var(--card); }
+
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .tile:nth-child(2) { border-right: 0; } .tile:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 460px) { .row { grid-template-columns: 30px 1fr; } .row .b { grid-column: 2; justify-self: start; } .tile { padding: 11px 13px 10px; } .tile .v { font-size: 24px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="card">
+  <header class="top">
+    <div class="logo"><svg id="logo" viewBox="0 0 48 48" aria-hidden="true"></svg></div>
+    <div class="titles">
+      <h1>OTTO <span class="slash">/</span> <span id="project">factory</span></h1>
+      <div class="sub" id="subtitle">reading the factory...</div>
+    </div>
+    <span id="demoTag" class="tag" hidden>DEMO DATA</span>
+    <span id="live" class="pill"><i class="dot"></i><span id="liveText">...</span></span>
+    <button class="themebtn" id="themeBtn" type="button" aria-label="Toggle dark mode">DARK</button>
+  </header>
+
+  <section class="tiles" aria-label="Factory totals">
+    <div class="tile"><div class="k">Tasks done</div><div class="v"><span id="tTasks">0</span><small id="tTasksOf">/ 0</small></div><div class="bar"><i id="bTasks" style="background:var(--blue)"></i></div></div>
+    <div class="tile"><div class="k">Workers up</div><div class="v"><span id="tWorkers">0</span><small id="tWorkersOf">/ 0</small></div><div class="bar"><i id="bWorkers" style="background:var(--purple)"></i></div></div>
+    <div class="tile"><div class="k">Gates green</div><div class="v"><span id="tGates">0</span><small id="tGatesOf">/ -</small></div><div class="bar"><i id="bGates" style="background:var(--pink)"></i></div></div>
+    <div class="tile"><div class="k" id="tSpendK">Tokens</div><div class="v"><span id="tSpend">0</span><small id="tSpendS"></small></div><div class="bar"><i id="bSpend" style="background:var(--orange)"></i></div></div>
+  </section>
+
+  <section class="roster" id="roster" aria-label="Workers"></section>
+
+  <section class="term">
+    <div class="termbar">
+      <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="path mono" id="rootPath"></span>
+      <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+    <div class="bodywrap"><div class="body mono" id="view" role="tabpanel"></div></div>
+    <div class="foot">
+      <div class="lab mono">RUN<br>IT</div>
+      <div class="cmd mono"><span class="p">$</span><span id="cmd"></span></div>
+      <div class="prog"><span id="progLabel">GATES</span><div class="bar"><i id="progBar"></i></div><span id="progPct">-</span></div>
+    </div>
+    <div class="meta mono"><span id="metaL"></span><span id="metaR"></span></div>
+  </section>
+</div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// lane colours and shapes follow the order of the board: purple blob, blue pill, sky drop, pink soft-triangle, amber hex, green tile, orange flame
+const COLORS = ['#8b5cf6', '#3b82f6', '#38bdf8', '#ec4899', '#f59e0b', '#22c55e', '#f97316', '#14b8a6'];
+const SHAPES = [
+  'M24 4c11 0 20 9 20 20s-9 20-20 20S4 35 4 24 13 4 24 4z',
+  'M13 11h22c6 0 10 4 10 10v8c0 6-4 10-10 10H13C7 39 3 35 3 29v-8c0-6 4-10 10-10z',
+  'M24 2C34 15 42 22 42 31c0 9-8 14-18 14S6 40 6 31C6 22 14 15 24 2z',
+  'M24 5c4 0 6 3 9 9l9 18c3 6 0 12-7 12H13c-7 0-10-6-7-12l9-18c3-6 5-9 9-9z',
+  'M15 6h18l11 18-11 18H15L4 24z',
+  'M12 6h24c4 0 6 2 6 6v24c0 4-2 6-6 6H12c-4 0-6-2-6-6V12c0-4 2-6 6-6z',
+  'M24 2c3 8 14 12 14 26 0 9-6 16-14 16S10 37 10 28c0-6 3-9 6-12 0 5 3 7 5 6-2-8 0-15 3-20z',
+  'M24 6c9 0 16 4 18 12 2 10 0 22-9 24-6 1-12 1-18 0C6 40 4 28 6 18 8 10 15 6 24 6z',
+];
+let GID = 0;
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+  r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+function mascot(svg, kind, color, mood) {
+  svg.replaceChildren();
+  const mk = (n, a, parent) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).append(e); return e; };
+  if (kind === 'director') {
+    mk('circle', { cx: 24, cy: 24, r: 21, fill: '#0b0f19' });
+    mk('path', { d: 'M8 22a16 16 0 0 1 32 0', fill: 'none', stroke: '#6b7280', 'stroke-width': 2.2, 'stroke-linecap': 'round' });
+    [16, 32].forEach((x) => { mk('circle', { cx: x, cy: 25, r: 7.2, fill: '#fff' }); mk('circle', { cx: x + 1.2, cy: 26, r: 3.4, fill: '#0b0f19' }); });
+    mk('path', { d: 'M19 36q5 3.5 10 0', fill: 'none', stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round' });
+    return;
+  }
+  const id = 'g' + (GID++);
+  const defs = mk('defs', {}); const gr = mk('radialGradient', { id: id, cx: '.35', cy: '.28', r: '.85' }, defs);
+  mk('stop', { offset: '0', 'stop-color': shade(color, .5) }, gr); mk('stop', { offset: '.55', 'stop-color': color }, gr); mk('stop', { offset: '1', 'stop-color': shade(color, -.22) }, gr);
+  mk('ellipse', { cx: 24, cy: 46, rx: 12, ry: 2.2, fill: '#0f172a', opacity: .12 });
+  mk('path', { d: SHAPES[kind % SHAPES.length], fill: 'url(#' + id + ')' });
+  mk('ellipse', { cx: 17, cy: 13, rx: 6, ry: 2.8, fill: '#fff', opacity: .32 });
+  mk('rect', { x: 9, y: 19, width: 30, height: 13, rx: 6.5, fill: '#0b0f19', opacity: .88 });   // visor
+  const eye = (x) => {
+    if (mood === 'sleep') { mk('path', { d: 'M' + (x - 4) + ' 26q4 3 8 0', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 2, 'stroke-linecap': 'round' }); return; }
+    if (mood === 'dead') { mk('path', { d: 'M' + (x - 3) + ' 22.5l6 6M' + (x + 3) + ' 22.5l-6 6', stroke: '#fca5a5', 'stroke-width': 2.2, 'stroke-linecap': 'round' }); return; }
+    mk('ellipse', { cx: x, cy: 25.5, rx: 3.6, ry: 4.4, fill: '#fff' }); mk('circle', { cx: x + .8, cy: 26, r: 1.9, fill: '#0b0f19' });
+  };
+  eye(18); eye(30);
+}
+
+const counters = new Map();
+function setNum(id, target, fmt) {
+  fmt = fmt || ((n) => Math.round(n).toLocaleString());
+  const node = $(id); const from = counters.has(id) ? counters.get(id) : 0;
+  counters.set(id, target);
+  if (from === target || matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = fmt(target); return; }
+  const t0 = performance.now(), dur = 700;
+  const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); node.textContent = fmt(from + (target - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+const setBar = (id, frac) => { $(id).style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; };
+const short = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
+const ago = (iso) => { if (!iso) return '-'; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'just now' : m < 120 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+const kind = (st) => !st ? 'queued' : /^(running|working|launched|session)/.test(st) ? 'run' : /(quarantin|dead|fail|stall|error)/.test(st) ? 'bad' : /(stopped|off|exited)/.test(st) ? 'off' : 'idle';
+const pad3 = (n) => String(n).padStart(3, '0');
+
+function parseCycle(line) {
+  const m = /^-\s*(\S+)\s+cycle\s+(\d+)(?:\s+\[([^\]]+)\])?\s+exit\s+(-?\d+)\s+(\d+)\s+min\s*(.*)$/.exec(line);
+  if (!m) return { cat: '', kind: 'warn', badge: 'LOG', text: line.replace(/^-\s*/, '') };
+  const stamp = m[1], cyc = m[2], cat = m[3], exit = m[4], mins = m[5], rest = m[6];
+  const failed = /FAILED/.test(line) || exit !== '0';
+  const idle = /QUEUE IDLE/.test(rest), limit = /USAGE LIMIT/.test(rest), nohand = /NOT REWRITTEN/.test(rest);
+  return {
+    cat: cat || '', kind: failed ? 'bad' : (idle || limit || nohand) ? 'warn' : 'ok', badge: failed ? 'FAIL' : idle ? 'IDLE' : limit ? 'LIMIT' : nohand ? 'WARN' : 'CYCLE',
+    text: stamp.replace('_', ' ') + '  cycle ' + cyc + '  exit ' + exit + '  ' + mins + ' min  ' + rest.replace(/\s+/g, ' ').trim(),
+  };
+}
+
+let STATE = null, SELECTED = '', TAB = 'feed';
+const TABS = [['feed', 'Feed'], ['santo', 'SANTO'], ['workers', 'Workers'], ['locks', 'Locks'], ['director', 'Director'], ['cost', 'Cost'], ['commits', 'Commits'], ['profile', 'Profile'], ['problems', 'Problems']];
+
+// every registered lane is a card from the first paint; a lane with no status yet is "queued"
+function lanes(s) {
+  const st = s.status || {};
+  const byId = new Map();
+  (s.registry || []).forEach((r) => byId.set(r.id, { id: r.id, label: r.label || r.id, agent: r.agent || ('otto-' + r.id), focus: r.focus || '', w: null }));
+  (st.workers || []).forEach((w) => { const e = byId.get(w.id) || { id: w.id, label: w.label || w.id, agent: w.agent || w.id, focus: '' }; e.w = w; e.label = w.label || e.label; e.agent = w.agent || e.agent; byId.set(w.id, e); });
+  return Array.from(byId.values());
+}
+function derive(s) {
+  const st = s.status || {};
+  const L = lanes(s);
+  const off = !!(s.stopMarkerPresent || st.globalStop);
+  const up = L.filter((l) => l.w && kind(l.w.state) === 'run').length;
+  const locks = st.locks || [], co = st.checkouts || [];
+  const probs = [].concat(st.problems || [], (s.guardErrors || []).map((l) => 'guard: ' + l));
+  return { st: st, lanes: L, workers: L.filter((l) => l.w).map((l) => l.w), off: off, up: up, locks: locks, co: co, probs: probs };
+}
+
+function renderHeader(s, d) {
+  mascot($('logo'), 'director');
+  $('project').textContent = s.project || 'factory';
+  $('demoTag').hidden = !s.demo;
+  $('rootPath').textContent = (s.root || '').replace(/\\/g, '/');
+  const stale = s.statusAgeSec != null && s.statusAgeSec > 300;
+  let cls = 'pill', txt;
+  if (!s.status) { txt = d.lanes.length ? 'QUEUED ' + pad3(0) + '/' + pad3(d.lanes.length) : 'NOT STARTED'; cls += ' warn'; }
+  else if (d.off) { txt = 'MACHINE OFF'; cls += ' bad'; }
+  else if (stale) { txt = 'STALE - SUPERVISOR DOWN?'; cls += ' warn'; }
+  else if (d.up > 0) { txt = 'RUNNING ' + pad3(d.up) + '/' + pad3(d.lanes.length); cls += ' ok'; }
+  else { txt = 'ON - NOTHING RUNNING'; cls += ' warn'; }
+  $('live').className = cls; $('liveText').textContent = txt;
+  const cyc = (s.cycles || []).length;
+  $('subtitle').textContent = d.lanes.length + ' lanes / ' + cyc + ' cycles logged / ' + (d.locks.length + d.co.length) + ' claims held / ' + (s.director || []).length + ' waiting on the director routing';
+  $('cmd').textContent = ' powershell -ExecutionPolicy Bypass -File Tools\\otto_ctl.ps1 ' + (!s.status || d.off ? 'on' : 'status');
+  $('metaL').textContent = 'OTTO / ' + (s.project || 'factory') + ' / ' + (s.profile && s.profile.name ? s.profile.name : 'generic');
+  $('metaR').textContent = d.lanes.length + ' LANES / ' + (s.selfcheck ? s.selfcheck.passed + s.selfcheck.failed : 0) + ' GATES / 1 DIRECTOR';
+}
+
+function renderTiles(s, d) {
+  const bl = s.backlog || { done: 0, total: 0 };
+  setNum('tTasks', bl.done); $('tTasksOf').textContent = '/ ' + bl.total; setBar('bTasks', bl.total ? bl.done / bl.total : 0);
+  setNum('tWorkers', d.up); $('tWorkersOf').textContent = '/ ' + d.lanes.length; setBar('bWorkers', d.lanes.length ? d.up / d.lanes.length : 0);
+  const sc = s.selfcheck, tot = sc ? sc.passed + sc.failed : 0;
+  if (sc) { setNum('tGates', sc.passed); $('tGatesOf').textContent = '/ ' + tot; setBar('bGates', tot ? sc.passed / tot : 0); }
+  else { setNum('tGates', 0); $('tGatesOf').textContent = '/ -'; setBar('bGates', 0); }
+  const c = s.cost;
+  if (c && c.usd > 0) { $('tSpendK').textContent = 'Spend'; setNum('tSpend', c.usd, (n) => '$' + n.toFixed(2)); $('tSpendS').textContent = c.sessions + ' sessions'; setBar('bSpend', 1); }
+  else if (c) { $('tSpendK').textContent = 'Tokens'; setNum('tSpend', c.input + c.output, short); $('tSpendS').textContent = 'unpriced'; setBar('bSpend', 1); }
+  else { $('tSpendK').textContent = 'Spend'; $('tSpend').textContent = '-'; $('tSpendS').textContent = 'no cost data'; setBar('bSpend', 0); }
+  $('progLabel').textContent = 'GATES GREEN';
+  $('progPct').textContent = tot ? Math.round(100 * sc.passed / tot) + '%' : '-';
+  setBar('progBar', tot ? sc.passed / tot : 0);
+}
+
+function renderRoster(s, d) {
+  const r = $('roster'); r.replaceChildren();
+  const firstRunning = d.lanes.find((l) => l.w && kind(l.w.state) === 'run');
+  const active = SELECTED || (firstRunning ? firstRunning.id : '');
+  const add = (id, cls, role, agent, badge, color, mk, ctx, selected) => {
+    const b = el('button', 'who ' + cls + (selected ? ' sel' : '')); b.type = 'button'; b.style.setProperty('--c', color);
+    b.setAttribute('aria-pressed', String(SELECTED === id && id !== '')); b.title = role + (agent ? ' - ' + agent : '');
+    b.append(el('div', 'role', role));
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 48 50'); svg.setAttribute('class', 'mascot'); svg.setAttribute('aria-hidden', 'true'); mascot(svg, mk.kind, color, mk.mood); b.append(svg);
+    b.append(el('div', 'agent mono', agent));
+    const bd = el('span', 'badge'); if (badge.dot) bd.append(el('i')); bd.append(document.createTextNode(badge.text)); b.append(bd);
+    if (ctx != null) { const c = el('div', 'ctx'); const i = el('i'); i.style.width = Math.min(100, ctx) + '%'; c.append(i); b.append(c); }
+    b.addEventListener('click', () => { SELECTED = (SELECTED === id) ? '' : id; renderAll(); });
+    r.append(b);
+  };
+  const waiting = (s.director || []).length;
+  add('', 'dir ' + (waiting ? 'bad' : 'run'), 'Director', 'you', { text: waiting ? waiting + ' waiting' : 'routing', dot: true }, '#64748b', { kind: 'director', mood: 'awake' }, null, false);
+  d.lanes.forEach((l, i) => {
+    const k = kind(l.w && l.w.state), color = k === 'bad' ? '#dc2626' : COLORS[i % COLORS.length];
+    const badge = k === 'run' ? { text: l.w.contextPct != null ? l.w.contextPct + '% ctx' : 'running', dot: true } : k === 'bad' ? { text: 'quarantined', dot: true } : k === 'off' ? { text: 'stopped', dot: false } : k === 'queued' ? { text: 'queued', dot: false } : { text: 'idle', dot: false };
+    add(l.id, k, l.label, l.agent, badge, color, { kind: i, mood: k === 'bad' ? 'dead' : k === 'run' ? 'awake' : 'sleep' }, k === 'run' ? l.w.contextPct : null, active === l.id);
+  });
+}
+
+function renderFeed(s, d) {
+  const v = $('view');
+  const ev = (s.cycles || []).map(parseCycle);
+  const groups = d.lanes.map((l, i) => ({ id: l.id, label: l.label, color: kind(l.w && l.w.state) === 'bad' ? '#dc2626' : COLORS[i % COLORS.length], lane: l, rows: [] }));
+  groups.push({ id: '', label: 'Unassigned', color: '#64748b', lane: null, rows: [] });
+  const by = (id) => groups.find((g) => g.id === id) || groups[groups.length - 1];
+  ev.forEach((e) => by(e.cat).rows.push({ kind: e.kind, badge: e.badge, text: e.text }));
+  const holderOf = (h) => { const l = d.lanes.find((x) => h && (h === x.agent || h === x.id || String(h).indexOf(x.id) >= 0)); return l ? l.id : ''; };
+  d.locks.forEach((l) => by(holderOf(l.holder)).rows.push({ kind: 'warn', badge: 'LOCK', text: 'lock ' + (l.name || l.lock) + '  held by ' + (l.holder || '?') + (l.ageMin != null ? '  ' + l.ageMin + ' min' : '') }));
+  d.co.forEach((c) => by(holderOf(c.holder)).rows.push({ kind: 'idle', badge: 'CLAIM', text: 'checkout ' + c.path + '  by ' + (c.holder || '?') + (c.ageMin != null ? '  ' + c.ageMin + ' min' : '') }));
+  const total = groups.reduce((a, g) => a + g.rows.length, 0);
+  if (!total) {
+    const h = el('div', 'hint'); h.append(document.createTextNode('No events yet. Lines appear here as workers run: cycles, locks, claims. '));
+    if (!s.status || d.off) { h.append(document.createTextNode('Turn the machine on with ')); h.append(el('b', null, 'otto_ctl.ps1 on')); h.append(document.createTextNode('.')); }
+    v.append(h);
+  }
+  const showIds = SELECTED ? [SELECTED] : groups.map((g) => g.id);
+  let n = 0, first = true;
+  groups.filter((g) => showIds.indexOf(g.id) >= 0 && (g.lane || g.rows.length)).forEach((g) => {
+    const sec = el('div', 'sec'); sec.style.setProperty('--c', g.color);
+    sec.append(el('b', null, g.label));
+    const w = g.lane && g.lane.w;
+    sec.append(el('span', 'chip', (w ? String(w.state || 'queued') : 'queued').toUpperCase()));
+    sec.append(el('span', 'r', (w && w.cycle != null ? 'CYCLE ' + w.cycle + '  ' : '') + (w && w.contextPct != null ? 'CTX ' + w.contextPct + '%  ' : '') + g.rows.length + ' EVENTS' + (g.lane && g.lane.agent ? '  >  ' + g.lane.agent : '')));
+    v.append(sec);
+    g.rows.forEach((r) => {
+      n++;
+      const live = first && r.badge !== 'LOCK' && r.badge !== 'CLAIM';
+      if (live) first = false;
+      const row = el('div', 'row' + (live ? ' now' : ''));
+      row.append(el('span', 'no', pad3(n))); row.append(el('span', 'tx', r.text)); row.append(el('span', 'b ' + r.kind, r.badge)); v.append(row);
+    });
+  });
+}
+
+function kv(pairs) { const g = el('div', 'kv'); pairs.forEach((p) => { g.append(el('span', null, p[0])); g.append(el('span', null, p[1] == null || p[1] === '' ? '-' : String(p[1]))); }); return g; }
+
+function renderTab(s, d) {
+  const v = $('view'); v.replaceChildren();
+  if (TAB === 'feed') return renderFeed(s, d);
+  if (TAB === 'santo') {
+    const sn = s.santo || { items: [], labase: null }, items = sn.items || [];
+    if (!items.length && !sn.labase) return v.append(el('div', 'empty', 'No SANTO items in BACKLOG.md yet.'));
+    const done = items.filter((i) => i.done).length;
+    v.append(kv([['SANTO items done', done + ' / ' + items.length]]));
+    const byLane = {}; items.forEach((i) => { const b = byLane[i.lane] || (byLane[i.lane] = { d: 0, t: 0 }); b.t++; if (i.done) b.d++; });
+    v.append(kv(Object.keys(byLane).sort().map((k) => [k + ' lane', byLane[k].d + ' / ' + byLane[k].t])));
+    const lb = sn.labase;
+    const lrow = el('div', 'row'); lrow.append(el('span', 'no', 'LAB'));
+    lrow.append(el('span', 'tx', lb ? 'LABASE ' + lb.host + ' - ports ' + lb.ports.map((p) => p.port + (p.open ? ' OPEN' : ' closed')).join(', ') + (lb.modelServerReachable ? '' : ' - no model server answers yet (turn on "serve on local network" in LM Studio on LABASE, then list its port in Tools/santo_labase.json)') : 'LABASE: Tools/santo_labase.json missing'));
+    lrow.append(el('span', 'b ' + (lb && lb.modelServerReachable ? 'ok' : 'warn'), lb && lb.modelServerReachable ? 'REACHABLE' : 'NOT READY')); v.append(lrow);
+    items.forEach((i) => { const row = el('div', 'row'); row.append(el('span', 'no', i.lane)); row.append(el('span', 'tx', i.id + '  ' + i.text)); row.append(el('span', 'b ' + (i.done ? 'ok' : 'warn'), i.done ? 'DONE' : 'OPEN')); v.append(row); });
+    return;
+  }
+  if (TAB === 'workers') {
+    if (!d.lanes.length) return v.append(el('div', 'empty', 'No lanes registered. Edit Tools/otto_categories.json.'));
+    const grid = el('div', 'dgrid');
+    d.lanes.forEach((l) => {
+      const w = l.w || {}, k = kind(w.state);
+      const c = el('div', 'dcard'); const h = el('h4'); h.append(el('span', null, l.label));
+      h.append(el('span', 'b ' + (k === 'run' ? 'ok' : k === 'bad' ? 'bad' : ''), w.state || 'queued')); c.append(h);
+      if (w.detail) c.append(el('div', 'sub', w.detail)); else if (l.focus) c.append(el('div', 'sub', l.focus));
+      const ls = w.lastSession || null;
+      c.append(kv([['context', w.contextPct != null ? w.contextPct + '%' : null], ['cycle', w.cycle], ['launches', w.launches], ['driver deaths (30 min)', w.recentDriverDeaths],
+        ['guard refusals', w.guardDenials], ['last session', ls ? (ls.minutes != null ? ls.minutes + ' min - ' : '') + 'exit ' + ls.exitCode + (ls.handoffRewritten ? ' - handoff ok' : ' - NO HANDOFF') : null],
+        ['ended', ls ? ago(ls.ended) : null], ['queue idle', w.idle ? 'declared' : null]]));
+      grid.append(c);
+    });
+    return v.append(grid);
+  }
+  if (TAB === 'locks') {
+    if (!d.locks.length && !d.co.length) return v.append(el('div', 'empty', 'No locks or checkouts held.'));
+    const t = el('table'); const hr = el('tr'); ['kind', 'what', 'holder', 'age'].forEach((h) => hr.append(el('th', null, h))); t.append(hr);
+    d.locks.forEach((x) => { const r = el('tr'); ['lock', x.name || x.lock || '', x.holder || '', x.ageMin != null ? x.ageMin + ' min' : ''].forEach((c) => r.append(el('td', null, String(c)))); t.append(r); });
+    d.co.forEach((x) => { const r = el('tr'); ['checkout', x.path || '', x.holder || '', x.ageMin != null ? x.ageMin + ' min' : ''].forEach((c) => r.append(el('td', null, String(c)))); t.append(r); });
+    return v.append(t);
+  }
+  if (TAB === 'director') {
+    if (!(s.director || []).length) return v.append(el('div', 'empty', 'Nothing is waiting on the director.'));
+    s.director.forEach((t, i) => { const row = el('div', 'row'); row.append(el('span', 'no', 'D' + (i + 1))); row.append(el('span', 'tx', t)); row.append(el('span', 'b warn', 'DECIDE')); v.append(row); });
+    return;
+  }
+  if (TAB === 'cost') {
+    const c = s.cost; if (!c) return v.append(el('div', 'empty', 'No cost data yet. Saved/otto_cost.csv is written by otto_cost.py after each cycle.'));
+    v.append(kv([['sessions', c.sessions], ['input tokens', c.input.toLocaleString()], ['output tokens', c.output.toLocaleString()], ['cache read', c.cacheRead.toLocaleString()],
+      ['cache write', c.cacheWrite.toLocaleString()], ['estimated', c.usd > 0 ? '$' + c.usd.toFixed(2) : 'unpriced (fill Tools/otto_pricing.json)']]));
+    return v.append(kv(Object.keys(c.perCategory || {}).map((k) => [k, '$' + Number(c.perCategory[k]).toFixed(2)])));
+  }
+  if (TAB === 'commits') {
+    if (!(s.commits || []).length) return v.append(el('div', 'empty', 'Not a git repository, or git is unavailable.'));
+    s.commits.forEach((c, i) => { const row = el('div', 'row'); row.append(el('span', 'no', pad3(i + 1))); row.append(el('span', 'tx', c.hash + '  ' + c.date + '  ' + c.subject)); row.append(el('span', 'b ok', 'COMMIT')); v.append(row); });
+    return;
+  }
+  if (TAB === 'profile') {
+    const p = s.profile; if (!p) return v.append(el('div', 'empty', 'No Tools/otto_profile.json: the generic defaults are in force.'));
+    if (p._unreadable) return v.append(el('div', 'empty', 'Tools/otto_profile.json is not valid JSON: defaults are in force.'));
+    const j = (x) => Array.isArray(x) ? (x.join(', ') || '-') : String(x == null ? '-' : x);
+    return v.append(kv([['name', p.name], ['launch_pct', p.launch_pct], ['gated_scripts', j(p.gated_scripts)], ['gated_patterns', j(p.gated_patterns)], ['build_tools', j(p.build_tools)]]));
+  }
+  if (TAB === 'problems') {
+    if (!d.probs.length) return v.append(el('div', 'empty', 'No problems reported.'));
+    d.probs.forEach((t, i) => { const row = el('div', 'row'); row.append(el('span', 'no', pad3(i + 1))); row.append(el('span', 'tx', String(t))); row.append(el('span', 'b bad', 'PROBLEM')); v.append(row); });
+  }
+}
+
+function renderTabs(s, d) {
+  const t = $('tabs'); t.replaceChildren();
+  const counts = { feed: (s.cycles || []).length, santo: ((s.santo || {}).items || []).filter((i) => !i.done).length, workers: d.lanes.length, locks: d.locks.length + d.co.length, director: (s.director || []).length, commits: (s.commits || []).length, problems: d.probs.length };
+  TABS.forEach((tb) => {
+    const b = el('button', 'tab', tb[1]); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(TAB === tb[0]));
+    if (counts[tb[0]]) b.append(el('span', 'n', String(counts[tb[0]])));
+    b.addEventListener('click', () => { TAB = tb[0]; renderAll(); });
+    t.append(b);
+  });
+}
+
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  $('themeBtn').textContent = t === 'dark' ? 'LIGHT' : 'DARK';
+}
+function initTheme() {
+  let t = 'light';                                   // the board lands light, as designed; dark is one click away and remembered
+  try { const saved = localStorage.getItem('otto-theme'); if (saved === 'dark' || saved === 'light') t = saved; } catch (e) { /* storage may be blocked */ }
+  applyTheme(t);
+  $('themeBtn').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next); try { localStorage.setItem('otto-theme', next); } catch (e) { /* ignore */ }
+  });
+}
+
+function renderAll() { if (!STATE) return; const d = derive(STATE); renderHeader(STATE, d); renderTiles(STATE, d); renderRoster(STATE, d); renderTabs(STATE, d); renderTab(STATE, d); }
+async function tick() {
+  try { const r = await fetch('/api/state', { cache: 'no-store' }); STATE = await r.json(); renderAll(); }
+  catch (e) { $('subtitle').textContent = 'the dashboard cannot reach its server: ' + e; }
+}
+initTheme(); tick(); setInterval(tick, 5000);
+</script>
+</body>
+</html>

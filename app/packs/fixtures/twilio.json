@@ -1,0 +1,39 @@
+{
+  "pack": "twilio",
+  "cases": [
+    {
+      "action": "send_sms",
+      "input": {
+        "to": "+15005550010",
+        "body": "SEC-142: confirm the sign-in from 203.0.113.9? Reply in the console."
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "sid": "SM123",
+          "status": "queued"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/2010-04-01/Accounts/ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Messages.json",
+        "headers": {
+          "authorization": "Basic fake-twilio_basic_b64-0123456789"
+        },
+        "body": "To=%2B15005550010&From=%2B15005550006&Body=SEC-142%3A+confirm+the+sign-in+from+203.0.113.9%3F+Reply+in+the+console.",
+        "output": {
+          "sid": "SM123",
+          "status": "queued"
+        }
+      }
+    },
+    {
+      "action": "send_sms",
+      "input": {
+        "to": "+15005550010",
+        "body": ""
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

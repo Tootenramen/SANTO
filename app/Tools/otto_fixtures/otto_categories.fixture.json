@@ -1,0 +1,126 @@
+{
+  "_comment": "Registry of parallel Otto workers (VIBE_CODEX.md sec61, sec62). Each id gets its own loop instance (otto_loop.ps1 -Category <id>), its own prompt file (Tools/otto/<id>/NEXT_SESSION_PROMPT.md), its own log dir (Saved/otto_sessions/<id>/) and its own hook state. Since 2026-09-28 'owns' IS enforced for category workers by Tools/otto_guard_hook.py: a worker (and anything it delegates to) can edit a project path only when no OTHER category owns it and the worker holds a checkout covering it. Where two globs match one file the more specific glob owns it (RaceHUD* outranks Race*, HazardHitWidget* outranks Hazard*). Files nobody owns, and the 'shared' list, are first-checkout-wins. 'orchestrator' is the control plane: no worker may edit it. 'paused_paths' are scopes on hold project-wide. 'delegation' governs the Agent tool. Interactive sessions are never guarded. Categories still queue for the shared 'editor'/'build'/'git' global locks, which is expected and safe, not a bug.",
+  "orchestrator": {
+    "agent": "otto-mc",
+    "_comment": "Control plane. Moved out of tooling_verification's owns on 2026-09-28: a worker that can edit the hooks, the driver or the lock script can switch off its own enforcement. A worker that finds a fault here describes it under FOR THE DIRECTOR in BACKLOG.md.",
+    "owns": [
+      "Tools/otto_*",
+      "Tools/OTTO_*",
+      "Tools/otto_lock.sh",
+      ".claude/**"
+    ]
+  },
+  "delegation": {
+    "_comment": "Bounded delegation for workers, enforced by Tools/otto_guard_hook.py and tracked by Tools/otto_subagent_hook.py. One level deep. Enabled 2026-09-28 after the live probe (Saved/otto_orchestrator/evidence/subagent_probe_2_live) and Tools/otto_selfcheck.py proved every control. Set enabled to false to switch it off for every worker at once.",
+    "enabled": false,
+    "allowed_agent_types": [
+      "otto-scout",
+      "otto-impl"
+    ],
+    "write_agent_types": [
+      "otto-impl"
+    ],
+    "subagent_tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "MultiEdit"
+    ],
+    "max_concurrent": 2
+  },
+  "shared": [
+    "BACKLOG.md",
+    "VIBE_CODEX.md",
+    "src/RaceRuntime/RaceRuntime.Build.cs",
+    "src/**/RaceRuntimeModule*",
+    "src/**/RaceTypes*",
+    "Plugins/Race/Race.plugin"
+  ],
+  "paused_paths": [
+    "Tools/app_rio*",
+    "Tools/app_paused*",
+    "Content/Maps/**",
+    "docs/RIO_REAL_GUIDE.md"
+  ],
+  "categories": [
+    {
+      "id": "combat",
+      "agent": "otto-combat",
+      "label": "Combat",
+      "focus": "Feature behaviour, hit handling, feel and the numbers behind them.",
+      "owns": [
+        "Plugins/vendor/**",
+        "Plugins/vendor/**",
+        "src/**/Combat*",
+        "src/**/Throw*",
+        "src/**/Dodge*",
+        "src/**/Turret*",
+        "src/**/Hazard*",
+        "src/**/FlakBurst*",
+        "src/**/CycleHazard*",
+        "src/**/LaserCorridor*",
+        "src/**/AirMine*",
+        "src/**/Monolith*",
+        "src/**/Projvendor*"
+      ]
+    },
+    {
+      "id": "economy_progression",
+      "agent": "otto-economy",
+      "label": "Economy & Progression",
+      "focus": "Money, upgrades, power level, challenges, suit stats, campaign gates, save-game correctness (bible sec5/sec6/sec7).",
+      "owns": [
+        "src/**/Economy*",
+        "src/**/Challenge*",
+        "src/**/SuitStats*",
+        "src/**/Campaign*",
+        "Content/UI/Suits/**"
+      ]
+    },
+    {
+      "id": "race_traversal",
+      "agent": "otto-race",
+      "label": "Race & Traversal",
+      "focus": "Sprints, courses, boost pads, checkpoints, the race simulator/state machine, moving platforms - the moment-to-moment race/traversal loop, not world dressing.",
+      "owns": [
+        "src/**/Sprint*",
+        "src/**/Course*",
+        "src/**/BoostPad*",
+        "src/**/Movement*",
+        "src/**/Race*",
+        "src/**/Checkpoint*",
+        "src/**/MovingPlatform*",
+        "src/**/ShutterFloor*"
+      ]
+    },
+    {
+      "id": "frontend_ui",
+      "agent": "otto-frontend",
+      "label": "Front End & HUD",
+      "focus": "Menus, HUD widgets, music manager screens, the front-end subsystem, in-game status commands - what the player actually sees and clicks.",
+      "owns": [
+        "src/**/FrontEnd*",
+        "src/**/Menu*",
+        "src/**/RaceHUD*",
+        "src/**/RaceResult*",
+        "src/**/Music*",
+        "src/**/HazardHitWidget*",
+        "src/**/DistrictHUDWidget*",
+        "src/**/StatusCommand*"
+      ]
+    },
+    {
+      "id": "tooling_verification",
+      "agent": "otto-tooling",
+      "label": "Tooling & Verification",
+      "focus": "Tools/*.py automation, the nightly harness, engineering debt (vendor asset compile errors, startup crashes), never game-content work.",
+      "owns": [
+        "Tools/otto_verify*",
+        "Tools/otto_soak*",
+        "Tools/otto_selftest*"
+      ]
+    }
+  ]
+}

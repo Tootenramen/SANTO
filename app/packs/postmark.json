@@ -1,0 +1,89 @@
+{
+  "id": "postmark",
+  "name": "Postmark",
+  "version": "1.0.0",
+  "vendor": "ActiveCampaign Postmark",
+  "category": "email",
+  "verified": false,
+  "docs_url": "https://postmarkapp.com/developer/api/email-api",
+  "description": "Send a transactional plain-text email through Postmark with a server token. The From address is fixed in config to a verified sender signature.",
+  "secrets": [
+    "POSTMARK_SERVER_TOKEN"
+  ],
+  "egress_hosts": [
+    "api.postmarkapp.com"
+  ],
+  "config": {
+    "base_url": "https://api.postmarkapp.com",
+    "from": "security@example.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "from"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "from": {
+        "type": "string",
+        "format": "email"
+      }
+    }
+  },
+  "actions": {
+    "send": {
+      "title": "Send an email",
+      "description": "POST /email. Requires an approval: email can leave the organisation.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "subject",
+          "text"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "format": "email"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/email",
+        "headers": {
+          "x-postmark-server-token": "{{ secrets.POSTMARK_SERVER_TOKEN }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "From": "{{ config.from }}",
+          "To": "{{ input.to }}",
+          "Subject": "{{ input.subject }}",
+          "TextBody": "{{ input.text }}",
+          "MessageStream": "outbound"
+        }
+      },
+      "output": {
+        "message_id": "{{ response.body.MessageID }}",
+        "error_code": "{{ response.body.ErrorCode }}"
+      },
+      "requires_approval": true
+    }
+  }
+}

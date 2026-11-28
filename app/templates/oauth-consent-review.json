@@ -1,0 +1,138 @@
+{
+  "id": "oauth-consent-review",
+  "title": "Risky OAuth app consent",
+  "category": "cloud",
+  "summary": "A user consents to a third-party app. An unverified publisher asking for mailbox or file write access opens a high case and a human approves revoking the grant; verified or low-scope apps are logged.",
+  "tags": [
+    "oauth",
+    "consent-phishing",
+    "saas",
+    "approval"
+  ],
+  "attack": [
+    "T1528"
+  ],
+  "secrets": [
+    "SAAS_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'unverified app wants mail write' fixture.",
+    "Read the guard: it checks the publisher flag and looks for specific scopes with 'contains' over the scope list.",
+    "Approve: one call revokes the grant.",
+    "Send the 'verified calendar app' fixture: logged only."
+  ],
+  "workflow": {
+    "id": "oauth-consent-review",
+    "name": "Risky OAuth app consent",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.operation == 'consent' && exists(event.body.scopes)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "risky": "{{ !event.body.publisher_verified && (event.body.scopes contains 'Mail.ReadWrite' || event.body.scopes contains 'Files.ReadWrite.All' || event.body.scopes contains 'Mail.Send') }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.risky",
+        "title": "{{ event.body.user }} granted '{{ event.body.app_name }}' (unverified) write access",
+        "severity": "high",
+        "tags": [
+          "oauth",
+          "consent"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.risky",
+        "message": "Revoke the grant of '{{ event.body.app_name }}' ({{ event.body.app_id }}) for {{ event.body.user }}? Scopes: {{ event.body.scopes }}"
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "when": "vars.risky",
+        "method": "DELETE",
+        "url": "{{ secrets.SAAS_ADMIN_URL }}/oauth2PermissionGrants/{{ urlencode(event.body.grant_id) }}"
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.risky",
+        "message": "Consent to '{{ event.body.app_name }}' by {{ event.body.user }} is within policy."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "unverified app wants mail write",
+      "event": {
+        "operation": "consent",
+        "user": "liz@example.com",
+        "app_name": "PDF Helper Pro",
+        "app_id": "app-55aa",
+        "grant_id": "g-1234",
+        "publisher_verified": false,
+        "scopes": [
+          "User.Read",
+          "Mail.ReadWrite",
+          "offline_access"
+        ]
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "DELETE saas-admin-url.example.test/oauth2PermissionGrants/g-1234"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "verified calendar app",
+      "event": {
+        "operation": "consent",
+        "user": "liz@example.com",
+        "app_name": "Team Calendar",
+        "app_id": "app-0c1d",
+        "grant_id": "g-5678",
+        "publisher_verified": true,
+        "scopes": [
+          "User.Read",
+          "Calendars.Read"
+        ]
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

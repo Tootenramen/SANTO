@@ -1,0 +1,57 @@
+{
+  "id": "ddos-status-page",
+  "title": "Traffic flood: ticket it, and tell customers only after a human agrees",
+  "category": "network",
+  "summary": "A traffic monitor reports a service receiving many times its normal request rate. A high case opens and a confidential GitLab issue tracks the response; a human approves publishing a Statuspage incident, because what you tell customers is a decision, not an automation.",
+  "tags": ["ddos", "availability", "statuspage", "gitlab", "approval"],
+  "attack": ["T1498"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["gitlab", "statuspage"],
+  "lab": [
+    "Send the 'twenty times normal' fixture: a high case and a GitLab issue, then an approval.",
+    "Approve: a Statuspage incident is published in the investigating state.",
+    "Send the 'busy launch day' fixture: under the threshold, logged only.",
+    "Ask: why is the public message gated but the internal issue is not? (The issue is reversible and internal; the public statement is neither.)"
+  ],
+  "workflow": {
+    "id": "ddos-status-page",
+    "name": "Traffic flood: ticket it, and tell customers only after a human agrees",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.rate_multiple)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "flood": "{{ event.body.rate_multiple >= 10 }}" } },
+      { "id": "kase", "type": "case", "when": "vars.flood", "title": "{{ event.body.service }} at {{ event.body.rate_multiple }}x normal request rate", "severity": "high", "tags": ["network", "availability"] },
+      { "id": "issue", "type": "action", "action": "gitlab.create_issue", "when": "vars.flood", "input": { "project_id": 42, "title": "Traffic flood on {{ event.body.service }}", "description": "Request rate is {{ event.body.rate_multiple }}x normal. Case {{ steps.kase.output.case_id }}.", "confidential": true } },
+      { "id": "approve", "type": "approval", "when": "vars.flood", "message": "Publish a public status incident for {{ event.body.service }}? Request rate is {{ event.body.rate_multiple }}x normal." },
+      { "id": "publish", "type": "action", "action": "statuspage.create_incident", "when": "vars.flood", "input": { "name": "Degraded performance on {{ event.body.service }}", "body": "We are investigating unusually high traffic that may slow {{ event.body.service }}.", "status": "investigating" } },
+      { "id": "note", "type": "log", "when": "!vars.flood", "message": "{{ event.body.service }} at {{ event.body.rate_multiple }}x normal: within expected variation." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "twenty times normal",
+      "event": { "service": "checkout-api", "rate_multiple": 20 },
+      "decisions": ["approved"],
+      "mocks": [
+        { "url_contains": "/issues", "status": 201, "body": { "iid": 7, "web_url": "https://gitlab.com/x/y/-/issues/7" } },
+        { "url_contains": "/incidents", "status": 201, "body": { "id": "inc1", "shortlink": "https://stspg.io/abc" } }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "issue": "succeeded", "approve": "succeeded", "publish": "succeeded", "note": "skipped" },
+        "http": ["POST gitlab.com/api/v4/projects/42/issues", "POST api.statuspage.io/v1/pages/your-page-id/incidents"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "busy launch day",
+      "event": { "service": "checkout-api", "rate_multiple": 3 },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "issue": "skipped", "approve": "skipped", "publish": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

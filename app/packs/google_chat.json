@@ -1,0 +1,74 @@
+{
+  "id": "google_chat",
+  "name": "Google Chat (webhook)",
+  "version": "1.0.0",
+  "vendor": "Google",
+  "category": "chat",
+  "verified": false,
+  "docs_url": "https://developers.google.com/workspace/chat/quickstart/webhooks",
+  "description": "Post a text message into a Google Chat space through an incoming webhook. The space goes in config; the webhook's key and token are sealed as secrets.",
+  "secrets": [
+    "GOOGLE_CHAT_KEY",
+    "GOOGLE_CHAT_TOKEN"
+  ],
+  "egress_hosts": [
+    "chat.googleapis.com"
+  ],
+  "actions": {
+    "post_message": {
+      "title": "Post a message",
+      "description": "Creates a text message in the webhook's space.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1/{{ config.space }}/messages?key={{ secrets.GOOGLE_CHAT_KEY }}&token={{ secrets.GOOGLE_CHAT_TOKEN }}",
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": {
+          "text": "{{ input.text }}"
+        }
+      },
+      "output": {
+        "name": "{{ response.body.name }}"
+      },
+      "ungated_reason": "Notifies your own workspace; informs, changes nothing."
+    }
+  },
+  "config": {
+    "base_url": "https://chat.googleapis.com",
+    "space": "spaces/AAAA"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "space"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "space": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80
+      }
+    }
+  }
+}

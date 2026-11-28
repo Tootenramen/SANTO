@@ -1,0 +1,7 @@
+{
+  "pack": "statuspage",
+  "cases": [
+    { "action": "create_incident", "input": { "name": "Checkout errors in the EU", "body": "We are investigating failed checkouts." }, "response": { "status": 201, "body": { "id": "inc1", "shortlink": "https://stspg.io/x" } }, "expect": { "method": "POST", "url": "/v1/pages/your-page-id/incidents", "headers": { "authorization": "OAuth fake-statuspage_api_key-0123456789" }, "body": { "incident": { "name": "Checkout errors in the EU", "status": "investigating", "body": "We are investigating failed checkouts." } }, "output": { "id": "inc1", "shortlink": "https://stspg.io/x" } } },
+    { "action": "create_incident", "input": { "name": "x", "body": "y", "status": "down" }, "expect_error": "input_invalid" }
+  ]
+}

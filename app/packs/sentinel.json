@@ -1,0 +1,81 @@
+{
+  "id": "sentinel",
+  "name": "Microsoft Sentinel (Logs Ingestion API)",
+  "version": "1.0.0",
+  "vendor": "Microsoft",
+  "category": "siem",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview",
+  "description": "Send records to a Sentinel / Log Analytics custom table through a data collection endpoint and rule. Takes a pre-issued bearer token (MONITOR_TOKEN) for the monitor.azure.com audience.",
+  "secrets": [
+    "MONITOR_TOKEN"
+  ],
+  "egress_hosts": [
+    "*.ingest.monitor.azure.com"
+  ],
+  "config": {
+    "base_url": "https://my-dce.eastus-1.ingest.monitor.azure.com",
+    "dcr_immutable_id": "dcr-00000000000000000000000000000000",
+    "stream": "Custom-SANTO_CL"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "dcr_immutable_id",
+      "stream"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "dcr_immutable_id": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 64
+      },
+      "stream": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    }
+  },
+  "actions": {
+    "upload": {
+      "title": "Upload records",
+      "description": "POST /dataCollectionRules/{dcr}/streams/{stream}?api-version=2023-01-01 with an array of records.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/dataCollectionRules/{{ config.dcr_immutable_id }}/streams/{{ config.stream }}?api-version=2023-01-01",
+        "headers": {
+          "authorization": "Bearer {{ secrets.MONITOR_TOKEN }}"
+        },
+        "body": "{{ input.records }}"
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      },
+      "ungated_reason": "Writes a record to your own SIEM or log store; append-only, informative."
+    }
+  }
+}

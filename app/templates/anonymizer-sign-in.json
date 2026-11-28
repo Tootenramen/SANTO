@@ -1,0 +1,161 @@
+{
+  "id": "anonymizer-sign-in",
+  "title": "Sign-in from an anonymizing network",
+  "category": "identity",
+  "summary": "A successful sign-in came from a Tor exit or an anonymizing VPN. Privileged users open a high case and a human approves revoking their sessions; everyone else gets a medium case for review. Ordinary networks are ignored.",
+  "tags": [
+    "sign-in",
+    "tor",
+    "vpn",
+    "privileged",
+    "approval"
+  ],
+  "attack": [
+    "T1090.003",
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'admin via Tor' fixture: a high case and an approval.",
+    "Send the 'staff via anonymizing VPN' fixture: a medium case, no action.",
+    "Send the 'home broadband' fixture: nothing.",
+    "Change which network types count by editing the 'flag' step."
+  ],
+  "workflow": {
+    "id": "anonymizer-sign-in",
+    "name": "Sign-in from an anonymizing network",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.outcome == 'success' && exists(event.body.network_type)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "anon": "{{ lower(event.body.network_type) == 'tor' || lower(event.body.network_type) == 'anonymous_vpn' }}"
+        }
+      },
+      {
+        "id": "staff",
+        "type": "case",
+        "when": "vars.anon && !event.body.privileged",
+        "title": "{{ event.body.user }} signed in via {{ event.body.network_type }}",
+        "severity": "medium",
+        "tags": [
+          "sign-in",
+          "anonymizer"
+        ]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.anon && event.body.privileged",
+        "title": "PRIVILEGED {{ event.body.user }} signed in via {{ event.body.network_type }}",
+        "severity": "high",
+        "tags": [
+          "sign-in",
+          "anonymizer",
+          "privileged"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "vars.anon && event.body.privileged",
+        "message": "Revoke the sessions of privileged user {{ event.body.user }} (signed in via {{ event.body.network_type }})?"
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "when": "vars.anon && event.body.privileged",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "admin via Tor",
+      "event": {
+        "outcome": "success",
+        "user": "root-ops@example.com",
+        "user_id": "00uROOT",
+        "privileged": true,
+        "network_type": "tor"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "staff": "skipped",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uROOT/sessions/revoke"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "staff via anonymizing VPN",
+      "event": {
+        "outcome": "success",
+        "user": "zoe@example.com",
+        "user_id": "00uZOE",
+        "privileged": false,
+        "network_type": "anonymous_vpn"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "staff": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "home broadband",
+      "event": {
+        "outcome": "success",
+        "user": "zoe@example.com",
+        "user_id": "00uZOE",
+        "privileged": false,
+        "network_type": "isp"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "staff": "skipped",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

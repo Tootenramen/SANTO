@@ -1,0 +1,14 @@
+{
+  "_comment": "The project profile every OTTO hook reads (defaults live in otto_profile.py). Say which commands LAUNCH things (gated below the context threshold), which tools BUILD (they need the build lock), and what the dashboards watch. Keys you omit keep their default. See profiles/ for worked examples and `python Tools/otto_selfcheck.py` to prove your profile.",
+  "name": "generic",
+  "launch_pct": 3,
+  "gated_scripts": ["otto_verify", "otto_soak", "otto_stills", "otto_selftest"],
+  "gated_patterns": [],
+  "glob_prefixes": ["otto_"],
+  "build_tools": ["make", "msbuild", "cmake", "gradle", "mvn", "cargo", "dotnet", "xcodebuild", "build.sh", "build.bat"],
+  "build_neutral": {"tools": [], "flags": []},
+  "watch_processes": [],
+  "watch_build_regex": "",
+  "watch_label": "app",
+  "paused_message": "work in these paths is on hold"
+}

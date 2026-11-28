@@ -1,0 +1,141 @@
+{
+  "id": "intune",
+  "name": "Microsoft Intune (Graph managed devices)",
+  "version": "1.1.0",
+  "vendor": "Microsoft",
+  "category": "device-management",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice",
+  "description": "Look up an Intune-managed device, ask it to sync, or remote-lock it through Microsoft Graph. The platform mints app-only tokens from an Entra app registration (GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, config tenant_id). Remote lock requires an approval; a sync changes nothing.",
+  "secrets": [
+    "GRAPH_CLIENT_ID",
+    "GRAPH_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "graph.microsoft.com",
+    "login.microsoftonline.com"
+  ],
+  "config": {
+    "base_url": "https://graph.microsoft.com",
+    "login_base": "https://login.microsoftonline.com",
+    "tenant_id": "your-tenant-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "login_base",
+      "tenant_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "login_base": {
+        "type": "string",
+        "format": "uri"
+      },
+      "tenant_id": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.login_base }}/{{ config.tenant_id }}/oauth2/v2.0/token",
+    "client_id": "{{ secrets.GRAPH_CLIENT_ID }}",
+    "client_secret": "{{ secrets.GRAPH_CLIENT_SECRET }}",
+    "scope": "https://graph.microsoft.com/.default"
+  },
+  "actions": {
+    "get_device": {
+      "title": "Get a managed device",
+      "description": "GET /v1.0/deviceManagement/managedDevices/{id}.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v1.0/deviceManagement/managedDevices/{{ input.device_id }}"
+      },
+      "output": {
+        "name": "{{ response.body.deviceName }}",
+        "os": "{{ response.body.operatingSystem }}",
+        "compliance": "{{ response.body.complianceState }}",
+        "user": "{{ response.body.userPrincipalName }}",
+        "last_sync": "{{ response.body.lastSyncDateTime }}"
+      }
+    },
+    "sync_device": {
+      "title": "Ask a device to sync",
+      "description": "POST /v1.0/deviceManagement/managedDevices/{id}/syncDevice.",
+      "ungated_reason": "Asks the device to check in with Intune now; it changes no setting and is idempotent.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/deviceManagement/managedDevices/{{ input.device_id }}/syncDevice"
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    },
+    "remote_lock": {
+      "title": "Remote-lock a device",
+      "description": "POST /v1.0/deviceManagement/managedDevices/{id}/remoteLock.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 36
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/deviceManagement/managedDevices/{{ input.device_id }}/remoteLock"
+      },
+      "output": {
+        "status": "{{ response.status }}"
+      }
+    }
+  }
+}

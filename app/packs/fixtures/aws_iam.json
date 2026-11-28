@@ -1,0 +1,47 @@
+{
+  "pack": "aws_iam",
+  "cases": [
+    {
+      "action": "deactivate_access_key",
+      "input": {
+        "user_name": "ci-deployer",
+        "access_key_id": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "response": {
+        "status": 200,
+        "body": {}
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/",
+        "body": "Action=UpdateAccessKey&Version=2010-05-08&UserName=ci-deployer&AccessKeyId=AKIAIOSFODNN7EXAMPLE&Status=Inactive",
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "activate_access_key",
+      "input": {
+        "user_name": "ci-deployer",
+        "access_key_id": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/",
+        "body": "Action=UpdateAccessKey&Version=2010-05-08&UserName=ci-deployer&AccessKeyId=AKIAIOSFODNN7EXAMPLE&Status=Active",
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "deactivate_access_key",
+      "input": {
+        "user_name": "ci-deployer",
+        "access_key_id": "AKIA&Status=Active"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

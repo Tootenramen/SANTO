@@ -1,0 +1,384 @@
+{
+  "id": "impossible-travel-ask",
+  "title": "Impossible travel: ask the user first",
+  "category": "identity",
+  "summary": "Two sign-ins too far apart to be one person. Instead of paging an analyst for every one, the user gets a one-time 'was this you?' link; a yes closes it quietly, a no or silence opens a case and, after a human approves, revokes every session. If the question cannot be delivered, the case and the approval open at once and say so.",
+  "tags": [
+    "idp",
+    "sign-in",
+    "end-user-task",
+    "ask",
+    "session-revoke",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "NOTIFY_USER_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Create a hook 'idp-risk' and send the 'user says it was not them' fixture; the run parks on the 'answer' wait step.",
+    "Open the task link from the notify call: it is a data-free page, and the token lives in the URL fragment and is masked in every run record.",
+    "Answer 'yes, it was me' on a second run: no case, no approval, no analyst time. An answer is never an approval, so revoking still waits for a human.",
+    "Let the link expire (the 'no answer' fixture): silence is treated as suspicious, so the case opens and the approval is asked."
+  ],
+  "workflow": {
+    "id": "impossible-travel-ask",
+    "name": "Impossible travel: ask the user first",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.user_id) && exists(event.body.current_ip)"
+    },
+    "steps": [
+      {
+        "id": "geo",
+        "type": "action",
+        "action": "ipinfo.lookup",
+        "input": {
+          "ip": "{{ event.body.current_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "ask",
+        "type": "ask",
+        "title": "Was this sign-in you?",
+        "message": "We saw a sign-in to your account from {{ event.body.current.city }} shortly after one from {{ event.body.previous.city }}.",
+        "form": {
+          "type": "object",
+          "required": [
+            "was_me"
+          ],
+          "properties": {
+            "was_me": {
+              "type": "boolean",
+              "title": "Was this you?"
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        },
+        "ttl_s": 3600
+      },
+      {
+        "id": "notify",
+        "continue_on_error": true,
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.NOTIFY_USER_URL }}",
+        "body": {
+          "to": "{{ event.body.user }}",
+          "text": "Was this sign-in you? Answer here: {{ steps.ask.output.url }}"
+        }
+      },
+      {
+        "id": "answer",
+        "when": "steps.notify.output.failed != true",
+        "type": "wait",
+        "task": "{{ steps.ask.output.task_id }}"
+      },
+      {
+        "id": "confirmed",
+        "type": "log",
+        "when": "steps.answer.output.answered == true && steps.answer.output.answer.was_me == true",
+        "message": "{{ event.body.user }} confirmed the sign-in from {{ event.body.current.city }}."
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "(steps.answer.output.answered != true || steps.answer.output.answer.was_me != true)",
+        "title": "Impossible travel not confirmed: {{ event.body.user }}",
+        "severity": "high",
+        "tags": [
+          "identity",
+          "impossible-travel"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "(steps.answer.output.answered != true || steps.answer.output.answer.was_me != true)",
+        "message": "{{ event.body.user }} did not confirm the sign-in from {{ event.body.current_ip }}. Revoke every session and force re-authentication? Question could not be delivered: {{ steps.notify.output.failed == true }}. Location lookup failed: {{ !exists(steps.geo.output.country) }}."
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "when": "(steps.answer.output.answered != true || steps.answer.output.answer.was_me != true)",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "user says it was not them",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Singapore",
+            "country": "SG",
+            "org": "AS64500 Example Hosting"
+          }
+        }
+      ],
+      "answer": {
+        "was_me": false,
+        "note": "I am in Lisbon"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "confirmed": "skipped",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST notify-user-url.example.test/",
+          "POST idp-admin-url.example.test/users/00u1a2b3/sessions/revoke"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "user confirms it was them",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Singapore",
+            "country": "SG",
+            "org": "AS64500 Example Hosting"
+          }
+        }
+      ],
+      "answer": {
+        "was_me": true
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "confirmed": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST notify-user-url.example.test/"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "no answer before the link expires",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Singapore",
+            "country": "SG",
+            "org": "AS64500 Example Hosting"
+          }
+        }
+      ],
+      "expire": true,
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "confirmed": "skipped",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST notify-user-url.example.test/",
+          "POST idp-admin-url.example.test/users/00u1a2b3/sessions/revoke"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "geolocation lookup fails, user confirms",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "status": 503,
+          "body": {}
+        }
+      ],
+      "answer": {
+        "was_me": true
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "failed",
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "confirmed": "succeeded",
+          "kase": "skipped",
+          "approve": "skipped",
+          "revoke": "skipped"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST notify-user-url.example.test/"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "the question cannot be delivered",
+      "event": {
+        "user": "dana@example.com",
+        "user_id": "00u1a2b3",
+        "previous": {
+          "city": "Lisbon",
+          "at": "2026-10-26T08:00:00Z"
+        },
+        "current": {
+          "city": "Singapore",
+          "at": "2026-10-26T08:40:00Z"
+        },
+        "current_ip": "198.51.100.23",
+        "risk": "impossible travel"
+      },
+      "mocks": [
+        {
+          "url_contains": "ipinfo.io",
+          "body": {
+            "city": "Singapore",
+            "country": "SG",
+            "org": "AS64500 Example Hosting"
+          }
+        },
+        {
+          "url_contains": "notify-user-url",
+          "status": 500,
+          "body": {}
+        }
+      ],
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "geo": "succeeded",
+          "ask": "succeeded",
+          "notify": "failed",
+          "answer": "skipped",
+          "confirmed": "skipped",
+          "kase": "succeeded",
+          "approve": "succeeded",
+          "revoke": "succeeded"
+        },
+        "http": [
+          "GET ipinfo.io/198.51.100.23/json",
+          "POST notify-user-url.example.test/",
+          "POST idp-admin-url.example.test/users/00u1a2b3/sessions/revoke"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  ],
+  "packs": [
+    "ipinfo"
+  ]
+}

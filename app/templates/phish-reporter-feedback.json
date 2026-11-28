@@ -1,0 +1,53 @@
+{
+  "id": "phish-reporter-feedback",
+  "title": "Close the loop with the employee who reported a phish",
+  "category": "phishing",
+  "summary": "After an analyst rules on a reported email, the verdict is written to Microsoft Sentinel, the awareness platform is told through a webhook, and the reporter gets a thank-you email through SendGrid after a human approves the wording. People keep reporting when someone answers them.",
+  "tags": ["phishing", "awareness", "sentinel", "sendgrid", "webhook", "approval"],
+  "attack": ["T1566"],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["sentinel", "webhook", "sendgrid"],
+  "lab": [
+    "Send the 'confirmed phish' fixture: the verdict is logged to Sentinel, the awareness platform is told, then an approval gates the thank-you email.",
+    "Approve: one email goes to the reporter.",
+    "Send the 'analyst still reviewing' fixture: nothing is sent yet.",
+    "Ask: why does the email wait for a human? (It speaks for the security team to a colleague; a wrong or tone-deaf message costs the next report.)"
+  ],
+  "workflow": {
+    "id": "phish-reporter-feedback",
+    "name": "Close the loop with the employee who reported a phish",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.reporter) && exists(event.body.verdict)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "decided": "{{ lower(event.body.verdict) == 'phish' || lower(event.body.verdict) == 'safe' }}" } },
+      { "id": "log_verdict", "type": "action", "action": "sentinel.upload", "when": "vars.decided", "input": { "records": [{ "TimeGenerated": "{{ event.body.closed_at }}", "ReportId": "{{ event.body.report_id }}", "Verdict": "{{ event.body.verdict }}" }] } },
+      { "id": "awareness", "type": "action", "action": "webhook.post_json", "when": "vars.decided", "input": { "event_type": "phish_report_closed", "data": { "report_id": "{{ event.body.report_id }}", "verdict": "{{ event.body.verdict }}" } } },
+      { "id": "approve", "type": "approval", "when": "vars.decided", "message": "Email {{ event.body.reporter }} the outcome of report {{ event.body.report_id }} (verdict: {{ event.body.verdict }})?" },
+      { "id": "thanks", "type": "action", "action": "sendgrid.send", "when": "vars.decided", "input": { "to": "{{ event.body.reporter }}", "subject": "Thank you for reporting that email", "text": "You reported an email and our analyst ruled it {{ event.body.verdict }}. Thank you for helping keep us safe." } },
+      { "id": "note", "type": "log", "when": "!vars.decided", "message": "Report {{ event.body.report_id }} is still under review; reporter not contacted." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "confirmed phish",
+      "event": { "report_id": "rep-4401", "reporter": "ana@corp.example", "verdict": "phish", "closed_at": "2026-11-22T10:00:00Z" },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "log_verdict": "succeeded", "awareness": "succeeded", "approve": "succeeded", "thanks": "succeeded", "note": "skipped" },
+        "http": ["POST my-dce.eastus-1.ingest.monitor.azure.com/dataCollectionRules/dcr-00000000000000000000000000000000/streams/Custom-SANTO_CL", "POST hooks.example.com/santo", "POST api.sendgrid.com/v3/mail/send"],
+        "cases": []
+      }
+    },
+    {
+      "name": "analyst still reviewing",
+      "event": { "report_id": "rep-4402", "reporter": "bo@corp.example", "verdict": "pending", "closed_at": "2026-11-22T10:05:00Z" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "log_verdict": "skipped", "awareness": "skipped", "approve": "skipped", "thanks": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

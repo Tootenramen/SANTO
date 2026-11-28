@@ -1,0 +1,402 @@
+{
+  "id": "ioc-two-source-incident",
+  "title": "Suspect IP: check OTX and MISP, open a ServiceNow incident on a hit",
+  "category": "threat-intel",
+  "summary": "A sensor reports a connection to an external IP. The workflow asks AlienVault OTX and your own MISP. If either knows the address, a medium case opens and a ServiceNow incident is filed with both sources named; if neither does, it is logged.  If one source is down, a hit from the other still decides. With no hit and a failed lookup, a low case says the reputation is unknown: a failed lookup is reported as unavailable, never as clean.",
+  "tags": [
+    "otx",
+    "misp",
+    "servicenow",
+    "enrichment",
+    "ticketing"
+  ],
+  "attack": [
+    "T1071"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "otx",
+    "misp",
+    "servicenow"
+  ],
+  "lab": [
+    "Send the 'known to both' fixture: OTX and MISP are queried, a case opens and an incident is filed.",
+    "Send the 'unknown address' fixture: neither source knows it, logged only.",
+    "Ask: why query two sources instead of the bigger one? (Public feeds are wide, your own MISP is yours; disagreement is itself information.)"
+  ],
+  "workflow": {
+    "id": "ioc-two-source-incident",
+    "name": "Suspect IP: check OTX and MISP, open a ServiceNow incident on a hit",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.remote_ip)"
+    },
+    "steps": [
+      {
+        "id": "otx",
+        "type": "action",
+        "action": "otx.ip_general",
+        "input": {
+          "ip": "{{ event.body.remote_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "misp",
+        "type": "action",
+        "action": "misp.search_attributes",
+        "input": {
+          "value": "{{ event.body.remote_ip }}",
+          "limit": 10
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "counts_otx",
+        "type": "set",
+        "when": "exists(steps.otx.output.pulses)",
+        "vars": {
+          "otx_n": "{{ steps.otx.output.pulses }}"
+        }
+      },
+      {
+        "id": "counts_misp",
+        "type": "set",
+        "when": "exists(steps.misp.output.attributes)",
+        "vars": {
+          "misp_n": "{{ len(steps.misp.output.attributes) }}"
+        }
+      },
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "hit": "{{ default(vars.otx_n, 0) > 0 || default(vars.misp_n, 0) > 0 }}",
+          "unchecked": "{{ !exists(steps.otx.output.pulses) || !exists(steps.misp.output.attributes) }}"
+        }
+      },
+      {
+        "id": "unknown",
+        "type": "case",
+        "when": "!vars.hit && vars.unchecked",
+        "title": "{{ event.body.host }} contacted {{ event.body.remote_ip }}: reputation UNKNOWN, a lookup failed. OTX pulses {{ default(vars.otx_n, \"unavailable\") }}, MISP attributes {{ default(vars.misp_n, \"unavailable\") }}",
+        "severity": "low",
+        "tags": ["threat-intel", "lookup-failed"]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.hit",
+        "title": "{{ event.body.host }} contacted {{ event.body.remote_ip }}: OTX pulses {{ default(vars.otx_n, \"unavailable\") }}, MISP attributes {{ default(vars.misp_n, \"unavailable\") }}",
+        "severity": "medium",
+        "tags": [
+          "threat-intel"
+        ]
+      },
+      {
+        "id": "ticket",
+        "type": "action",
+        "action": "servicenow.create_incident",
+        "when": "vars.hit",
+        "input": {
+          "short_description": "Host {{ event.body.host }} contacted known-bad IP {{ event.body.remote_ip }}",
+          "description": "OTX pulses: {{ default(vars.otx_n, \"unavailable\") }}. MISP attributes: {{ default(vars.misp_n, \"unavailable\") }}. Case {{ steps.kase.output.case_id }}.",
+          "urgency": "2",
+          "impact": "2"
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.hit && !vars.unchecked",
+        "message": "{{ event.body.remote_ip }} is unknown to OTX and MISP; {{ event.body.host }} connection logged."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "known to both",
+      "event": {
+        "host": "srv-web-4",
+        "remote_ip": "203.0.113.99"
+      },
+      "mocks": [
+        {
+          "url_contains": "/api/v1/indicators/IPv4/",
+          "status": 200,
+          "body": {
+            "pulse_info": {
+              "count": 4
+            },
+            "reputation": 0
+          }
+        },
+        {
+          "url_contains": "/attributes/restSearch",
+          "status": 200,
+          "body": {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "1",
+                  "type": "ip-dst"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "url_contains": "/api/now/table/incident",
+          "status": 201,
+          "body": {
+            "result": {
+              "sys_id": "abc123",
+              "number": "INC0010001"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "otx": "succeeded",
+          "misp": "succeeded",
+          "counts_otx": "succeeded",
+          "counts_misp": "succeeded",
+          "flag": "succeeded",
+          "unknown": "skipped",
+          "kase": "succeeded",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET otx.alienvault.com/api/v1/indicators/IPv4/203.0.113.99/general",
+          "POST misp.example.com/attributes/restSearch",
+          "POST your-instance.service-now.com/api/now/table/incident"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown address",
+      "event": {
+        "host": "srv-web-5",
+        "remote_ip": "198.51.100.12"
+      },
+      "mocks": [
+        {
+          "url_contains": "/api/v1/indicators/IPv4/",
+          "status": 200,
+          "body": {
+            "pulse_info": {
+              "count": 0
+            },
+            "reputation": 0
+          }
+        },
+        {
+          "url_contains": "/attributes/restSearch",
+          "status": 200,
+          "body": {
+            "response": {
+              "Attribute": []
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "otx": "succeeded",
+          "misp": "succeeded",
+          "counts_otx": "succeeded",
+          "counts_misp": "succeeded",
+          "flag": "succeeded",
+          "unknown": "skipped",
+          "kase": "skipped",
+          "ticket": "skipped",
+          "note": "succeeded"
+        },
+        "http": [
+          "GET otx.alienvault.com/api/v1/indicators/IPv4/198.51.100.12/general",
+          "POST misp.example.com/attributes/restSearch"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "otx down, misp knows it",
+      "event": {
+        "host": "srv-web-6",
+        "remote_ip": "203.0.113.98"
+      },
+      "mocks": [
+        {
+          "url_contains": "/api/v1/indicators/IPv4/",
+          "status": 503,
+          "body": {}
+        },
+        {
+          "url_contains": "/attributes/restSearch",
+          "status": 200,
+          "body": {
+            "response": {
+              "Attribute": [
+                {
+                  "id": "2",
+                  "type": "ip-dst"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "url_contains": "/api/now/table/incident",
+          "status": 201,
+          "body": {
+            "result": {
+              "sys_id": "def456",
+              "number": "INC0010002"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "otx": "failed",
+          "misp": "succeeded",
+          "counts_otx": "skipped",
+          "counts_misp": "succeeded",
+          "flag": "succeeded",
+          "unknown": "skipped",
+          "kase": "succeeded",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET otx.alienvault.com/api/v1/indicators/IPv4/203.0.113.98/general",
+          "POST misp.example.com/attributes/restSearch",
+          "POST your-instance.service-now.com/api/now/table/incident"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "misp down, otx knows it",
+      "event": {
+        "host": "srv-web-7",
+        "remote_ip": "203.0.113.97"
+      },
+      "mocks": [
+        {
+          "url_contains": "/api/v1/indicators/IPv4/",
+          "status": 200,
+          "body": {
+            "pulse_info": {
+              "count": 3
+            },
+            "reputation": 0
+          }
+        },
+        {
+          "url_contains": "/attributes/restSearch",
+          "status": 503,
+          "body": {}
+        },
+        {
+          "url_contains": "/api/now/table/incident",
+          "status": 201,
+          "body": {
+            "result": {
+              "sys_id": "ghi789",
+              "number": "INC0010003"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "otx": "succeeded",
+          "misp": "failed",
+          "counts_otx": "succeeded",
+          "counts_misp": "skipped",
+          "flag": "succeeded",
+          "unknown": "skipped",
+          "kase": "succeeded",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET otx.alienvault.com/api/v1/indicators/IPv4/203.0.113.97/general",
+          "POST misp.example.com/attributes/restSearch",
+          "POST your-instance.service-now.com/api/now/table/incident"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "misp down, otx has nothing",
+      "event": {
+        "host": "srv-web-8",
+        "remote_ip": "198.51.100.13"
+      },
+      "mocks": [
+        {
+          "url_contains": "/api/v1/indicators/IPv4/",
+          "status": 200,
+          "body": {
+            "pulse_info": {
+              "count": 0
+            },
+            "reputation": 0
+          }
+        },
+        {
+          "url_contains": "/attributes/restSearch",
+          "status": 503,
+          "body": {}
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "otx": "succeeded",
+          "misp": "failed",
+          "counts_otx": "succeeded",
+          "counts_misp": "skipped",
+          "flag": "succeeded",
+          "unknown": "succeeded",
+          "kase": "skipped",
+          "ticket": "skipped",
+          "note": "skipped"
+        },
+        "http": [
+          "GET otx.alienvault.com/api/v1/indicators/IPv4/198.51.100.13/general",
+          "POST misp.example.com/attributes/restSearch"
+        ],
+        "cases": [
+          {
+            "severity": "low"
+          }
+        ]
+      }
+    },
+    {"name":"otx reply has no data","event":{"host":"srv-web-5","remote_ip":"198.51.100.12"},"mocks":[{"url_contains":"/api/v1/indicators/IPv4/","status":200,"body":{}},{"url_contains":"/attributes/restSearch","status":200,"body":{"response":{"Attribute":[]}}}],"expect":{"status":"succeeded","steps":{"otx":"succeeded","misp":"succeeded","counts_otx":"skipped","counts_misp":"succeeded","flag":"succeeded","unknown":"succeeded","kase":"skipped","ticket":"skipped","note":"skipped"},"http":["GET otx.alienvault.com/api/v1/indicators/IPv4/198.51.100.12/general","POST misp.example.com/attributes/restSearch"],"cases":[{"severity":"low"}]}},
+    {"name":"misp reply has no data","event":{"host":"srv-web-5","remote_ip":"198.51.100.12"},"mocks":[{"url_contains":"/api/v1/indicators/IPv4/","status":200,"body":{"pulse_info":{"count":0},"reputation":0}},{"url_contains":"/attributes/restSearch","status":200,"body":{}}],"expect":{"status":"succeeded","steps":{"otx":"succeeded","misp":"succeeded","counts_otx":"succeeded","counts_misp":"skipped","flag":"succeeded","unknown":"succeeded","kase":"skipped","ticket":"skipped","note":"skipped"},"http":["GET otx.alienvault.com/api/v1/indicators/IPv4/198.51.100.12/general","POST misp.example.com/attributes/restSearch"],"cases":[{"severity":"low"}]}}
+  ]
+}

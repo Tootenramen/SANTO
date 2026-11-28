@@ -1,0 +1,83 @@
+{
+  "id": "splunk_hec",
+  "name": "Splunk HTTP Event Collector",
+  "version": "1.0.0",
+  "vendor": "Splunk (Cisco)",
+  "category": "siem",
+  "verified": false,
+  "docs_url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/HECRESTendpoints",
+  "description": "Send a JSON event to Splunk through the HTTP Event Collector, e.g. to record every automated decision next to the alerts that caused it. Set base_url and egress_hosts to your collector.",
+  "secrets": [
+    "SPLUNK_HEC_TOKEN"
+  ],
+  "egress_hosts": [
+    "splunk.example.com:8088"
+  ],
+  "config": {
+    "base_url": "https://splunk.example.com:8088",
+    "index": "security"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "index"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "index": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    }
+  },
+  "actions": {
+    "send_event": {
+      "title": "Send an event",
+      "description": "POST /services/collector/event.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "object"
+          },
+          "sourcetype": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/services/collector/event",
+        "headers": {
+          "authorization": "Splunk {{ secrets.SPLUNK_HEC_TOKEN }}"
+        },
+        "body": {
+          "event": "{{ input.event }}",
+          "sourcetype": "{{ default(input.sourcetype, 'santo:json') }}",
+          "index": "{{ config.index }}",
+          "host": "{{ input.host }}"
+        }
+      },
+      "output": {
+        "code": "{{ response.body.code }}",
+        "text": "{{ response.body.text }}"
+      },
+      "ungated_reason": "Writes a record to your own SIEM or log store; append-only, informative."
+    }
+  }
+}

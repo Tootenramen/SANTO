@@ -1,0 +1,20 @@
+{
+  "name": "santo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous security-automation platform: universal webhook listener, workflows, bounded AI, human approval, audit chain.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/main.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=4 tests/*.test.ts templates/*.test.ts packs/**/*.test.ts server/**/*.test.ts docs/**/*.test.ts web/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "eval": "node --disable-warning=ExperimentalWarning evals/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  }
+}

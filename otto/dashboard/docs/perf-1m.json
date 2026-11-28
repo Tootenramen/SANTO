@@ -1,0 +1,46 @@
+{
+  "events": 1000000,
+  "insertSeconds": 100,
+  "insertPerSecond": 9998,
+  "dbMb": 1104.6,
+  "rssMb": 145,
+  "queries": [
+    {
+      "label": "latest 200 events (Live Activity first page)",
+      "medianMs": 0.6,
+      "maxMs": 0.9
+    },
+    {
+      "label": "filter by source, latest 200",
+      "medianMs": 0.6,
+      "maxMs": 13.5
+    },
+    {
+      "label": "minimum severity >= warning",
+      "medianMs": 11.3,
+      "maxMs": 11.8
+    },
+    {
+      "label": "cursor page 500,000 rows deep",
+      "medianMs": 0.5,
+      "maxMs": 1.4
+    },
+    {
+      "label": "one day range (daily journal)",
+      "medianMs": 13.3,
+      "maxMs": 16.2
+    },
+    {
+      "label": "facets: count by source",
+      "medianMs": 116.5,
+      "maxMs": 117.8
+    },
+    {
+      "label": "full-text search \"router retry\"",
+      "medianMs": 34.3,
+      "maxMs": 39.1
+    }
+  ],
+  "measuredAt": "2026-09-13T13:10:47.185Z",
+  "node": "24.19.0"
+}

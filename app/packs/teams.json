@@ -1,0 +1,89 @@
+{
+  "id": "teams",
+  "name": "Microsoft Teams (workflow webhook)",
+  "version": "1.0.0",
+  "vendor": "Microsoft",
+  "category": "chat",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook",
+  "description": "Post an Adaptive Card to a Teams channel through a Workflows (Power Automate) webhook. Paste the URL up to '/invoke' as base_url; its 'sig' query value is the credential and is sealed as a secret.",
+  "secrets": [
+    "TEAMS_WEBHOOK_SIG"
+  ],
+  "egress_hosts": [
+    "*.logic.azure.com",
+    "*.powerplatform.com"
+  ],
+  "actions": {
+    "post_card": {
+      "title": "Post a card",
+      "description": "Posts a single Adaptive Card with a title and text.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "text"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig={{ secrets.TEAMS_WEBHOOK_SIG }}",
+        "body": {
+          "type": "message",
+          "attachments": [
+            {
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "content": {
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": [
+                  {
+                    "type": "TextBlock",
+                    "text": "{{ input.title }}",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "type": "TextBlock",
+                    "text": "{{ input.text }}",
+                    "wrap": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "ungated_reason": "Notifies your own workspace; informs, changes nothing."
+    }
+  },
+  "config": {
+    "base_url": "https://prod-00.westus.logic.azure.com:443/workflows/your-workflow-id/triggers/manual/paths/invoke"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  }
+}

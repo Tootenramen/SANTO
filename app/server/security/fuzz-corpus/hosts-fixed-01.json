@@ -1,0 +1,11 @@
+{
+  "target": "hosts",
+  "input": {
+    "pats": ["009007199254740993", "a..b", "a.test:*"],
+    "url": "ftp://a.test:0/",
+    "ip": "::ffff:1.2.3.4"
+  },
+  "error": "Invalid URL",
+  "status": "fixed",
+  "note": "a pattern the WHATWG URL parser rejects (out-of-range IPv4 number) threw out of hostAllowed; fixed in ssrf.ts canonicalHost()"
+}

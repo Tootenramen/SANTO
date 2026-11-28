@@ -1,0 +1,32 @@
+{
+  "id": "google_workspace",
+  "name": "Google Workspace Admin (Directory API)",
+  "version": "1.0.0",
+  "vendor": "Google",
+  "category": "identity",
+  "verified": false,
+  "docs_url": "https://developers.google.com/workspace/admin/directory/reference/rest/v1/users",
+  "description": "Suspend users and sign them out of every session through the Admin SDK Directory API. Takes a pre-issued OAuth bearer token (GOOGLE_ADMIN_TOKEN) with the directory user scope.",
+  "secrets": ["GOOGLE_ADMIN_TOKEN"],
+  "egress_hosts": ["admin.googleapis.com"],
+  "config": { "base_url": "https://admin.googleapis.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "suspend_user": {
+      "title": "Suspend a user",
+      "description": "PUT /admin/directory/v1/users/{userKey} with suspended: true.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["user"], "properties": { "user": { "type": "string", "format": "email" } } },
+      "http": { "method": "PUT", "url": "{{ config.base_url }}/admin/directory/v1/users/{{ input.user }}", "headers": { "authorization": "Bearer {{ secrets.GOOGLE_ADMIN_TOKEN }}" }, "body": { "suspended": true } },
+      "output": { "suspended": "{{ response.body.suspended }}" }
+    },
+    "sign_out": {
+      "title": "Sign a user out everywhere",
+      "description": "POST /admin/directory/v1/users/{userKey}/signOut.",
+      "requires_approval": true,
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["user"], "properties": { "user": { "type": "string", "format": "email" } } },
+      "http": { "method": "POST", "url": "{{ config.base_url }}/admin/directory/v1/users/{{ input.user }}/signOut", "headers": { "authorization": "Bearer {{ secrets.GOOGLE_ADMIN_TOKEN }}" } },
+      "output": { "status": "{{ response.status }}" }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "hibp",
+  "name": "Have I Been Pwned",
+  "version": "1.0.0",
+  "vendor": "Have I Been Pwned",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://haveibeenpwned.com/API/v3",
+  "description": "List the public breaches an email address appears in, e.g. to explain why an account was flagged as compromised. Only for addresses your organisation owns.",
+  "secrets": ["HIBP_API_KEY"],
+  "egress_hosts": ["haveibeenpwned.com"],
+  "config": { "base_url": "https://haveibeenpwned.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "breached_account": {
+      "title": "Breaches for an account",
+      "description": "GET /api/v3/breachedaccount/{email}?truncateResponse=true (404 means no breach).",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v3/breachedaccount/{{ input.email }}?truncateResponse=true", "headers": { "hibp-api-key": "{{ secrets.HIBP_API_KEY }}", "user-agent": "santo" } },
+      "output": { "breaches": "{{ response.body }}" }
+    }
+  }
+}

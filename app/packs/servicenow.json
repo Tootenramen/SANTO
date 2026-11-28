@@ -1,0 +1,135 @@
+{
+  "id": "servicenow",
+  "name": "ServiceNow",
+  "version": "1.0.0",
+  "vendor": "ServiceNow",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://www.servicenow.com/docs/bundle/xanadu-api-reference/page/integrate/inbound-rest/concept/c_TableAPI.html",
+  "description": "Create and update incidents through the ServiceNow Table API. Authenticates with basic auth: store base64(user:password) of an integration user as SN_BASIC_B64.",
+  "secrets": [
+    "SN_BASIC_B64"
+  ],
+  "egress_hosts": [
+    "*.service-now.com"
+  ],
+  "config": {
+    "base_url": "https://your-instance.service-now.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_incident": {
+      "title": "Create an incident",
+      "description": "POST /api/now/table/incident.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "urgency": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ]
+          },
+          "impact": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ]
+          },
+          "assignment_group": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/now/table/incident",
+        "headers": {
+          "authorization": "Basic {{ secrets.SN_BASIC_B64 }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "short_description": "{{ input.short_description }}",
+          "description": "{{ default(input.description, '') }}",
+          "urgency": "{{ default(input.urgency, '3') }}",
+          "impact": "{{ default(input.impact, '3') }}",
+          "assignment_group": "{{ input.assignment_group }}"
+        }
+      },
+      "output": {
+        "sys_id": "{{ response.body.result.sys_id }}",
+        "number": "{{ response.body.result.number }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    },
+    "add_work_note": {
+      "title": "Add a work note",
+      "description": "PATCH /api/now/table/incident/{sys_id} with work_notes.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sys_id",
+          "note"
+        ],
+        "properties": {
+          "sys_id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "http": {
+        "method": "PATCH",
+        "url": "{{ config.base_url }}/api/now/table/incident/{{ input.sys_id }}",
+        "headers": {
+          "authorization": "Basic {{ secrets.SN_BASIC_B64 }}",
+          "accept": "application/json"
+        },
+        "body": {
+          "work_notes": "{{ input.note }}"
+        }
+      },
+      "output": {
+        "number": "{{ response.body.result.number }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

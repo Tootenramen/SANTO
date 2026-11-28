@@ -1,0 +1,11 @@
+{
+  "target": "expr",
+  "input": {
+    "src": "startswith(upper(!(num(event.body))))",
+    "seed": 241264297
+  },
+  "error": "non-ExprError TypeError: Cannot convert object to primitive value",
+  "status": "fixed",
+  "owner": "core (server/engine/expr.ts), fixed in cb4618a",
+  "note": "String()/Number() on an event object with own non-function toString/valueOf"
+}

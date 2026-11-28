@@ -1,0 +1,129 @@
+{
+  "id": "honeytoken-tripped",
+  "title": "Honeytoken used",
+  "category": "network",
+  "summary": "A decoy credential or canary URL that no legitimate process uses was touched. That is high-fidelity by design: a critical case opens and on-call is paged at once, and a human approves blocking the source at the edge.",
+  "tags": [
+    "deception",
+    "canary",
+    "pagerduty",
+    "approval"
+  ],
+  "attack": [
+    "T1552"
+  ],
+  "secrets": [
+    "FIREWALL_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Plant a decoy key in a config repository and point its alert at a new hook.",
+    "Send the 'decoy key used' fixture: a critical case and a page, then an approval to block.",
+    "Approve: one call to your firewall endpoint.",
+    "Send the 'canary health check' fixture (your own monitor, marked test): nothing happens."
+  ],
+  "workflow": {
+    "id": "honeytoken-tripped",
+    "name": "Honeytoken used",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.token_name)"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "event.body.test != true",
+        "title": "Honeytoken '{{ event.body.token_name }}' used from {{ event.body.source_ip }}",
+        "severity": "critical",
+        "tags": [
+          "deception",
+          "honeytoken"
+        ]
+      },
+      {
+        "id": "page",
+        "type": "action",
+        "action": "pagerduty.trigger",
+        "when": "event.body.test != true",
+        "input": {
+          "summary": "Honeytoken {{ event.body.token_name }} used",
+          "source": "{{ event.body.source_ip }}",
+          "severity": "critical",
+          "dedup_key": "honeytoken-{{ event.body.token_name }}"
+        }
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "event.body.test != true",
+        "message": "Block {{ event.body.source_ip }} (used decoy '{{ event.body.token_name }}', user agent {{ event.body.user_agent }})?"
+      },
+      {
+        "id": "block",
+        "type": "http",
+        "when": "event.body.test != true",
+        "method": "POST",
+        "url": "{{ secrets.FIREWALL_URL }}/blocklist",
+        "body": {
+          "ip": "{{ event.body.source_ip }}",
+          "reason": "honeytoken {{ event.body.token_name }}"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "decoy key used",
+      "event": {
+        "token_name": "billing-db-readonly",
+        "source_ip": "198.51.100.99",
+        "user_agent": "python-requests/2.32"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "page": "succeeded",
+          "approve": "succeeded",
+          "block": "succeeded"
+        },
+        "http": [
+          "POST events.pagerduty.com/v2/enqueue",
+          "POST firewall-url.example.test/blocklist"
+        ],
+        "cases": [
+          {
+            "severity": "critical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "canary health check",
+      "event": {
+        "token_name": "billing-db-readonly",
+        "source_ip": "192.0.2.10",
+        "user_agent": "canary-monitor/1.0",
+        "test": true
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "page": "skipped",
+          "approve": "skipped",
+          "block": "skipped"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "pagerduty"
+  ]
+}

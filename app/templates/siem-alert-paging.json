@@ -1,0 +1,129 @@
+{
+  "id": "siem-alert-paging",
+  "title": "SIEM alert: page on critical, ticket the rest",
+  "category": "intake",
+  "summary": "Any SIEM alert lands here. A critical vendor severity pages on-call through PagerDuty Events v2 immediately (a deterministic rule, no AI in the path); everything else becomes a ticket. AI writes a case summary on the side, which never drives an action.",
+  "tags": [
+    "siem",
+    "pagerduty",
+    "ticket",
+    "routing"
+  ],
+  "attack": [],
+  "secrets": [
+    "TICKETS_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'critical alert' fixture and watch PagerDuty get one enqueue call; the routing key is masked in the run record.",
+    "Read the AI summary in the case: it is labelled untrusted and was never used to decide the page.",
+    "Send the 'informational alert' fixture: no page, one ticket.",
+    "Change the trigger condition to drop informational alerts entirely and replay the event."
+  ],
+  "workflow": {
+    "id": "siem-alert-paging",
+    "name": "SIEM alert: page on critical, ticket the rest",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.title) && exists(event.body.severity)"
+    },
+    "steps": [
+      {
+        "id": "page",
+        "type": "action",
+        "action": "pagerduty.trigger",
+        "when": "lower(event.body.severity) == 'critical'",
+        "input": {
+          "summary": "{{ event.body.title }}",
+          "source": "{{ event.body.source }}",
+          "severity": "critical",
+          "dedup_key": "{{ event.body.alert_id }}"
+        }
+      },
+      {
+        "id": "ticket",
+        "type": "http",
+        "when": "lower(event.body.severity) != 'critical'",
+        "method": "POST",
+        "url": "{{ secrets.TICKETS_URL }}/api/tickets",
+        "body": {
+          "title": "{{ event.body.title }}",
+          "severity": "{{ event.body.severity }}",
+          "queue": "soc"
+        }
+      },
+      {
+        "id": "summary",
+        "type": "ai",
+        "instruction": "Summarize this alert for an analyst in two sentences. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body }}",
+        "expect_keys": [
+          "summary"
+        ]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "lower(event.body.severity) == 'critical' || lower(event.body.severity) == 'high'",
+        "title": "{{ event.body.title }}",
+        "severity": "{{ lower(event.body.severity) }}",
+        "tags": [
+          "siem"
+        ]
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "critical alert",
+      "event": {
+        "alert_id": "A-9001",
+        "title": "Domain admin group changed outside change window",
+        "severity": "Critical",
+        "source": "SIEM rule 4728"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "page": "succeeded",
+          "ticket": "skipped",
+          "summary": "succeeded",
+          "kase": "succeeded"
+        },
+        "http": [
+          "POST events.pagerduty.com/v2/enqueue"
+        ],
+        "cases": [
+          {
+            "severity": "critical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "informational alert",
+      "event": {
+        "alert_id": "A-9002",
+        "title": "New browser extension installed",
+        "severity": "info",
+        "source": "SIEM rule 1200"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "page": "skipped",
+          "ticket": "succeeded",
+          "summary": "succeeded",
+          "kase": "skipped"
+        },
+        "http": [
+          "POST tickets-url.example.test/api/tickets"
+        ],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "pagerduty"
+  ]
+}

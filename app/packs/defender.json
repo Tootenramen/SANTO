@@ -1,0 +1,141 @@
+{
+  "id": "defender",
+  "name": "Microsoft Defender for Endpoint",
+  "version": "1.2.0",
+  "vendor": "Microsoft",
+  "category": "edr",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/defender-endpoint/api/isolate-machine",
+  "description": "Isolate and release machines through the Defender for Endpoint API. The platform mints app-only tokens from an Entra app registration with Machine.Isolate (MDE_CLIENT_ID, MDE_CLIENT_SECRET, config tenant_id).",
+  "secrets": [
+    "MDE_CLIENT_ID",
+    "MDE_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "api.security.microsoft.com",
+    "api.securitycenter.microsoft.com",
+    "login.microsoftonline.com"
+  ],
+  "config": {
+    "base_url": "https://api.security.microsoft.com",
+    "login_base": "https://login.microsoftonline.com",
+    "tenant_id": "your-tenant-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "login_base",
+      "tenant_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "login_base": {
+        "type": "string",
+        "format": "uri"
+      },
+      "tenant_id": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.login_base }}/{{ config.tenant_id }}/oauth2/v2.0/token",
+    "client_id": "{{ secrets.MDE_CLIENT_ID }}",
+    "client_secret": "{{ secrets.MDE_CLIENT_SECRET }}",
+    "scope": "https://api.securitycenter.microsoft.com/.default"
+  },
+  "actions": {
+    "isolate": {
+      "title": "Isolate a machine",
+      "description": "POST /api/machines/{id}/isolate. A run rollback releases the same machine from isolation, even if it was already isolated before the run.",
+      "undo": {"action":"unisolate","input":{"machine_id":"{{ input.machine_id }}","comment":"Rollback of an isolation made by SANTO"}},
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "machine_id",
+          "comment"
+        ],
+        "properties": {
+          "machine_id": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "format": "hostname"
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Full",
+              "Selective"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/machines/{{ input.machine_id }}/isolate",
+        "body": {
+          "Comment": "{{ input.comment }}",
+          "IsolationType": "{{ default(input.type, 'Full') }}"
+        }
+      },
+      "output": {
+        "action_id": "{{ response.body.id }}",
+        "status": "{{ response.body.status }}"
+      }
+    },
+    "unisolate": {
+      "title": "Release from isolation",
+      "description": "POST /api/machines/{id}/unisolate.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "machine_id",
+          "comment"
+        ],
+        "properties": {
+          "machine_id": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "format": "hostname"
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/machines/{{ input.machine_id }}/unisolate",
+        "body": {
+          "Comment": "{{ input.comment }}"
+        }
+      },
+      "output": {
+        "action_id": "{{ response.body.id }}",
+        "status": "{{ response.body.status }}"
+      }
+    }
+  }
+}

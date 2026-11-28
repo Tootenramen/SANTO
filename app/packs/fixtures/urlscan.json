@@ -1,0 +1,8 @@
+{
+  "pack": "urlscan",
+  "cases": [
+    { "action": "submit", "input": { "url": "http://examp1e-pay.test/inv" }, "response": { "body": { "uuid": "0e3b3a3c-1111-2222-3333-444455556666", "result": "https://urlscan.io/result/0e3b3a3c-1111-2222-3333-444455556666/" } }, "expect": { "method": "POST", "url": "/api/v1/scan/", "headers": { "api-key": "fake-urlscan_api_key-0123456789" }, "body": { "url": "http://examp1e-pay.test/inv", "visibility": "private" }, "output": { "uuid": "0e3b3a3c-1111-2222-3333-444455556666", "result": "https://urlscan.io/result/0e3b3a3c-1111-2222-3333-444455556666/" } } },
+    { "action": "result", "input": { "uuid": "0e3b3a3c-1111-2222-3333-444455556666" }, "response": { "body": { "verdicts": { "overall": { "malicious": true, "score": 100 } } } }, "expect": { "method": "GET", "url": "/api/v1/result/0e3b3a3c-1111-2222-3333-444455556666/", "output": { "malicious": true, "score": 100 } } },
+    { "action": "submit", "input": { "url": "javascript:alert(1)" }, "expect_error": "input_invalid" }
+  ]
+}

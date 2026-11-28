@@ -1,0 +1,4 @@
+{
+  "about": "QA-5 known browser-gate failures. Each entry is an open backlog item; the gate stays GREEN on these and goes RED on anything new or worse. Remove an entry when its item is fixed (the gate lists stale entries).",
+  "known": []
+}

@@ -1,0 +1,198 @@
+{
+  "id": "scanner-noise-triage",
+  "title": "Perimeter alert: drop internet background noise, escalate the rest",
+  "category": "threat-intel",
+  "summary": "A perimeter IDS alert names a source IP. GreyNoise says whether it is a known mass scanner. Background noise is logged and closed; anything else becomes a TheHive alert and a case so an analyst sees only traffic that was aimed at you. GreyNoise answers 404 for addresses it has never seen; that counts as not-noise and escalates.",
+  "tags": [
+    "greynoise",
+    "thehive",
+    "triage",
+    "alert-fatigue"
+  ],
+  "attack": [
+    "T1595"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "greynoise",
+    "thehive"
+  ],
+  "lab": [
+    "Send the 'unknown source' fixture: GreyNoise has never seen it, so a TheHive alert and a case are created.",
+    "Send the 'known mass scanner' fixture: classified noise, logged only, nothing created.",
+    "Ask: why is noise not simply ignored at the sensor? (A scanner that probes everyone today may be the first stage against you tomorrow; keeping the log keeps the history.)"
+  ],
+  "workflow": {
+    "id": "scanner-noise-triage",
+    "name": "Perimeter alert: drop internet background noise, escalate the rest",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.src_ip) && exists(event.body.signature)"
+    },
+    "steps": [
+      {
+        "id": "intel",
+        "type": "action",
+        "action": "greynoise.community_ip",
+        "input": {
+          "ip": "{{ event.body.src_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "noise": "{{ exists(steps.intel.output.noise) && steps.intel.output.noise == true && steps.intel.output.riot != true }}"
+        }
+      },
+      {
+        "id": "alert",
+        "type": "action",
+        "action": "thehive.create_alert",
+        "when": "!vars.noise",
+        "input": {
+          "title": "{{ event.body.signature }} from {{ event.body.src_ip }}",
+          "description": "Perimeter alert on {{ event.body.sensor }}; GreyNoise classification: {{ default(steps.intel.output.classification, \"none (never seen, or the lookup failed)\") }}.",
+          "source_ref": "{{ event.body.alert_id }}",
+          "severity": 3,
+          "tags": [
+            "perimeter",
+            "ids"
+          ]
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "!vars.noise",
+        "title": "{{ event.body.signature }} from {{ event.body.src_ip }}",
+        "severity": "medium",
+        "tags": [
+          "perimeter"
+        ]
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "vars.noise",
+        "message": "{{ event.body.src_ip }} is known internet noise ({{ steps.intel.output.name }}); alert {{ event.body.alert_id }} closed."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "unknown source",
+      "event": {
+        "alert_id": "ids-8812",
+        "signature": "ET EXPLOIT Apache path traversal",
+        "src_ip": "203.0.113.50",
+        "sensor": "edge-1"
+      },
+      "mocks": [
+        {
+          "url_contains": "/v3/community/",
+          "status": 200,
+          "body": {
+            "noise": false,
+            "riot": false,
+            "classification": "unknown",
+            "name": "unknown"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "intel": "succeeded",
+          "flag": "succeeded",
+          "alert": "succeeded",
+          "kase": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET api.greynoise.io/v3/community/203.0.113.50",
+          "POST thehive.example.com/api/v1/alert"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "known mass scanner",
+      "event": {
+        "alert_id": "ids-8813",
+        "signature": "ET SCAN Nmap probe",
+        "src_ip": "198.51.100.77",
+        "sensor": "edge-1"
+      },
+      "mocks": [
+        {
+          "url_contains": "/v3/community/",
+          "status": 200,
+          "body": {
+            "noise": true,
+            "riot": false,
+            "classification": "benign",
+            "name": "Example Scanner"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "intel": "succeeded",
+          "flag": "succeeded",
+          "alert": "skipped",
+          "kase": "skipped",
+          "note": "succeeded"
+        },
+        "http": [
+          "GET api.greynoise.io/v3/community/198.51.100.77"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "greynoise has never seen it",
+      "event": {
+        "alert_id": "ids-8814",
+        "signature": "ET EXPLOIT Apache path traversal",
+        "src_ip": "203.0.113.51",
+        "sensor": "edge-1"
+      },
+      "mocks": [
+        {
+          "url_contains": "/v3/community/",
+          "status": 404,
+          "body": {
+            "message": "IP not observed scanning the internet or contained in RIOT data set."
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "intel": "failed",
+          "flag": "succeeded",
+          "alert": "succeeded",
+          "kase": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET api.greynoise.io/v3/community/203.0.113.51",
+          "POST thehive.example.com/api/v1/alert"
+        ],
+        "cases": [
+          {
+            "severity": "medium"
+          }
+        ]
+      }
+    }
+  ]
+}

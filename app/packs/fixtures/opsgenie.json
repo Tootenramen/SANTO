@@ -1,0 +1,8 @@
+{
+  "pack": "opsgenie",
+  "cases": [
+    { "action": "create_alert", "input": { "message": "Honeytoken used", "alias": "honeytoken-billing-db", "priority": "P1" }, "response": { "status": 202, "body": { "result": "Request will be processed", "requestId": "req-1" } }, "expect": { "method": "POST", "url": "/v2/alerts", "headers": { "authorization": "GenieKey fake-opsgenie_api_key-0123456789" }, "body": { "message": "Honeytoken used", "alias": "honeytoken-billing-db", "description": "", "priority": "P1", "source": "santo" }, "output": { "request_id": "req-1" } } },
+    { "action": "close_alert", "input": { "alias": "honeytoken-billing-db" }, "response": { "status": 202, "body": { "requestId": "req-2" } }, "expect": { "method": "POST", "url": "/v2/alerts/honeytoken-billing-db/close?identifierType=alias", "body": { "source": "santo", "note": "" }, "output": { "request_id": "req-2" } } },
+    { "action": "close_alert", "input": { "alias": "x?identifierType=id" }, "expect_error": "input_invalid" }
+  ]
+}

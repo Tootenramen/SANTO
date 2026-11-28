@@ -1,0 +1,8 @@
+{
+  "pack": "sentinelone",
+  "cases": [
+    { "action": "disconnect_agent", "input": { "agent_ids": ["1234567890"] }, "response": { "body": { "data": { "affected": 1 } } }, "expect": { "method": "POST", "url": "/web/api/v2.1/agents/actions/disconnect", "headers": { "authorization": "ApiToken fake-s1_api_token-0123456789" }, "body": { "filter": { "ids": ["1234567890"] } }, "output": { "affected": 1 } } },
+    { "action": "connect_agent", "input": { "agent_ids": ["1234567890"] }, "response": { "body": { "data": { "affected": 1 } } }, "expect": { "method": "POST", "url": "/web/api/v2.1/agents/actions/connect", "body": { "filter": { "ids": ["1234567890"] } }, "output": { "affected": 1 } } },
+    { "action": "disconnect_agent", "input": { "agent_ids": "all" }, "expect_error": "input_invalid" }
+  ]
+}

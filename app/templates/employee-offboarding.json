@@ -1,0 +1,138 @@
+{
+  "id": "employee-offboarding",
+  "title": "Employee offboarding",
+  "category": "it-ops",
+  "summary": "HR marks a departure. After one IT approval the account is suspended, sessions are revoked, employees' files move to their manager (contractors have none to move), and a hardware-return ticket is filed.",
+  "tags": [
+    "hr",
+    "joiner-mover-leaver",
+    "idp",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "WORKSPACE_ADMIN_URL",
+    "TICKETS_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Connect your HR system's 'termination' webhook to a new hook; send the 'employee leaves' fixture.",
+    "Approve: four calls go out in order. The run timeline shows each one.",
+    "Send the 'contractor leaves' fixture: the file transfer is skipped because the guard says so.",
+    "Replay an old departure event: the workflow is idempotent at your identity provider (suspending twice is harmless)."
+  ],
+  "workflow": {
+    "id": "employee-offboarding",
+    "name": "Employee offboarding",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "lower(event.body.status) == 'terminated'"
+    },
+    "steps": [
+      {
+        "id": "approve",
+        "type": "approval",
+        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}), last day {{ event.body.last_day }}: suspend, revoke sessions, transfer files to {{ event.body.manager }}, request hardware?"
+      },
+      {
+        "id": "suspend",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/suspend"
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      },
+      {
+        "id": "files",
+        "type": "http",
+        "when": "lower(event.body.type) == 'employee'",
+        "method": "POST",
+        "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/datatransfer",
+        "body": {
+          "from": "{{ event.body.user_id }}",
+          "to": "{{ event.body.manager }}"
+        }
+      },
+      {
+        "id": "hardware",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.TICKETS_URL }}/api/tickets",
+        "body": {
+          "title": "Collect hardware from {{ event.body.name }}",
+          "queue": "it-assets"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "employee leaves",
+      "event": {
+        "status": "terminated",
+        "type": "employee",
+        "name": "Rui Costa",
+        "user_id": "00uRUI",
+        "manager": "lena@example.com",
+        "last_day": "2026-10-31"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "files": "succeeded",
+          "hardware": "succeeded"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uRUI/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uRUI/sessions/revoke",
+          "POST workspace-admin-url.example.test/datatransfer",
+          "POST tickets-url.example.test/api/tickets"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "contractor leaves",
+      "event": {
+        "status": "terminated",
+        "type": "contractor",
+        "name": "Ivo Melo",
+        "user_id": "00uIVO",
+        "manager": "lena@example.com",
+        "last_day": "2026-10-28"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "files": "skipped",
+          "hardware": "succeeded"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uIVO/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uIVO/sessions/revoke",
+          "POST tickets-url.example.test/api/tickets"
+        ],
+        "cases": []
+      }
+    }
+  ]
+}

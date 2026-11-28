@@ -1,0 +1,8 @@
+{
+  "pack": "otx",
+  "cases": [
+    { "action": "ip_general", "input": { "ip": "198.51.100.66" }, "response": { "body": { "pulse_info": { "count": 7 }, "reputation": 0 } }, "expect": { "method": "GET", "url": "/api/v1/indicators/IPv4/198.51.100.66/general", "headers": { "x-otx-api-key": "fake-otx_api_key-0123456789" }, "output": { "pulses": 7, "reputation": 0 } } },
+    { "action": "domain_general", "input": { "domain": "examp1e-pay.test" }, "response": { "body": { "pulse_info": { "count": 2 } } }, "expect": { "method": "GET", "url": "/api/v1/indicators/domain/examp1e-pay.test/general", "output": { "pulses": 2 } } },
+    { "action": "domain_general", "input": { "domain": "a b" }, "expect_error": "input_invalid" }
+  ]
+}

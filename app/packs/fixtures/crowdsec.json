@@ -1,0 +1,7 @@
+{
+  "pack": "crowdsec",
+  "cases": [
+    { "action": "smoke", "input": { "ip": "198.51.100.200" }, "response": { "body": { "reputation": "malicious", "background_noise_score": 9, "behaviors": [{ "name": "ssh:bruteforce" }] } }, "expect": { "method": "GET", "url": "/v2/smoke/198.51.100.200", "headers": { "x-api-key": "fake-crowdsec_cti_key-0123456789" }, "output": { "reputation": "malicious", "background_noise_score": 9, "behaviors": [{ "name": "ssh:bruteforce" }] } } },
+    { "action": "smoke", "input": { "ip": "localhost" }, "expect_error": "input_invalid" }
+  ]
+}

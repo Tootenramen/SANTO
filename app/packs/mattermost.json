@@ -1,0 +1,66 @@
+{
+  "id": "mattermost",
+  "name": "Mattermost (incoming webhook)",
+  "version": "1.0.0",
+  "vendor": "Mattermost",
+  "category": "chat",
+  "verified": false,
+  "docs_url": "https://developers.mattermost.com/integrate/webhooks/incoming/",
+  "description": "Post a message to a Mattermost channel through an incoming webhook on your own server. Set base_url and egress_hosts to your server; the hook key is sealed as a secret.",
+  "secrets": [
+    "MATTERMOST_HOOK_KEY"
+  ],
+  "egress_hosts": [
+    "mattermost.example.com"
+  ],
+  "actions": {
+    "post_message": {
+      "title": "Post a message",
+      "description": "Posts markdown text, optionally to a channel other than the webhook default.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16000
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/hooks/{{ secrets.MATTERMOST_HOOK_KEY }}",
+        "body": {
+          "text": "{{ input.text }}",
+          "channel": "{{ input.channel }}",
+          "username": "santo"
+        }
+      },
+      "ungated_reason": "Notifies your own workspace; informs, changes nothing."
+    }
+  },
+  "config": {
+    "base_url": "https://mattermost.example.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  }
+}

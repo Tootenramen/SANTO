@@ -1,0 +1,142 @@
+{
+  "note": "SIMULATED alerts for the first run. Nothing here happened. Names, hosts and domains are made up; public addresses and domains come from the ranges reserved for documentation, and the rest are private. 'story' says what a person is meant to see; it is not a verdict.",
+  "samples": [
+    {
+      "key": "edr",
+      "tool": "Endpoint (EDR)",
+      "kind": "attack",
+      "story": "A Word document started PowerShell with a hidden, encoded command.",
+      "event": {
+        "simulated": true,
+        "source": "sample-edr",
+        "title": "winword.exe started encoded PowerShell",
+        "severity": "high",
+        "host": "FIN-LT-042",
+        "user": "j.doe@example.com",
+        "process": {
+          "parent": "winword.exe",
+          "name": "powershell.exe",
+          "command_line": "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA"
+        },
+        "source_ip": "203.0.113.24"
+      }
+    },
+    {
+      "key": "edr-routine",
+      "tool": "Endpoint (EDR)",
+      "kind": "routine",
+      "story": "The nightly backup finished.",
+      "event": {
+        "simulated": true,
+        "source": "sample-edr",
+        "title": "Scheduled backup completed",
+        "severity": "low",
+        "host": "SRV-FILE-01",
+        "message": "scheduled backup completed successfully",
+        "status": "ok"
+      }
+    },
+    {
+      "key": "idp",
+      "tool": "Identity",
+      "kind": "attack",
+      "story": "An administrator signed in from two places eleven minutes apart, and the second sign-in passed MFA.",
+      "event": {
+        "simulated": true,
+        "source": "sample-idp",
+        "title": "Impossible travel on a privileged account",
+        "severity": "high",
+        "event_type": "impossible_travel",
+        "user": "admin@example.com",
+        "privileged": true,
+        "source_ip": "198.51.100.7",
+        "previous_ip": "203.0.113.9",
+        "minutes_between": 11,
+        "mfa_result": "success"
+      }
+    },
+    {
+      "key": "idp-routine",
+      "tool": "Identity",
+      "kind": "routine",
+      "story": "A user changed their own password from the office.",
+      "event": {
+        "simulated": true,
+        "source": "sample-idp",
+        "title": "User changed their own password",
+        "severity": "low",
+        "event_type": "password_change",
+        "user": "m.lee@example.com",
+        "initiated_by": "self",
+        "source_ip": "10.20.4.31",
+        "status": "success"
+      }
+    },
+    {
+      "key": "mail",
+      "tool": "Mail",
+      "kind": "attack",
+      "story": "Three people reported an invoice mail with a sign-in link and a program disguised as a PDF.",
+      "event": {
+        "simulated": true,
+        "source": "sample-mail",
+        "title": "Invoice lure reported by three users",
+        "severity": "medium",
+        "event_type": "phishing_reported",
+        "subject": "Overdue invoice: action required today",
+        "sender": "billing@invoice-payments.example.net",
+        "reports": 3,
+        "urls": ["http://invoice-payments.example.net/login"],
+        "attachment": "invoice.pdf.exe"
+      }
+    },
+    {
+      "key": "mail-routine",
+      "tool": "Mail",
+      "kind": "routine",
+      "story": "The weekly mail-flow report arrived.",
+      "event": {
+        "simulated": true,
+        "source": "sample-mail",
+        "title": "Weekly mail flow report",
+        "severity": "low",
+        "message": "weekly report generated successfully",
+        "delivered": 1204,
+        "quarantined": 0,
+        "status": "ok"
+      }
+    },
+    {
+      "key": "fw",
+      "tool": "Firewall",
+      "kind": "attack",
+      "story": "One internal machine tried 412 connections across another subnet. The firewall blocked them.",
+      "event": {
+        "simulated": true,
+        "source": "sample-firewall",
+        "title": "Internal port scan, 412 attempts",
+        "severity": "low",
+        "event_type": "port_scan",
+        "source_ip": "10.20.4.18",
+        "target_subnet": "10.20.9.0/24",
+        "attempts": 412,
+        "blocked": true
+      }
+    },
+    {
+      "key": "fw-routine",
+      "tool": "Firewall",
+      "kind": "routine",
+      "story": "The firewall saved its configuration backup.",
+      "event": {
+        "simulated": true,
+        "source": "sample-firewall",
+        "title": "Configuration backup completed",
+        "severity": "low",
+        "message": "configuration backup completed successfully",
+        "device": "fw-edge-01",
+        "status": "ok"
+      }
+    }
+  ]
+}

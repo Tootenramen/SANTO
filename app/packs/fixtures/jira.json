@@ -1,0 +1,8 @@
+{
+  "pack": "jira",
+  "cases": [
+    { "action": "create_issue", "input": { "project": "SEC", "summary": "Rotate leaked key" }, "response": { "status": 201, "body": { "id": "10001", "key": "SEC-12" } }, "expect": { "method": "POST", "url": "/rest/api/2/issue", "headers": { "authorization": "Basic fake-jira_basic_b64-0123456789" }, "body": { "fields": { "project": { "key": "SEC" }, "summary": "Rotate leaked key", "description": "", "issuetype": { "name": "Task" } } }, "output": { "key": "SEC-12", "id": "10001" } } },
+    { "action": "add_comment", "input": { "issue": "SEC-12", "body": "Rotated." }, "response": { "status": 201, "body": { "id": "555" } }, "expect": { "method": "POST", "url": "/rest/api/2/issue/SEC-12/comment", "body": { "body": "Rotated." }, "output": { "id": "555" } } },
+    { "action": "create_issue", "input": { "project": "SEC", "summary": "x", "issue_type": "Epic" }, "expect_error": "input_invalid" }
+  ]
+}

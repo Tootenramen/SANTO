@@ -1,0 +1,41 @@
+{
+ "files_changed": 120,
+ "replacements": 2235,
+ "renamed": [
+  "agents\\otto-impl.md",
+  "agents\\otto-impl.toml",
+  "agents\\otto-scout.md",
+  "agents\\otto-scout.toml",
+  "core\\otto_categories.json",
+  "core\\otto_ctl.ps1",
+  "core\\OTTO_FOCUS",
+  "core\\otto_governor.ps1",
+  "core\\otto_live.py",
+  "core\\otto_loop.ps1",
+  "core\\otto_mc.ps1",
+  "core\\otto_report.ps1",
+  "core\\otto_rotate.ps1",
+  "core\\otto_supervisor.ps1",
+  "dashboard\\server\\sources\\otto.ts",
+  "dashboard\\test\\fixtures\\ue.app.log",
+  "dashboard\\test\\otto.test.ts",
+  "dashboard\\web\\src\\views\\OttoLoop.tsx",
+  "docs\\VIBE_CODEX_sec62_otto.md",
+  "hooks\\otto_guard_hook.py",
+  "hooks\\otto_pretool_hook.py",
+  "hooks\\otto_stop_hook.py",
+  "hooks\\otto_subagent_hook.py",
+  "locks\\otto_lock.sh",
+  "memory\\otto-session-loop.md",
+  "memory\\otto-supervised-operation.md",
+  "memory\\project-mission-control-otto-view.md",
+  "tests\\otto_selfcheck.py",
+  "tests\\otto_supervisor_test.ps1"
+ ],
+ "skipped_binary": [
+  "dashboard\\test\\fixtures\\CrashContext.assert.xml",
+  "dashboard\\test\\fixtures\\ue.p19.log",
+  "dashboard\\test\\fixtures\\ue.sample.log"
+ ],
+ "errors": []
+}

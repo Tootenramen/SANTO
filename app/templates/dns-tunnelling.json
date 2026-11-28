@@ -1,0 +1,51 @@
+{
+  "id": "dns-tunnelling",
+  "title": "DNS tunnelling suspected",
+  "category": "network",
+  "summary": "A DNS analytics rollup shows one host sending a high volume of long, high-entropy TXT or NULL queries to a single zone. That is data leaving through DNS: a high case opens and a human approves sinkholing the zone.",
+  "tags": ["dns", "exfiltration", "sinkhole", "approval"],
+  "attack": ["T1048"],
+  "secrets": ["DNS_ADMIN_URL"],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'long txt queries' fixture: a high case, then an approval.",
+    "Approve: one call adds the zone to the resolver's sinkhole list.",
+    "Send the 'cdn lookups' fixture: many short queries are logged only.",
+    "Ask: why gate on query length as well as volume? (Busy hosts are noisy; carrying data needs long labels.)"
+  ],
+  "workflow": {
+    "id": "dns-tunnelling",
+    "name": "DNS tunnelling suspected",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.query_count)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "tunnel": "{{ event.body.query_count >= 500 && event.body.avg_label_length >= 40 }}" } },
+      { "id": "kase", "type": "case", "when": "vars.tunnel", "title": "{{ event.body.host }} sent {{ event.body.query_count }} long queries to {{ event.body.zone }}", "severity": "high", "tags": ["network", "exfiltration"] },
+      { "id": "approve", "type": "approval", "when": "vars.tunnel", "message": "Sinkhole zone {{ event.body.zone }}? {{ event.body.host }} sent {{ event.body.query_count }} queries averaging {{ event.body.avg_label_length }} characters." },
+      { "id": "sinkhole", "type": "http", "when": "vars.tunnel", "method": "POST", "url": "{{ secrets.DNS_ADMIN_URL }}/sinkhole/{{ urlencode(event.body.zone) }}" },
+      { "id": "note", "type": "log", "when": "!vars.tunnel", "message": "{{ event.body.host }} to {{ event.body.zone }}: {{ event.body.query_count }} queries, average {{ event.body.avg_label_length }} characters, not tunnelling-shaped." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "long txt queries",
+      "event": { "host": "srv-app-3", "zone": "t.badzone.example", "query_count": 4200, "avg_label_length": 58 },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "sinkhole": "succeeded", "note": "skipped" },
+        "http": ["POST dns-admin-url.example.test/sinkhole/t.badzone.example"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "cdn lookups",
+      "event": { "host": "ws-22", "zone": "cdn.example", "query_count": 3000, "avg_label_length": 12 },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "sinkhole": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

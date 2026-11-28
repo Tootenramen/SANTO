@@ -1,0 +1,121 @@
+# Integration packs
+
+Each `packs/<id>.json` is one integration, declared as **data**: catalogue metadata, the secrets it may use, the hosts it may
+reach, operator config (`base_url` and friends), and actions (an input schema plus an http template). The format and its
+security rules are owned by the core lane (`server/packs/packs.ts`, `docs/PACKS.md`). A workflow calls an action with
+`{ "type": "action", "action": "<pack>.<action>", "input": { ... } }`.
+
+**Every pack here is `verified: false`.** `packs/library.test.ts` (part of `npm test`) proves each pack's declared shape: for
+every action it runs a real workflow against a local mock and asserts the exact request (method, path and query, auth
+header, body), the mapped output, and a fail-closed case for bad input. It does not prove the live vendor API. A pack is
+promoted to verified only by a test that uses a real credential, which is not in this repo and never will be.
+
+## Rules every pack follows
+- Every URL starts with `{{ config.base_url }}` (or the operator's sealed `*_URL` secret), so the operator can point it at a
+  region, a self-hosted instance or a mock. Input values in URLs are percent-encoded by the engine; `config.*` is not.
+- Input schemas are closed (`additionalProperties: false`). Ids that land in a path are constrained with `format`, `enum` and
+  length limits, because the schema subset has no `pattern`.
+- Any action that is not a plain read either **requires an approval**, is flagged **`read_only`** (a POST that only reads),
+  or carries an **`ungated_reason`** (notify, ticket, page, log). Suspend, revoke, contain, isolate, delete, close a page and
+  send email are always behind an approval.
+- Credentials are only the pack's declared secrets, only inside the http template, masked in every record.
+
+## Rollback (which actions can be reversed)
+After a run ends, `POST /api/runs/:id/rollback` (with a note; needs `approvals.decide`) calls the reverse of each reversible
+action the run made, newest first. These pairs are declared, and `packs/rollback.test.ts` checks the exact reverse request
+against a local mock:
+
+| Call | Rollback calls | Reverses |
+|---|---|---|
+| `cloudflare.block_ip` | `delete_rule` | the rule this call created (id from its reply) |
+| `crowdstrike.contain_host` | `lift_containment` | the same device ids |
+| `defender.isolate` | `unisolate` | the same machine |
+| `okta.suspend_user` | `unsuspend_user` | the same user |
+| `sentinelone.disconnect_agent` | `connect_agent` | the same agent ids |
+
+**A rollback reverses what was asked for, not what changed.** The platform does not read the target's state first. Where
+the vendor accepts a call that changes nothing (a host already contained, for instance by an earlier run on a repeat
+alert), rollback still reverses it. Cloudflare is the exception, because the rule id comes from the reply. Check the target
+before rolling back.
+
+**Nothing else is reversed.** A rollback skips every other action without saying so, for example Entra ID or Google
+Workspace account disable, GCP key disable, Duo lockout, session revocation, URL-list changes and sent messages.
+**AWS access keys are left out on purpose:** a second alert about a leaked key deactivates it again, and rolling back that
+run would switch the leaked key back on. To re-activate a key, call `aws_iam.activate_access_key`.
+
+## Pack auth (CORE-8)
+A pack may declare an `auth` block; the engine does the token exchange or signing and masks every derived credential.
+- `oauth2_client_credentials`: Entra ID, Intune, Defender (Microsoft identity platform, `config.tenant_id`), CrowdStrike and Jamf mint
+  their own tokens from a client id/secret pair. The library test's mock answers the token request and checks it was a
+  client-credentials grant and that the minted token is never recorded.
+- `aws_sigv4`: AWS IAM (form-encoded query API) and GuardDuty (REST JSON).
+- `duo_hmac` and `body_encoding: "form"` are available for Duo and Twilio/Mailgun packs.
+
+## Known gaps (need core-lane features, not more data)
+- **XML responses** (Qualys VMDR v2 API, AWS IAM): output mapping reads JSON only, so such packs return the HTTP status only.
+- **Session-cookie auth** (Zscaler ZIA: obfuscated-key login, then a JSESSIONID cookie): needs a login step the pack format lacks.
+- **Google service accounts** sign a JWT assertion (not client credentials); the GCP IAM and Google Workspace packs still take a token.
+
+## Index
+
+| Category | Pack | Actions | Secrets |
+|---|---|---|---|
+| case-management | [TheHive](thehive.json) | create_alert, comment_case | THEHIVE_API_KEY |
+| chat | [Discord (webhook)](discord.json) | send_message | DISCORD_WEBHOOK_ID, DISCORD_WEBHOOK_TOKEN |
+| chat | [Google Chat (webhook)](google_chat.json) | post_message | GOOGLE_CHAT_KEY, GOOGLE_CHAT_TOKEN |
+| chat | [Mattermost (incoming webhook)](mattermost.json) | post_message | MATTERMOST_HOOK_KEY |
+| chat | [Microsoft Teams (workflow webhook)](teams.json) | post_card | TEAMS_WEBHOOK_SIG |
+| chat | [Slack](slack.json) | post_message, lookup_user_by_email, archive_channel (approval) | SLACK_BOT_TOKEN |
+| cloud | [Amazon GuardDuty](aws_guardduty.json) | get_findings (read), archive_findings (approval) | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| cloud | [AWS IAM (access keys)](aws_iam.json) | deactivate_access_key (approval), activate_access_key (approval) | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| cloud | [Azure role assignments (ARM)](azure_rbac.json) | get_assignment, delete_assignment (approval) | ARM_TOKEN |
+| cloud | [Google Cloud IAM (service accounts)](gcp_iam.json) | disable_key (approval), disable_service_account (approval) | GCP_TOKEN |
+| device-management | [Jamf Pro](jamf.json) | get_computer, lock_computer (approval) | JAMF_CLIENT_ID, JAMF_CLIENT_SECRET |
+| device-management | [Microsoft Intune (Graph managed devices)](intune.json) | get_device, sync_device, remote_lock (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
+| edr | [CrowdStrike Falcon](crowdstrike.json) (Built from public docs. Not tested against CrowdStrike. [Sources](CROWDSTRIKE_SOURCES.md)) | contain_host (approval), lift_containment (approval) | FALCON_CLIENT_ID, FALCON_CLIENT_SECRET |
+| edr | [Microsoft Defender for Endpoint](defender.json) | isolate (approval), unisolate (approval) | MDE_CLIENT_ID, MDE_CLIENT_SECRET |
+| edr | [SentinelOne](sentinelone.json) | disconnect_agent (approval), connect_agent (approval) | S1_API_TOKEN |
+| email | [Postmark](postmark.json) | send (approval) | POSTMARK_SERVER_TOKEN |
+| email | [SendGrid Mail Send](sendgrid.json) | send (approval) | SENDGRID_API_KEY |
+| generic | [Generic JSON webhook](webhook.json) | post_json | WEBHOOK_BEARER |
+| identity | [1Password Events API](onepassword_events.json) | sign_in_attempts (read), item_usages (read), audit_events (read) | OP_EVENTS_TOKEN |
+| identity | [Duo Admin API (users)](duo.json) | get_user, lock_out_user (approval) | DUO_IKEY, DUO_SKEY |
+| identity | [Google Workspace Admin (Directory API)](google_workspace.json) | suspend_user (approval), sign_out (approval) | GOOGLE_ADMIN_TOKEN |
+| identity | [Microsoft Entra ID (Graph)](entra_id.json) | revoke_sessions (approval), set_account_enabled (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
+| identity | [Okta](okta.json) | get_user, suspend_user (approval), unsuspend_user (approval), clear_sessions (approval) | OKTA_API_TOKEN |
+| network | [Cloudflare IP access rules](cloudflare.json) | block_ip (approval), delete_rule (approval) | CF_API_TOKEN |
+| network | [Netskope (URL lists)](netskope.json) | get_url_list, append_urls (approval), deploy (approval) | NETSKOPE_TOKEN |
+| paging | [Atlassian Statuspage](statuspage.json) | create_incident (approval) | STATUSPAGE_API_KEY |
+| paging | [Opsgenie](opsgenie.json) | create_alert, close_alert (approval) | OPSGENIE_API_KEY |
+| paging | [PagerDuty Events API v2](pagerduty.json) | trigger, resolve (approval) | PAGERDUTY_ROUTING_KEY |
+| paging | [Twilio SMS](twilio.json) | send_sms (approval) | TWILIO_BASIC_B64 |
+| siem | [Elasticsearch](elastic.json) | index_document, search (read) | ELASTIC_API_KEY |
+| siem | [Microsoft Sentinel (Logs Ingestion API)](sentinel.json) | upload | MONITOR_TOKEN |
+| siem | [Splunk HTTP Event Collector](splunk_hec.json) | send_event | SPLUNK_HEC_TOKEN |
+| threat-intel | [AbuseIPDB](abuseipdb.json) | check, report (approval) | ABUSEIPDB_KEY |
+| threat-intel | [AlienVault OTX](otx.json) | ip_general, domain_general | OTX_API_KEY |
+| threat-intel | [CrowdSec CTI](crowdsec.json) | smoke | CROWDSEC_CTI_KEY |
+| threat-intel | [FIRST EPSS](epss.json) | score | none |
+| threat-intel | [GreyNoise Community](greynoise.json) | community_ip | GREYNOISE_API_KEY |
+| threat-intel | [Have I Been Pwned](hibp.json) | breached_account | HIBP_API_KEY |
+| threat-intel | [IPinfo](ipinfo.json) | lookup | IPINFO_TOKEN |
+| threat-intel | [MISP](misp.json) | search_attributes (read) | MISP_AUTH_KEY |
+| threat-intel | [Shodan](shodan.json) | host | SHODAN_API_KEY |
+| threat-intel | [urlscan.io](urlscan.json) | submit, result | URLSCAN_API_KEY |
+| threat-intel | [VirusTotal](virustotal.json) | ip_report, domain_report, file_report | VT_API_KEY |
+| ticketing | [GitHub](github.json) | create_issue, comment | GITHUB_TOKEN |
+| ticketing | [GitLab](gitlab.json) | create_issue | GITLAB_TOKEN |
+| ticketing | [Jira Cloud](jira.json) | create_issue, add_comment | JIRA_BASIC_B64 |
+| ticketing | [Linear](linear.json) | create_issue | LINEAR_API_KEY |
+| ticketing | [ServiceNow](servicenow.json) | create_incident, add_work_note | SN_BASIC_B64 |
+| ticketing | [Zendesk Support](zendesk.json) | create_ticket | ZENDESK_BASIC_B64 |
+| vulnerability | [Snyk (REST API)](snyk.json) | get_project, list_project_issues | SNYK_TOKEN |
+| vulnerability | [Tenable Vulnerability Management](tenable.json) | get_asset, asset_vulnerabilities | TENABLE_ACCESS_KEY, TENABLE_SECRET_KEY |
+
+## Generated connectors (FR33 Bible F12)
+POWER can write a pack from example `curl` calls: `POST /api/packs/generate` (preview + proof, writes nothing) then
+`POST /api/packs/install` (admin; writes to `<data dir>/installed_packs/`, never to this folder, so the library test is not
+affected). The generator (`server/packs/generate.ts`) never stores a credential from an example (it declares a secret name
+instead), refuses cookie auth, raw bodies and a second host, and requires an approval for anything that is not a plain read.
+Each generated pack is proven on a throwaway loopback mock (`server/packs/mocktest.ts`): exactly the request the example
+sent, and fail-closed on bad input. It is always `verified: false`.

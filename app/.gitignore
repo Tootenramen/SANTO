@@ -1,0 +1,22 @@
+data/
+node_modules/
+*.key
+*.token
+Saved/
+reports/
+Tools/OTTO_STOP
+Tools/OTTO_SUPERVISOR_STOP
+Tools/otto_dashboard/mc.out
+Tools/otto_dashboard/mc.err
+__pycache__/
+*.pyc
+Tools/otto_dashboard/node_modules/
+Tools/otto_dashboard/dist/
+# runtime files (security SEC-1 / APP-4)
+data_run.out
+.otto_locks/
+otto_init.log
+*.db
+*.db-wal
+*.db-shm
+.env*

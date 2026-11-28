@@ -1,0 +1,23 @@
+{
+  "id": "crowdsec",
+  "name": "CrowdSec CTI",
+  "version": "1.0.0",
+  "vendor": "CrowdSec",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://docs.crowdsec.net/u/cti_api/intro",
+  "description": "Get CrowdSec's crowd-sourced reputation for an IP: behaviours seen, aggressiveness and a background-noise score.",
+  "secrets": ["CROWDSEC_CTI_KEY"],
+  "egress_hosts": ["cti.api.crowdsec.net"],
+  "config": { "base_url": "https://cti.api.crowdsec.net" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "smoke": {
+      "title": "IP reputation",
+      "description": "GET /v2/smoke/{ip}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/v2/smoke/{{ input.ip }}", "headers": { "x-api-key": "{{ secrets.CROWDSEC_CTI_KEY }}" } },
+      "output": { "reputation": "{{ response.body.reputation }}", "background_noise_score": "{{ response.body.background_noise_score }}", "behaviors": "{{ response.body.behaviors }}" }
+    }
+  }
+}

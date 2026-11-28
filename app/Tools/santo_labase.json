@@ -1,0 +1,16 @@
+{
+  "_comment": "LABASE (the second machine). Host given by the Director 2026-11-22. Runtime/port/model verified 2026-11-22 from VERDE: LM Studio OpenAI-compatible server, GET /v1/models and a chat completion both answered. Mission Control only checks whether these TCP ports answer; it never sends a prompt. Edit freely.",
+  "host": "192.168.1.170",
+  "enabled": true,
+  "runtime": "lm-studio",
+  "port": 1234,
+  "base_url": "http://192.168.1.170:1234/v1",
+  "model": "qwen2.5-coder-7b-instruct",
+  "model_note": "2026-11-26: the Director loaded qwen2.5-coder-7b-instruct on LABASE, so it is selected. Previous selection, still installed:Abliterated (safety-tuning removed) community fine-tune of gpt-oss-20b, 11.67 GB; swapped in at the Director's request 2026-11-22; openai/gpt-oss-20b was deleted. Treat output as untrusted like any model.",
+  "fallback_model": "qwen2.5-coder-7b-instruct",
+  "models_seen": ["huihui-ai_huihui-gpt-oss-20b-abliterated", "qwen2.5-coder-7b-instruct", "text-embedding-nomic-embed-text-v1.5"],
+  "context_length": 8192,
+  "verified_from_verde": "2026-11-22",
+  "ports": [1234, 11434, 8080, 8000],
+  "remote_ports_seen_open_2026_11_22": [22, 3389]
+}

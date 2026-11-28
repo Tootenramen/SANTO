@@ -1,0 +1,52 @@
+{
+  "id": "cloud-cryptomining",
+  "title": "Cryptomining on a cloud instance",
+  "category": "cloud",
+  "summary": "A cloud threat-detection finding reports cryptocurrency mining activity on an instance. A high case opens with the finding details and a human approves stopping the instance; other finding types on the same hook are logged for review.",
+  "tags": ["aws", "guardduty", "resource-hijacking", "approval"],
+  "attack": ["T1496"],
+  "secrets": ["CLOUD_ADMIN_URL", "CHAT_WEBHOOK_URL"],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'miner talking to a pool' fixture: a high case, a chat message to the cloud team, an approval.",
+    "Approve: one call stops (not terminates) the instance, so disk evidence survives.",
+    "Send the 'low-severity port probe' fixture: logged only.",
+    "Discuss: stop versus terminate, and why evidence preservation matters."
+  ],
+  "workflow": {
+    "id": "cloud-cryptomining",
+    "name": "Cryptomining on a cloud instance",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.finding_type) && exists(event.body.instance_id)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "mining": "{{ startswith(event.body.finding_type, 'CryptoCurrency:') }}" } },
+      { "id": "kase", "type": "case", "when": "vars.mining", "title": "{{ event.body.finding_type }} on {{ event.body.instance_id }} ({{ event.body.account }})", "severity": "high", "tags": ["cloud", "cryptomining"] },
+      { "id": "tell", "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CHAT_WEBHOOK_URL }}", "body": { "text": "Cryptomining finding on {{ event.body.instance_id }} in {{ event.body.account }}; case {{ steps.kase.output.case_id }}." } },
+      { "id": "approve", "type": "approval", "when": "vars.mining", "message": "Stop instance {{ event.body.instance_id }} in account {{ event.body.account }}? Finding: {{ event.body.finding_type }}. It is stopped, not terminated, to keep the disk." },
+      { "id": "stop", "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/compute/instances/{{ urlencode(event.body.instance_id) }}/stop" },
+      { "id": "note", "type": "log", "when": "!vars.mining", "message": "{{ event.body.finding_type }} (severity {{ event.body.severity }}) on {{ event.body.instance_id }} queued for review." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "miner talking to a pool",
+      "event": { "finding_type": "CryptoCurrency:Runtime/BitcoinTool.B", "instance_id": "i-0abc1234def567890", "account": "111122223333", "severity": 8 },
+      "decisions": ["approved"],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "stop": "succeeded", "note": "skipped" },
+        "http": ["POST chat-webhook-url.example.test/", "POST cloud-admin-url.example.test/compute/instances/i-0abc1234def567890/stop"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "low-severity port probe",
+      "event": { "finding_type": "Recon:Runtime/PortProbeUnprotectedPort", "instance_id": "i-0fff1234def567890", "account": "111122223333", "severity": 2 },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "stop": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

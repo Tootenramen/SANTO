@@ -1,0 +1,172 @@
+﻿otto_supervisor_test: 53 passed, 0 failed  (2026-10-11T16:36:38)
+
+
+Result Check                                                                 Detail                                             
+------ -----                                                                 ------                                             
+PASS   stop marker: supervisor running, no driver launched                   alpha=stopped-global beta=stopped-global drivers=0 
+PASS   stop marker: still present after supervisor passes                                                                       
+PASS   stop marker: no stub session ever ran                                 runs=0                                             
+PASS   second supervisor exits at once                                       exited=True supervisors=1                          
+PASS   on: one driver per category, sessions started                         alpha drivers=1 beta drivers=1 runs=1/1            
+PASS   several passes later: still exactly one driver each                   alpha=1 beta=1                                     
+PASS   healthy driver is reported, not relaunched                            alpha state=session-running launches=1             
+PASS   duplicate driver exits with code 3                                    exit=3                                             
+PASS   unknown category is refused with code 4                               exit=4                                             
+PASS   unknown category started no session                                   nosuch runs=0                                      
+PASS   dead driver: relaunched after backoff                                 killed=True relaunched=True                        
+PASS   dead driver: evidence preserved                                       incidents=1                                        
+PASS   dead driver: other category never restarted                           beta pid before=22032 now=22032                    
+PASS   repeated death: category quarantined                                  alpha=quarantined                                  
+PASS   quarantine: no further launches (no restart storm)                    alpha drivers=0                                    
+PASS   quarantine: healthy category keeps running                            beta pid=22032                                     
+PASS   unquarantine: category comes back                                     alpha drivers=1                                    
+PASS   failing sessions: driver gives up with repeated-session-failure       state=exited reason=repeated-session-failure       
+PASS   failing sessions: supervisor quarantines instead of relaunching       beta=quarantined drivers=0                         
+PASS   failing sessions: recorded in CYCLES.md                                                                                  
+PASS   usage limit: driver waits, is not counted as failing                  driver=usage-limit-wait supervisor=usage-limit-wait
+PASS   usage limit: no relaunch while it waits                               launches 2 -> 2                                    
+PASS   idle queue: a declaration that says nothing is not accepted           runs 8 -> 10, state=session-running                
+PASS   idle queue: driver rests                                              state=idle-queue                                   
+PASS   idle queue: no session is started while idle                          runs 11 -> 11                                      
+PASS   idle queue: supervisor reports idle, does not relaunch                alpha=idle-queue                                   
+PASS   idle queue: a WAKE file starts the next session                       runs now 12                                        
+PASS   category stop: that driver exits by itself, even out of a 30 min wait beta=stopped-category reason=category-stop-marker  
+PASS   category stop: the other category keeps running                                                                          
+PASS   category stop: supervisor does not relaunch it                                                                           
+PASS   worker session: "on" refused, marker untouched                        exit=3                                             
+PASS   global off: drivers exit by themselves                                reason=stop-marker                                 
+PASS   global off: nothing is launched afterwards                            alpha=stopped-global drivers=0 sessions 26 -> 26   
+PASS   marker deleted by hand: the supervisor puts it back                   restored lines=1                                   
+PASS   marker deleted by hand: nothing was launched                          sessions 26 -> 26                                  
+PASS   marker deleted by hand: the digest says so                                                                               
+PASS   worker by ancestry: "on" refused with OTTO_LOOP cleared               exit=3                                             
+PASS   worker by ancestry: "off -Now" refused                                exit=3                                             
+PASS   on -Category: lifts that category only                                                                                   
+PASS   on: both categories come back after the stops                         alpha=1 beta=1                                     
+PASS   status.json stays small once cycles exist                             5854 bytes                                         
+PASS   off -Now: drivers ended                                                                                                  
+PASS   off -Now: an unrelated powershell survives                            bystander pid 24268                                
+PASS   off -Now: recorded as the operator's stop                             reason=operator-ended                              
+PASS   off -Now: supervisor does not relaunch (marker present)                                                                  
+PASS   off -Now then on: drivers return, no death counted                    DRIVER DEAD lines 3 -> 3                           
+PASS   "off beta": stops beta only                                           global marker=False                                
+PASS   two different categories in one command: refused, nothing changed     exit=2                                             
+PASS   "on beta": brings beta back                                                                                              
+PASS   supervisor-stop: supervisor exits                                     supervisors=0                                      
+PASS   history: transitions were recorded                                    history lines=109 digests=1                        
+PASS   digest: written                                                                                                          
+PASS   supervisor stop marker: a start attempt exits at once, silently       history lines 109 -> 109                           
+
+
+
+
+--- history written by the test operation ---
+- 2026-10-11T16:32:29  SUPERVISOR STARTED pid 22120 (interval 2 s, stop marker present: True)
+- 2026-10-11T16:32:38  ON - Tools\OTTO_STOP removed by otto_ctl.ps1. The supervisor launches one driver per category.
+- 2026-10-11T16:32:38  STOP MARKER REMOVED - Tools\OTTO_STOP is gone. Missing drivers will be launched.
+- 2026-10-11T16:32:38  LAUNCHED alpha driver (pid 15740)
+- 2026-10-11T16:32:38  STATE alpha : stopped-global -> launched
+- 2026-10-11T16:32:39  LAUNCHED beta driver (pid 22032)
+- 2026-10-11T16:32:39  STATE beta : stopped-global -> launched
+- 2026-10-11T16:32:41  STATE alpha : launched -> session-running
+- 2026-10-11T16:32:41  STATE beta : launched -> session-running
+- 2026-10-11T16:32:48  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:32:48  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:32:50  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:32:50  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:32:53  DRIVER DEAD alpha - driver gone while its state file said 'session-running' (updated 2026-10-11T16:32:48). Failure 1 of 3 inside 30 min. Evidence: C:\Users\gusta\AppData\Local\Temp\otto_test_ace1b92d\Saved\otto_orchestrator\incidents\2026-10-11_163253_alpha
+- 2026-10-11T16:32:55  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:32:57  LAUNCHED alpha driver (pid 16528) after 1 recent death(s)
+- 2026-10-11T16:32:58  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:33:11  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:33:14  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:33:18  DRIVER DEAD alpha - launched 2026-10-11T16:32:57 but no driver is running. Failure 2 of 3 inside 30 min. Evidence: C:\Users\gusta\AppData\Local\Temp\otto_test_ace1b92d\Saved\otto_orchestrator\incidents\2026-10-11_163318_alpha
+- 2026-10-11T16:33:25  LAUNCHED alpha driver (pid 23212) after 2 recent death(s)
+- 2026-10-11T16:33:28  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:33:30  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:33:44  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:33:46  DRIVER DEAD alpha - launched 2026-10-11T16:33:25 but no driver is running. Failure 3 of 3 inside 30 min. Evidence: C:\Users\gusta\AppData\Local\Temp\otto_test_ace1b92d\Saved\otto_orchestrator\incidents\2026-10-11_163346_alpha
+- 2026-10-11T16:33:46  QUARANTINED alpha - driver died 3 times inside 30 min. Other categories are unaffected.
+- 2026-10-11T16:33:46  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:33:56  UNQUARANTINE requested for alpha by otto_ctl.ps1
+- 2026-10-11T16:33:58  UNQUARANTINED alpha - failure count reset at an operator's request
+- 2026-10-11T16:33:58  LAUNCHED alpha driver (pid 19648)
+- 2026-10-11T16:33:58  STATE alpha : session-running -> launched
+- 2026-10-11T16:34:00  STATE alpha : launched -> session-running
+- 2026-10-11T16:34:00  STATE beta : session-running -> between-sessions
+- 2026-10-11T16:34:03  STATE beta : between-sessions -> session-running
+- 2026-10-11T16:34:10  QUARANTINED beta - its driver gave up after repeated session failures. Evidence: C:\Users\gusta\AppData\Local\Temp\otto_test_ace1b92d\Saved\otto_orchestrator\incidents\2026-10-11_163410_beta
+- 2026-10-11T16:34:10  STATE beta : session-running -> quarantined
+- 2026-10-11T16:34:11  UNQUARANTINE requested for beta by otto_ctl.ps1
+- 2026-10-11T16:34:12  UNQUARANTINED beta - failure count reset at an operator's request
+- 2026-10-11T16:34:12  LAUNCHED beta driver (pid 20124)
+- 2026-10-11T16:34:12  STATE beta : quarantined -> launched
+- 2026-10-11T16:34:14  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:34:14  STATE beta : launched -> session-running
+- 2026-10-11T16:34:17  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:34:17  STATE beta : session-running -> usage-limit-wait
+- 2026-10-11T16:34:21  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:34:24  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:34:31  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:34:33  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:34:38  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:34:40  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:34:42  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:34:45  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:34:49  STATE alpha : session-running -> idle-queue
+- 2026-10-11T16:35:03  STATE alpha : idle-queue -> session-running
+- 2026-10-11T16:35:04  OFF (category) - Tools\OTTO_STOP_beta created by otto_ctl.ps1
+- 2026-10-11T16:35:08  STATE beta : usage-limit-wait -> stopped-category
+- 2026-10-11T16:35:10  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:35:12  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:35:18  OFF - Tools\OTTO_STOP created by otto_ctl.ps1
+- 2026-10-11T16:35:19  STOP MARKER APPEARED - Tools\OTTO_STOP. Nothing will be launched.
+- 2026-10-11T16:35:19  STATE alpha : session-running -> stopped-global
+- 2026-10-11T16:35:19  STATE beta : stopped-category -> stopped-global
+- 2026-10-11T16:35:31  STOP MARKER REMOVED - Tools\OTTO_STOP is gone. Missing drivers will be launched.
+- 2026-10-11T16:35:31  STOP MARKER RESTORED - Tools\OTTO_STOP disappeared without 'otto_ctl.ps1 on'. Only 'on' turns it on.
+- 2026-10-11T16:35:33  STOP MARKER APPEARED - Tools\OTTO_STOP. Nothing will be launched.
+- 2026-10-11T16:35:46  ON (category) - Tools\OTTO_STOP_beta removed by otto_ctl.ps1
+- 2026-10-11T16:35:50  ON - Tools\OTTO_STOP removed by otto_ctl.ps1. The supervisor launches one driver per category.
+- 2026-10-11T16:35:52  STOP MARKER REMOVED - Tools\OTTO_STOP is gone. Missing drivers will be launched.
+- 2026-10-11T16:35:52  LAUNCHED alpha driver (pid 10580)
+- 2026-10-11T16:35:52  STATE alpha : stopped-global -> launched
+- 2026-10-11T16:35:52  LAUNCHED beta driver (pid 24848)
+- 2026-10-11T16:35:52  STATE beta : stopped-global -> launched
+- 2026-10-11T16:35:54  STATE alpha : launched -> session-running
+- 2026-10-11T16:35:54  STATE beta : launched -> session-running
+- 2026-10-11T16:35:56  OFF - Tools\OTTO_STOP created by otto_ctl.ps1 -Now
+- 2026-10-11T16:35:56  ENDED alpha tailer pid 23804 (off -Now)
+- 2026-10-11T16:35:56  ENDED alpha driver pid 10580 (off -Now)
+- 2026-10-11T16:35:56  ENDED beta tailer pid 19852 (off -Now)
+- 2026-10-11T16:35:56  ENDED beta driver pid 24848 (off -Now)
+- 2026-10-11T16:35:56  STOP MARKER APPEARED - Tools\OTTO_STOP. Nothing will be launched.
+- 2026-10-11T16:35:57  STATE alpha : session-running -> stopped-global
+- 2026-10-11T16:35:57  STATE beta : session-running -> stopped-global
+- 2026-10-11T16:36:07  ON - Tools\OTTO_STOP removed by otto_ctl.ps1. The supervisor launches one driver per category.
+- 2026-10-11T16:36:08  STOP MARKER REMOVED - Tools\OTTO_STOP is gone. Missing drivers will be launched.
+- 2026-10-11T16:36:08  LAUNCHED alpha driver (pid 24848)
+- 2026-10-11T16:36:08  STATE alpha : stopped-global -> launched
+- 2026-10-11T16:36:08  LAUNCHED beta driver (pid 13216)
+- 2026-10-11T16:36:08  STATE beta : stopped-global -> launched
+- 2026-10-11T16:36:11  STATE alpha : launched -> session-running
+- 2026-10-11T16:36:11  STATE beta : launched -> session-running
+- 2026-10-11T16:36:19  OFF (category) - Tools\OTTO_STOP_beta created by otto_ctl.ps1
+- 2026-10-11T16:36:25  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:36:25  STATE beta : session-running -> stopped-category
+- 2026-10-11T16:36:26  ON (category) - Tools\OTTO_STOP_beta removed by otto_ctl.ps1
+- 2026-10-11T16:36:27  STATE alpha : between-sessions -> session-running
+- 2026-10-11T16:36:27  LAUNCHED beta driver (pid 25288)
+- 2026-10-11T16:36:27  STATE beta : stopped-category -> launched
+- 2026-10-11T16:36:30  STATE beta : launched -> session-running
+- 2026-10-11T16:36:32  OFF - Tools\OTTO_STOP created by otto_ctl.ps1 -Now
+- 2026-10-11T16:36:32  STATE alpha : session-running -> between-sessions
+- 2026-10-11T16:36:32  ENDED alpha driver pid 24848 (off -Now)
+- 2026-10-11T16:36:33  ENDED beta tailer pid 24520 (off -Now)
+- 2026-10-11T16:36:33  ENDED beta driver pid 25288 (off -Now)
+- 2026-10-11T16:36:34  STOP MARKER APPEARED - Tools\OTTO_STOP. Nothing will be launched.
+- 2026-10-11T16:36:35  STATE alpha : between-sessions -> stopped-global
+- 2026-10-11T16:36:35  STATE beta : session-running -> stopped-global
+- 2026-10-11T16:36:35  Tools\OTTO_SUPERVISOR_STOP created by otto_ctl.ps1. The supervisor exits on its next pass and stays stopped until supervisor-start or on.
+- 2026-10-11T16:36:37  SUPERVISOR STOPPING - Tools\OTTO_SUPERVISOR_STOP is present
+- 2026-10-11T16:36:37  SUPERVISOR EXITED pid 22120

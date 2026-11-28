@@ -1,0 +1,7 @@
+{
+  "pack": "sentinel",
+  "cases": [
+    { "action": "upload", "input": { "records": [{ "TimeGenerated": "2026-10-27T00:00:00Z", "Workflow": "brute-force-login", "Decision": "approved" }] }, "response": { "status": 204 }, "expect": { "method": "POST", "url": "/dataCollectionRules/dcr-00000000000000000000000000000000/streams/Custom-SANTO_CL?api-version=2023-01-01", "headers": { "authorization": "Bearer fake-monitor_token-0123456789" }, "body": [{ "TimeGenerated": "2026-10-27T00:00:00Z", "Workflow": "brute-force-login", "Decision": "approved" }], "output": { "status": 204 } } },
+    { "action": "upload", "input": { "records": [] }, "expect_error": "input_invalid" }
+  ]
+}

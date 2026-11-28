@@ -1,0 +1,7 @@
+{
+  "pack": "linear",
+  "cases": [
+    { "action": "create_issue", "input": { "team_id": "team-sec", "title": "Patch CVE-2024-3400", "priority": 1 }, "response": { "body": { "data": { "issueCreate": { "success": true, "issue": { "id": "i1", "identifier": "SEC-7", "url": "https://linear.app/x/issue/SEC-7" } } } } }, "expect": { "method": "POST", "url": "/graphql", "headers": { "authorization": "fake-linear_api_key-0123456789" }, "body": { "query": "mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }", "variables": { "input": { "teamId": "team-sec", "title": "Patch CVE-2024-3400", "description": "", "priority": 1 } } }, "output": { "success": true, "identifier": "SEC-7" } } },
+    { "action": "create_issue", "input": { "team_id": "t", "title": "x", "priority": 9 }, "expect_error": "input_invalid" }
+  ]
+}

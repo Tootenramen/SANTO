@@ -1,0 +1,30 @@
+{
+  "pack": "discord",
+  "cases": [
+    {
+      "action": "send_message",
+      "input": {
+        "content": "@everyone WAF spike"
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/webhooks/fake-discord_webhook_id-0123456789/fake-discord_webhook_token-0123456789",
+        "body": {
+          "content": "@everyone WAF spike",
+          "username": "SANTO",
+          "allowed_mentions": {
+            "parse": []
+          }
+        }
+      }
+    },
+    {
+      "action": "send_message",
+      "input": {
+        "content": "x",
+        "embeds": []
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

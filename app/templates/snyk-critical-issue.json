@@ -1,0 +1,169 @@
+{
+  "id": "snyk-critical-issue",
+  "title": "Critical code or dependency issue found by Snyk",
+  "category": "devsecops",
+  "summary": "A Snyk webhook reports new issues on a project. For critical issues with a known fix, the workflow reads the project from Snyk for its name and opens a Jira bug for the owning team; anything else is logged. Read and ticket only, so no approval is needed. If the project cannot be read the ticket still opens, naming the project by its id.",
+  "tags": [
+    "snyk",
+    "sca",
+    "jira"
+  ],
+  "attack": [
+    "T1195.001"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "snyk",
+    "jira"
+  ],
+  "lab": [
+    "Send the 'critical with a fix' fixture: Snyk is asked for the project name, and a Jira bug names the package and the fixed version.",
+    "Send the 'medium, no fix yet' fixture: logged only; nobody gets a ticket they cannot act on.",
+    "Read the run: the Snyk step's output shows exactly which project name went into the ticket.",
+    "Point the Snyk project webhook at this hook; set the org id it sends in your Snyk settings."
+  ],
+  "workflow": {
+    "id": "snyk-critical-issue",
+    "name": "Critical code or dependency issue found by Snyk",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.org_id) && exists(event.body.project_id) && exists(event.body.issue_id)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "act": "{{ lower(event.body.severity) == 'critical' && exists(event.body.fixed_in) }}"
+        }
+      },
+      {
+        "id": "project",
+        "type": "action",
+        "action": "snyk.get_project",
+        "when": "vars.act",
+        "input": {
+          "org_id": "{{ event.body.org_id }}",
+          "project_id": "{{ event.body.project_id }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "ticket",
+        "type": "action",
+        "action": "jira.create_issue",
+        "when": "vars.act",
+        "input": {
+          "project": "SEC",
+          "issue_type": "Bug",
+          "summary": "Critical {{ event.body.title }} in {{ event.body.package }} ({{ default(steps.project.output.name, event.body.project_id) }})",
+          "description": "Upgrade {{ event.body.package }} to {{ event.body.fixed_in }}. Snyk issue {{ event.body.issue_id }}."
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.act",
+        "message": "{{ event.body.severity }} {{ event.body.title }} in {{ event.body.package }}: no ticket (not critical or no fix yet)."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "critical with a fix",
+      "event": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+        "issue_id": "SNYK-JS-EXAMPLE-1234567",
+        "severity": "critical",
+        "title": "Prototype Pollution",
+        "package": "lodash.merge@4.6.1",
+        "fixed_in": "4.6.2"
+      },
+      "mocks": [
+        {
+          "url_contains": "/projects/66666666-7777-4888-8999-aaaaaaaaaaaa",
+          "status": 200,
+          "body": {
+            "data": {
+              "attributes": {
+                "name": "acme/payments:package.json",
+                "type": "npm"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "project": "succeeded",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET api.snyk.io/rest/orgs/11111111-2222-4333-8444-555555555555/projects/66666666-7777-4888-8999-aaaaaaaaaaaa",
+          "POST your-domain.atlassian.net/rest/api/2/issue"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "medium, no fix yet",
+      "event": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+        "issue_id": "SNYK-JS-EXAMPLE-7654321",
+        "severity": "medium",
+        "title": "Regular Expression Denial of Service",
+        "package": "slow-regex@1.0.0"
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "project": "skipped",
+          "ticket": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    },
+    {
+      "name": "snyk project lookup fails",
+      "event": {
+        "org_id": "11111111-2222-4333-8444-555555555555",
+        "project_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+        "issue_id": "SNYK-JS-EXAMPLE-1234567",
+        "severity": "critical",
+        "title": "Prototype Pollution",
+        "package": "lodash.merge@4.6.1",
+        "fixed_in": "4.6.2"
+      },
+      "mocks": [
+        {
+          "url_contains": "/projects/66666666-7777-4888-8999-aaaaaaaaaaaa",
+          "status": 503,
+          "body": {}
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "project": "failed",
+          "ticket": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "GET api.snyk.io/rest/orgs/11111111-2222-4333-8444-555555555555/projects/66666666-7777-4888-8999-aaaaaaaaaaaa",
+          "POST your-domain.atlassian.net/rest/api/2/issue"
+        ],
+        "cases": []
+      }
+    }
+  ]
+}

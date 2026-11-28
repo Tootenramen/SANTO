@@ -1,0 +1,173 @@
+{
+  "id": "dependency-advisory",
+  "title": "Vulnerable dependency advisory",
+  "category": "devsecops",
+  "summary": "GitHub reports a new Dependabot alert. Critical and high advisories in production repositories open a case and an issue assigned to the repository's team; everything else is logged for the weekly dependency review.",
+  "tags": [
+    "github",
+    "dependabot",
+    "sca",
+    "issue"
+  ],
+  "attack": [
+    "T1195.001"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "lab": [
+    "Create a hook with auth mode 'github' and subscribe it to Dependabot alerts.",
+    "Send the 'critical advisory in prod' fixture: a high case and a labelled issue.",
+    "Send the 'low advisory' fixture: one log line.",
+    "Add your own production topic name to the guard expression."
+  ],
+  "workflow": {
+    "id": "dependency-advisory",
+    "name": "Vulnerable dependency advisory",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "event.body.action == 'created' && exists(event.body.alert.security_advisory)"
+    },
+    "steps": [
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "urgent": "{{ (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high') && event.body.repository.topics contains 'production' }}"
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.urgent",
+        "title": "{{ event.body.alert.security_advisory.ghsa_id }} in {{ event.body.alert.dependency.package.name }} ({{ event.body.repository.full_name }})",
+        "severity": "high",
+        "tags": [
+          "dependency",
+          "sca"
+        ]
+      },
+      {
+        "id": "issue",
+        "type": "action",
+        "action": "github.create_issue",
+        "when": "vars.urgent",
+        "input": {
+          "owner": "{{ event.body.repository.owner.login }}",
+          "repo": "{{ event.body.repository.name }}",
+          "title": "Upgrade {{ event.body.alert.dependency.package.name }}: {{ event.body.alert.security_advisory.ghsa_id }}",
+          "body": "{{ event.body.alert.security_advisory.summary }}. Patched in {{ event.body.alert.security_vulnerability.first_patched_version.identifier }}.",
+          "labels": [
+            "security",
+            "dependencies"
+          ]
+        }
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.urgent",
+        "message": "{{ event.body.alert.security_advisory.ghsa_id }} ({{ event.body.alert.security_advisory.severity }}) in {{ event.body.repository.full_name }} queued for weekly review."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "critical advisory in prod",
+      "event": {
+        "action": "created",
+        "alert": {
+          "security_advisory": {
+            "ghsa_id": "GHSA-xxxx-0001",
+            "severity": "critical",
+            "summary": "Remote code execution in template parser"
+          },
+          "security_vulnerability": {
+            "first_patched_version": {
+              "identifier": "4.2.1"
+            }
+          },
+          "dependency": {
+            "package": {
+              "name": "example-templater"
+            }
+          }
+        },
+        "repository": {
+          "full_name": "acme/checkout",
+          "topics": [
+            "production",
+            "payments"
+          ],
+          "owner": {
+            "login": "acme"
+          },
+          "name": "checkout"
+        }
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "issue": "succeeded",
+          "note": "skipped"
+        },
+        "http": [
+          "POST api.github.com/repos/acme/checkout/issues"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "low advisory",
+      "event": {
+        "action": "created",
+        "alert": {
+          "security_advisory": {
+            "ghsa_id": "GHSA-xxxx-0002",
+            "severity": "low",
+            "summary": "Regular expression slowdown on long input"
+          },
+          "security_vulnerability": {
+            "first_patched_version": {
+              "identifier": "1.0.9"
+            }
+          },
+          "dependency": {
+            "package": {
+              "name": "example-colors"
+            }
+          }
+        },
+        "repository": {
+          "full_name": "acme/checkout",
+          "topics": [
+            "production"
+          ],
+          "owner": {
+            "login": "acme"
+          },
+          "name": "checkout"
+        }
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "flag": "succeeded",
+          "kase": "skipped",
+          "issue": "skipped",
+          "note": "succeeded"
+        },
+        "http": [],
+        "cases": []
+      }
+    }
+  ],
+  "packs": [
+    "github"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "pack": "splunk_hec",
+  "cases": [
+    { "action": "send_event", "input": { "event": { "workflow": "endpoint-isolation", "decision": "approved", "host": "LT-0042" } }, "response": { "body": { "text": "Success", "code": 0 } }, "expect": { "method": "POST", "url": "/services/collector/event", "headers": { "authorization": "Splunk fake-splunk_hec_token-0123456789" }, "body": { "event": { "workflow": "endpoint-isolation", "decision": "approved", "host": "LT-0042" }, "sourcetype": "santo:json", "index": "security" }, "output": { "code": 0, "text": "Success" } } },
+    { "action": "send_event", "input": { "event": "plain string" }, "expect_error": "input_invalid" }
+  ]
+}

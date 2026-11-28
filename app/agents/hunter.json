@@ -1,0 +1,17 @@
+{
+  "id": "hunter",
+  "name": "Hunter",
+  "purpose": "Looks for the same indicator across everything FR33 has already seen and checks the user involved. It never changes anything.",
+  "goal": "Hunt for related activity: find other events with the same indicator and check the user's account. Cite each event or observation.",
+  "autonomy": "suggest",
+  "tools": [
+    {
+      "builtin": "santo.related_events"
+    },
+    {
+      "action": "okta.get_user",
+      "kind": "read"
+    }
+  ],
+  "max_steps": 8
+}

@@ -1,0 +1,88 @@
+{
+  "id": "zendesk",
+  "name": "Zendesk Support",
+  "version": "1.0.0",
+  "vendor": "Zendesk",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/",
+  "description": "Create tickets in Zendesk Support, e.g. to tell a customer-facing team about an incident. Store base64(email/token:api_token) as ZENDESK_BASIC_B64.",
+  "secrets": [
+    "ZENDESK_BASIC_B64"
+  ],
+  "egress_hosts": [
+    "*.zendesk.com"
+  ],
+  "config": {
+    "base_url": "https://your-subdomain.zendesk.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_ticket": {
+      "title": "Create a ticket",
+      "description": "POST /api/v2/tickets.json with a private first comment.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60000
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v2/tickets.json",
+        "headers": {
+          "authorization": "Basic {{ secrets.ZENDESK_BASIC_B64 }}"
+        },
+        "body": {
+          "ticket": {
+            "subject": "{{ input.subject }}",
+            "comment": {
+              "body": "{{ input.body }}",
+              "public": false
+            },
+            "priority": "{{ default(input.priority, 'normal') }}"
+          }
+        }
+      },
+      "output": {
+        "id": "{{ response.body.ticket.id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

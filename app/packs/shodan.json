@@ -1,0 +1,23 @@
+{
+  "id": "shodan",
+  "name": "Shodan",
+  "version": "1.0.0",
+  "vendor": "Shodan",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://developer.shodan.io/api",
+  "description": "Look up what Shodan has seen exposed on an IP (open ports, hostnames, known vulnerabilities). The API key travels in the query string, so it is masked in every run record.",
+  "secrets": ["SHODAN_API_KEY"],
+  "egress_hosts": ["api.shodan.io"],
+  "config": { "base_url": "https://api.shodan.io" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "host": {
+      "title": "Host information",
+      "description": "GET /shodan/host/{ip}?minify=true.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/shodan/host/{{ input.ip }}?key={{ secrets.SHODAN_API_KEY }}&minify=true" },
+      "output": { "ports": "{{ response.body.ports }}", "vulns": "{{ response.body.vulns }}", "org": "{{ response.body.org }}" }
+    }
+  }
+}

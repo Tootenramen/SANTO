@@ -1,0 +1,58 @@
+{
+  "id": "customer-data-incident-notice",
+  "title": "Confirmed customer-data incident: brief legal, open a ticket, notify only after approval",
+  "category": "governance",
+  "summary": "An analyst confirms an incident touching customer data. A high case opens, Microsoft Teams briefs the legal channel, and Zendesk gets a ticket so support can answer questions. The email to the customer goes out through Postmark only after a human approves its wording and the recipient.",
+  "tags": ["privacy", "breach-notification", "teams", "zendesk", "postmark", "approval"],
+  "attack": [],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": ["teams", "zendesk", "postmark"],
+  "lab": [
+    "Send the 'confirmed exposure' fixture: legal is briefed, a ticket is opened, then an approval.",
+    "Approve: one notification email is sent to the customer.",
+    "Send the 'unconfirmed report' fixture: not yet confirmed, logged only.",
+    "Ask: why does the human approve the email but not the internal briefing? (Internal notes can be corrected; a notice to a customer cannot be unsent.)"
+  ],
+  "workflow": {
+    "id": "customer-data-incident-notice",
+    "name": "Confirmed customer-data incident: brief legal, open a ticket, notify only after approval",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.customer_email) && exists(event.body.confirmed)" },
+    "steps": [
+      { "id": "flag", "type": "set", "vars": { "go": "{{ event.body.confirmed == true }}" } },
+      { "id": "kase", "type": "case", "when": "vars.go", "title": "Customer data incident {{ event.body.incident_id }}: {{ event.body.summary }}", "severity": "high", "tags": ["privacy", "governance"] },
+      { "id": "legal", "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
+      { "id": "ticket", "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ event.body.summary }}", "priority": "high" } },
+      { "id": "approve", "type": "approval", "when": "vars.go", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ event.body.customer_email }}? The notice says: {{ event.body.notice_text }}" },
+      { "id": "notify", "type": "action", "action": "postmark.send", "when": "vars.go", "input": { "to": "{{ event.body.customer_email }}", "subject": "Notice about your data", "text": "{{ event.body.notice_text }}" } },
+      { "id": "note", "type": "log", "when": "!vars.go", "message": "Incident {{ event.body.incident_id }} is not yet confirmed; no briefing or notice sent." }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "confirmed exposure",
+      "event": { "incident_id": "INC-2026-114", "confirmed": true, "customer_email": "customer@client.example", "summary": "An export containing order history was readable from a misconfigured link", "notice_text": "We found that an export containing your order history was reachable from a public link between Monday and Tuesday. We closed it and are writing to you with what we know." },
+      "decisions": ["approved"],
+      "mocks": [
+        { "url_contains": "/api/v2/tickets.json", "status": 201, "body": { "ticket": { "id": 5531 } } },
+        { "url_contains": "/email", "status": 200, "body": { "MessageID": "m-1", "ErrorCode": 0 } }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "succeeded", "legal": "succeeded", "ticket": "succeeded", "approve": "succeeded", "notify": "succeeded", "note": "skipped" },
+        "http": ["POST prod-00.westus.logic.azure.com/workflows/your-workflow-id/triggers/manual/paths/invoke", "POST your-subdomain.zendesk.com/api/v2/tickets.json", "POST api.postmarkapp.com/email"],
+        "cases": [{ "severity": "high" }]
+      }
+    },
+    {
+      "name": "unconfirmed report",
+      "event": { "incident_id": "INC-2026-115", "confirmed": false, "customer_email": "customer@client.example", "summary": "A customer says they saw another account's invoice", "notice_text": "Draft only" },
+      "expect": {
+        "status": "succeeded",
+        "steps": { "flag": "succeeded", "kase": "skipped", "legal": "skipped", "ticket": "skipped", "approve": "skipped", "notify": "skipped", "note": "succeeded" },
+        "http": [],
+        "cases": []
+      }
+    }
+  ]
+}

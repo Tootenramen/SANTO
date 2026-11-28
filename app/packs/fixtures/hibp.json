@@ -1,0 +1,7 @@
+{
+  "pack": "hibp",
+  "cases": [
+    { "action": "breached_account", "input": { "email": "kim@example.com" }, "response": { "body": [{ "Name": "ExampleBreach2024" }] }, "expect": { "method": "GET", "url": "/api/v3/breachedaccount/kim%40example.com?truncateResponse=true", "headers": { "hibp-api-key": "fake-hibp_api_key-0123456789" }, "output": { "breaches": [{ "Name": "ExampleBreach2024" }] } } },
+    { "action": "breached_account", "input": { "email": "kim" }, "expect_error": "input_invalid" }
+  ]
+}

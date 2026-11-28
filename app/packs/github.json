@@ -1,0 +1,148 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "vendor": "GitHub",
+  "category": "ticketing",
+  "verified": false,
+  "docs_url": "https://docs.github.com/en/rest/issues/issues",
+  "description": "Open and comment on GitHub issues with a fine-grained token, e.g. to ask a repository owner to rotate a leaked secret or upgrade a dependency.",
+  "secrets": [
+    "GITHUB_TOKEN"
+  ],
+  "egress_hosts": [
+    "api.github.com"
+  ],
+  "config": {
+    "base_url": "https://api.github.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "create_issue": {
+      "title": "Open an issue",
+      "description": "POST /repos/{owner}/{repo}/issues.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "repo",
+          "title"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 39
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 65000
+          },
+          "labels": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 50
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/repos/{{ input.owner }}/{{ input.repo }}/issues",
+        "headers": {
+          "authorization": "Bearer {{ secrets.GITHUB_TOKEN }}",
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "santo"
+        },
+        "body": {
+          "title": "{{ input.title }}",
+          "body": "{{ default(input.body, '') }}",
+          "labels": "{{ input.labels }}"
+        }
+      },
+      "output": {
+        "number": "{{ response.body.number }}",
+        "url": "{{ response.body.html_url }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    },
+    "comment": {
+      "title": "Comment on an issue or pull request",
+      "description": "POST /repos/{owner}/{repo}/issues/{number}/comments.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "repo",
+          "number",
+          "body"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 39
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/repos/{{ input.owner }}/{{ input.repo }}/issues/{{ input.number }}/comments",
+        "headers": {
+          "authorization": "Bearer {{ secrets.GITHUB_TOKEN }}",
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "santo"
+        },
+        "body": {
+          "body": "{{ input.body }}"
+        }
+      },
+      "output": {
+        "id": "{{ response.body.id }}"
+      },
+      "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
+    }
+  }
+}

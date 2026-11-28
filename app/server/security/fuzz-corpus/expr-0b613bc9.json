@@ -1,0 +1,11 @@
+{
+  "target": "expr",
+  "input": {
+    "src": "!(endswith(str(exists(urlencode(steps.a.output.json.b, steps.a.output))), urlencode(vars.x)) >= endswith(startswith(event.body.s), len(steps.a.output))) in steps[2]",
+    "seed": 667889495
+  },
+  "error": "non-ExprError URIError: URI malformed",
+  "status": "fixed",
+  "owner": "core (server/engine/expr.ts), fixed in cb4618a",
+  "note": "urlencode on a lone surrogate from event data"
+}

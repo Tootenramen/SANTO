@@ -1,0 +1,142 @@
+{
+  "id": "slack",
+  "name": "Slack",
+  "version": "1.0.0",
+  "vendor": "Slack",
+  "category": "chat",
+  "verified": false,
+  "docs_url": "https://api.slack.com/methods",
+  "description": "Post and update messages, look up users by email and archive channels through the Slack Web API with a bot token.",
+  "secrets": [
+    "SLACK_BOT_TOKEN"
+  ],
+  "egress_hosts": [
+    "slack.com"
+  ],
+  "config": {
+    "base_url": "https://slack.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "post_message": {
+      "title": "Post a message",
+      "description": "chat.postMessage to a channel id or name.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "text"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "thread_ts": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/chat.postMessage",
+        "headers": {
+          "authorization": "Bearer {{ secrets.SLACK_BOT_TOKEN }}",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "channel": "{{ input.channel }}",
+          "text": "{{ input.text }}",
+          "thread_ts": "{{ input.thread_ts }}"
+        }
+      },
+      "output": {
+        "ok": "{{ response.body.ok }}",
+        "ts": "{{ response.body.ts }}",
+        "channel": "{{ response.body.channel }}"
+      },
+      "ungated_reason": "Notifies your own workspace; informs, changes nothing."
+    },
+    "lookup_user_by_email": {
+      "title": "Find a user by email",
+      "description": "users.lookupByEmail; returns the Slack user id.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/users.lookupByEmail?email={{ input.email }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.SLACK_BOT_TOKEN }}"
+        }
+      },
+      "output": {
+        "ok": "{{ response.body.ok }}",
+        "user_id": "{{ response.body.user.id }}"
+      }
+    },
+    "archive_channel": {
+      "title": "Archive a channel",
+      "description": "conversations.archive. Destructive for collaboration, so it needs an approval.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/conversations.archive",
+        "headers": {
+          "authorization": "Bearer {{ secrets.SLACK_BOT_TOKEN }}",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "channel": "{{ input.channel }}"
+        }
+      },
+      "output": {
+        "ok": "{{ response.body.ok }}"
+      }
+    }
+  }
+}

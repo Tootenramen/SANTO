@@ -1,0 +1,94 @@
+{
+  "id": "endpoint-isolation",
+  "title": "Endpoint detection: isolate the host",
+  "category": "endpoint",
+  "summary": "An EDR detection arrives. AI triages it, a case opens, and for a high verdict a human decides whether to network-contain the host through the EDR's device-action API; a ticket is always filed for the desktop team.",
+  "tags": [
+    "edr",
+    "containment",
+    "ticket",
+    "approval"
+  ],
+  "attack": [
+    "T1204.002"
+  ],
+  "secrets": [
+    "TICKETS_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'malware on a laptop' fixture.",
+    "Read the approval message: it names the host and the exact action. Approve it.",
+    "See the containment call to the EDR and the ticket call, in that order.",
+    "Send the 'adware cleaned automatically' fixture: a low case and the ticket, no approval and no containment.",
+    "The CrowdStrike pack: Built from public docs. Not tested against CrowdStrike. A 202 reply only means the request was accepted. Send the 'crowdstrike lists an error in its reply' fixture and see the second case."
+  ],
+  "workflow": {
+    "id": "endpoint-isolation",
+    "name": "Endpoint detection: isolate the host",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.device_id)"
+    },
+    "steps": [
+      {
+        "id": "triage",
+        "type": "ai",
+        "instruction": "Assess this endpoint detection. Reply only with JSON: {\"summary\": string, \"severity\": \"low\"|\"medium\"|\"high\"}.",
+        "input": "{{ event.body }}",
+        "output_schema": {
+          "type": "object",
+          "required": ["summary", "severity"],
+          "properties": { "summary": { "type": "string" }, "severity": { "type": "string", "enum": ["low", "medium", "high"] } }
+        }
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "title": "EDR detection on {{ event.body.hostname }}: {{ event.body.detection }}",
+        "severity": "{{ steps.triage.output.json.severity }}",
+        "tags": [
+          "endpoint",
+          "edr"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "message": "Network-contain {{ event.body.hostname }} ({{ event.body.device_id }})? It will only reach the EDR cloud until released."
+      },
+      {
+        "id": "contain",
+        "type": "action",
+        "action": "crowdstrike.contain_host",
+        "when": "steps.triage.output.json.severity == 'high'",
+        "input": {
+          "device_ids": [
+            "{{ event.body.device_id }}"
+          ]
+        }
+      },
+      {"id":"unaccepted","type":"case","when":"exists(steps.contain.output) && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)","title":"{{ event.body.hostname }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.","severity":"high","tags":["endpoint","containment-failed"]},
+      {
+        "id": "ticket",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.TICKETS_URL }}/api/tickets",
+        "body": {
+          "title": "EDR: {{ event.body.detection }} on {{ event.body.hostname }}",
+          "queue": "desktop"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {"name":"malware on a laptop","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-7f3a"}],"errors":[]}}]},
+    {"name":"adware cleaned automatically","event":{"hostname":"LT-0107","device_id":"dev-11b0","detection":"Adware browser toolbar","description":"Unwanted program removed automatically by policy","user":"mo@example.com"},"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"skipped","contain":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"low"}]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+  ],
+  "packs": [
+    "crowdstrike"
+  ]
+}

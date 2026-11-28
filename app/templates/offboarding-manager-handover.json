@@ -1,0 +1,224 @@
+{
+  "id": "offboarding-manager-handover",
+  "title": "Offboarding: manager chooses who gets the files",
+  "category": "it-ops",
+  "summary": "HR marks a departure. The departing person's manager gets a one-time link to name who receives the files. That answer is untrusted, so it is tainted: nothing is sent until IT approves with the answer in front of them. No answer means the manager receives the files.",
+  "tags": [
+    "hr",
+    "joiner-mover-leaver",
+    "end-user-task",
+    "ask",
+    "taint",
+    "approval"
+  ],
+  "attack": [
+    "T1078"
+  ],
+  "secrets": [
+    "IDP_ADMIN_URL",
+    "WORKSPACE_ADMIN_URL",
+    "NOTIFY_USER_URL"
+  ],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'manager names a recipient' fixture: the run parks on the 'answer' wait step while the manager has the link.",
+    "Read the approval message: it shows the recipient the manager typed. The answer is tainted (taint: true), so the engine refuses to send it anywhere until a human approves.",
+    "Let the link expire (the 'manager does not answer' fixture): the files go to the manager by default.",
+    "Send the 'contractor leaves' fixture: contractors have no files to move, so nobody is asked."
+  ],
+  "workflow": {
+    "id": "offboarding-manager-handover",
+    "name": "Offboarding: manager chooses who gets the files",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "lower(event.body.status) == 'terminated'"
+    },
+    "steps": [
+      {
+        "id": "ask",
+        "type": "ask",
+        "when": "lower(event.body.type) == 'employee'",
+        "taint": true,
+        "title": "Who should receive {{ event.body.name }}'s files?",
+        "message": "{{ event.body.name }} leaves on {{ event.body.last_day }}. Name the colleague who should receive their files.",
+        "form": {
+          "type": "object",
+          "required": [
+            "recipient"
+          ],
+          "properties": {
+            "recipient": {
+              "type": "string",
+              "format": "email",
+              "maxLength": 120
+            }
+          }
+        },
+        "ttl_s": 86400
+      },
+      {
+        "id": "notify",
+        "type": "http",
+        "when": "lower(event.body.type) == 'employee'",
+        "method": "POST",
+        "url": "{{ secrets.NOTIFY_USER_URL }}",
+        "body": {
+          "to": "{{ event.body.manager }}",
+          "text": "Who should receive the files of {{ event.body.name }}? Answer here: {{ steps.ask.output.url }}"
+        }
+      },
+      {
+        "id": "answer",
+        "type": "wait",
+        "when": "lower(event.body.type) == 'employee'",
+        "task": "{{ steps.ask.output.task_id }}"
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}): suspend, revoke sessions and transfer files. Recipient named by the manager: {{ steps.answer.output.answer.recipient }}"
+      },
+      {
+        "id": "suspend",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/suspend"
+      },
+      {
+        "id": "revoke",
+        "type": "http",
+        "method": "POST",
+        "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
+      },
+      {
+        "id": "files_named",
+        "type": "http",
+        "when": "steps.answer.output.answered == true",
+        "method": "POST",
+        "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/datatransfer",
+        "body": {
+          "from": "{{ event.body.user_id }}",
+          "to": "{{ steps.answer.output.answer.recipient }}"
+        }
+      },
+      {
+        "id": "files_default",
+        "type": "http",
+        "when": "lower(event.body.type) == 'employee' && steps.answer.output.answered != true",
+        "method": "POST",
+        "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/datatransfer",
+        "body": {
+          "from": "{{ event.body.user_id }}",
+          "to": "{{ event.body.manager }}"
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "manager names a recipient",
+      "event": {
+        "status": "terminated",
+        "type": "employee",
+        "name": "Rui Costa",
+        "user_id": "00uRUI",
+        "manager": "lena@example.com",
+        "last_day": "2026-10-31"
+      },
+      "answer": {
+        "recipient": "sam@example.com"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "files_named": "succeeded",
+          "files_default": "skipped"
+        },
+        "http": [
+          "POST notify-user-url.example.test/",
+          "POST idp-admin-url.example.test/users/00uRUI/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uRUI/sessions/revoke",
+          "POST workspace-admin-url.example.test/datatransfer"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "manager does not answer",
+      "event": {
+        "status": "terminated",
+        "type": "employee",
+        "name": "Rui Costa",
+        "user_id": "00uRUI",
+        "manager": "lena@example.com",
+        "last_day": "2026-10-31"
+      },
+      "expire": true,
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ask": "succeeded",
+          "notify": "succeeded",
+          "answer": "succeeded",
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "files_named": "skipped",
+          "files_default": "succeeded"
+        },
+        "http": [
+          "POST notify-user-url.example.test/",
+          "POST idp-admin-url.example.test/users/00uRUI/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uRUI/sessions/revoke",
+          "POST workspace-admin-url.example.test/datatransfer"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "contractor leaves",
+      "event": {
+        "status": "terminated",
+        "type": "contractor",
+        "name": "Ivo Melo",
+        "user_id": "00uIVO",
+        "manager": "lena@example.com",
+        "last_day": "2026-10-31"
+      },
+      "decisions": [
+        "approved"
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "ask": "skipped",
+          "notify": "skipped",
+          "answer": "skipped",
+          "approve": "succeeded",
+          "suspend": "succeeded",
+          "revoke": "succeeded",
+          "files_named": "skipped",
+          "files_default": "skipped"
+        },
+        "http": [
+          "POST idp-admin-url.example.test/users/00uIVO/lifecycle/suspend",
+          "POST idp-admin-url.example.test/users/00uIVO/sessions/revoke"
+        ],
+        "cases": []
+      }
+    }
+  ],
+  "packs": []
+}

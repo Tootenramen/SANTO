@@ -1,0 +1,3 @@
+{
+  "_comment": "USD per MILLION tokens, keyed by a model-name prefix (longest prefix wins). OTTO ships NO prices: it will not invent them. Copy the current numbers for the models you run from your provider's pricing page, for example: \"claude-sonnet\": {\"input\": 0.0, \"output\": 0.0, \"cache_read\": 0.0, \"cache_write\": 0.0}. Until a model has a price, its usd_estimate is 0 and the dashboard says costs are unpriced."
+}

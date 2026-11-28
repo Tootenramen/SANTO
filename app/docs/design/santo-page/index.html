@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SANTO - Light in. Color out.</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="SANTO - Light in. Color out.">
+<meta property="og:description" content="The patron saint of security. An open source security platform with zero assembly: every signal in, the answer you choose out.">
+<meta property="og:url" content="https://tootenramen.github.io/SANTO-Preview/">
+<meta property="og:image" content="https://tootenramen.github.io/SANTO-Preview/assets/og.jpg?v=21">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tootenramen.github.io/SANTO-Preview/assets/og.jpg?v=21">
+<meta name="description" content="SANTO is the open-source security platform with zero assembly. Every signal in, the answer you choose out.">
+<script>
+/* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
+(function(){var V='26';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+ var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
+</script>
+<link rel="stylesheet" href="base.css?v=26">
+<style>
+  :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
+  body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  #jewel { filter:contrast(2.5) brightness(1.05); mix-blend-mode:screen; }
+  #shade { background:linear-gradient(90deg,transparent 22%,color-mix(in srgb,var(--bg) 82%,transparent) 54%,var(--bg) 82%); }
+  .mono { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; }
+  section { padding:0 var(--pad); }
+
+  nav { position:fixed; top:0; left:0; right:0; z-index:10; display:flex; align-items:center; gap:24px; padding:26px var(--pad); background:linear-gradient(var(--bg) 30%,transparent); }
+  .logo { flex:1; font-size:19px; font-weight:700; letter-spacing:.24em; }
+  .links { display:flex; gap:36px; font-size:12.5px; letter-spacing:.08em; color:#dfe4ea; } .links a:hover { color:var(--accent); }
+  .nav-r { flex:1; text-align:right; }
+  .btn { display:inline-block; border:1px solid rgba(255,255,255,.8); border-radius:8px; padding:11px 20px; font-size:12px; letter-spacing:.08em; transition:.2s; } .btn:hover { background:#fff; color:#000; }
+
+  #hero { min-height:100svh; display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:11vh; position:relative; }
+  #hero .wrap { max-width:700px; }
+  .eyebrow { font-size:11px; letter-spacing:.26em; color:var(--amber); margin-bottom:26px; display:flex; align-items:center; gap:12px; } .eyebrow::before { content:""; width:34px; height:1px; background:var(--amber); }
+  h1 { margin:0; font-size:clamp(50px,7.2vw,112px); font-weight:600; line-height:.98; letter-spacing:-.04em; } h1 em { font-style:normal; color:transparent; background:linear-gradient(100deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee,#3b6bff); background-size:300% 100%; -webkit-background-clip:text; background-clip:text; animation:wave 7s linear infinite; filter:drop-shadow(0 0 18px rgba(120,140,255,.28)); }
+  @keyframes wave { to { background-position:-300% 0; } }
+  @media (prefers-reduced-motion:reduce) { h1 em,.reveal span { animation:none; } }
+  .sub { margin-top:30px; max-width:470px; font-size:17px; line-height:1.55; color:#cdd3db; }
+  .row { display:flex; gap:14px; align-items:center; margin-top:34px; }
+  .cta { display:inline-block; background:var(--ink); color:#000; border-radius:8px; padding:16px 30px; font-size:13px; letter-spacing:.08em; font-weight:600; transition:.2s; } .cta:hover { background:var(--accent); }
+  .ghost { color:#dfe4ea; font-size:13px; letter-spacing:.06em; border-bottom:1px solid rgba(255,255,255,.35); padding-bottom:3px; }
+  .scroll { position:absolute; right:var(--pad); bottom:44px; font-size:11px; letter-spacing:.24em; color:var(--dim); display:flex; align-items:center; gap:12px; } .scroll::after { content:""; width:1px; height:44px; background:linear-gradient(var(--dim),transparent); }
+
+  .col { margin-left:46%; max-width:700px; }
+  .block { min-height:92svh; display:flex; flex-direction:column; justify-content:center; padding:96px 0; }
+  .label { font-size:11px; letter-spacing:.22em; color:var(--amber); margin-bottom:22px; }
+  h2 { margin:0; font-size:clamp(32px,3.9vw,58px); font-weight:600; line-height:1.04; letter-spacing:-.03em; } h2 em { font-style:normal; color:var(--accent); }
+  .reveal { font-size:clamp(23px,2.35vw,33px); font-weight:500; line-height:1.28; letter-spacing:-.015em; margin:0; }
+  .reveal span { color:var(--dim); transition:color .35s; }
+  .reveal span.on { color:var(--ink); } .reveal span.on.hl { color:var(--accent); }
+  p.body { margin:22px 0 0; font-size:16px; line-height:1.65; color:var(--soft); max-width:540px; }
+
+  .glass { background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03)); border:1px solid var(--line); border-radius:18px; backdrop-filter:blur(14px); }
+  .pad { padding:22px 24px; }
+
+  /* demo */
+  .term { margin-top:34px; overflow:hidden; }
+  .th { display:flex; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:.14em; color:var(--dim); } .live { color:#7fd6e8; }
+  .feed div { display:grid; grid-template-columns:54px 1fr 54px; gap:12px; padding:11px 18px; border-bottom:1px solid rgba(255,255,255,.06); font-size:12.5px; color:#cfd5dc; } .feed span:first-child { color:var(--dim); } .hi { color:var(--amber); text-align:right; } .lo { color:var(--dim); text-align:right; } .md { color:#7fd6e8; text-align:right; }
+  .lens { display:flex; gap:8px; flex-wrap:wrap; padding:16px 18px 6px; }
+  .chip { font-family:inherit; font-size:13px; color:var(--ink); background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.22); border-radius:999px; padding:9px 17px; cursor:pointer; transition:.2s; } .chip:hover { border-color:var(--amber); } .chip.on { background:var(--ink); color:#000; border-color:var(--ink); }
+  #res { padding:12px 18px 20px; min-height:104px; font-size:15px; line-height:1.6; color:#e4e8ee; } #res b { color:var(--accent); font-weight:600; }
+
+  .vs { margin-top:32px; overflow:hidden; } .vs table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  .vs th { text-align:left; padding:14px 18px; font-size:11px; letter-spacing:.16em; font-weight:600; color:var(--dim); border-bottom:1px solid var(--line); } .vs th.s { color:var(--accent); }
+  .vs td { padding:15px 18px; border-bottom:1px solid rgba(255,255,255,.07); color:#9aa2ac; line-height:1.4; } .vs td:first-child { color:#e6eaf0; width:30%; } .vs td.s { color:#fff; background:rgba(185,205,234,.07); }
+  .vs tr:last-child td { border-bottom:0; }
+
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:34px; } .stat { padding:20px 20px 22px; } .stat b { display:block; font-size:44px; font-weight:600; letter-spacing:-.04em; } .stat span { font-size:12.5px; line-height:1.45; color:var(--soft); display:block; margin-top:6px; }
+
+  .fam { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:34px; } .fam .glass { padding:22px 22px 24px; transition:border-color .2s,transform .2s; } .fam .glass:hover { border-color:rgba(255,255,255,.35); transform:translateY(-3px); }
+  .fam i { font-style:normal; font-size:10.5px; letter-spacing:.2em; color:var(--amber); display:block; margin-bottom:12px; } .fam b { font-size:26px; font-weight:600; letter-spacing:-.02em; display:block; margin-bottom:8px; } .fam p { margin:0; font-size:14px; line-height:1.55; color:var(--soft); }
+
+  .trust { margin-top:30px; } .tr { display:grid; grid-template-columns:44px 1fr; gap:14px; padding:20px 0; border-top:1px solid var(--line); } .tr:last-child { border-bottom:1px solid var(--line); }
+  .tr span { font-size:12px; color:var(--amber); padding-top:4px; } .tr h3 { margin:0 0 6px; font-size:19px; font-weight:600; letter-spacing:-.01em; } .tr p { margin:0; font-size:14.5px; line-height:1.55; color:var(--soft); }
+  .fw { display:flex; flex-wrap:wrap; gap:8px; margin-top:26px; } .fw span { font-size:12px; letter-spacing:.06em; color:#cfd5dc; border:1px solid var(--line); border-radius:999px; padding:8px 14px; }
+  .fine { margin-top:12px; font-size:11.5px; color:var(--dim); }
+
+  .final h2 { font-size:clamp(38px,4.8vw,76px); }
+  footer { margin:36px var(--pad) 70px; padding:26px 0; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:20px; font-size:12px; color:var(--dim); }
+
+  @media (max-width:1100px) { :root { --pad:36px; } .col { margin-left:34%; } }
+  @media (max-width:768px) { nav { background:linear-gradient(var(--bg) 72%,transparent); padding-bottom:26px; } #hero::before { content:""; position:absolute; left:0; right:0; top:0; height:78%; background:linear-gradient(var(--bg) 62%,transparent); } #hero .wrap { position:relative; z-index:1; } :root { --pad:22px; } .links { display:none; } .col { margin-left:0; } #shade { background:color-mix(in srgb,var(--bg) 72%,transparent); } .fam,.stats { grid-template-columns:1fr; } .scroll { display:none; } .vs td:first-child { width:auto; } }
+  /* in-your-face type scale */
+  .proof { margin-top:34px; font-size:13px; letter-spacing:.18em; color:var(--dim); }
+  #hero { justify-content:flex-start; padding-top:clamp(84px,9vh,104px); padding-bottom:6vh; }
+  .col { max-width:none; }
+  .logo { font-size:24px; } .links { font-size:15px; } .btn { font-size:15px; padding:13px 24px; }
+  .eyebrow,.label { font-size:15px; }
+  #hero .wrap { max-width:50vw; } h1 { font-size:clamp(44px,7.4vw,168px); }
+  .sub { max-width:min(640px,40vw); font-size:clamp(21px,1.9vw,30px); }
+  .cta { font-size:17px; padding:20px 36px; } .ghost { font-size:17px; }
+  h2 { font-size:clamp(44px,5.6vw,92px); }
+  .final h2 { font-size:clamp(50px,6.6vw,112px); }
+  .reveal { font-size:clamp(21px,2.45vw,39px); line-height:1.3; }
+  p.body { font-size:clamp(20px,1.7vw,27px); max-width:none; }
+  .th { font-size:14px; } .feed div { font-size:clamp(15px,1.25vw,19px); grid-template-columns:64px 1fr 64px; }
+  .chip { font-size:clamp(16px,1.2vw,19px); padding:11px 20px; }
+  #res { font-size:clamp(18px,1.5vw,23px); }
+  .vs table { font-size:clamp(16px,1.3vw,21px); } .vs th { font-size:14px; }
+  .stat b { font-size:clamp(46px,4.4vw,72px); } .stat span { font-size:clamp(15px,1.2vw,19px); }
+  .fam i { font-size:14px; } .fam b { font-size:clamp(30px,2.6vw,42px); } .fam p { font-size:clamp(17px,1.35vw,21px); }
+  .tr { grid-template-columns:56px 1fr; } .tr span { font-size:15px; } .tr h3 { font-size:clamp(24px,2vw,32px); } .tr p { font-size:clamp(17px,1.35vw,21px); }
+  .fw span { font-size:15px; } .fine { font-size:14px; } footer { font-size:15px; }
+  @media (max-width:768px) {
+    #hero .wrap { max-width:none; }
+    .logo { font-size:19px; } .btn { font-size:13px; padding:10px 16px; }
+    .eyebrow,.label { font-size:12px; }
+    h1 { font-size:clamp(46px,14.5vw,72px); }
+    .sub { font-size:19px; max-width:none; }
+    .cta { font-size:15px; padding:17px 28px; } .ghost { font-size:15px; }
+    h2 { font-size:clamp(36px,10.5vw,52px); } .final h2 { font-size:clamp(40px,12vw,60px); }
+    .reveal { font-size:clamp(19px,5vw,24px); }
+    p.body { font-size:18px; }
+    .th { font-size:12px; } .feed div { font-size:14px; grid-template-columns:48px 1fr 48px; }
+    .chip { font-size:15px; } #res { font-size:17px; }
+    .vs table { font-size:14px; } .vs th { font-size:11px; }
+    .stat b { font-size:48px; } .stat span { font-size:15px; }
+    .fam i { font-size:12px; } .fam b { font-size:28px; } .fam p { font-size:16px; }
+    .tr { grid-template-columns:36px 1fr; } .tr span { font-size:13px; } .tr h3 { font-size:22px; } .tr p { font-size:16px; }
+    .fw span { font-size:13px; } .fine { font-size:12.5px; } footer { font-size:13px; flex-direction:column; }
+  }
+  .jgap { display:none; }
+  @media (max-width:768px) {
+    :root { --pad:22px; }
+    html,body { overflow-x:hidden; }
+    nav { padding-top:calc(16px + env(safe-area-inset-top)); padding-bottom:30px; background:linear-gradient(var(--bg) 62%,transparent); }
+    .btn { border-radius:999px; font-size:11.5px; padding:9px 14px; }
+    #hero { min-height:100svh; padding:calc(76px + env(safe-area-inset-top)) 0 22px; } #hero .wrap { padding-left:22px; padding-right:22px; margin:0; width:100%; box-sizing:border-box; }
+    #hero::before { display:none; }
+    #hero .wrap { flex:1; display:flex; flex-direction:column; text-align:center; }
+    .eyebrow { justify-content:center; font-size:10.5px; letter-spacing:.2em; margin-bottom:14px; } .eyebrow::before { display:none; }
+    h1 { font-size:clamp(44px,14vw,68px); }
+    .jgap { display:block; flex:1; min-height:240px; }
+    .sub { margin:0 auto; font-size:16.5px; line-height:1.5; max-width:34em; }
+    #hero .row { flex-direction:column; gap:14px; margin-top:20px; align-items:stretch; }
+    #hero .cta { text-align:center; border-radius:14px; padding:17px; }
+    #hero .ghost { align-self:center; }
+    .proof { margin-top:16px; font-size:9.5px; letter-spacing:.12em; line-height:1.9; }
+    .block { min-height:0; padding:84px 0; }
+    #shade { background:color-mix(in srgb,var(--bg) 80%,transparent); }
+    h2 { font-size:clamp(34px,10vw,48px); } .final h2 { font-size:clamp(38px,11vw,54px); }
+    .reveal { font-size:clamp(21px,5.8vw,27px); line-height:1.38; }
+    p.body { font-size:17px; }
+    .row .cta { text-align:center; }
+    .final .row { display:flex; flex-direction:column; align-items:stretch; }
+    .glass { border-radius:16px; }
+    .lens { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .chip { flex:none; min-height:44px; }
+    .vs { background:none; border:0; backdrop-filter:none; }
+    .vs table,.vs tbody,.vs tr,.vs td { display:block; width:100%; }
+    .vs tr:first-child { display:none; }
+    .vs tr { border:1px solid var(--line); border-radius:16px; background:rgba(255,255,255,.04); margin-bottom:12px; overflow:hidden; }
+    .vs td, .vs td:first-child { width:100%; border:0; padding:6px 18px; font-size:16px; }
+    .vs td:first-child { padding-top:16px; font-size:19px; font-weight:600; }
+    .vs td:nth-child(2)::before { content:"BUILDER-FIRST  "; font-size:10px; letter-spacing:.14em; }
+    .vs td.s { margin-top:6px; padding:12px 18px; font-size:18px; }
+    .vs td.s::before { content:"SANTO  "; font-size:10px; letter-spacing:.14em; color:var(--accent); }
+    footer { text-align:center; padding-bottom:env(safe-area-inset-bottom); }
+  }
+</style></head>
+<body data-start=".82" data-gain=".34" data-slide=".28">
+<div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
+
+<nav><div class="logo">SANTO</div>
+  <div class="links"><a href="#patron">THE PATRON</a><a href="#problem">THE PROBLEM</a><a href="#how">HOW IT WORKS</a><a href="#system">THE SYSTEM</a><a href="#trust">TRUST</a></div>
+  <div class="nav-r"><a class="btn" href="#access">REQUEST ACCESS</a></div></nav>
+
+<main>
+<section id="hero"><div class="wrap hero-fade">
+  <div class="eyebrow mono">THE PATRON SAINT OF SECURITY</div>
+  <h1>Light in.<br><em>Color</em> out.</h1>
+  <div class="jgap"></div>
+  <p class="sub">Point it at your signals. It hands back answers, decisions and finished work before the alert is even read. No playbooks. No assembly. No second job.</p>
+  <div class="row"><a class="cta" href="#access">REQUEST EARLY ACCESS</a><a class="ghost" href="#patron">Meet the patron saint</a></div>
+  <div class="mono proof">OPEN SOURCE &nbsp;·&nbsp; RUNS ON YOUR NETWORK &nbsp;·&nbsp; YOUR DATA NEVER LEAVES</div></div>
+  <div class="scroll mono hero-fade">SCROLL</div></section>
+
+<section id="patron"><div class="col block">
+  <div class="label mono">/ THE PATRON SAINT</div>
+  <h2>Patron saint of the <em>sleepless.</em><br>Patron saint of the <em>relentless.</em></h2>
+  <p class="reveal" style="margin-top:28px">Someone is awake right now so the rest of the world can sleep. They hold the line at 3 a.m. They read what nobody else will read and make the calls nobody else can make. They have carried this weight alone for too long. SANTO is the patron saint built by them, for them: standing watch, so they never stand alone again.</p>
+  <div class="trust">
+    <div class="tr"><span class="mono">I</span><div><h3>For the analyst who read the log at 3 a.m.</h3><p>The breach that never happened makes no headlines. Nobody thanks you for it. SANTO will.</p></div></div>
+    <div class="tr"><span class="mono">II</span><div><h3>For the engineer whose weekend belongs to the on-call phone</h3><p>You are not a rotation. You are a person. Take your life back.</p></div></div>
+    <div class="tr"><span class="mono">III</span><div><h3>For the CISO who answers for everything</h3><p>You carry the risk. SANTO carries the load.</p></div></div></div></div></section>
+
+<section id="system"><div class="col block">
+  <div class="label mono">/ THE SYSTEM</div>
+  <h2>It keeps getting better<br>while <em>you</em> sleep.</h2>
+  <div class="fam">
+    <div class="glass"><i class="mono">BUILDS CONTINUOUSLY</i><b>OTTO</b><p>The autonomous build factory. It never stops learning. Every new attack technique, every tool that enters your stack: SANTO is ready for it before it reaches your desk.</p></div>
+    <div class="glass"><i class="mono">THE INTELLIGENCE AT YOUR SIDE</i><b>ANA</b><p>An agent that learns your environment and never forgets it. She turns the collective knowledge of the field into the exact next move, in plain language, the moment you need it.</p></div>
+    <div class="glass"><i class="mono">THE STRATEGIST</i><b>CELIA</b><p>The mind that sees the whole board. She scores every threat, task and opportunity, and puts the 20% that moves 80% of your outcome at the top of the queue, every time.</p></div>
+    <div class="glass"><i class="mono">BUILT IN PLAIN LANGUAGE</i><b>POWER · FAST</b><p>Describe what you want. It is built, dry-run and explained step by step. Nothing goes live without you.</p></div></div></div></section>
+
+<section id="trust"><div class="col block">
+  <div class="label mono">/ BUILT FOR THE PEOPLE WHO ANSWER FOR IT</div>
+  <h2>Autonomy you can <em>defend</em> in the boardroom.</h2>
+  <div class="trust">
+    <div class="tr"><span class="mono">01</span><div><h3>Your data never leaves</h3><p>Self-hosted and open source. Event data is pseudonymized before any model ever sees it.</p></div></div>
+    <div class="tr"><span class="mono">02</span><div><h3>Nothing acts without you</h3><p>SANTO proposes. A human approves. AI output is treated as untrusted by design, not by policy.</p></div></div>
+    <div class="tr"><span class="mono">03</span><div><h3>Every decision on the record</h3><p>A tamper-evident, hash-chained audit trail of every run, step and decision.</p></div></div>
+    <div class="tr"><span class="mono">04</span><div><h3>Read every line</h3><p>Open source end to end. No black box between you and your incident.</p></div></div></div>
+  <div class="fw mono"><span>NIST SP 800-53</span><span>ISO 27001</span><span>SOC 2</span><span>PCI DSS</span><span>HIPAA</span><span>GDPR</span></div>
+  <div class="fine mono">DESIGNED TO MAP TO THE FRAMEWORKS YOU ARE HELD TO. ROADMAP, NOT A CERTIFICATION CLAIM.</div></div></section>
+
+<section id="end"><div class="col block final">
+  <div class="label mono">/ THE WATCH</div>
+  <h2>While the world sleeps,<br>SANTO <em>keeps watch.</em></h2>
+  <p class="body">You have held the line long enough. Put the weight down and let the jewel carry it.</p>
+  <div class="row"><a class="cta" href="#">REQUEST EARLY ACCESS</a></div></div>
+</section>
+<section id="access"><div class="col block final">
+  <div class="label mono">/ EARLY ACCESS</div>
+  <h2>Most platforms get cut to fit a pitch deck.<br><em>SANTO stays uncut.</em></h2>
+  <p class="body">Built by people who have worked the on-call shift, for the people who still do. Be among the first to see it.</p>
+  <div class="row"><a class="cta" href="#">REQUEST EARLY ACCESS</a></div></div></section>
+
+<section id="problem"><div class="col block">
+  <div class="label mono">/ THE PROBLEM</div>
+  <p class="reveal">Your SOC is not short on tools. It is short on hours. Every new tool is another platform to learn, another playbook to write, another integration to babysit. Automation was supposed to give you time back. It became a second job.</p></div></section>
+
+<section id="how"><div class="col block">
+  <div class="label mono">/ HOW IT WORKS</div>
+  <h2>Choose the output.<br>SANTO handles <em>everything between.</em></h2>
+  <div class="glass term">
+    <div class="th mono"><span>INCOMING · RAW, UNTOUCHED</span><span class="live">● LIVE</span></div>
+    <div class="feed mono">
+      <div><span>edr</span><span>winword.exe spawned encoded PowerShell</span><span class="hi">HIGH</span></div>
+      <div><span>idp</span><span>Impossible travel on a privileged account</span><span class="hi">HIGH</span></div>
+      <div><span>mail</span><span>Invoice lure reported by three users</span><span class="md">MED</span></div>
+      <div><span>fw</span><span>Internal port scan, 412 attempts</span><span class="lo">LOW</span></div></div>
+    <div class="lens" id="lens"><button class="chip on" data-k="v">Verdict</button><button class="chip" data-k="c">Case</button><button class="chip" data-k="r">Report</button><button class="chip" data-k="a">Action</button><button class="chip" data-k="b">Briefing</button></div>
+    <div id="res"></div></div>
+  <div class="fine mono">ILLUSTRATIVE OUTPUT.</div></div></section>
+
+<section><div class="col block">
+  <div class="label mono">/ ZERO ASSEMBLY</div>
+  <h2>The first alert is the <em>first answer.</em></h2>
+  <div class="glass vs"><table>
+    <tr><th></th><th>BUILDER-FIRST PLATFORMS</th><th class="s">SANTO</th></tr>
+    <tr><td>Time to first value</td><td>Weeks of building</td><td class="s">The first alert</td></tr>
+    <tr><td>A new tool arrives</td><td>A new platform to learn</td><td class="s">SANTO learns it</td></tr>
+    <tr><td>A vendor you rely on</td><td>Wait for a connector</td><td class="s">Supported on demand</td></tr>
+    <tr><td>Where your data lives</td><td>Their cloud, by default</td><td class="s">Your network</td></tr>
+    <tr><td>Who decides</td><td>Whatever the playbook says</td><td class="s">You. Always.</td></tr></table></div>
+  <div class="stats">
+    <div class="glass stat"><b>0</b><span>playbooks to write before it is useful</span></div>
+    <div class="glass stat"><b>1</b><span>interface: pick the output you want</span></div>
+    <div class="glass stat"><b>100%</b><span>of your data stays on your network</span></div></div></div></section>
+
+<footer><span>SANTO · The patron saint of security</span><span>Open source · Concept preview, not a released product</span></footer>
+</main>
+<script src="mock.js?v=26"></script>
+<script>
+var R={v:'<b>Verdict.</b> One real incident, three noise. A macro launched encoded PowerShell on a finance laptop, and the same user signed in from two countries within the hour. Confidence: high.',
+ c:'<b>Case opened.</b> Four alerts grouped. Timeline rebuilt. User, device and mailbox attached. Original evidence preserved, untouched.',
+ r:'<b>Executive report.</b> What came in, what mattered, what was closed and why. Written for the board, not for a SIEM.',
+ a:'<b>Proposed action.</b> Isolate the host and revoke the user sessions. Awaiting your approval. Nothing has run.',
+ b:'<b>Morning briefing.</b> Three items need you today. Everything else was handled overnight, and every step is logged.'};
+var res=document.getElementById('res');res.innerHTML=R.v;
+document.getElementById('lens').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;[].forEach.call(this.children,function(c){c.classList.toggle('on',c===b)});res.innerHTML=R[b.dataset.k];});
+</script></body></html>

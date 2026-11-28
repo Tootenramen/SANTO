@@ -1,0 +1,37 @@
+{
+  "id": "virustotal",
+  "name": "VirusTotal",
+  "version": "1.0.0",
+  "vendor": "Google (VirusTotal)",
+  "category": "threat-intel",
+  "verified": false,
+  "docs_url": "https://docs.virustotal.com/reference/overview",
+  "description": "Reputation reports for IP addresses, domains and file hashes from the VirusTotal v3 API. Read-only enrichment; the outputs keep the engine counts so workflows can decide with plain expressions.",
+  "secrets": ["VT_API_KEY"],
+  "egress_hosts": ["www.virustotal.com"],
+  "config": { "base_url": "https://www.virustotal.com" },
+  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "actions": {
+    "ip_report": {
+      "title": "IP address report",
+      "description": "GET /api/v3/ip_addresses/{ip}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip"], "properties": { "ip": { "type": "string", "format": "ipv4" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v3/ip_addresses/{{ input.ip }}", "headers": { "x-apikey": "{{ secrets.VT_API_KEY }}" } },
+      "output": { "malicious": "{{ response.body.data.attributes.last_analysis_stats.malicious }}", "suspicious": "{{ response.body.data.attributes.last_analysis_stats.suspicious }}", "reputation": "{{ response.body.data.attributes.reputation }}" }
+    },
+    "domain_report": {
+      "title": "Domain report",
+      "description": "GET /api/v3/domains/{domain}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["domain"], "properties": { "domain": { "type": "string", "format": "hostname" } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v3/domains/{{ input.domain }}", "headers": { "x-apikey": "{{ secrets.VT_API_KEY }}" } },
+      "output": { "malicious": "{{ response.body.data.attributes.last_analysis_stats.malicious }}", "reputation": "{{ response.body.data.attributes.reputation }}" }
+    },
+    "file_report": {
+      "title": "File hash report",
+      "description": "GET /api/v3/files/{sha256}.",
+      "input_schema": { "type": "object", "additionalProperties": false, "required": ["sha256"], "properties": { "sha256": { "type": "string", "format": "hostname", "minLength": 64, "maxLength": 64 } } },
+      "http": { "method": "GET", "url": "{{ config.base_url }}/api/v3/files/{{ input.sha256 }}", "headers": { "x-apikey": "{{ secrets.VT_API_KEY }}" } },
+      "output": { "malicious": "{{ response.body.data.attributes.last_analysis_stats.malicious }}", "names": "{{ response.body.data.attributes.names }}" }
+    }
+  }
+}

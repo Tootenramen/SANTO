@@ -1,0 +1,7 @@
+{
+  "pack": "epss",
+  "cases": [
+    { "action": "score", "input": { "cve": "CVE-2024-3400" }, "response": { "body": { "status": "OK", "data": [{ "cve": "CVE-2024-3400", "epss": "0.943", "percentile": "0.999" }] } }, "expect": { "method": "GET", "url": "/data/v1/epss?cve=CVE-2024-3400", "output": { "epss": "0.943", "percentile": "0.999" } } },
+    { "action": "score", "input": { "cve": "CVE-2024-3400&envelope=true" }, "expect_error": "input_invalid" }
+  ]
+}

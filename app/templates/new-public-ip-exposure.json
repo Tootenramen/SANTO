@@ -1,0 +1,215 @@
+{
+  "id": "new-public-ip-exposure",
+  "title": "New public IP: check what the internet can already see on it",
+  "category": "vulnerability",
+  "summary": "Asset inventory reports a new public IP address. The workflow asks Shodan what services the internet already sees on it. Remote-desktop or file-sharing ports open a high case naming the owner; a web-only address is logged. Attackers scan new addresses within minutes, so the first look should be yours. Shodan answers 404 for addresses it has not indexed; that is logged, not treated as an error. Any other lookup failure (a bad key, a rate limit) opens a low case saying the exposure is unknown, so a broken key cannot pass for a clean address.",
+  "tags": [
+    "attack-surface",
+    "shodan",
+    "exposure",
+    "asset-inventory"
+  ],
+  "attack": [
+    "T1190"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "packs": [
+    "shodan"
+  ],
+  "lab": [
+    "Send the 'rdp exposed' fixture: Shodan shows port 3389, a high case opens naming the owner.",
+    "Send the 'web only' fixture: only 443 is visible, logged only.",
+    "Ask: why check an outside view instead of your own scanner? (The internet's view is the attacker's view, including mistakes in the firewall that your inside scan would not show.)"
+  ],
+  "workflow": {
+    "id": "new-public-ip-exposure",
+    "name": "New public IP: check what the internet can already see on it",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.public_ip) && exists(event.body.owner)"
+    },
+    "steps": [
+      {
+        "id": "lookup",
+        "type": "action",
+        "action": "shodan.host",
+        "input": {
+          "ip": "{{ event.body.public_ip }}"
+        },
+        "continue_on_error": true
+      },
+      {
+        "id": "flag",
+        "type": "set",
+        "vars": {
+          "risky": "{{ exists(steps.lookup.output.ports) && (steps.lookup.output.ports contains 3389 || steps.lookup.output.ports contains 445 || steps.lookup.output.ports contains 23) }}",
+          "unchecked": "{{ !exists(steps.lookup.output.ports) && steps.lookup.output.status != 404 }}"
+        }
+      },
+      {
+        "id": "unknown",
+        "type": "case",
+        "when": "vars.unchecked",
+        "title": "{{ event.body.public_ip }} (owner {{ event.body.owner }}): exposure UNKNOWN, the Shodan lookup failed (status {{ default(steps.lookup.output.status, \"none: the reply held no port list\") }})",
+        "severity": "low",
+        "tags": ["vulnerability", "exposure", "lookup-failed"]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "vars.risky",
+        "title": "{{ event.body.public_ip }} (owner {{ event.body.owner }}) exposes remote-access or file-sharing ports",
+        "severity": "high",
+        "tags": [
+          "vulnerability",
+          "exposure"
+        ]
+      },
+      {
+        "id": "note",
+        "type": "log",
+        "when": "!vars.risky && !vars.unchecked",
+        "message": "{{ event.body.public_ip }} (owner {{ event.body.owner }}) shows no risky ports on Shodan, or Shodan has not indexed it yet."
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "rdp exposed",
+      "event": {
+        "public_ip": "203.0.113.31",
+        "owner": "team-infra"
+      },
+      "mocks": [
+        {
+          "url_contains": "/shodan/host/",
+          "status": 200,
+          "body": {
+            "ports": [
+              22,
+              3389
+            ],
+            "org": "Example Hosting"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "lookup": "succeeded",
+          "flag": "succeeded",
+          "kase": "succeeded",
+          "unknown": "skipped",
+          "note": "skipped"
+        },
+        "http": [
+          "GET api.shodan.io/shodan/host/203.0.113.31"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "web only",
+      "event": {
+        "public_ip": "203.0.113.32",
+        "owner": "team-web"
+      },
+      "mocks": [
+        {
+          "url_contains": "/shodan/host/",
+          "status": 200,
+          "body": {
+            "ports": [
+              443
+            ],
+            "org": "Example Hosting"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "lookup": "succeeded",
+          "flag": "succeeded",
+          "kase": "skipped",
+          "unknown": "skipped",
+          "note": "succeeded"
+        },
+        "http": [
+          "GET api.shodan.io/shodan/host/203.0.113.32"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "not indexed yet",
+      "event": {
+        "public_ip": "203.0.113.33",
+        "owner": "team-web"
+      },
+      "mocks": [
+        {
+          "url_contains": "/shodan/host/",
+          "status": 404,
+          "body": {
+            "error": "No information available for that IP."
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "lookup": "failed",
+          "flag": "succeeded",
+          "kase": "skipped",
+          "unknown": "skipped",
+          "note": "succeeded"
+        },
+        "http": [
+          "GET api.shodan.io/shodan/host/203.0.113.33"
+        ],
+        "cases": []
+      }
+    },
+    {
+      "name": "shodan rejects the key",
+      "event": {
+        "public_ip": "203.0.113.33",
+        "owner": "team-web"
+      },
+      "mocks": [
+        {
+          "url_contains": "/shodan/host/",
+          "status": 401,
+          "body": {
+            "message": "access denied"
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "lookup": "failed",
+          "flag": "succeeded",
+          "kase": "skipped",
+          "note": "skipped",
+          "unknown": "succeeded"
+        },
+        "http": [
+          "GET api.shodan.io/shodan/host/203.0.113.33"
+        ],
+        "cases": [
+          {
+            "severity": "low"
+          }
+        ]
+      }
+    },
+    {"name":"the reply has no data","event":{"public_ip":"203.0.113.32","owner":"team-web"},"mocks":[{"url_contains":"/shodan/host/","status":200,"body":{}}],"expect":{"status":"succeeded","steps":{"lookup":"succeeded","flag":"succeeded","kase":"skipped","unknown":"succeeded","note":"skipped"},"http":["GET api.shodan.io/shodan/host/203.0.113.32"],"cases":[{"severity":"low"}]}}
+  ]
+}

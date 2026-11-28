@@ -1,0 +1,8 @@
+{
+  "pack": "servicenow",
+  "cases": [
+    { "action": "create_incident", "input": { "short_description": "Ransomware behaviour on FS-02", "urgency": "1", "impact": "1" }, "response": { "status": 201, "body": { "result": { "sys_id": "0123456789abcdef0123456789abcdef", "number": "INC0010001" } } }, "expect": { "method": "POST", "url": "/api/now/table/incident", "headers": { "authorization": "Basic fake-sn_basic_b64-0123456789" }, "body": { "short_description": "Ransomware behaviour on FS-02", "description": "", "urgency": "1", "impact": "1" }, "output": { "sys_id": "0123456789abcdef0123456789abcdef", "number": "INC0010001" } } },
+    { "action": "add_work_note", "input": { "sys_id": "0123456789abcdef0123456789abcdef", "note": "Host contained." }, "response": { "body": { "result": { "number": "INC0010001" } } }, "expect": { "method": "PATCH", "url": "/api/now/table/incident/0123456789abcdef0123456789abcdef", "body": { "work_notes": "Host contained." }, "output": { "number": "INC0010001" } } },
+    { "action": "add_work_note", "input": { "sys_id": "../../sys_user", "note": "x" }, "expect_error": "input_invalid" }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "pack": "crowdstrike",
+  "cases": [
+    {
+      "action": "contain_host",
+      "input": {
+        "device_ids": [
+          "dev-7f3a"
+        ]
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "resources": [
+            {
+              "id": "dev-7f3a"
+            }
+          ],
+          "errors": []
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/devices/entities/devices-actions/v2?action_name=contain",
+        "headers": {
+          "authorization": "Bearer tok-crowdstrike"
+        },
+        "body": {
+          "ids": [
+            "dev-7f3a"
+          ]
+        },
+        "output": {
+          "resources": [
+            {
+              "id": "dev-7f3a"
+            }
+          ],
+          "errors": []
+        }
+      }
+    },
+    {
+      "action": "lift_containment",
+      "input": {
+        "device_ids": [
+          "dev-7f3a"
+        ]
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "resources": [
+            {
+              "id": "dev-7f3a"
+            }
+          ],
+          "errors": []
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/devices/entities/devices-actions/v2?action_name=lift_containment",
+        "body": {
+          "ids": [
+            "dev-7f3a"
+          ]
+        },
+        "output": {
+          "resources": [
+            {
+              "id": "dev-7f3a"
+            }
+          ],
+          "errors": []
+        }
+      }
+    },
+    {
+      "action": "contain_host",
+      "input": {
+        "device_ids": []
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

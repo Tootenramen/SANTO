@@ -1,0 +1,53 @@
+{
+  "pack": "google_workspace",
+  "cases": [
+    {
+      "action": "suspend_user",
+      "input": {
+        "user": "rui@example.com"
+      },
+      "response": {
+        "body": {
+          "primaryEmail": "rui@example.com",
+          "suspended": true
+        }
+      },
+      "expect": {
+        "method": "PUT",
+        "url": "/admin/directory/v1/users/rui%40example.com",
+        "headers": {
+          "authorization": "Bearer fake-google_admin_token-0123456789"
+        },
+        "body": {
+          "suspended": true
+        },
+        "output": {
+          "suspended": true
+        }
+      }
+    },
+    {
+      "action": "sign_out",
+      "input": {
+        "user": "rui@example.com"
+      },
+      "response": {
+        "status": 204
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/admin/directory/v1/users/rui%40example.com/signOut",
+        "output": {
+          "status": 204
+        }
+      }
+    },
+    {
+      "action": "sign_out",
+      "input": {
+        "user": "rui"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}
