@@ -120,10 +120,10 @@ for (const [name, said, when, words] of [["\"medium\" behind a high-or-critical 
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
-// A step that declares NOTHING about its reply, in front of a gate that reads its verdict. A reply of another shape makes
-// the gate false, the run ends green, and nothing marks the step as a triage.
+// A step that declares NOTHING about its reply, in front of a gate that reads its verdict (closed by 4979c25: a step whose
+// rating the workflow reads is a triage). A reply of another shape makes the gate false.
 for (const [name, reply] of [["plain text", "This is benign, no action needed."], ["a verdict nested one level down", { analysis: { verdict: "benign" } }], ["an object under another key", { result: "benign" }]] as const)
-  test(`trust rule: a reply of ${name} to a step that declared no keys does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, undeclared replies" }, async () => {
+  test(`trust rule: a reply of ${name} to a step that declared no keys does not leave a recognised attack with no case`, async () => {
     const lost = await suppressed(reply as object, { when: "steps.triage.output.json.verdict == 'malicious'", keys: [] });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
