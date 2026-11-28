@@ -165,11 +165,11 @@ const COULD_HOLD: Record<string, RegExp> = {
   sha256: /[a-f0-9]{64}/i, sha1: /[a-f0-9]{40}/i, md5: /[a-f0-9]{32}/i,
 };
 
-/** A read tool is not offered while nothing in the event or a result could be its required argument: a read argument
- *  must be copied from the data, and local models offered such a tool called it with invented values until stopped.
- *  This narrows what the model is shown and grants nothing: every call is still checked by checkArgs. */
+/** A tool is not offered while nothing it may draw on could be a required argument of it: such an argument must be
+ *  copied from there, and local models offered such a tool called it with invented values (a lookup until stopped, an
+ *  isolation of an address no alert held). This narrows what the model is shown and grants nothing: every call is still
+ *  checked by checkArgs. */
 function hasSomethingToAsk(t: ToolSpec, evidence: string[]): boolean {
-  if (t.kind !== "read") return true;
   return (t.required ?? []).every((k) => {
     const a = t.args[k];
     const could = a && a.type === "string" && !a.enum && a.format !== undefined && Object.hasOwn(COULD_HOLD, a.format) ? COULD_HOLD[a.format]! : undefined;
@@ -177,11 +177,13 @@ function hasSomethingToAsk(t: ToolSpec, evidence: string[]): boolean {
   });
 }
 
-const PLACEHOLDER_SHAPE =/^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
+const PLACEHOLDER_SHAPE = /^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
 const SECRET_PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|BEARER|JWT|CARD|SSN):[0-9a-f]{8}\]/;
 
-/** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first. */
-export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<string, string>, seenInData?: (v: string) => boolean): { ok: true; real: Record<string, unknown> } | { ok: false; error: string } {
+/** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first.
+ *  `seenInData` (reads): every value must be copied from the data. `isKnown` (acts): a value with a declared format,
+ *  the thing acted on, must at least exist somewhere the agent was given; free text may be composed. */
+export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<string, string>, seenInData?: (v: string) => boolean, isKnown?: (v: string) => boolean): { ok: true; real: Record<string, unknown> } | { ok: false; error: string } {
   const real: Record<string, unknown> = {};
   for (const k of Object.keys(args)) if (!Object.hasOwn(t.args, k)) return { ok: false, error: `undeclared argument "${k}"` };
   for (const [k, v] of Object.entries(args)) {
@@ -202,6 +204,7 @@ export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<s
     if (typeof rv === "number" && !Number.isFinite(rv)) return { ok: false, error: `argument "${k}" must be finite` };
     if (spec.enum && !spec.enum.includes(rv as string | number)) return { ok: false, error: `argument "${k}" not in its enum` };
     if (seenInData && !spec.enum && typeof rv !== "boolean" && !seenInData(String(rv))) return { ok: false, error: `argument "${k}" does not occur in the event or a tool result` };
+    if (isKnown && !spec.enum && spec.format !== undefined && !isKnown(String(rv))) return { ok: false, error: `argument "${k}" does not occur in the event, a tool result or the goal: never make one up; if there is no such value, do not propose this action` };
     real[k] = rv;
   }
   for (const r of t.required ?? []) if (!Object.hasOwn(real, r)) return { ok: false, error: `missing argument "${r}"` };
@@ -257,15 +260,20 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   const context = redactText(rawContext);
   const evidence = [rawContext];
   const seenInData = (v: string) => v.length > 0 && evidence.some((e) => e.includes(v));
+  // What an action may be aimed at: the data, or what the workflow's author wrote in the goal (a team mailbox, say).
+  const isKnown = (v: string) => v.length > 0 && [...evidence, o.goal].some((e) => e.toLowerCase().includes(v.toLowerCase()));
   const looked: Looked[] = [];
   const stop = (why: NonNullable<AgentResult["stop_reason"]>) => { res.status = "stopped"; res.stop_reason = why; };
 
   for (let n = 1; ; n++) {
     if (n > limits.max_steps) { stop("max_steps"); break; }
     const data = JSON.stringify({ event: context, observations: res.observations.map((x) => ({ id: x.id, tool: x.tool, args: x.args, result: x.result, error: x.error })), notes: notes.slice(-10) });
-    const toolView = viewOf(o.tools.filter((t) => hasSomethingToAsk(t, evidence)));
+    const offered = o.tools.filter((t) => hasSomethingToAsk(t, t.kind === "read" ? evidence : [...evidence, o.goal]));
+    const toolView = viewOf(offered);
+    // Shown an empty list and nothing else, a small model made up tool names until it was stopped.
+    const noTool = offered.length ? "" : "No tool can be used on this data: do not call one, reply with \"final\" now. ";
     const prompt = `${AGENT_PROTOCOL} turn\nGOAL: ${o.goal.slice(0, 2000)}\nSTEP: ${n} of ${limits.max_steps}\nCALLS MADE: ${calls}\nTOOLS: ${toolView}\n` +
-      `Reply with exactly one JSON object as the rules describe.\n${fence(data, 120_000)}`;
+      `${noTool}Reply with exactly one JSON object as the rules describe.\n${fence(data, 120_000)}`;
     const inEst = estimate(AGENT_SYSTEM) + estimate(prompt);
     if (res.usage.input_tokens + res.usage.output_tokens + inEst > limits.max_tokens) { stop("max_tokens"); break; }
     if (res.usage.cost_usd + (inEst * price.input_per_mtok) / 1e6 > limits.budget_usd) { stop("budget"); break; }
@@ -313,7 +321,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
       if (refusals >= MAX_REFUSALS) { stop("refusals"); break; }
       continue;
     }
-    const chk = checkArgs(t, call.args, map, t.kind === "read" ? seenInData : undefined);
+    const chk = checkArgs(t, call.args, map, t.kind === "read" ? seenInData : undefined, t.kind === "act" ? isKnown : undefined);
     if (!chk.ok) {
       refusals++;
       res.trace.push({ n, kind: "refused", tool: t.name, detail: chk.error });

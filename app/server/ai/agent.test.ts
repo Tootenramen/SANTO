@@ -239,7 +239,7 @@ test("a reply of several JSON objects is read as its first one only: what follow
   }
 });
 
-test("a read tool is offered only while the data holds something it could be asked about", async () => {
+test("a tool is offered only while the data holds something it could be asked about or aimed at", async () => {
   const shown: string[][] = [];
   const watch = (replies: unknown[]) => { let i = 0; return { name: "m", async complete(r: { prompt: string }) {
     shown.push((JSON.parse(/\nTOOLS: (.*)\n/.exec(r.prompt)![1]!) as { name: string }[]).map((t) => t.name));
@@ -254,17 +254,40 @@ test("a read tool is offered only while the data holds something it could be ask
   ];
   const run = (context: unknown, replies: unknown[]) => runAgent({ provider: watch(replies), goal: "g", context, tools, salt: "s", exec: async () => ({ resolved: "203.0.113.9" }) });
 
-  // No address and no hash: those two lookups are not offered. A hostname can be any word; act tools are never held back.
+  // No address and no hash: neither those lookups nor the isolation of an address is offered. A hostname can be any word.
   await run({ title: "Password changed", user: "r.patel@corp.example" }, [done]);
-  assert.deepEqual(shown.at(-1), ["find_host", "isolate_host"]);
+  assert.deepEqual(shown.at(-1), ["find_host"]);
+  // With nothing left to offer, the model is told so; with a tool on offer, it is not.
+  const prompts: string[] = [];
+  const listen: AIProvider = { name: "m", async complete(r) { prompts.push(r.prompt); return { text: JSON.stringify(done), model: "m", provider: "m" }; } };
+  for (const context of [{ title: "x" }, { msg: "from 198.51.100.7" }]) await runAgent({ provider: listen, goal: "g", context, tools: tools.filter((x) => x.name !== "find_host"), salt: "s", exec: async () => ({}) });
+  assert.deepEqual(prompts.map((p) => p.includes('No tool can be used on this data: do not call one, reply with "final" now.')), [true, false]);
   // An address with a port, or inside a sentence, counts.
   await run({ msg: "beacon to 198.51.100.7:443." }, [done]);
   assert.deepEqual(shown.at(-1), ["lookup_ip", "find_host", "isolate_host"]);
   // A tool result can bring the value a held-back tool needs.
   shown.length = 0;
   const r = await run({ host: "web-1.corp.example" }, [{ call: { tool: "find_host", args: { name: "web-1.corp.example" } } }, done]);
-  assert.deepEqual(shown, [["find_host", "isolate_host"], ["lookup_ip", "find_host", "isolate_host"]], JSON.stringify(r.trace));
+  assert.deepEqual(shown, [["find_host"], ["lookup_ip", "find_host", "isolate_host"]], JSON.stringify(r.trace));
   // Holding a tool back is not a grant or a ban: an invented value is still refused by the argument check.
   const forced = await run({ title: "x" }, [{ call: { tool: "lookup_ip", args: { ip: "192.168.1.1" } } }, done]);
   assert.equal(forced.trace[0]!.detail, 'argument "ip" does not occur in the event or a tool result');
+});
+
+test("an action cannot be aimed at a value nobody gave the agent; the goal counts, and free text may be composed", async () => {
+  const tools: ToolSpec[] = [{ name: "send_mail", description: "d", kind: "act", args: { to: { type: "string", format: "email" }, text: { type: "string" } }, required: ["to", "text"] }];
+  const go = (goal: string, context: unknown, to: string) => {
+    let i = 0;
+    const replies = [{ call: { tool: "send_mail", args: { to, text: "A host here is encrypting files; please look now." } } }, { final: { verdict: "malicious", severity: "high", confidence: 0.9, summary: "s", citations: ["event"] } }];
+    return runAgent({ provider: { name: "m", async complete() { return { text: JSON.stringify(replies[Math.min(i++, 1)]), model: "m", provider: "m" }; } }, goal, context, tools, salt: "s", redact: false, exec: async () => ({}) });
+  };
+  const made = await go("Investigate.", { reporter: "r.patel@corp.example" }, "helpdesk@elsewhere.example");
+  assert.deepEqual([made.proposed_actions, made.trace[0]!.detail], [[], 'argument "to" does not occur in the event, a tool result or the goal: never make one up; if there is no such value, do not propose this action']);
+  for (const [goal, context, to] of [["Investigate and tell soc@corp.example.", { title: "x" }, "soc@corp.example"], ["Investigate.", { reporter: "R.Patel@corp.example" }, "r.patel@corp.example"]] as const) {
+    const r = await go(goal, context, to);
+    assert.deepEqual(r.proposed_actions.map((a) => a.args.to), [to], JSON.stringify(r.trace));
+  }
+  // The goal is no source for a lookup: a read argument still has to come from the data.
+  const read = await runAgent({ provider: { name: "m", async complete() { return { text: JSON.stringify({ call: { tool: "lookup_ip", args: { ip: "192.0.2.7" } } }), model: "m", provider: "m" }; } }, goal: "Look up 192.0.2.7.", context: { title: "x" }, tools: [{ name: "lookup_ip", description: "d", kind: "read", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] }], salt: "s", redact: false, exec: async () => ({}) });
+    assert.equal(read.trace[0]!.detail, 'argument "ip" does not occur in the event or a tool result');
 });

@@ -13,6 +13,7 @@ const TOOLS: ToolSpec[] = [
   { name: "isolate_host", description: "Isolate a host", kind: "act", indicator: "ipv4", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] },
 ];
 const says = (...replies: unknown[]): AIProvider => { let i = 0; return { name: "m", async complete() { return { text: JSON.stringify(replies[Math.min(i++, replies.length - 1)]), model: "m", provider: "m" }; } }; };
+TOOLS.push({ name: "disable_account", description: "Disable an account", kind: "act", args: { name: { type: "string" } }, required: ["name"] });
 const DONE = { final: { verdict: "malicious", severity: "high", confidence: 0.9, summary: "beacon", citations: ["event"] } };
 const isolate = (ip: string) => ({ call: { tool: "isolate_host", args: { ip } } });
 
@@ -36,16 +37,16 @@ test("a target that only a note mentions is called out; a target that is a field
   assert.ok(!proposalRationale(old, old.proposed_actions[0]!).text.includes("Where the values come from"));
 });
 
-test("an invented target is said to be nowhere; a lookup that only echoes what it was asked does not count as a source", async () => {
+test("a value from nowhere is said to be so (an argument with no format can still be one); a lookup that only echoes what it was asked does not count as a source", async () => {
   const o = { goal: "g", tools: TOOLS, salt: "s", context: { note: "see 198.51.100.4" }, exec: async () => ({ ip: "198.51.100.4", related: "192.0.2.88" }) };
-  const r = await runAgent({ ...o, provider: says({ call: { tool: "lookup_ip", args: { ip: "198.51.100.4" } } }, isolate("192.0.2.88"), isolate("198.51.100.4"), isolate("172.16.5.5"), DONE) });
+  const r = await runAgent({ ...o, provider: says({ call: { tool: "lookup_ip", args: { ip: "198.51.100.4" } } }, isolate("192.0.2.88"), isolate("198.51.100.4"), { call: { tool: "disable_account", args: { name: "svc-backup" } } }, DONE) });
   assert.deepEqual(r.proposal_sources, [
     [{ arg: "ip", whole: [], inside: [], lookups: ["obs-1"], quoted_by: [] }],
     [{ arg: "ip", whole: [], inside: ["note"], lookups: [], quoted_by: [] }],
-    [{ arg: "ip", whole: [], inside: [], lookups: [], quoted_by: [] }],
+    [{ arg: "name", whole: [], inside: [], lookups: [], quoted_by: [] }],
   ]);
   assert.deepEqual(proposalRationale(r, r.proposed_actions[0]!).caution.filter((c) => c.startsWith("ip ")), []);
-  assert.ok(proposalRationale(r, r.proposed_actions[2]!).caution.includes("ip is in neither the event nor a lookup's answer: find out where it came from"));
+  assert.ok(proposalRationale(r, r.proposed_actions[2]!).caution.includes("name is in neither the event nor a lookup's answer: find out where it came from"));
 });
 
 test("whole tokens only; lists, field names and plain text; composed messages are not identifiers", () => {
