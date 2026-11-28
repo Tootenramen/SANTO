@@ -676,7 +676,7 @@ export class Engine {
 
     for (let idx = run.cursor as number; idx < wf.steps.length; idx++) {
       const s = wf.steps[idx]!;
-      if (this.now() - slice > RUN_DEADLINE_MS) { this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, "run deadline exceeded")); return; }
+      if (this.now() - slice > RUN_DEADLINE_MS) { this.lastCheck(wf, runId, ctx); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, "run deadline exceeded")); return; }
       const t0 = this.now();
       const refs = new Set<string>();
       const base: Ctx = { scope: { event: ctx.event, steps: this.stepsView(runId, ctx), vars: ctx.vars }, refs, secretsOk: false };
@@ -743,14 +743,20 @@ export class Engine {
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
         if (s.continue_on_error) noteFailedTriage(s, wf, ctx);
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
-        if (!carriesOn(s)) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
+        // Before the run is marked failed, so a case opened here also gets the note that the run did not finish.
+        if (!carriesOn(s)) { noteFailedTriage(s, wf, ctx); this.lastCheck(wf, runId, ctx); this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
-    const triage = ctx.unseen ?? ctx.alarmed?.step;
-    if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined ? ctx.alarmed : undefined);
+    this.lastCheck(wf, runId, ctx);
     if (ctx.failures?.length) { this.setRun(runId, "failed", wf.steps.length, ctx, endedFailed(ctx.failures)); return; }
     this.setRun(runId, "succeeded", wf.steps.length, ctx);
+  }
+
+  /** Run as a real run ends, succeeded or failed: did a triage leave a recognised attack in front of nobody? */
+  private lastCheck(wf: Workflow, runId: string, ctx: RunCtx): void {
+    const triage = ctx.unseen ?? ctx.alarmed?.step;
+    if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined ? ctx.alarmed : undefined);
   }
 
   private lastChange(): { irreversible: number; compensations: number } {

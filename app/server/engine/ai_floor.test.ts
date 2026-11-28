@@ -116,7 +116,8 @@ test("an attack the rules read reaches a person however the author spelled the a
   // An alarm word behind a gate that asks for another word: the model alone would still decide that nobody looks.
   for (const verdict of ["malicious", "True_Positive", "needs-review"]) assert.equal((await run({ verdict }, ENCODED)).titles.length, 1, `${verdict}: nothing was shown and nothing was done`);
   assert.deepEqual((await run({ verdict: "close" }, ROUTINE)).titles, [], "a routine event stays closed");
-  assert.deepEqual((await run({ summary: "no verdict at all" }, ENCODED, "false")).titles, [], "a step that is not a triage adds nothing");
+  // This step declares the verdict key, so a reply without one fails the run: a failed triage, shown once for both runs.
+  assert.equal((await run({ summary: "no verdict at all" }, ENCODED, "false")).titles.length, 1, "a failed triage on an attack is shown");
 });
 
 test("after an alarm word, a run that did something is left to its author", async () => {
@@ -183,6 +184,27 @@ test("an agent that concludes quietly, or fails, cannot leave a recognised attac
       await app.engine.idle();
       assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", name);
       assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${name} ${JSON.stringify(body).slice(0, 40)}`);
+    }
+});
+
+test("a run that ends failed gets the same last check, and its case says the run did not finish", async () => {
+  const hard = { id: "boom", type: "log", message: "see {{ event.body.long }}" }; // past the template output limit: the sender sets its size
+  for (const [name, steps] of [
+    ["a later step fails", [{ id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", expect_keys: ["verdict"] }, hard]],
+    ["the triage itself fails", [{ id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", expect_keys: ["missing"] }, hard]],
+  ] as const)
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      const app = makeApp({ ai: says({ verdict: "benign" }) });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      const wf = JSON.parse(JSON.stringify({ id: "w", name: "w", trigger: { hook: hook.id }, steps }));
+      if (name === "the triage itself fails") wf.steps[0].expect_keys = ["verdict", "missing"];
+      assert.deepEqual(app.saveWorkflow(wf).errors, []);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...body, long: "x".repeat(1_000_001) })), authReason: "test", source: "test" });
+      await app.engine.idle();
+      const label = `${name} ${JSON.stringify(body).slice(0, 40)}`;
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "failed", label);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, label);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM case_timeline WHERE kind='run_failed'").get()!.n, cases, label);
     }
 });
 
