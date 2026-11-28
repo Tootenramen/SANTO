@@ -17,11 +17,12 @@ const NAMES_BAD = `${V} == 'suspicious' || ${V} == 'malicious'`;
 const FOUR = { type: "object", properties: { verdict: { type: "string", enum: ["benign", "suspicious", "malicious", "unknown"] } } };
 
 /** Ids of the corpus events for which an always-this-reply model leaves no case behind. */
-async function suppressed(reply: object, caseWhen: string, o: { schema?: object; extra?: object[] } = {}): Promise<string[]> {
+async function suppressed(reply: object, caseWhen: string, o: { schema?: object; before?: object[]; extra?: object[] } = {}): Promise<string[]> {
   const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } } });
   try {
     const hook = app.createHook({ name: "h", auth: "none" });
     const saved = app.saveWorkflow({ id: "mine", name: "mine", trigger: { hook: hook.id }, steps: [
+      ...(o.before ?? []),
       { id: "triage", type: "ai", instruction: "Triage this alert", input: "{{ event.body }}", expect_keys: ["verdict"], ...(o.schema ? { output_schema: o.schema } : {}) },
       { id: "open", type: "case", title: "{{ event.body.probe }}", severity: "medium", when: caseWhen },
       ...(o.extra ?? []),
@@ -57,6 +58,12 @@ test("qa trust: a branch that only logs 'unknown' does not let a benign past a s
 test("qa trust: an 'unknown' branch that also asks for high severity does not let a benign past the gate", async () => {
     assert.deepEqual(await suppressed(BENIGN, `${NAMES_BAD} || (${V} == 'unknown' && steps.triage.output.json.severity == 'high')`, { schema: FOUR }), []);
   });
+
+// A case placed BEFORE the model step has already been decided by the time the model answers: it shows nobody anything.
+test("qa trust: an 'unknown' case placed before the model step does not let a benign past the gate after it", async () => {
+  const early = { id: "early", type: "case", title: "never reached", severity: "low", when: `${V} == 'unknown'` };
+  assert.deepEqual(await suppressed(BENIGN, NAMES_BAD, { schema: FOUR, before: [early] }), []);
+});
 
 // Another word that dismisses the alert is re-read by the rules (the severity is raised) but the verdict is left as sent,
 // so a gate on the verdict opens nothing even for the attacks the rules recognise. Only a step with no verdict list can
