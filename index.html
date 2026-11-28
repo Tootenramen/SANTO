@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='68';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=68">
+<link rel="stylesheet" href="base.css?v=69">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -420,6 +420,21 @@
     50% { filter:brightness(1.2) drop-shadow(0 0 6px #30ff7a) drop-shadow(0 0 22px #22e8ff); }
     75% { filter:brightness(1.2) drop-shadow(0 0 6px #4d7cff) drop-shadow(0 0 22px #c44dff); }
   }
+  /* the refraction: light on the left, what it becomes on the right */
+  .refract { display:flex; flex-direction:column; align-items:center; gap:4vh; width:100%; max-width:1500px; margin:0 auto; }
+  @media (min-width:900px) {
+    .refract { display:grid; grid-template-columns:1.35fr 1fr; align-items:center; gap:3vw; padding:0 3vw; }
+    .refract .prism:not(#_):not(#__):not(#___):not(#____) { width:100%; max-width:none; margin:0; }
+    .refract .turns:not(#_):not(#__):not(#___):not(#____) { margin:0; display:flex; flex-direction:column; align-items:center; gap:5vh; }
+    .refract .turns .turn:not(#_):not(#__):not(#___):not(#____) { margin:0; }
+  }
+  /* it just shines: loud on purpose */
+  .shout { width:100%; text-align:center; }
+  .shout .nos { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 22px; margin:0; font-weight:900; font-size:clamp(1.35rem,calc(.5rem + 2.8vw),3.6rem); line-height:1.15; letter-spacing:-.02em; color:#fff; text-shadow:0 0 18px rgba(255,255,255,.65),0 4px 30px rgba(0,0,0,.9); }
+  .shout .nos span { white-space:nowrap; }
+  .shout .blaze { margin:.1em 0 .25em; font-weight:900; font-size:clamp(3rem,calc(.5rem + 9vw),10rem); line-height:1; letter-spacing:-.04em; color:#fff; text-shadow:0 0 30px rgba(255,255,255,.8); }
+  .shout .blaze span { display:block; font-size:.5em; letter-spacing:.02em; }
+  .shout .blaze em.rgb:not(#_):not(#__):not(#___):not(#____) { display:inline-block; font-style:normal; padding:0 .05em .06em; text-shadow:none; color:transparent; -webkit-text-fill-color:transparent; background-image:linear-gradient(90deg,#ff2d55,#ff9f0a,#fff23d,#30ff7a,#22e8ff,#4d7cff,#c44dff,#ff2d55); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; animation:rgbmove 2.4s linear infinite, rgbglow 3.6s linear infinite; }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -444,7 +459,8 @@
     <h2 class="gname">NATURAL.<br>UNCUT.<br><em>BEAUTIFUL.</em></h2>
     <p class="gline">Not software you assemble. A stone you hold to the light.</p>
   </div>
-  <svg class="prism gstop" viewBox="0 0 1000 300" role="img" aria-label="White light enters the jewel and leaves as color">
+  <div class="refract">
+  <svg class="prism gstop" viewBox="170 20 830 260" role="img" aria-label="White light enters the jewel and leaves as color">
     <rect x="0" y="147" width="440" height="6" fill="#fff"/>
     <g class="rays"><polygon points="520,150 1000,40 1000,68" fill="#ff3d6e" opacity=".9"/><polygon points="520,150 1000,72 1000,100" fill="#ff8a3d" opacity=".9"/><polygon points="520,150 1000,104 1000,132" fill="#ffe14a" opacity=".9"/><polygon points="520,150 1000,136 1000,164" fill="#38e08a" opacity=".9"/><polygon points="520,150 1000,168 1000,196" fill="#22d3ee" opacity=".9"/><polygon points="520,150 1000,200 1000,228" fill="#3b6bff" opacity=".9"/><polygon points="520,150 1000,232 1000,260" fill="#b14dff" opacity=".9"/></g>
     <polygon points="500,40 590,120 560,235 440,235 410,120" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="3"/>
@@ -455,7 +471,8 @@
     <p class="turn"><span>DATA</span><i>into</i><em>OUTPUT.</em></p>
     <p class="turn"><span>PROBLEMS</span><i>into</i><em>RESULTS.</em></p>
   </div>
-  <div class="gem gstop"><p class="gline gbig">No cutting. No polishing. No assembly.<br><b>It just shines.</b></p>
+  </div>
+  <div class="gem gstop"><div class="shout"><p class="nos"><span>NO CUTTING.</span> <span>NO POLISHING.</span> <span>NO ASSEMBLY.</span></p><p class="blaze"><span>IT JUST</span> <em class="rgb">SHINES.</em></p></div>
   <a class="cta" href="#access">GET EARLY ACCESS</a></div>
 </section>
 
@@ -496,15 +513,15 @@
     <button type="button" style="--c:#38e08a" aria-pressed="false"><b>POWER</b><i></i></button>
     <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
   </div>
-  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=68" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
-  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=68" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
-  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=68" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
-  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=68" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
-  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=68" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><img src="assets/santo-celia-star.gif?v=68" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><img src="assets/santo-ana-star.gif?v=68" width="960" height="600" alt="ANA explains what is waiting on you"></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><img src="assets/santo-power-star.gif?v=68" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><img src="assets/santo-otto-star.gif?v=68" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure></div>
+  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=69" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
+  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=69" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
+  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=69" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
+  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=69" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
+  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=69" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
+  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><img src="assets/santo-celia-star.gif?v=69" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure></div>
+  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><img src="assets/santo-ana-star.gif?v=69" width="960" height="600" alt="ANA explains what is waiting on you"></figure></div>
+  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><img src="assets/santo-power-star.gif?v=69" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure></div>
+  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><img src="assets/santo-otto-star.gif?v=69" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure></div>
   <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
   </div></section>
 
@@ -533,7 +550,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=68"></script>
+<script src="mock.js?v=69"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
