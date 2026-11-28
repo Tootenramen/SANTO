@@ -60,6 +60,8 @@
       },
       {
         "id": "suspend",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "steps.triage.output.json.severity == 'high'",
         "method": "POST",
@@ -67,6 +69,8 @@
       },
       {
         "id": "revoke",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "steps.triage.output.json.severity == 'high'",
         "method": "POST",
@@ -75,7 +79,7 @@
       {
         "id": "manager",
         "type": "http",
-        "when": "steps.triage.output.json.severity == 'high'",
+        "when": "steps.triage.output.json.severity == 'high' && steps.suspend.output.failed != true",
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {

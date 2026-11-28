@@ -1,8 +1,6 @@
-// OPEN GAP (BACKLOG, packs -> core). A person approves two independent response actions at once; the first one fails; the
-// second is never sent. Today a template cannot say "carry on, and still end the run as failed": `continue_on_error` ends
-// it succeeded, and a failed `parallel` step records no branch outcomes, so nobody can read which action did happen.
-// The second test of each pair is `todo` until the engine can express it. The first (the first action really was tried and
-// failed, and the run says so) must hold now, so a typo in a row cannot hide behind the todo.
+// A person approves several independent response actions at once. One failing must not silently drop the others: each is
+// failed in turn, every later one must still be sent, and the run must still END failed (engine `fail_at_end`). A notice
+// that reports an action must stay quiet when that action failed. Replies are our own stand-ins; no live API was called.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,30 +9,33 @@ import { makeApp } from "../tests/helpers.ts";
 import type { FetchResult } from "../server/security/ssrf.ts";
 
 const PACKS = join(import.meta.dirname, "..", "packs");
-type Fixture = { name: string; event: unknown; decisions?: string[]; expire?: boolean; mocks?: { url_contains: string; status?: number; body?: unknown }[] };
+type Fixture = { name: string; event: unknown; decisions?: string[]; answer?: unknown; expire?: boolean; mocks?: { url_contains: string; status?: number; body?: unknown }[] };
 type Template = { id: string; secrets: string[]; packs?: string[]; workflow: object; fixtures: Fixture[] };
 
-// [template, part of the first action's URL, part of the second action's URL]. The first approved fixture is replayed.
-const PAIRS: [string, string, string][] = [
-  ["ransomware-containment", "/devices-actions/", "/lifecycle/suspend"],
-  ["brute-force-login", "/firewall/access_rules/", "/lifecycle/reset_password"],
-  ["compromised-identity", "/lifecycle/suspend", "/sessions/revoke"],
-  ["mfa-fatigue", "/lifecycle/reset_factors", "/sessions/revoke"],
-  ["mailbox-forwarding-rule", "revokeSignInSessions", "/inbox-rules/"],
-  ["employee-offboarding", "/lifecycle/suspend", "/sessions/revoke"],
-  ["offboarding-manager-handover", "/lifecycle/suspend", "/sessions/revoke"],
+// [template, the approved actions in order as [step id, part of its URL], then notices as [step id of the action they report, part of the notice's URL]]
+const CHAINS: [string, [string, string][], [string, string][]][] = [
+  ["ransomware-containment", [["contain", "/devices-actions/"], ["suspend", "/lifecycle/suspend"]], []],
+  ["brute-force-login", [["block", "/firewall/access_rules/"], ["reset", "/lifecycle/reset_password"]], []],
+  ["compromised-identity", [["suspend", "/lifecycle/suspend"], ["revoke", "/sessions/revoke"]], [["suspend", "chat-webhook-url"]]],
+  ["mfa-fatigue", [["factors", "/lifecycle/reset_factors"], ["revoke", "/sessions/revoke"]], [["factors", "chat-webhook-url"]]],
+  ["mailbox-forwarding-rule", [["revoke", "revokeSignInSessions"], ["delete_rule", "/inbox-rules/"]], []],
+  ["employee-offboarding", [["suspend", "/lifecycle/suspend"], ["revoke", "/sessions/revoke"], ["files", "/datatransfer"], ["hardware", "tickets-url"]], []],
+  ["offboarding-manager-handover", [["suspend", "/lifecycle/suspend"], ["revoke", "/sessions/revoke"], ["files_default", "/datatransfer"]], []],
 ];
 
-async function firstFails(id: string, first: string) {
-  const t = JSON.parse(readFileSync(join(import.meta.dirname, `${id}.json`), "utf8")) as Template;
-  const fx = t.fixtures.find((f) => !("answer" in f) && f.decisions?.length && f.decisions.every((d) => d === "approved"))!;
+const load = (id: string) => JSON.parse(readFileSync(join(import.meta.dirname, `${id}.json`), "utf8")) as Template;
+
+/** Replays the template's first approved fixture (one that needs no typed answer) with the action matching `fail` returning 500. */
+async function run(id: string, fail: string | null) {
+  const t = load(id);
+  const fx = t.fixtures.find((f) => f.answer === undefined && f.decisions?.length && f.decisions.every((d) => d === "approved"))!;
   const sent: string[] = [];
   let clock = 1_800_000_000_000;
   const fetcher = async (url: string, o: { method?: string } = {}): Promise<FetchResult> => {
     if (/\/oauth2\/(v2\.0\/)?token$/.test(new URL(url).pathname)) return { status: 200, headers: {}, body: Buffer.from('{"access_token":"tok","token_type":"Bearer","expires_in":3600}'), truncated: false };
-    sent.push(`${o.method ?? "GET"} ${url}`);
+    sent.push(url);
     const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
-    const failing = url.includes(first) && (o.method ?? "GET") !== "GET";
+    const failing = fail !== null && url.includes(fail);
     return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
   };
   const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test", now: () => clock });
@@ -42,27 +43,40 @@ async function firstFails(id: string, first: string) {
   for (const n of secrets) app.secrets.set(n, n.endsWith("_URL") ? `https://${n.toLowerCase().replace(/_/g, "-")}.example.test` : `fake-${n.toLowerCase()}-0123456789`);
   const hook = app.createHook({ name: t.id, auth: "none" });
   assert.equal(app.saveWorkflow(JSON.parse(JSON.stringify(t.workflow).replace('"$HOOK"', JSON.stringify(hook.id)))).ok, true);
-  const run = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(fx.event)), authReason: "t", source: "t" }).runs[0]!;
+  const runId = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(fx.event)), authReason: "t", source: "t" }).runs[0]!;
   await app.engine.idle();
   if (fx.expire) { clock += 7 * 86_400_000; app.tick(); await app.engine.idle(); }
   for (;;) {
-    const a = app.db.prepare("SELECT id FROM approvals WHERE run_id=? AND status='pending'").get(run) as { id: string } | undefined;
+    const a = app.db.prepare("SELECT id FROM approvals WHERE run_id=? AND status='pending'").get(runId) as { id: string } | undefined;
     if (!a) break;
     app.engine.decide(a.id, "approved", "an");
     await app.engine.idle();
   }
-  const status = (app.db.prepare("SELECT status FROM runs WHERE id=?").get(run) as { status: string }).status;
-  return { sent, status };
+  const r = app.db.prepare("SELECT status, error FROM runs WHERE id=?").get(runId) as { status: string; error: string | null };
+  const steps = Object.fromEntries((app.db.prepare("SELECT step_id, status FROM run_steps WHERE run_id=? ORDER BY idx").all(runId) as { step_id: string; status: string }[]).map((s) => [s.step_id, s.status]));
+  return { sent, status: r.status, error: r.error ?? "", steps };
 }
 
-for (const [id, first, second] of PAIRS) {
-  test(`${id}: when the first approved action fails, the run says it failed`, async () => {
-    const r = await firstFails(id, first);
-    assert.ok(r.sent.some((x) => x.includes(first)), `the first action was tried: ${r.sent.join(" | ")}`);
-    assert.equal(r.status, "failed");
+for (const [id, actions, notices] of CHAINS) {
+  test(`${id}: control, nothing fails: every approved action and notice is sent`, async () => {
+    const r = await run(id, null);
+    assert.equal(r.status, "succeeded", r.error);
+    for (const [, url] of [...actions, ...notices]) assert.ok(r.sent.some((x) => x.includes(url)), `${url} sent: ${r.sent.join(" | ")}`);
   });
-  test(`${id}: when the first approved action fails, the second is still sent`, { todo: "OPEN GAP: needs an engine option to carry on and still end failed (BACKLOG, packs -> core)" }, async () => {
-    const r = await firstFails(id, first);
-    assert.ok(r.sent.some((x) => x.includes(second)), `second action not sent: ${r.sent.join(" | ")}`);
-  });
+  for (const [i, [step, url]] of actions.entries()) {
+    test(`${id}: ${step} fails: the later approved actions are still sent and the run ends failed`, async () => {
+      const r = await run(id, url);
+      assert.equal(r.status, "failed", "a failed approved action must never leave the run succeeded");
+      assert.match(r.error, new RegExp(`(^|\\b)${step}: `), "the error names the step that failed");
+      assert.equal(r.steps[step], "failed");
+      for (const [later, laterUrl] of actions.slice(i + 1)) {
+        assert.equal(r.steps[later], "succeeded", `${later} after a failed ${step}: ${r.error}`);
+        assert.ok(r.sent.some((x) => x.includes(laterUrl)), `${later} sent`);
+      }
+      if (r.steps.unaccepted !== undefined) assert.equal(r.steps.unaccepted, "skipped", "a failed call has no reply to judge");
+      for (const [reports, noticeUrl] of notices) {
+        assert.equal(r.sent.some((x) => x.includes(noticeUrl)), reports !== step, `notice about ${reports} after ${step} failed`);
+      }
+    });
+  }
 }

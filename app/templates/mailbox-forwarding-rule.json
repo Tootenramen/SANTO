@@ -21,7 +21,7 @@
     "steps": [
       { "id": "kase", "type": "case", "when": "event.body.external", "title": "{{ event.body.user }} created rule '{{ event.body.rule_name }}' forwarding to {{ event.body.forward_to }}", "severity": "high", "tags": ["bec", "mailbox"] },
       { "id": "approve", "type": "approval", "when": "event.body.external", "message": "Revoke all sessions of {{ event.body.user }} and delete inbox rule '{{ event.body.rule_name }}' (forwards to {{ event.body.forward_to }})?" },
-      { "id": "revoke", "type": "action", "action": "entra_id.revoke_sessions", "when": "event.body.external", "input": { "user": "{{ event.body.user }}" } },
+      { "id": "revoke", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "entra_id.revoke_sessions", "when": "event.body.external", "input": { "user": "{{ event.body.user }}" } },
       { "id": "delete_rule", "type": "http", "when": "event.body.external", "method": "DELETE", "url": "{{ secrets.MAIL_ADMIN_URL }}/users/{{ urlencode(event.body.user) }}/inbox-rules/{{ urlencode(event.body.rule_id) }}" },
       { "id": "note", "type": "log", "when": "!event.body.external", "message": "Internal forwarding rule '{{ event.body.rule_name }}' by {{ event.body.user }}." }
     ]

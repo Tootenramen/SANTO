@@ -80,18 +80,24 @@
       },
       {
         "id": "suspend",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/suspend"
       },
       {
         "id": "revoke",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
       },
       {
         "id": "files_named",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "steps.answer.output.answered == true",
         "method": "POST",
