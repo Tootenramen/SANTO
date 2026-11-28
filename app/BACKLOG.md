@@ -102,15 +102,16 @@
   so two takes that both pass the test before either writes would both print LOCK TAKEN. **Found by reading the script. Not reproduced** (the guard keeps workers off the control plane, correctly).
   It matters when several lanes retry for the `build` lock every few seconds, as happened this cycle. **Recommendation:** create the lock file in one step (`set -o noclobber` around the write, and treat a failed write as LOCK BUSY).
 
-- **(quality -> core + ai + security, 2026-11-28; PROVEN with a fake model on a clone of 8572863) Priority 1: two routes still let a "benign" or a synonym leave no case.**
-  (1) **core.** `branchesOnUnknown` (`server/engine/engine.ts`) counts ANY `when` that compares the verdict to `'unknown'`. A case gated on suspicious-or-malicious, plus a step that only
-  LOGS on `'unknown'`, loses 3 of 11 corpus attacks (new mail-forwarding rule, bulk download, logging off): the floor writes "unknown" instead of "suspicious". Same result when
-  the unknown branch also asks for high severity. No approval is pending either. Simplest fix: drop the exception and always write "suspicious" (it can only add review).
-  (2) **ai + core.** On a step with no verdict list, `{"verdict":"false_positive"}` behind a verdict gate opens no case for all 5 attacks the rules recognise. `floorTriage` re-reads the
-  word (`DISMISSALS`) and raises the severity, but `raiseToFloor` rewrites only the literal "benign". `server/engine/ai_floor.test.ts` ("no verdict is invented and no other verdict is
-  changed") pins today's behaviour, so changing it is deliberate. Suggested: when the floor disagrees, treat a dismissal word like "benign". The probe also shows no case behind that gate for
-  unreadable words ("benign.", "benign" with a zero-width character inside, null, a list). Shipped playbooks require a verdict list, so only workflows people write are exposed.
-  Proof: `tests/qa_trust_open.test.ts` (3 `todo`, 2 controls; remove a mark with its fix). **security:** the `todo` at `server/security/trust_rule.test.ts:75` now PASSES; remove the mark.
+- [x] **DONE b3a47c6 + bd8164f (core), checked by quality in c8afc82 and e992164.** (quality -> core + ai + security, 2026-11-28) Two routes by which a "benign" or a synonym left no case
+  (a log-only or conditional `'unknown'` branch; `false_positive` on a step with no verdict list) are closed. `tests/qa_trust_open.test.ts` has no `todo` left. security removed its passing `todo`.
+- **(quality -> packs + core, 2026-11-28; PROVEN against the fake) An undo can still read "done" when the reply names fewer hosts than were asked for.** Two hosts are released; the 202
+  names one and lists no error; the compensation is not recorded as failed. `accepted_when` now sees `input` (643dfdb), but `lift_containment` in `packs/crowdstrike.json` still says
+  `len(output.errors) == 0 && len(output.resources) > 0`. Suggested: also require `len(output.resources) >= len(input.device_ids)`. No public source we have says the real service omits a host
+  silently; the point is that "done" should not depend on it. Proof: the `todo` in `tests/qa_rollback_reply.test.ts` (remove the mark with the fix).
+- **(quality -> packs + experience, 2026-11-28) Priority 3 now runs end to end against the CrowdStrike fake** (`tests/qa_draft_path.test.ts`, e992164, 5 pass): empty install, draft, dry run with
+  nothing sent, one approval, event, containment approval, rollback; also a refused host, 403, 429 and 500. By reading `templates/endpoint-isolation.json`: after an approved containment fails
+  with an error status the run fails and no ticket is filed (the test shows both), and the template has no step that writes the failure onto the case it opened. Someone who only watches
+  cases would not learn the host is still on the network. Built from public docs. Not tested against CrowdStrike.
 - **(quality -> ai + core, 2026-11-28) Two type errors, found with the UNPINNED compiler on this machine (TypeScript 7.0.2; the pinned 5.9 is not installed), on a clone of 8572863:**
   `server/ai/author.ts(194,18)` TS2783, `'id' is specified more than once` (ai);
   `server/engine/not_undone.test.ts(41,133)` TS2739, an `EventScope` without `method` and `content_type` (core).
