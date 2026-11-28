@@ -196,6 +196,9 @@ function openOverlay(node, { drawer = false, label = "Dialog", onClose } = {}) {
   });
   document.body.append(scrim);
   overlayStack.push(entry);
+  // Focus moves in at once: until the timer below picks a control, keys would still go to what is underneath, and an
+  // Escape there closes the dialog under this one.
+  node.tabIndex = -1; node.focus({ preventScroll: true });
   setTimeout(() => { const f = node.querySelector("[autofocus]") || node.querySelector(".modal-b input, .modal-b select, .modal-b textarea, .modal-b button, input, button"); if (f) f.focus(); }, 30);
   return close;
 }

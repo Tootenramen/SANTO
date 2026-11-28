@@ -426,6 +426,13 @@ try {
   const packs = await (await fetch(base + "/api/packs", { headers: auth })).json();
   const plain = (Array.isArray(packs) ? packs : packs.packs || []).flatMap((k) => Object.entries(k.actions).map(([n, a]) => ({ k, n, a })))
     .find((x) => !x.a.requires_approval && Object.keys((x.a.input_schema || {}).properties || {}).length && ((x.a.input_schema || {}).required || []).every((r) => { const q = x.a.input_schema.properties[r]; return q.type === "string" && !q.enum; }) && ((x.a.input_schema || {}).required || []).length);
+  // an approval gets no "continue if this step fails" switch: the server never lets a run past one
+  await page.goto(base + "/#/workflows/new"); await page.reload();
+  await page.waitForFunction(() => { const n = document.querySelector("#wf-name"); return n && n.value === ""; });
+  await page.locator("#add-step").click(); await page.getByRole("button", { name: /^Ask a human/ }).click();
+  await page.getByText("Conditions and error handling").click();
+  const onApproval = await page.getByTestId("approval-on-error").innerText({ timeout: 4000 }).catch(() => "");
+  check("builder: an approval is not offered \"continue if this step fails\"", /the run stops/.test(onApproval) && (await page.getByRole("switch", { name: "Continue on error" }).count()) === 0, onApproval);
   await page.goto(base + "/#/workflows/new"); await page.reload();
   await page.waitForFunction(() => { const n = document.querySelector("#wf-name"); return n && n.value === ""; });
   await page.locator("#wf-name").fill("Every other step");
@@ -443,6 +450,9 @@ try {
   await page.getByRole("button", { name: "Add condition" }).click();
   await page.getByRole("combobox", { name: "Comparison" }).selectOption("exists");
   await page.getByRole("switch", { name: "Continue on error" }).click();
+  await page.getByRole("switch", { name: "Still mark the run failed" }).click();
+  await page.getByTestId("fail-at-end").scrollIntoViewIfNeeded();
+  await page.locator(".inspector").screenshot({ path: join(OUT, "builder-fail-at-end-1280-light.png") });
   await addStep(/^Open a case/);
   await page.locator("#st-title").fill("Look at {{ vars.who }}");
   await page.locator("#st-sev").selectOption("high");
@@ -473,6 +483,7 @@ try {
   const want = plain ? "ai>set>log>case>http>action" : "ai>set>log>case>http";
   const got = all ? all.workflow.steps.map((x) => x.type).join(">") : "";
   check("builder: every other step type saves from the console", got === want, got || "not saved: " + stepIssues + " " + (await page.locator(".errlist li").allTextContents()).join(" | "));
+  check("builder: \"still mark the run failed\" is saved with \"continue\"", by("log").fail_at_end === true && by("log").continue_on_error === true, JSON.stringify(by("log")).slice(0, 200));
   check("builder: what was typed is what was saved", by("ai").expect_keys?.join() === "summary" && by("set").vars?.who === "{{ event.body.user }}" && /^exists\(/.test(by("log").when || "") && by("log").continue_on_error === true
     && by("case").severity === "high" && by("case").tags?.join() === "e2e,builder" && by("http").method === "PUT" && by("http").headers?.["x-source"] === "console" && by("http").body?.user === "{{ vars.who }}"
     && (!plain || (by("action").action === plain.k.id + "." + plain.n && plain.a.input_schema.required.every((r) => by("action").input?.[r] === "sample"))), JSON.stringify(all?.workflow.steps).slice(0, 600));
@@ -626,6 +637,23 @@ try {
     await card.locator("[data-testid=preview-requests] summary").click();
     const reqs = await card.locator("[data-testid=preview-requests]").innerText();
     check("approval lists exactly the request approving covers", /e2e_lab\.isolate_host|lab\.example\.com\/isolate/.test(reqs) && /203\.0\.113\.77/.test(reqs), reqs.replace(/\s+/g, " ").slice(0, 140));
+    // an address that is only mentioned inside text: what to check is outside the scrolling box, read before the buttons
+    {
+      await call("POST", `/api/hooks/${agHook.id}/test`, { body: { alert: "ransomware beacon to command-and-control from 203.0.113.99" } });
+      let planted;
+      for (let i = 0; i < 40 && !planted; i++) { await page.waitForTimeout(150); planted = (await call("GET", "/api/approvals")).body.find((a) => a.message === "Isolate the host?" && a.status === "pending" && a.id !== agAp.id); }
+      let warned = "", boxed = "", bad = ["not looked at"];
+      if (planted) {
+        await page.reload();
+        const c = page.locator(`[data-approval="${planted.id}"]`);
+        warned = await c.locator("[data-testid=rationale-cautions]").innerText({ timeout: 8000 }).catch(() => "");
+        boxed = await c.locator("[data-testid=rationale] pre").innerText().catch(() => "");
+        await c.screenshot({ path: join(OUT, "approval-planted-1280-light.png") }).catch(() => {});
+        bad = await axeIds(page);
+        await call("POST", "/api/approvals/" + planted.id, { decision: "rejected", note: "e2e: nothing is sent" });
+      }
+      check("approval warns of a target only mentioned inside text, outside the explanation's scrolling box", /Check before approving/.test(warned) && /only mentioned inside text/.test(warned) && !/Check before approving:/.test(boxed) && /Where the values come from/.test(boxed) && bad.length === 0, bad.join(" | ") + " " + warned.replace(/\s+/g, " ").slice(0, 220));
+    }
     await page.goto(base + "/#/runs/" + agentRunId);
     await page.locator("[data-testid=investigation]").waitFor({ timeout: 8000 });
     await page.locator("[data-testid=scope] li").first().waitFor({ timeout: 8000 }).catch(() => {});
@@ -775,7 +803,11 @@ try {
     const again = await (await fetch(base + "/api/cases", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ event_id: sent.event_id }) })).json();
     {
       await openDrawer();
-      await page.locator("[data-testid=explain-event]").click();
+      await page.locator("[data-testid=explain-event]").click({ timeout: 8000 }).catch(async (x) => {
+        log("no explain button. url", page.url(), "drawers", await page.locator(".drawer").count(), "answers", await page.locator("[data-testid=answer]").count(), "drawer:", (await page.locator(".drawer").last().innerText({ timeout: 1000 }).catch(() => "none")).slice(0, 600).replace(/\s+/g, " "));
+        await page.screenshot({ path: join(OUT, "no-explain.png") });
+        throw x;
+      });
       const walk = page.getByTestId("ana-walk");
       await walk.waitFor({ timeout: 8000 }).catch(() => {});
       const w = await walk.innerText().catch(() => "");
@@ -785,7 +817,8 @@ try {
         await page.keyboard.press("Escape");
         await page.setViewportSize({ width: wd, height: hgt });
         await page.evaluate((x) => { localStorage.setItem("hf.theme", x); document.documentElement.dataset.theme = x; }, theme);
-        await page.locator("[data-testid=explain-event]").click();
+        const state = () => page.evaluate(() => [...document.querySelectorAll(".scrim")].map((x) => x.querySelector("[role=dialog]")?.getAttribute("aria-label")).join() + " focus " + (document.activeElement?.getAttribute("aria-label") || document.activeElement?.tagName));
+        await page.locator("[data-testid=explain-event]").click({ timeout: 8000 }).catch(async (x) => { log("no explain button", wd, theme, "open:", await state(), "url", page.url()); await page.screenshot({ path: join(OUT, "no-explain.png") }); throw x; });
         await walk.waitFor({ timeout: 8000 }).catch(() => {});
         await page.waitForTimeout(800);
         await page.screenshot({ path: join(OUT, `ana-event-${wd}-${theme}.png`) });
@@ -795,6 +828,14 @@ try {
       }
       await page.setViewportSize({ width: 1280, height: 860 });
       await page.keyboard.press("Escape");
+      // a second dialog takes focus at once: an Escape sent as it opens closes it, never the one underneath
+      await page.locator("[data-testid=explain-event]").focus();
+      const left = await page.evaluate(() => {
+        document.activeElement.click();
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return [...document.querySelectorAll(".scrim [role=dialog]")].map((x) => x.getAttribute("aria-label")).join();
+      });
+      check("Escape pressed as a second dialog opens closes that one, not the one under it", left === "Event", "open afterwards: " + left);
       await page.keyboard.press("Escape");
       const mine = (await cases())[0];
       await page.goto(base + "/#/cases/" + mine.id); await page.reload();

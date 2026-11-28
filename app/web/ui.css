@@ -158,6 +158,7 @@ a { color: var(--accent); }
 .explain .cites .b { font-size: 11px; text-transform: none; letter-spacing: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 h1[tabindex="-1"]:focus { outline: none; }
+[role="dialog"][tabindex="-1"]:focus { outline: none; } /* the container holds focus only until a control takes it */
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; margin: 0; }
 svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 

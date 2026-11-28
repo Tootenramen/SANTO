@@ -5,6 +5,16 @@
 // The server writes these texts markdown-inert (backslash escapes) for pasting. On screen they are plain text nodes.
 const unescapeMd = (s) => String(s || "").replace(/\\([\\`*_[\]<>|#!])/g, "$1");
 
+// The server's explanation ends with what to check, and a long one scrolls inside its box: those lines are lifted out so
+// they are read before the buttons. Every value in the text is one line, so event or model text cannot make this heading.
+function splitCautions(text) {
+  const lines = String(text || "").split("\n"), at = lines.indexOf("Check before approving:");
+  if (at < 0) return { body: lines.join("\n"), cautions: [] };
+  let end = at + 1;
+  while (end < lines.length && lines[end].startsWith("- ")) end++;
+  return { body: lines.slice(0, at).concat(lines.slice(end)).join("\n"), cautions: lines.slice(at + 1, end).map((l) => l.slice(2)) };
+}
+
 // What the approver is really approving: the previewed requests (secrets already masked by the server) and, for agent
 // proposals, the reason and evidence behind them. A preview that cannot be read just shows nothing extra.
 function approvalWhy(a) {
@@ -13,10 +23,12 @@ function approvalWhy(a) {
   const items = Array.isArray(p.items) ? p.items : [], why = Array.isArray(p.rationale) ? p.rationale : [];
   if (!items.length && !why.length) return null;
   return h("div", { class: "stack", style: "gap:8px" },
-    why.map((r) => h("section", { class: "untrusted", "data-testid": "rationale" },
+    why.map((r) => { const said = splitCautions(r.text); return h("section", { class: "untrusted", "data-testid": "rationale" },
       h("div", { class: "ub" }, icon("ai"), `Why the AI proposes ${r.tool} · untrusted`),
       r.as_proposed ? null : h("div", { class: "warnline", style: "border-radius:0" }, icon("alert"), "No request below matches this proposal exactly. Approving covers the requests listed, not this proposal."),
-      h("pre", { class: "code", style: "max-height:260px;white-space:pre-wrap;overflow-wrap:anywhere" }, unescapeMd(r.text)))),
+      said.cautions.length ? h("div", { class: "warnline", style: "border-radius:0", "data-testid": "rationale-cautions" }, icon("alert"), h("div", { style: "flex:1;min-width:0;overflow-wrap:anywhere" },
+        h("b", null, "Check before approving"), h("ul", { style: "margin:4px 0 0;padding-left:18px" }, said.cautions.map((c) => h("li", null, unescapeMd(c)))))) : null,
+      h("pre", { class: "code", style: "max-height:260px;white-space:pre-wrap;overflow-wrap:anywhere", tabindex: "0", "aria-label": `The AI's explanation for ${r.tool}` }, unescapeMd(said.body))); }),
     items.length ? h("details", { class: "io", "data-testid": "preview-requests" }, h("summary", null, `Exactly what approving covers (${plural(items.length, "request")})`),
       h("ul", { style: "margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px" }, items.map((i) => h("li", null,
         h("b", { class: "mono", style: "font-size:12.5px;overflow-wrap:anywhere" }, i.action || `${i.method || ""} ${i.url || i.type || ""}`.trim()),

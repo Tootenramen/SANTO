@@ -202,6 +202,9 @@ function openOverlay(node, { drawer = false, label = "Dialog", onClose } = {}) {
   });
   document.body.append(scrim);
   overlayStack.push(entry);
+  // Focus moves in at once: until the timer below picks a control, keys would still go to what is underneath, and an
+  // Escape there closes the dialog under this one.
+  node.tabIndex = -1; node.focus({ preventScroll: true });
   setTimeout(() => { const f = node.querySelector("[autofocus]") || node.querySelector(".modal-b input, .modal-b select, .modal-b textarea, .modal-b button, input, button"); if (f) f.focus(); }, 30);
   return close;
 }
@@ -1886,6 +1889,7 @@ function lint(wf) {
     if (s.type === "http" && !(s.url || "").trim()) e.push("Enter the URL to call.");
     if (s.type === "ai" && !(s.instruction || "").trim()) e.push("Tell the AI what to do.");
     if (s.type === "approval" && !(s.message || "").trim()) e.push("Write the question the approver sees.");
+    if (s.type === "approval" && s.continue_on_error) e.push("An approval cannot be set to continue if it fails. Remove that setting under \"Conditions and error handling\".");
     if (s.type === "ask" && !(s.title || "").trim()) e.push("Give the form a title the person sees.");
     if (s.type === "ask" && !s.form) e.push("Add at least one field for the person to fill in.");
     // the server accepts an empty list, and then no answer can ever be valid: catch it here
@@ -1978,6 +1982,29 @@ function egressEditor(wf, changed) {
     templated.length ? h("span", { class: "hint" }, `Step ${templated.join(", ")} builds its host from a field, so it cannot be suggested here.`) : null);
 }
 
+// What a failed step does to the run. An approval gets no switch: the server never lets a run past one that nobody gave.
+// "Still mark the run failed" is the server's fail_at_end, which it accepts only together with continue_on_error.
+function errorHandling(s, changed, redraw) {
+  if (s.type === "approval") {
+    return h("div", { class: "stack", style: "gap:8px", "data-testid": "approval-on-error" },
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "If this approval fails, the run stops. A run never gets past an approval that nobody gave."),
+      s.continue_on_error ? h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1" }, "This step is saved with \"continue if it fails\", which an approval cannot have. The workflow cannot be saved until that is removed.")) : null,
+      s.continue_on_error ? h("button", { class: "btn sm", type: "button", id: "st-drop-continue", style: "align-self:flex-start", onclick: () => { delete s.continue_on_error; delete s.fail_at_end; redraw(); } }, "Remove that setting") : null);
+  }
+  const line = (label, control) => h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, label), control);
+  const mark = enableSwitch(s.fail_at_end === true, "Still mark the run failed", async (v) => { if (v) s.fail_at_end = true; else delete s.fail_at_end; changed(); });
+  // a plain div takes `hidden`; the layout class inside it would override it
+  const more = h("div", { "data-testid": "fail-at-end", hidden: !s.continue_on_error }, h("div", { class: "stack", style: "gap:6px" },
+    line("…and still mark the run failed", mark),
+    h("span", { class: "hint" }, "The later steps run, then the run ends as failed, and a case it opened or joined says so. A later step that reports success should run only when this one succeeded: give it the condition steps." + s.id + ".status is succeeded.")));
+  return h("div", { class: "stack", style: "gap:8px" },
+    line("Continue the run if this step fails", enableSwitch(!!s.continue_on_error, "Continue on error", async (v) => {
+      if (v) s.continue_on_error = true; else { delete s.continue_on_error; delete s.fail_at_end; mark.setAttribute("aria-checked", "false"); }
+      more.hidden = !v; changed();
+    })),
+    more);
+}
+
 async function builder(arg) {
   let wf;
   if (arg === "new") wf = S.draft ? JSON.parse(JSON.stringify(S.draft)) : { id: "", name: "", trigger: { hook: sourceHooks()[0] ? sourceHooks()[0].id : "*" }, steps: [] };
@@ -2006,7 +2033,8 @@ async function builder(arg) {
     const list = shapeFields(hookObj()).map((f) => ({ path: f.path, ty: f.types.join("|"), grp: "Event" }));
     if (!list.length) list.push({ path: "event.body", ty: "object", grp: "Event" });
     list.push({ path: "event.id", ty: "string", grp: "Event" }, { path: "event.received_at", ty: "number", grp: "Event" });
-    wf.steps.slice(0, Math.max(0, i)).forEach((s) => list.push(...stepFields(s)));
+    // a step the run can go past may have failed: later conditions can ask whether it did
+    wf.steps.slice(0, Math.max(0, i)).forEach((s) => { list.push(...stepFields(s)); if (s.continue_on_error) list.push({ path: `steps.${s.id}.status`, ty: "succeeded, failed or skipped", grp: s.id }); });
     return list;
   }
   function picker(target, i, allowSecrets) {
@@ -2292,7 +2320,7 @@ async function builder(arg) {
       card.append(h("details", { class: "io" }, h("summary", null, "Conditions and error handling"),
         h("div", { class: "stack", style: "margin-top:10px" },
           condEditor(() => s.when, (v) => { if (v) s.when = v; else delete s.when; }, i, "st"),
-          h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, "Continue the run if this step fails"), enableSwitch(!!s.continue_on_error, "Continue on error", async (v) => { if (v) s.continue_on_error = true; else delete s.continue_on_error; refresh(); })),
+          errorHandling(s, () => refresh(), () => refresh(true)),
           h("div", { class: "field" }, h("label", { for: "st-id" }, "Step id"), sid, h("span", { class: "hint" }, "Later steps refer to this step's output as steps." + s.id + ".output")))));
     }
     card.append(h("details", { class: "io" }, h("summary", null, "View as JSON (read-only)"), h("pre", { class: "code", id: "wf-json" }, JSON.stringify(wf, null, 2))));
@@ -4145,6 +4173,16 @@ ROUTES.celia = {
 // The server writes these texts markdown-inert (backslash escapes) for pasting. On screen they are plain text nodes.
 const unescapeMd = (s) => String(s || "").replace(/\\([\\`*_[\]<>|#!])/g, "$1");
 
+// The server's explanation ends with what to check, and a long one scrolls inside its box: those lines are lifted out so
+// they are read before the buttons. Every value in the text is one line, so event or model text cannot make this heading.
+function splitCautions(text) {
+  const lines = String(text || "").split("\n"), at = lines.indexOf("Check before approving:");
+  if (at < 0) return { body: lines.join("\n"), cautions: [] };
+  let end = at + 1;
+  while (end < lines.length && lines[end].startsWith("- ")) end++;
+  return { body: lines.slice(0, at).concat(lines.slice(end)).join("\n"), cautions: lines.slice(at + 1, end).map((l) => l.slice(2)) };
+}
+
 // What the approver is really approving: the previewed requests (secrets already masked by the server) and, for agent
 // proposals, the reason and evidence behind them. A preview that cannot be read just shows nothing extra.
 function approvalWhy(a) {
@@ -4153,10 +4191,12 @@ function approvalWhy(a) {
   const items = Array.isArray(p.items) ? p.items : [], why = Array.isArray(p.rationale) ? p.rationale : [];
   if (!items.length && !why.length) return null;
   return h("div", { class: "stack", style: "gap:8px" },
-    why.map((r) => h("section", { class: "untrusted", "data-testid": "rationale" },
+    why.map((r) => { const said = splitCautions(r.text); return h("section", { class: "untrusted", "data-testid": "rationale" },
       h("div", { class: "ub" }, icon("ai"), `Why the AI proposes ${r.tool} · untrusted`),
       r.as_proposed ? null : h("div", { class: "warnline", style: "border-radius:0" }, icon("alert"), "No request below matches this proposal exactly. Approving covers the requests listed, not this proposal."),
-      h("pre", { class: "code", style: "max-height:260px;white-space:pre-wrap;overflow-wrap:anywhere" }, unescapeMd(r.text)))),
+      said.cautions.length ? h("div", { class: "warnline", style: "border-radius:0", "data-testid": "rationale-cautions" }, icon("alert"), h("div", { style: "flex:1;min-width:0;overflow-wrap:anywhere" },
+        h("b", null, "Check before approving"), h("ul", { style: "margin:4px 0 0;padding-left:18px" }, said.cautions.map((c) => h("li", null, unescapeMd(c)))))) : null,
+      h("pre", { class: "code", style: "max-height:260px;white-space:pre-wrap;overflow-wrap:anywhere", tabindex: "0", "aria-label": `The AI's explanation for ${r.tool}` }, unescapeMd(said.body))); }),
     items.length ? h("details", { class: "io", "data-testid": "preview-requests" }, h("summary", null, `Exactly what approving covers (${plural(items.length, "request")})`),
       h("ul", { style: "margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px" }, items.map((i) => h("li", null,
         h("b", { class: "mono", style: "font-size:12.5px;overflow-wrap:anywhere" }, i.action || `${i.method || ""} ${i.url || i.type || ""}`.trim()),
