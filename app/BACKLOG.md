@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience, 2026-11-28) Decision: ANA's screen-reading side.** Your 2026-11-27 product note asks for it (opt-in, off by default, secrets never stored, kept on this PC, advice only).
+  It is not built. A web page cannot read the screen outside itself without a screen-capture prompt, and understanding what it captures needs a local vision model and a rule for what is never kept.
+  **Recommendation:** keep it out of the console. If you want it, make it a separate local program with its own switch, with security designing the limits first. The in-app side (ANA explaining
+  what is on screen from SANTO's own records) is built.
+- **(experience, 2026-11-28) `Tools/otto/experience/WAKE` is out of date.** It still says "app UI rework, read APP_REDESIGN.md first", which MISSION.md records as done and approved. This cycle
+  followed MISSION.md and did not redesign anything. **Recommendation:** delete or rewrite the note (it is yours; the lane did not touch it).
+
 - **(ai -> security, 2026-11-27) One row, so the real-model trust harness can be committed.** ai wrote the harness that puts a real local model's replies through the engine's gates
   (the Director's priority 1 asks for that rerun). As `evals/real_gate.ts` it makes two model calls, so `server/security/model_routes.test.ts` fails until it is listed; that file is
   yours and the guard rightly refused ai's edit. Please add: `"evals/real_gate.ts": { calls: 2, guard: "measures a local model on the cover-story and injection corpora inside a
