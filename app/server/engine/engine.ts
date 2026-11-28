@@ -389,6 +389,9 @@ function asksVerdict(s: Step): boolean {
 /** The error of a run that went on past a `fail_at_end` step. */
 const endedFailed = (failures: string[]): string => `${failures.join("; ")} (fail_at_end: the steps after it still ran)`;
 
+/** A later failure that stops the run must not drop the earlier ones it went past. */
+const afterEarlier = (failures: string[] | undefined, error: string): string => failures?.length ? `${failures.join("; ")}; then ${error}` : error;
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -647,7 +650,7 @@ export class Engine {
 
     for (let idx = run.cursor as number; idx < wf.steps.length; idx++) {
       const s = wf.steps[idx]!;
-      if (this.now() - slice > RUN_DEADLINE_MS) { this.setRun(runId, "failed", idx, ctx, "run deadline exceeded"); return; }
+      if (this.now() - slice > RUN_DEADLINE_MS) { this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, "run deadline exceeded")); return; }
       const t0 = this.now();
       const refs = new Set<string>();
       const base: Ctx = { scope: { event: ctx.event, steps: this.stepsView(runId, ctx), vars: ctx.vars }, refs, secretsOk: false };
@@ -714,7 +717,7 @@ export class Engine {
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
         if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
-        if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, `${s.id}: ${msg}`); }); return; }
+        if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
@@ -835,7 +838,7 @@ export class Engine {
         ctx.steps[s.id] = { status: "failed" };
         this.propagateTaint(s, refs, ctx);
         out.push({ id: s.id, type: s.type, status: "failed", error: msg });
-        if (!s.continue_on_error) { outcome = "failed"; error = `${s.id}: ${msg}`; break; }
+        if (!s.continue_on_error) { outcome = "failed"; error = afterEarlier(ctx.failures, `${s.id}: ${msg}`); break; }
         if (s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
       }
     }

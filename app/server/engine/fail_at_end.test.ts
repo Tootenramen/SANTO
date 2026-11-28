@@ -38,6 +38,15 @@ test("fail_at_end: later steps still run, the run ends failed, and its case says
     assert.equal((app.db.prepare("SELECT status FROM runs WHERE id=?").get(second) as { status: string }).status, "rejected");
     assert.equal((app.db.prepare("SELECT COUNT(*) AS n FROM case_timeline WHERE kind='run_failed' AND json_extract(data_json,'$.run')=?").get(second) as { n: number }).n, 1);
 
+    // A later failure that stops the run keeps the earlier one in the error and in the case note.
+    assert.deepEqual(app.saveWorkflow(wf([{ id: "open", type: "case", title: "alert", severity: "high" }, { id: "ok", type: "approval", message: "go?" }, post("contain", both), { ...post("hard"), url: mock.url + "/contain" }])).errors, []);
+    const third = await go();
+    const last = app.db.prepare("SELECT error FROM runs WHERE id=?").get(third) as { error: string };
+    assert.match(last.error, /^contain: .*; then hard: /);
+    assert.match((app.db.prepare("SELECT data_json FROM case_timeline WHERE kind='run_failed' AND json_extract(data_json,'$.run')=?").get(third) as { data_json: string }).data_json, /contain: /);
+    const dryHard = await app.engine.dryRun(wf([{ id: "bad", type: "action", action: "nope.nothing", ...both }, { id: "hard", type: "action", action: "nope.nothing" }]) as never, { id: "evt_x", hook: hook.id, method: "POST", content_type: "application/json", body: {}, headers: {}, query: {}, received_at: 0, raw_sha256: "0".repeat(64) });
+    assert.match(String(dryHard.error), /^bad: .*; then hard: /);
+
     // A dry run ends the same way, and sends nothing.
     const before = sent.length;
     const dry = await app.engine.dryRun(wf([{ id: "bad", type: "action", action: "nope.nothing", ...both }, { id: "after", type: "log", message: "went on" }]) as never, { id: "evt_x", hook: hook.id, method: "POST", content_type: "application/json", body: {}, headers: {}, query: {}, received_at: 0, raw_sha256: "0".repeat(64) });
