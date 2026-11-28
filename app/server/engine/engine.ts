@@ -392,6 +392,11 @@ function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | u
   if (Object.hasOwn(o, "verdict")) return { said: o.verdict, alarms: ALARMS };
   return Object.hasOwn(o, "severity") ? { said: o.severity, alarms: HIGH_RATINGS } : undefined;
 }
+/** A triage that failed while the run goes on raised no alarm. Inside `foreach` / `parallel` this is noted whether or not
+ *  the inner step itself carries on: the step holding it may. A run that stops is never read for this. */
+function noteFailedTriage(s: Step, ctx: RunCtx): void {
+  if (s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
+}
 /** True when an `ai` step says it wants a verdict or a severity. */
 function asksVerdict(s: Step): boolean {
   const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
@@ -732,7 +737,7 @@ export class Engine {
         ctx.steps[s.id] = failed ? { status: "failed", output: failed } : { status: "failed" };
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
-        if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
+        if (s.continue_on_error) noteFailedTriage(s, ctx);
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
         if (!carriesOn(s)) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
@@ -752,7 +757,9 @@ export class Engine {
    *  Only what came after the alarm counts. A request that is not a read made before it (a POST lookup) answers nothing. */
   private actedOn(wf: Workflow, runId: string, at: NonNullable<RunCtx["alarmed"]>): boolean {
     if (this.d.db.prepare("SELECT 1 FROM irreversible WHERE run_id=? AND seq>? UNION ALL SELECT 1 FROM compensations WHERE run_id=? AND seq>? LIMIT 1").get(runId, at.irreversible, runId, at.compensations)) return true;
-    const later = new Set(wf.steps.slice(wf.steps.findIndex((x) => x.id === at.step) + 1).map((x) => x.id));
+    // The alarm may have come from a parallel branch: "later" then starts after the step that holds it.
+    const holder = wf.steps.findIndex((x) => x.id === at.step || (Array.isArray(x.branches) && (x.branches as Step[]).some((b) => b.id === at.step)));
+    const later = new Set(wf.steps.slice(holder + 1).map((x) => x.id));
     return this.d.db.prepare("SELECT step_id FROM run_steps WHERE run_id=? AND type IN ('ask','run_workflow') AND status='succeeded'").all(runId).some((r) => later.has((r as { step_id: string }).step_id));
   }
 
@@ -1168,6 +1175,7 @@ export class Engine {
               else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteUnconfirmed(unsure, r.input); }
             } catch (e) {
               if (e instanceof RebindNeeded) throw e;
+              noteFailedTriage(inner, ctx);
               if (!inner.continue_on_error) throw new Error(`item ${i}: ${(e as Error).message}`);
               out[i] = { error: (e as Error).message };
             } finally { for (const x of iref) refs.add(x); }
@@ -1192,6 +1200,7 @@ export class Engine {
           } catch (e) {
             if (e instanceof RebindNeeded) throw e;
             ctx.steps[b.id] = { status: "failed" };
+            noteFailedTriage(b, ctx);
             if (!b.continue_on_error) throw new Error(`${b.id}: ${(e as Error).message}`);
             return "failed";
           } finally { this.propagateTaint(b, bref, ctx); for (const x of bref) refs.add(x); }

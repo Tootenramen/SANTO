@@ -151,6 +151,26 @@ test("a triage that sends only a severity cannot leave a recognised attack with 
   }
 });
 
+test("a triage that fails inside foreach or parallel cannot leave a recognised attack unseen", async () => {
+  const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] };
+  const on = { continue_on_error: true };
+  for (const [name, step] of [
+    ["branch carries on", { id: "p", type: "parallel", branches: [{ ...triage, ...on }] }],
+    ["parallel carries on", { id: "p", type: "parallel", branches: [triage], ...on }],
+    ["item carries on", { id: "f", type: "foreach", items: "{{ event.body.list }}", do: { ...triage, id: undefined, ...on } }],
+    ["foreach carries on", { id: "f", type: "foreach", items: "{{ event.body.list }}", do: { ...triage, id: undefined }, ...on }],
+  ] as const)
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      const app = makeApp({ ai: { name: "down", async complete(): Promise<never> { throw new Error("model unreachable"); } } as AIProvider });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow(JSON.parse(JSON.stringify({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [step] }))).errors, [], name);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...body, list: [1] })), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", name);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${name} ${JSON.stringify(body).slice(0, 40)}`);
+    }
+});
+
 test("a triage that fails and lets the run go on still cannot leave a recognised attack unseen", async () => {
   for (const [name, provider] of [
     ["junk", says("not a verdict" as unknown as object)],
