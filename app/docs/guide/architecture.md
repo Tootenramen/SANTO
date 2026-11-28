@@ -65,11 +65,14 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-27**, `npm test` on the shared working tree at `e537d39`, which also held other lanes' uncommitted
-work in progress: **846 tests, 844 pass, 1 fail, 1 skipped**, 251 s (evidence
-`Saved/otto_sessions/docs/verify_cycle9.txt`). The failure, reported rather than hidden:
+**Measured 2026-11-28**, `npm test` on a clean clone of `41c056c` (committed work only), Windows:
+**1004 tests: 997 pass, 1 fail, 1 skipped, 5 `todo`**, 356 s (evidence `Saved/otto_sessions/docs/c13_full.txt`, local).
+Not passing:
 
-- `typecheck`: TypeScript is not installed in this copy (an environment gap: the types were not checked in this run).
+- Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.
+- Skipped, the browser check of every console screen: its browser tools are not part of a clone.
+- `todo`: tests that describe an open gap. They run and do not turn the suite red, so a passing suite does not mean
+  there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md).
 
 The counts are a snapshot, not a promise: rerun `npm test` for today's.
 

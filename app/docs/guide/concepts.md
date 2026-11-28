@@ -121,20 +121,22 @@ error message and the response body are not passed on.
 `benign`, or `false_positive`, `false positive`, `false-positive`, `not_malicious`, `not malicious`, `clean`, `safe`,
 `harmless` or `legitimate` (case, outer spaces, invisible characters and a closing `.` or `!` are ignored). If the model
 sent one and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
-`suspicious` or `malicious` (to a word the schema's `verdict` list allows; with no such word it stays, and
-`output.floor.verdict_kept` says so). For a dismissal the rules merely cannot confirm, no severity is raised, and the new
+`suspicious` or `malicious`. With a `verdict` list, the word written is one from your own list: the rules' word if it is
+there, else the first of `suspicious`, `malicious`, `true positive`, `escalate`, `needs review`, `needs investigation`,
+`investigate`, `review` or `unknown` (case, `_` and `-` are ignored when matching, and it is written as your list spells
+it). A list with none of these keeps the model's word, and `output.floor.verdict_kept` says so. For a dismissal the rules merely cannot confirm, no severity is raised, and the new
 word is `unknown` instead only when all of these hold: the schema's `verdict` list names it, a **later top-level `case`
 or `approval` step** has `steps.<id>.output.json.verdict == 'unknown'` (either way round) as its whole `when` or as one
 side of a top-level `||`, nothing in the event tries to instruct the analyst, and the severity was not raised.
-Otherwise it is `suspicious` where the list allows that word. Listing `unknown` is not enough, and neither is a `log`,
+Otherwise the word is `suspicious`, chosen from your list as above. Listing `unknown` is not enough, and neither is a `log`,
 a nested step, or a test joined to another condition with `&&`: a person must be sure to see the event. Where an
 `unknown` verdict is written, a gate on `== 'suspicious'` does not match it: gate on `verdict != 'benign'` to catch every
 rewrite. No other verdict is changed and none is added where the model sent none.
 
-**Open gap.** A schema whose `verdict` list has no word to escalate to, such as only `true_positive` and
-`false_positive`, keeps the model's `false_positive`. It is only flagged in `output.floor.verdict_kept`, so a case gated
-on the verdict does not open: the model's word alone dismisses the event. Put `suspicious` in the list. (Read from the
-code.)
+**A gate sees only your words.** The word written may not be the one a gate tests: with
+`["true_positive","false_positive","needs_review"]`, a gate on `== 'needs_review'` does not match a rewrite to
+`true_positive`, and a list with no word from the line above keeps the dismissal, so a case gated on the verdict does
+not open. Gate on "not the dismissal" (`verdict != 'false_positive'`) and keep an escalation word in the list.
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)

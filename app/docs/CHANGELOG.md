@@ -14,8 +14,8 @@ older entries were written under the engine's earlier name.
 **Known gaps today**
 - An undo of several targets whose reply accepts only some of them, and lists no error, is still recorded `done`
   ([guardrails](guide/guardrails.md#which-shipped-pack-actions-can-be-undone)).
-- An `ai` step whose `verdict` list has no word to escalate to (only `true_positive` / `false_positive`, say) keeps a
-  `false_positive` the rules cannot confirm ([the severity floor](guide/concepts.md#step-types)).
+- An `ai` step whose `verdict` list has none of the [escalation words](guide/concepts.md#step-types) keeps a dismissal
+  the rules cannot confirm.
 - The Claude Code screen's approval card can show a command in a different order from what will run
   ([optional local tools](guide/selfhost.md#optional-local-tools)).
 
@@ -61,12 +61,16 @@ older entries were written under the engine's earlier name.
   `shared_ok`; Home lists what SANTO drafted (9d527b9). An approval card shows each untested pack's own words about not
   being tested (d06072b).
 - A `rebind` approval now has the same time limit as the one it replaces (7bc66ce).
+- A dismissal is escalated in the words of the step's own verdict list, such as `true_positive` or `needs_review`
+  (bd8164f).
 - The strategist is called CELIA in new text (916f9e9).
 
 **Fixed**
 - The severity floor's record and audit row now say `severity_known: false` when the model sent no severity the rules
   know, instead of reading as if it had said `low` (f0c2348). The console's wording uses the flag (d06072b).
 - `autonomy: "suggest"` now also refuses acting steps nested in `foreach`, `parallel` or an `ask` reminder (7bc66ce).
+- Calls to a model were cut off after 30 seconds whatever `timeout_ms` said (local models default to 120000); the
+  configured time now applies (19cfbd7).
 - The offline workflow drafter read the triage result from the wrong place, so the approver saw an empty message and the
   case opened as `medium`. Model drafts are now checked for such references, for unasked-for steps and for acts nested
   after AI output (f7e1d03). A table change or a started child workflow is also refused unless the request asks
