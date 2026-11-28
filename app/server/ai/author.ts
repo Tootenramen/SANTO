@@ -153,13 +153,15 @@ function expressions(v: unknown, key = "", depth = 0): string[] {
 const AI_OUTPUT = new Set(["json", "text", "model", "provider", "untrusted", "redactions", "attempts", "floor"]);
 /** References that pass validation and then read as nothing: a step that has not run, a model reply read from the wrong
  *  place, or an event field this source has never sent. The person approving would be shown a blank. */
+const NOT_SENT = "is not a field this source has sent";
+
 export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, shape: Shape = {}): string[] {
   const gaps = new Set<string>();
   const learned = Object.keys(shape).some((k) => k !== "$");
   const fields = (src: string) => {
     if (!learned) return;
     for (const m of src.replace(/'[^']*'|"[^"]*"/g, "''").matchAll(/\bevent\.body((?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d{1,4}\])+)/g)) {
-      if (!Object.hasOwn(shape, `$${m[1]!.replace(/\[\d+\]/g, "[]")}`)) gaps.add(`event.body${m[1]} is not a field this source has sent; use only the listed event fields`);
+      if (!Object.hasOwn(shape, `$${m[1]!.replace(/\[\d+\]/g, "[]")}`)) gaps.add(`event.body${m[1]} ${NOT_SENT}`);
     }
   };
   fields(w.trigger.when ?? "");
@@ -257,7 +259,9 @@ export async function draftWorkflow(o: { text: string; hookId: string; shape: Sh
       if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...notes], attempts };
     }
     const safe = last.slice(0, 10).map((e) => e.replace(/[^A-Za-z0-9_.\[\]:, "'()<>=-]/g, "?").slice(0, 160));
-    prompt = `Your previous draft was invalid: ${safe.join(" | ")}. Fix it.\n\n${base}`;
+    // For the model only: refGaps' own wording is also shown to people, who have no list of fields in front of them.
+    const hint = last.some((e) => e.endsWith(NOT_SENT)) ? " Use only the listed event fields." : "";
+    prompt = `Your previous draft was invalid: ${safe.join(" | ")}. Fix it.${hint}\n\n${base}`;
   }
   return fallback(`model draft invalid after ${attempts} attempt(s) (${last.slice(0, 2).join("; ").slice(0, 160)}); drafted offline`, attempts);
 }

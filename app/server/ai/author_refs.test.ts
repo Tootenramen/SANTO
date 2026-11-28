@@ -44,7 +44,7 @@ test("refGaps: a step that has not run, a reply read from the wrong place, a fie
   assert.deepEqual(say1("{{ steps.t.json.summary }}"), ["steps.t.json does not exist; a step's result is read as steps.t.output"]);
   assert.deepEqual(say1("{{ steps.t.output.summary }}"), ["steps.t.output.summary does not exist; read the AI reply as steps.t.output.json.summary"]);
   assert.deepEqual(say1("{{ steps.later.output.text }}"), ["steps.later is read before any step with that id has run"]);
-  assert.deepEqual(say1("{{ event.body.alert_name }}"), ["event.body.alert_name is not a field this source has sent; use only the listed event fields"]);
+  assert.deepEqual(say1("{{ event.body.alert_name }}"), ["event.body.alert_name is not a field this source has sent"]);
   assert.deepEqual(say1("{{ event.body.alert.score }} {{ event.body.items[0].name }}"), []);
   // Text is not an expression, and a quoted value is not a reference.
   assert.deepEqual(gaps([{ id: "l", type: "log", message: "see steps.nowhere.json and event.body.ghost" }], "event.body.source == 'event.body.ghost'"), []);
@@ -102,6 +102,11 @@ test("a model that reads a blank is sent back with the reason, and a reply that 
   const d = await draftWorkflow({ text: "analyze with AI and open a case", hookId: "hk", shape: SHAPE, validate, provider: p });
   assert.deepEqual([d.source, d.attempts], ["model", 2]);
   assert.match(p.prompts[1]!, /steps\.t\.json does not exist/);
+  assert.doesNotMatch(p.prompts[1]!, /Use only the listed event fields\./);
+  // The wording about "listed fields" is for the model, which was sent the list; a person reads refGaps' text without one.
+  const invented = say({ steps: [{ id: "l", type: "log", message: "{{ event.body.alert_name }}" }] }, { steps: [{ id: "l", type: "log", message: "{{ event.body.title }}" }] });
+  await draftWorkflow({ text: "log the title", hookId: "hk", shape: SHAPE, validate, provider: invented });
+  assert.match(invented.prompts[1]!, /event\.body\.alert_name is not a field this source has sent. Fix it\. Use only the listed event fields\./);
   for (const junk of [{ steps: [null] }, { steps: [{ id: "g", type: "parallel", branches: 7 }] }, { steps: "all of them" }, { trigger: 4, steps: [] }]) {
     assert.equal((await draftWorkflow({ text: "log it", hookId: "hk", shape: SHAPE, validate, provider: say(junk) })).source, "offline", JSON.stringify(junk));
   }
