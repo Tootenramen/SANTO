@@ -115,7 +115,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | identity | [Compromised identity response](compromised-identity.json) | yes | yes | 3 |
 | identity | [Burst of directory enumeration from one host](directory-enumeration.json) | no | yes | 5 |
 | identity | [User reports a Duo push as fraud](duo-push-fraud.json) | no | yes | 2 |
-| identity | [Employee email found in a public credential dump](employee-credential-breach.json) | no | yes | 6 |
+| identity | [Employee email found in a public credential dump](employee-credential-breach.json) | no | yes | 8 |
 | identity | [Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval](entra-risky-user-response.json) | no | yes | 5 |
 | identity | [New federation trust or admin MFA method](idp-federation-trust-added.json) | no | yes | 2 |
 | identity | [Impossible travel: ask the user first](impossible-travel-ask.json) | no | yes (+ end-user `ask`) | 5 |

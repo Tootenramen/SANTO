@@ -85,6 +85,8 @@ const SAID: Said[] = [
   { id: "employee-credential-breach", fixture: "hibp rejects the key", must: /Breach status UNKNOWN for cy@corp\.example: the Have I Been Pwned lookup failed \(status 401\)/ },
   { id: "employee-credential-breach", fixture: "employee in a dump", must: /\(Okta user lookup failed: false\)/ },
   { id: "employee-credential-breach", fixture: "breached but not in okta", must: /\(Okta user lookup failed: true\)/ },
+  { id: "employee-credential-breach", fixture: "hibp reply is an empty object", must: /Breach status UNKNOWN for cy@corp.example:.*(status none: the reply held no breach list)/ },
+  { id: "employee-credential-breach", fixture: "hibp reply is an empty list", must: /Breach status UNKNOWN for cy@corp.example:.*(status none: the reply held no breach list)/ },
   { id: "new-public-ip-exposure", fixture: "not indexed yet", must: /Shodan has not indexed it yet/ },
   { id: "new-public-ip-exposure", fixture: "shodan rejects the key", must: /exposure UNKNOWN, the Shodan lookup failed \(status 401\)/ },
   { id: "ioc-enrichment", fixture: "enrichment down, fail safe", must: /reputation UNKNOWN, a lookup failed\. VirusTotal malicious engines: unavailable; AbuseIPDB confidence: unavailable\./ },
