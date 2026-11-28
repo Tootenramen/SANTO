@@ -13,7 +13,9 @@ No model is in the decision path. Code: `server/security/celia/`. Tests: `node -
   `confirm` rule; an `allow` beside it does not carve an exception (the linter reports a fully covered one as shadowed).
 - **Fail closed.** A missing/invalid policy (`policy.invalid`), a malformed request (`request.invalid`), any thrown error or an
   unavailable/failing audit sink (`fail.closed`) is a `deny`.
-- **Hard rules no policy can lift:** `hard.traversal` (`..`, encoded dots/slashes, NUL, backslash), `hard.ssrf` (localhost, `.internal`/`.local`,
+- **Patterns compare exact strings, case included.** CELIA does not normalise a resource; whoever calls it must send the one
+  spelling the system it protects uses (a rule on `db/prod/*` says nothing about `db/Prod/x`).
+- **Hard rules no policy can lift:** `hard.traversal` (`..`, `.` and empty path segments, a leading slash, encoded dots/slashes, NUL, backslash), `hard.ssrf` (localhost, `.internal`/`.local`,
   private/metadata IPs, numeric host aliases, trailing-dot tricks), strict action/resource/id character sets (blocks injected prose).
 - **Separation of duties:** proposer != approver != executor. An agent may not execute its own proposal. Only a `human` may approve.
 - **Grants** (what turns `confirm` into `allow`): scoped to one proposer, one executor, one action and one resource pattern (no `*`),

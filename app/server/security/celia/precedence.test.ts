@@ -62,3 +62,16 @@ test("the hard URL rule judges the host after the LAST @, as a URL parser does",
   }
   assert.equal(decide(req({ resource: "http://a@b@example.com/x" }), open, ctx()).decision, "allow");
 });
+
+test("another spelling of a path does not step around a deny or a confirm", () => {
+  const p = policy([
+    { id: "wide", effect: "allow", actions: ["db.drop"], resources: ["*"] },
+    { id: "no_prod", effect: "deny", actions: ["*"], resources: ["db/prod/*", "https://api.example.com/prod/*"] }]);
+  const ask1 = (resource: string) => decide(req({ action: "db.drop", resource }), p, ctx());
+  for (const resource of ["db/./prod/users", "db//prod/users", "./db/prod/users", "/db/prod/users", "db/prod/.", "db//", "https://api.example.com/./prod/x", "https://api.example.com//prod/x"]) {
+    const d = ask1(resource);
+    assert.deepEqual([d.decision, d.rule], ["deny", "hard.traversal"], resource);
+  }
+  for (const resource of ["db/test/users", "db/test/", "db/.hidden/x", "https://api.example.com/", "https://api.example.com", "https://api.example.com/a/b/", "cases/1.2"])
+    assert.equal(ask1(resource).decision, "allow", resource);
+});

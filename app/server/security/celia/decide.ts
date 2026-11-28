@@ -83,6 +83,9 @@ function requestProblem(r: unknown): Decision | null {
   }
   const bare = q.resource.replace(/^[a-z][a-z0-9+.-]*:\/\/[^\/]*/i, "");
   if (/%2e|%2f|%5c|%00/i.test(q.resource) || /(^|[\/\\])\.\.([\/\\]|$)/.test(bare) || q.resource.includes("\\") || q.resource.includes("\0")) return deny("hard.traversal", "resource contains a traversal or encoded path trick");
+  // Patterns compare strings, so "a/./b", "a//b" and "/a/b" would step around a rule on "a/b". Only a trailing slash may be empty.
+  const segments = (m ? bare.replace(/^\//, "") : q.resource).split("/");
+  if (segments.some((s, i) => s === "." || (s === "" && i < segments.length - 1))) return deny("hard.traversal", "resource has a '.' or empty path segment");
   if (!RESOURCE_RE.test(q.resource)) return deny("request.invalid", "resource has characters outside the allowed set");
   return null;
 }
