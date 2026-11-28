@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=1337">
+<link rel="stylesheet" href="base.css?v=69">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -522,16 +522,46 @@ html body #demo{min-height:0!important;height:auto!important;display:block!impor
 .crew video{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
 .crew p{margin:0;padding:11px 14px 13px}.crew b{display:block;color:var(--c);font-size:1.25rem;font-weight:900;letter-spacing:.1em}.crew span{font-size:.85rem;color:#d5dbea;font-weight:700}
 
-  #finale{height:460vh;position:relative;z-index:2}#finale .pin{position:sticky;top:0;height:100vh;display:flex;align-items:flex-end;justify-content:center;padding:0 16px 17vh;text-align:center}
-  #finale .fm{display:none}
-  html body #finale .fw1{text-shadow:none!important}
-  #finale .fw1{opacity:0;font:900 clamp(1rem,2.6vw,2.2rem) "Segoe UI",Arial,sans-serif;letter-spacing:.22em;color:transparent;background:linear-gradient(90deg,#fff,#22d3ee,#b14dff,#ff3fb5,#ffb454,#fff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:ltr 3s linear infinite}
+
+/* the first screen: what SANTO is, said straight */
+#hero .pwhat{margin:12px 0 0;font-size:clamp(.98rem,min(1.45vw,2.3vh),1.35rem);line-height:1.5;font-weight:600;color:#eef1fa}
+#hero .pwhat b{color:#fff;font-weight:900}
+#hero .pwins{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;text-align:left;font-size:clamp(.82rem,min(1.1vw,1.9vh),1.05rem);font-weight:800;color:#fff}
+#hero .pwins li::before{content:"\2714";color:#38e08a;margin-right:8px}
+@media (max-width:768px), (orientation:portrait) and (max-width:1100px){#hero .pwins{display:none}#hero .pwhat{font-size:.9rem;line-height:1.4;text-align:center}}
+/* what SANTO actually is */
+#platform{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:9vh;padding:12vh 18px 9vh;background:linear-gradient(180deg,transparent,rgba(7,8,12,.93) 12vh,rgba(7,8,12,.93) calc(100% - 12vh),transparent)}
+#platform .xhead{text-align:center;max-width:1100px}
+#platform .xhead h2{margin:8px 0 18px;font-size:clamp(2.2rem,min(7vw,11vh),6.2rem);line-height:1.02;font-weight:900;color:#fff}
+#platform .rgbx,#demo .rgbx{font-style:normal;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;background:linear-gradient(90deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:ltr 3s linear infinite}
+#platform .xhead p{margin:0 auto;max-width:760px;font-size:clamp(1.05rem,1.7vw,1.45rem);line-height:1.6;color:#d5dbea}
+#platform b{color:#fff}
+.xrow{width:100%;max-width:1240px;display:grid;grid-template-columns:1.35fr 1fr;gap:clamp(20px,3.5vw,52px);align-items:center;text-align:left}
+.xrow:nth-of-type(even) figure{order:2}
+.xrow figure{margin:0;border-radius:18px;overflow:hidden;border:1px solid var(--c);box-shadow:0 22px 80px -26px var(--c);background:#07080c}
+.xrow video{display:block;width:100%;aspect-ratio:48/35;object-fit:cover}
+.xrow .xk{font-size:.8rem;font-weight:900;letter-spacing:.24em;color:var(--c)}
+.xrow h3{margin:10px 0 12px;font-size:clamp(1.7rem,3.3vw,3rem);line-height:1.08;font-weight:900;color:#fff}
+.xrow p{margin:0;font-size:clamp(1rem,1.35vw,1.2rem);line-height:1.6;color:#d5dbea}
+.xrow ul{list-style:none;margin:16px 0 0;padding:0;font-weight:800;color:#fff;font-size:1.05rem;line-height:1.9}
+.xrow li::before{content:"\25C6";color:var(--c);margin-right:10px;font-size:.75em}
+@media (max-width:860px){.xrow{grid-template-columns:1fr}.xrow:nth-of-type(even) figure{order:0}}
+#platform .vs{width:100%;max-width:1040px;display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:left}
+#platform .vs>div{border-radius:18px;padding:22px 24px;background:rgba(12,14,22,.92);border:1px solid rgba(255,255,255,.16)}
+#platform .vs .new{border-color:#38e08a;box-shadow:0 20px 70px -24px #38e08a}
+#platform .vs h4{margin:0 0 10px;font-size:1.05rem;font-weight:900;letter-spacing:.16em;color:#8b93a7}
+#platform .vs .new h4{color:#38e08a}
+#platform .vs ul{list-style:none;margin:0;padding:0;font-size:clamp(1rem,1.5vw,1.25rem);line-height:2;font-weight:700;color:#8b93a7}
+#platform .vs .new ul{color:#fff}
+#platform .vs .old li::before{content:"\2715";margin-right:10px}
+#platform .vs .new li::before{content:"\2714";color:#38e08a;margin-right:10px}
+@media (max-width:640px){#platform .vs{grid-template-columns:1fr}}
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
 
 <nav><div class="logo">SANTO</div>
-  <div class="links"><a href="#what">THE JEWEL</a><a href="#system">INSIDE</a><a href="#team">THE TEAM</a></div>
+  <div class="links"><a href="#platform">WHAT IT IS</a><a href="#system">INSIDE</a><a href="#team">THE TEAM</a><a href="#what">THE JEWEL</a></div>
   <div class="nav-r"><a class="btn" href="#access">REQUEST ACCESS</a></div></nav>
 
 <main>
@@ -539,10 +569,63 @@ html body #demo{min-height:0!important;height:auto!important;display:block!impor
   <h1><span class="hname">SANTO</span><em>THE PATRON SAINT<br>OF SECURITY.</em></h1>
   <div class="jgap"></div>
   <div class="hcopy">
-  <div class="pitch"><span class="pk">&#9670; THE PRIZED JEWEL</span><p class="pr"><span>Light <i>into</i> <em class="c1">color.</em></span> <span>Data <i>into</i> <em class="c2">output.</em></span></p><p class="pw">It does the work for you.</p></div>
-  <div class="row"><a class="cta" href="#what">SEE SANTO &rarr;</a><a class="ghost" href="#access">Request early access</a></div>
+  <div class="pitch"><span class="pk">&#9670; THE BETTER SECURITY AUTOMATION PLATFORM</span>
+  <p class="pr"><span>Stop <i>building</i> <em class="c1">automation.</em></span> <span>Start <i>owning</i> <em class="c2">it.</em></span></p>
+  <p class="pwhat">SANTO takes in your security alerts, <b>ranks</b> them, <b>explains</b> them in plain words, is built to <b>draft the automation</b> to handle them, and <b>records</b> every move.</p>
+  <ul class="pwins"><li>No playbooks to wire by hand</li><li>Say what you want in plain words</li><li>Self-hosted, on your machine</li><li>You approve before a draft runs</li></ul></div>
+  <div class="row"><a class="cta" href="#platform">SEE WHAT IT DOES &rarr;</a><a class="ghost" href="#access">Request early access</a></div>
   <div class="mono proof">SELF-HOSTED &nbsp;·&nbsp; HUMAN APPROVAL &nbsp;·&nbsp; AUDIT TRAIL &nbsp;·&nbsp; PRE-RELEASE</div></div></div>
   <div class="scroll mono hero-fade">SCROLL</div></section>
+
+<section id="platform">
+  <div class="xhead"><div class="gkick">WHAT SANTO ACTUALLY IS</div>
+  <h2>SECURITY AUTOMATION<br>THAT <em class="rgbx">DOES THE WORK.</em></h2>
+  <p>Most automation hands you a blank canvas and says <b>build it</b>. SANTO is a self-hosted security automation platform built the other way around: your tools send alerts in, SANTO does the heavy lifting, and <b>you make the call.</b></p></div>
+  <article class="xrow" style="--c:#22d3ee">
+    <figure><video muted loop playsinline webkit-playsinline preload="none" poster="assets/demo/santo-light.jpg?v=69" src="assets/demo/santo-light.mp4?v=69" aria-label="A sample alert goes in and a verdict, case and briefing come out"></video></figure>
+    <div class="xtext"><span class="xk">01 &middot; ONE DOOR IN</span><h3>An alert goes in. An answer comes out.</h3><p>Point your tool at SANTO. It keeps the alert exactly as it arrived and turns it into something you can act on.</p><ul><li>A verdict</li><li>A case</li><li>A briefing you can read</li></ul></div></article>
+  <article class="xrow" style="--c:#8fb4ff">
+    <figure><video muted loop playsinline webkit-playsinline preload="none" poster="assets/demo/santo-alerts.jpg?v=69" src="assets/demo/santo-alerts.mp4?v=69" aria-label="Alerts arrive, are ranked, briefed and opened as cases"></video></figure>
+    <div class="xtext"><span class="xk">02 &middot; NO MORE PILE</span><h3>It tells you what to touch first.</h3><p>CELIA ranks what needs a person and shows why. The points are fixed and readable, so the order is never a mystery.</p><ul><li>Ranked work</li><li>The reason, in view</li><li>Cases opened from the alert</li></ul></div></article>
+  <article class="xrow" style="--c:#38e08a">
+    <figure><video muted loop playsinline webkit-playsinline preload="none" poster="assets/demo/santo-drafts.jpg?v=69" src="assets/demo/santo-drafts.mp4?v=69" aria-label="A drafted automation is explained, tried on a sample and approved"></video></figure>
+    <div class="xtext"><span class="xk">03 &middot; THIS IS THE BIG ONE</span><h3>Say it. SANTO drafts the automation.</h3><p>Describe what should happen in plain words. POWER is built to turn it into a workflow, so you start from a draft and not a blank screen.</p><ul><li>Read it in plain words</li><li>Try it on a sample</li><li>Approve it, or say no</li></ul></div></article>
+  <article class="xrow" style="--c:#ffb454">
+    <figure><video muted loop playsinline webkit-playsinline preload="none" poster="assets/demo/santo-audit.jpg?v=69" src="assets/demo/santo-audit.mp4?v=69" aria-label="The audit chain is verified with one click"></video></figure>
+    <div class="xtext"><span class="xk">04 &middot; PROOF</span><h3>Every move, on the record.</h3><p>SANTO writes what happened to an audit trail, and you can check the chain with one click.</p><ul><li>Who did what</li><li>One-click chain check</li></ul></div></article>
+  <article class="xrow" style="--c:#ff3fb5">
+    <figure><video muted loop playsinline webkit-playsinline preload="none" poster="assets/demo/santo-walkthrough.jpg?v=69" src="assets/demo/santo-walkthrough.mp4?v=69" aria-label="First-time setup, then a walkthrough of the app"></video></figure>
+    <div class="xtext"><span class="xk">05 &middot; NEVER LOST</span><h3>It teaches you while you use it.</h3><p>First-time setup happens in the app, then ANA walks you through it and explains what is on your screen. She advises. You decide.</p><ul><li>Guided setup</li><li>Plain-word explanations</li></ul></div></article>
+  <div class="vs">
+    <div class="old"><h4>THE BLANK-CANVAS WAY</h4><ul><li>Wire every playbook yourself</li><li>Learn the builder before you get value</li><li>Work out what to open first</li><li>Write the notes by hand</li></ul></div>
+    <div class="new"><h4>THE SANTO WAY</h4><ul><li>Describe it. Start from a draft.</li><li>ANA explains as you go</li><li>CELIA points at the next move</li><li>The record writes itself</li></ul></div>
+  </div>
+  <p class="demonote">Pre-release app. Made-up data.</p></section>
+
+<section id="system">
+  <div class="gem"><div class="gkick">INSIDE SANTO</div><h2 class="mega">FOLLOW THE <em>LIGHT.</em></h2><p class="gline">One alert. Watch where it goes.</p></div>
+  <ol class="path"><li class="beam" aria-hidden="true"><span></span></li>
+    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">01 &middot; IT ARRIVES</span>
+      <p class="flip"><span>AN ALERT</span><i>into</i><em>LIGHT.</em></p><p class="why">Your tool sends it in. SANTO keeps it exactly as it came.</p></div></li>
+    <li class="stop" style="--c:#6ea8ff"><div class="in-stop"><span class="who">02 &middot; CELIA</span>
+      <p class="flip"><span>THE PILE</span><i>into</i><em>ONE NEXT MOVE.</em></p><p class="why">She ranks what needs you, and shows you why.</p><details class="mind" name="mind"><summary>What is CELIA?</summary><ul><li><b>What:</b> your sense of order.</li><li>Marks what to look at first.</li><li>Fixed points you can read, so you know why.</li></ul></details></div></li>
+    <li class="stop" style="--c:#ff3fb5"><div class="in-stop"><span class="who">03 &middot; ANA</span>
+      <p class="flip"><span>CONFUSION</span><i>into</i><em>CLARITY.</em></p><p class="why">She explains what is on your screen and what happens next.</p><details class="mind" name="mind"><summary>What is ANA?</summary><ul><li><b>What:</b> your mentor, built into SANTO.</li><li>Explains the screen, the draft and what's waiting on you.</li><li>Walks you through it. Ask her in chat with a local model.</li><li>She advises. You decide.</li></ul></details></div></li>
+    <li class="stop" style="--c:#38e08a"><div class="in-stop"><span class="who">04 &middot; POWER</span>
+      <p class="flip"><span>WORDS</span><i>into</i><em>AUTOMATION.</em></p><p class="why">Say what should happen. POWER is built to draft it.</p><details class="mind" name="mind"><summary>What is POWER?</summary><ul><li><b>What:</b> automation from plain words.</li><li>Describe what you want to happen.</li><li>POWER is built to turn it into a workflow.</li><li>Test it. Approve it. Then it can run.</li></ul></details></div></li>
+    <li class="stop" style="--c:#ffd400"><div class="in-stop"><span class="who">05 &middot; YOU</span>
+      <p class="flip"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="why">Read it. Try it. Say yes or say no. That call is yours.</p></div></li>
+    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">06 &middot; THE RECORD</span>
+      <p class="flip"><span>EVERY MOVE</span><i>into</i><em>PROOF.</em></p><p class="why">It all goes on a trail you can check.</p></div></li>
+  </ol>
+</section>
+
+<section id="demo"><div class="gkick" id="team">MEET THE TEAM</div><h2>WATCH THEM <em class="rgbx">SHINE.</em></h2><div class="crew">
+<article style="--c:#8fb4ff"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-celia-star.jpg?v=69" src="assets/demo/santo-celia-star.mp4?v=69" aria-label="CELIA: First things first."></video><p><b>CELIA</b><span>First things first.</span></p></article>
+<article style="--c:#ff3fb5"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-ana-star.jpg?v=69" src="assets/demo/santo-ana-star.mp4?v=69" aria-label="ANA: Never be lost again."></video><p><b>ANA</b><span>Never be lost again.</span></p></article>
+<article style="--c:#38e08a"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-power-star.jpg?v=69" src="assets/demo/santo-power-star.mp4?v=69" aria-label="POWER: Say it. Watch it happen."></video><p><b>POWER</b><span>Say it. Watch it happen.</span></p></article>
+<article style="--c:#ffb454"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-otto-star.jpg?v=69" src="assets/demo/santo-otto-star.mp4?v=69" aria-label="OTTO: Relentless. Never-ending."></video><p><b>OTTO</b><span>Relentless. Never-ending.</span></p></article>
+</div><p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p></section>
 
 <section id="what">
   <div class="gem gstop">
@@ -567,62 +650,21 @@ html body #demo{min-height:0!important;height:auto!important;display:block!impor
   <a class="cta" href="#access">GET EARLY ACCESS</a></div>
 </section>
 
-<section id="system">
-  <div class="gem"><div class="gkick">INSIDE SANTO</div><h2 class="mega">FOLLOW THE <em>LIGHT.</em></h2><p class="gline">One alert. Watch where it goes.</p></div>
-  <ol class="path"><li class="beam" aria-hidden="true"><span></span></li>
-    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">01 &middot; IT ARRIVES</span>
-      <p class="flip"><span>AN ALERT</span><i>into</i><em>LIGHT.</em></p><p class="why">Your tool sends it in. SANTO keeps it exactly as it came.</p></div></li>
-    <li class="stop" style="--c:#6ea8ff"><div class="in-stop"><span class="who">02 &middot; CELIA</span>
-      <p class="flip"><span>THE PILE</span><i>into</i><em>ONE NEXT MOVE.</em></p><p class="why">She ranks what needs you, and shows you why.</p><details class="mind" name="mind"><summary>What is CELIA?</summary><ul><li><b>What:</b> your sense of order.</li><li>Marks what to look at first.</li><li>Fixed points you can read, so you know why.</li></ul></details></div></li>
-    <li class="stop" style="--c:#ff3fb5"><div class="in-stop"><span class="who">03 &middot; ANA</span>
-      <p class="flip"><span>CONFUSION</span><i>into</i><em>CLARITY.</em></p><p class="why">She explains what is on your screen and what happens next.</p><details class="mind" name="mind"><summary>What is ANA?</summary><ul><li><b>What:</b> your mentor, built into SANTO.</li><li>Explains the screen, the draft and what's waiting on you.</li><li>Walks you through it. Ask her in chat with a local model.</li><li>She advises. You decide.</li></ul></details></div></li>
-    <li class="stop" style="--c:#38e08a"><div class="in-stop"><span class="who">04 &middot; POWER</span>
-      <p class="flip"><span>WORDS</span><i>into</i><em>AUTOMATION.</em></p><p class="why">Say what should happen. POWER is built to draft it.</p><details class="mind" name="mind"><summary>What is POWER?</summary><ul><li><b>What:</b> automation from plain words.</li><li>Describe what you want to happen.</li><li>POWER is built to turn it into a workflow.</li><li>Test it. Approve it. Then it can run.</li></ul></details></div></li>
-    <li class="stop" style="--c:#ffd400"><div class="in-stop"><span class="who">05 &middot; YOU</span>
-      <p class="flip"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="why">Read it. Try it. Say yes or say no. That call is yours.</p></div></li>
-    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">06 &middot; THE RECORD</span>
-      <p class="flip"><span>EVERY MOVE</span><i>into</i><em>PROOF.</em></p><p class="why">It all goes on a trail you can check.</p></div></li>
-  </ol>
-  <div class="gem builder"><div class="gkick">AND BEHIND THE JEWEL</div>
-  <p class="turn"><span>THE BACKLOG</span><i>into</i><em>BUILDS.</em></p>
-  <p class="gline">OTTO is the factory that builds SANTO.</p><details class="mind" name="mind"><summary>What is OTTO?</summary><ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details></div></section>
-
-<section id="struggle">
-  <div class="gem sstop"><div class="gkick">FOR EVERYONE WHO HAS WORKED THE QUEUE</div>
-  <h2 class="mega">WE KNOW<br><em>THE NIGHTS.</em></h2>
-  <p class="gline">The queue that never empties. The page at 3 AM.<br>SANTO is built to change that.</p></div>
-  <div class="turns">
-    <p class="turn sstop"><span>NOISE</span><i>into</i><em>SIGNAL.</em></p>
-    <p class="turn sstop"><span>3 AM</span><i>into</i><em>SLEEP.</em></p>
-    <p class="turn sstop long"><span>BURNOUT</span><i>into</i><em>BREATHING ROOM.</em></p>
-  </div></section>
-
-<section id="patron">
-  <div class="gem"><div class="gkick">WHY SANTO</div>
-  <h2 class="mega">PATRON SAINT<br>OF THE <em>SLEEPLESS.</em></h2>
-  <h2 class="mega second">PATRON SAINT<br>OF THE <em>RELENTLESS.</em></h2>
-  <p class="gline gbig"><b>So you can sleep.</b></p>
-  <p class="gline">Stop building. Start owning.</p></div></section>
-
-<section id="finale" aria-label="SANTO, the patron saint of security"><i class="fm" data-p="0.04"></i><i class="fm" data-p="0.34"></i><i class="fm" data-p="0.62"></i><i class="fm" data-p="0.92"></i><div class="pin"><p class="fw1">THE PATRON SAINT OF SECURITY.</p></div></section>
-
 <section id="access">
   <div class="gem"><div class="gkick">EARLY ACCESS</div>
   <h2 class="mega">BRING YOUR<br><em>WORST ALERT.</em></h2>
   <p class="gline">Watch what the light does to it.</p>
   <a class="cta huge" href="https://github.com/Tootenramen" rel="noopener">REQUEST EARLY ACCESS</a></div></section>
 
-<section id="demo"><div class="gkick" id="team">MEET THE TEAM</div><h2>WATCH THEM <em class="rgbx">SHINE.</em></h2><div class="crew">
-<article style="--c:#8fb4ff"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-celia-star.jpg?v=1337" src="assets/demo/santo-celia-star.mp4?v=1337" aria-label="CELIA: First things first."></video><p><b>CELIA</b><span>First things first.</span></p></article>
-<article style="--c:#ff3fb5"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-ana-star.jpg?v=1337" src="assets/demo/santo-ana-star.mp4?v=1337" aria-label="ANA: Never be lost again."></video><p><b>ANA</b><span>Never be lost again.</span></p></article>
-<article style="--c:#38e08a"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-power-star.jpg?v=1337" src="assets/demo/santo-power-star.mp4?v=1337" aria-label="POWER: Say it. Watch it happen."></video><p><b>POWER</b><span>Say it. Watch it happen.</span></p></article>
-<article style="--c:#ffb454"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-otto-star.jpg?v=1337" src="assets/demo/santo-otto-star.mp4?v=1337" aria-label="OTTO: Relentless. Never-ending."></video><p><b>OTTO</b><span>Relentless. Never-ending.</span></p></article>
-</div><p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p></section>
-
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=1337"></script>
-<script src="finale.js?v=1337"></script>
+<script src="mock.js?v=69"></script>
+<script>
+[].forEach.call(document.querySelectorAll('.crew video, .xrow video'), function (x) {
+  x.muted = true;
+  new IntersectionObserver(function (e) { if (e[e.length - 1].isIntersecting) { var q = x.play(); if (q && q.catch) q.catch(function () {}); } else x.pause(); }, { threshold: .3 }).observe(x);
+});
+</script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
@@ -657,7 +699,7 @@ html body #demo{min-height:0!important;height:auto!important;display:block!impor
   /* each stop: [element, share of the song] */
   function stops() {
     var out = [];
-    [['#hero', 1.1], ['#what > .gem.gstop:first-child', 1], ['#what .refract', 1.6], ['#what > .gem.gstop:last-child', 1], ['#system > .gem:first-child', .6], ['#system .stop', .75], ['#system .builder', .8], ['#struggle', 2], ['#patron', 1.1], ['#finale .fm', .9], ['#access', 1], ['#demo', 1.2]].forEach(function (p) {
+    [['#hero', 1.4], ['#platform .xhead', 1], ['#platform .xrow', 1.2], ['#platform .vs', 1], ['#system > .gem:first-child', .6], ['#system .stop', .75], ['#demo', 1.6], ['#what > .gem.gstop:first-child', 1], ['#what .refract', 1.4], ['#what > .gem.gstop:last-child', 1], ['#access', 1]].forEach(function (p) {
       document.querySelectorAll(p[0]).forEach(function (el) {
         if (!el.classList.contains('deck')) { out.push([el, p[1]]); return; }
         for (var n = 0; n < el.querySelectorAll('.stage').length; n++) out.push([el, p[1], n]);
