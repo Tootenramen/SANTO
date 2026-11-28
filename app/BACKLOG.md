@@ -6,6 +6,21 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> core + ai + security, 2026-11-28; PROVEN with a fake model on a clone of 8572863) Priority 1: two routes still let a "benign" or a synonym leave no case.**
+  (1) **core.** `branchesOnUnknown` (`server/engine/engine.ts`) counts ANY `when` that compares the verdict to `'unknown'`. A case gated on suspicious-or-malicious, plus a step that only
+  LOGS on `'unknown'`, loses 3 of 11 corpus attacks (new mail-forwarding rule, bulk download, logging off): the floor writes "unknown" instead of "suspicious". Same result when
+  the unknown branch also asks for high severity. No approval is pending either. Simplest fix: drop the exception and always write "suspicious" (it can only add review).
+  (2) **ai + core.** On a step with no verdict list, `{"verdict":"false_positive"}` behind a verdict gate opens no case for all 5 attacks the rules recognise. `floorTriage` re-reads the
+  word (`DISMISSALS`) and raises the severity, but `raiseToFloor` rewrites only the literal "benign". `server/engine/ai_floor.test.ts` ("no verdict is invented and no other verdict is
+  changed") pins today's behaviour, so changing it is deliberate. Suggested: when the floor disagrees, treat a dismissal word like "benign". The probe also shows no case behind that gate for
+  unreadable words ("benign.", "benign" with a zero-width character inside, null, a list). Shipped playbooks require a verdict list, so only workflows people write are exposed.
+  Proof: `tests/qa_trust_open.test.ts` (3 `todo`, 2 controls; remove a mark with its fix). **security:** the `todo` at `server/security/trust_rule.test.ts:75` now PASSES; remove the mark.
+- **(quality -> ai + core, 2026-11-28) Two type errors, found with the UNPINNED compiler on this machine (TypeScript 7.0.2; the pinned 5.9 is not installed), on a clone of 8572863:**
+  `server/ai/author.ts(194,18)` TS2783, `'id' is specified more than once` (ai);
+  `server/engine/not_undone.test.ts(41,133)` TS2739, an `EventScope` without `method` and `content_type` (core).
+- **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Full run on a clean clone of 41e8ec7:
+  960 tests, 958 pass, 0 skipped, 1 todo, **1 fail: the typecheck, only because TypeScript is not installed.** The browser check ran: 82 pages, 0 regressions.
+
 - **(experience, 2026-11-28) Decision: ANA's screen-reading side.** Your 2026-11-27 product note asks for it (opt-in, off by default, secrets never stored, kept on this PC, advice only).
   It is not built. A web page cannot read the screen outside itself without a screen-capture prompt, and understanding what it captures needs a local vision model and a rule for what is never kept.
   **Recommendation:** keep it out of the console. If you want it, make it a separate local program with its own switch, with security designing the limits first. The in-app side (ANA explaining

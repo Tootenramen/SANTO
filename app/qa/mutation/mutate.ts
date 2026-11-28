@@ -248,7 +248,7 @@ export const MUTANTS: Mutant[] = [
   {"id":"rules-invisible-text","rule":"invisible characters cannot hide an attack from the text rules","file":"server/ai/analyst.ts","edits":[["visible(text.replace(ESCAPED_INVISIBLE, \"\"))","text.replace(ESCAPED_INVISIBLE, \"\")"]]},
   {"id":"rules-escaped-invisible","rule":"an invisible character written as a JSON escape cannot blind the rules","file":"server/ai/analyst.ts","edits":[["text.replace(ESCAPED_INVISIBLE, \"\")","text"]]},
   {"id":"floor-triage-never-lowers","rule":"the rules floor never lowers a model's severity","file":"server/ai/floor.ts","edits":[["raise_to: raise ? f.severity : model_severity","raise_to: f.severity"]]},
-  {"id":"ai-floor-step-wired","rule":"a model alone never ranks an alert down in an ai step","file":"server/engine/engine.ts","edits":[["const floored = this.raiseToFloor(json, s, runId, ctx);","const floored: { json: unknown; floor?: Record<string, unknown> } = { json };"]]},
+  {"id":"ai-floor-step-wired","rule":"a model alone never ranks an alert down in an ai step","file":"server/engine/engine.ts","edits":[["const floored = this.raiseToFloor(json, s, wf, runId, ctx);","const floored: { json: unknown; floor?: Record<string, unknown> } = { json };"]]},
   {"id":"ai-floor-critical-needs-schema","rule":"'critical' is written only when the step's schema names it, so a == 'high' gate still holds","file":"server/engine/engine.ts","edits":[["t.raise_to === \"critical\" && Array.isArray(names) && names.includes(\"critical\") ? \"critical\"","t.raise_to === \"critical\" ? \"critical\""]]},
   {"id":"ai-floor-engine-never-lowers","rule":"the floor never lowers the severity later steps see","file":"server/engine/engine.ts","edits":[["const severity = raised ? word : (json as { severity: unknown }).severity;","const severity = word;"]]},
   {"id":"ai-floor-verdict-enum","rule":"an escalated verdict is only a word the step's schema allows","file":"server/engine/engine.ts","edits":[[": [target, \"suspicious\", \"malicious\", \"unknown\"].find((v) => allowed.includes(v));",": target;"]]},
@@ -300,7 +300,7 @@ export const MUTANTS: Mutant[] = [
   {"id":"detect-store-needs-process","rule":"a store file with no process named is not called theft","file":"server/ai/analyst.ts","edits":[["&& f.has(/./, ...PROCESS_KEYS) ",""]]},
   {"id":"detect-beacon-jitter","rule":"irregular traffic is not a beacon","file":"server/ai/analyst.ts","edits":[["?? 100) <= 10 &&","?? 100) <= 100 &&"]]},
   {"id":"floor-unknown-raised","first":["tests/qa_rules.test.ts"],"rule":"a benign the rules rate higher is never softened to unknown","file":"server/engine/engine.ts","edits":[[" && !t.steering && !raised && "," && !t.steering && "]]},
-  {"id":"floor-unknown-named-only","first":["server/engine/ai_floor.test.ts"],"rule":"'unknown' is written only when the step's schema names it","file":"server/engine/engine.ts","edits":[["Array.isArray(allowed) && allowed.includes(\"unknown\");","(!Array.isArray(allowed) || allowed.includes(\"unknown\"));"]]},
+  {"id":"floor-unknown-named-only","first":["server/engine/ai_floor.test.ts"],"rule":"'unknown' is written only when the step's schema names it","file":"server/engine/engine.ts","edits":[["Array.isArray(allowed) && allowed.includes(\"unknown\") && branchesOnUnknown","(!Array.isArray(allowed) || allowed.includes(\"unknown\")) && branchesOnUnknown"]]},
   {"id":"case-title-fallback","first":["server/engine/step_outcomes.test.ts"],"rule":"a case title never reads undefined","file":"server/engine/engine.ts","edits":[["return (t.trim() ? t : titleOf(ev.body, `Event ${ev.id}`)).slice(0, 200);","return String(v).slice(0, 200);"]]},
   {"id":"preview-ai-marked","first":["server/engine/preview_case.test.ts"],"rule":"the approval preview marks a case that comes from AI output","file":"server/engine/engine.ts","edits":[["ai_derived: this.taintOf(refs, sim) >= 0","ai_derived: false"]]},
   {"id":"preview-taint-through-step","first":["tests/qa_rules.test.ts"],"rule":"AI output stays marked in the preview after passing through another step's output","file":"server/engine/engine.ts","edits":[["this.propagateTaint(s, refs, sim); // so what is derived","// so what is derived"]]},
@@ -329,6 +329,9 @@ export const MUTANTS: Mutant[] = [
   {"id":"floor-own-band-kept","first":["server/ai/floor.test.ts"],"rule":"a severity word the rules do not know (the author's own band) is never overwritten","file":"server/ai/floor.ts","edits":[["const raise = (known || quiet) && RANK[f.severity] > RANK[model_severity];","const raise = RANK[f.severity] > RANK[model_severity];"]]},
   {"id":"floor-quiet-word","first":["server/ai/floor.test.ts"],"rule":"a severity word that only means quiet is compared as low and may be raised","file":"server/ai/floor.ts","edits":[["const quiet = quietWord || j.severity === undefined || j.severity === null;","const quiet = j.severity === undefined || j.severity === null;"]]},
   {"id":"floor-dismissal-words","first":["server/ai/floor.test.ts"],"rule":"a verdict that dismisses the alert in another word is re-read too","file":"server/ai/floor.ts","edits":[["said !== \"benign\" && !DISMISSALS.has(said)) return undefined;","said !== \"benign\") return undefined;"]]},
+  {"id":"floor-unknown-needs-branch","first":["server/engine/ai_floor.test.ts"],"rule":"a listed 'unknown' alone does not walk a benign past a suspicious-or-malicious gate","file":"server/engine/engine.ts","edits":[[" && branchesOnUnknown(wf.steps, s.id);",";"]]},
+  {"id":"floor-unknown-negated-when","first":["server/engine/ai_floor.test.ts"],"rule":"a negated 'unknown' comparison is not a branch for it","file":"server/engine/engine.ts","edits":[[" && !/!(?!=)/.test(v) : walk(v)"," : walk(v)"]]},
+  {"id":"floor-unknown-same-step","first":["server/engine/ai_floor.test.ts"],"rule":"another step's 'unknown' branch does not count for this one","file":"server/engine/engine.ts","edits":[["  const path = `steps\\\\.${stepId.replace(/[^A-Za-z0-9_-]/g, \"\\\\$&\")}\\\\.output\\\\.json\\\\.verdict`;","  const path = `steps\\\\.[\\\\w-]+\\\\.output\\\\.json\\\\.verdict`;"]]},
 ];
 
 const root = join(import.meta.dirname, "..", "..");
@@ -379,7 +382,7 @@ function neighbourTests(dir: string, file: string): string[] {
  *  would call LABASE or VERDE when their variables are set. Tests that need one set their own. */
 function hermeticEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: "" };
-  for (const k of ["SANTO_LABASE_TOKEN", "SANTO_VERDE_TOKEN", "SANTO_LABASE_CONFIG", "SANTO_VERDE_CONFIG"]) delete env[k];
+  for (const k of ["ANTHROPIC_API_KEY", "SANTO_LABASE_TOKEN", "SANTO_VERDE_TOKEN", "SANTO_LABASE_CONFIG", "SANTO_VERDE_CONFIG"]) delete env[k];
   return env;
 }
 
