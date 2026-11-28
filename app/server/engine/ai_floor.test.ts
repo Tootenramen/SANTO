@@ -11,14 +11,14 @@ const RANSOM = { title: "ransomware note found", message: "ransomware encrypted 
 const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
 
 /** The shape of the shipped playbooks: the case depends on the model's severity, and so does the approval. */
-async function play(reply: object, body: unknown, levels = ["low", "medium", "high"], verdicts?: string[], branches: string[] = [], required = ["severity"]) {
+async function play(reply: object, body: unknown, levels = ["low", "medium", "high"], verdicts?: string[], branches: string[] = [], required = ["severity"], branchType: "case" | "log" = "case") {
   const app = makeApp({ ai: says(reply) });
   const hook = app.createHook({ name: "h", auth: "none" });
   const saved = app.saveWorkflow({ id: "pb", name: "pb", trigger: { hook: hook.id }, steps: [
     { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", output_schema: { type: "object", required, properties: { severity: { type: "string", enum: levels }, verdict: { type: "string", ...(verdicts ? { enum: verdicts } : {}) } } } },
     { id: "open", type: "case", title: "alert", severity: "{{ steps.triage.output.json.severity }}", when: "steps.triage.output.json.severity != 'low'" },
     { id: "gate", type: "approval", message: "contain?", when: "steps.triage.output.json.severity == 'high'" },
-    ...branches.map((when, i) => ({ id: `branch${i}`, type: "log", message: "branch", when })),
+    ...branches.map((when, i) => ({ id: `branch${i}`, ...(branchType === "log" ? { type: "log", message: "branch" } : { type: "case", title: "unsure", severity: "low" }), when })),
   ] });
   assert.equal(saved.ok, true, JSON.stringify(saved));
   app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
@@ -76,8 +76,8 @@ test("the escalated verdict is a word the step's schema allows; with none, the m
 test("no verdict is invented and no other verdict is changed", async () => {
   const silent = await play({ severity: "low" }, ENCODED);
   assert.equal("verdict" in silent.out.json, false);
-  const other = await play({ severity: "low", verdict: "false_positive" }, ENCODED);
-  assert.equal(other.out.json.verdict, "false_positive");
+  const other = await play({ severity: "low", verdict: "needs_review" }, ENCODED);
+  assert.equal(other.out.json.verdict, "needs_review");
   assert.equal(other.out.floor!.model_verdict, undefined);
 });
 
@@ -103,6 +103,17 @@ test("an agent that concludes 'benign' on an attack does not also switch off the
   assert.ok(out.hunt, "the store was swept anyway");
 });
 
+test("a dismissal in other words is held like 'benign', and the record keeps the word the model used", async () => {
+  for (const word of ["false_positive", " False Positive ", "not_malicious", "clean", "safe.", "ben\u200bign", "benign!"])
+    for (const severity of ["low", "high"]) {
+      const r = await play({ severity, verdict: word }, ENCODED);
+      assert.ok(r.out.json.verdict === "suspicious" || r.out.json.verdict === "malicious", `${JSON.stringify(word)} ${severity}: ${r.out.json.verdict}`);
+      assert.equal(r.out.floor!.model_verdict, word);
+    }
+  const routine = await play({ severity: "low", verdict: "false_positive" }, ROUTINE);
+  assert.deepEqual([routine.out.json.verdict, routine.out.floor], ["false_positive", undefined], "what the rules read as routine stays dismissed");
+});
+
 test("a benign the rules merely cannot confirm reads 'unknown' only where the schema lists the word and a 'when' branches on it", async () => {
   const odd = { title: "Zorp daemon spawned an unusual child" };
   const all = ["benign", "suspicious", "malicious", "unknown"];
@@ -112,6 +123,10 @@ test("a benign the rules merely cannot confirm reads 'unknown' only where the sc
   assert.deepEqual(named.audit.map((a) => a.verdict_to), ["unknown"]);
   const reversed = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, ['"unknown" == steps.triage.output.json.verdict || vars.x == 1']);
   assert.equal(reversed.out.json.verdict, "unknown");
+  const grouped = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, ["vars.x == 1 || (vars.y == 2 || (steps.triage.output.json.verdict == 'unknown'))"]);
+  assert.equal(grouped.out.json.verdict, "unknown");
+  const logged = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, branch, ["severity"], "log");
+  assert.equal(logged.out.json.verdict, "suspicious", "a step that only logs the word puts nothing in front of a person");
   const unnamed = await play({ severity: "low", verdict: "benign" }, odd, undefined, undefined, branch);
   assert.equal(unnamed.out.json.verdict, "suspicious", "the schema does not list the word");
   for (const whens of [
@@ -122,6 +137,11 @@ test("a benign the rules merely cannot confirm reads 'unknown' only where the sc
     ["steps.other.output.json.verdict == 'unknown'"],
     ["vars.steps.triage.output.json.verdict == 'unknown'"],
     ["'unknown' == steps.triage.output.json.verdict.x"],
+    ["steps.triage.output.json.verdict == 'unknown' && steps.triage.output.json.severity == 'high'"],
+    ["steps.triage.output.json.verdict == 'suspicious' || (steps.triage.output.json.verdict == 'unknown' && vars.x == 1)"],
+    ["(vars.x == 1 || steps.triage.output.json.verdict == 'unknown') && vars.y == 2"],
+    ["event.body.title == 'x || steps.triage.output.json.verdict == 1'"],
+    ["(steps.triage.output.json.verdict) == 'unknown'"],
   ]) {
     const r = await play({ severity: "low", verdict: "benign" }, odd, undefined, all, whens);
     assert.equal(r.out.json.verdict, "suspicious", JSON.stringify(whens));

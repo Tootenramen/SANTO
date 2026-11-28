@@ -56,6 +56,32 @@ function lex(s: string): Tok[] {
   return out;
 }
 
+/** The arms of an expression's top-level `||` (parentheses around an arm are looked into): the expression is true whenever
+ *  any one of them is, so a caller can know what is enough to make a condition fire without evaluating it. */
+export function orArms(src: string): { k: string; v: string }[][] {
+  /** True when the first token is a "(" that the last token closes. */
+  const wrapped = (a: Tok[]): boolean => {
+    if (a[0]?.k !== "p" || a[0].v !== "(") return false;
+    let depth = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i]!.k === "p" && a[i]!.v === "(") depth++;
+      if (a[i]!.k === "p" && a[i]!.v === ")" && --depth === 0) return i === a.length - 1;
+    }
+    return false;
+  };
+  const split = (t: Tok[]): Tok[][] => {
+    const arms: Tok[][] = [[]];
+    let depth = 0;
+    for (const k of t) {
+      if (k.k === "p" && (k.v === "(" || k.v === "[")) depth++;
+      if (k.k === "p" && (k.v === ")" || k.v === "]")) depth--;
+      if (depth === 0 && k.k === "op" && k.v === "||") arms.push([]); else arms.at(-1)!.push(k);
+    }
+    return arms.flatMap((a) => (wrapped(a) ? split(a.slice(1, -1)) : [a]));
+  };
+  return split(lex(src));
+}
+
 export type Scope = Record<string, unknown>;
 export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string };
 

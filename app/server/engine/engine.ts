@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { id, Audit, canon, auditScope } from "../store/db.ts";
-import { checkExpr, checkTemplates, evalExpr, resolve, ExprError } from "./expr.ts";
+import { checkExpr, checkTemplates, evalExpr, resolve, orArms, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { floorTriage } from "../ai/floor.ts";
@@ -314,18 +314,21 @@ export const runScope = new AsyncLocalStorage<{ run: string }>();
 const SIDE_EFFECTS = new Set(["http", "action", "case", "foreach", "parallel", "run_workflow"]); // foreach/parallel may contain any of them
 type HttpReq = { method: string; url: string; headers: Record<string, string>; body?: unknown; timeoutMs: number; allowHosts?: readonly string[] };
 
-/** True when some `when` of the workflow has a branch for this step's "unknown": `steps.<id>.output.json.verdict == 'unknown'`,
- *  either way round. A `when` holding a negation, or written any other way, does not count, so the verdict stays "suspicious". */
-function branchesOnUnknown(node: unknown, stepId: string): boolean {
-  const path = `steps\\.${stepId.replace(/[^A-Za-z0-9_-]/g, "\\$&")}\\.output\\.json\\.verdict`;
-  const re = new RegExp(`(?<![\\w.-])${path}\\s*==\\s*(['"])unknown\\1|(['"])unknown\\2\\s*==\\s*${path}(?![\\w.[-])`);
-  const walk = (x: unknown): boolean => {
-    if (Array.isArray(x)) return x.some(walk);
-    if (!x || typeof x !== "object") return false;
-    return Object.entries(x).some(([k, v]) => (k === "when" && typeof v === "string" ? re.test(v) && !/!(?!=)/.test(v) : walk(v)));
-  };
-  return walk(node);
+/** True when a step AFTER this one puts an "unknown" from it in front of a person whatever else is true: a top-level case or
+ *  approval whose `when` has `steps.<id>.output.json.verdict == 'unknown'` (either way round) as the whole condition or as
+ *  an arm of its top-level `||`. A log, a nested step, or that test joined to another with `&&` or `!` does not count. */
+function personSeesUnknown(steps: Step[], stepId: string): boolean {
+  const path = ["steps", stepId, "output", "json", "verdict"].join(" . ");
+  const text = (t: { k: string; v: string }[]) => t.map((k) => (k.k === "str" ? JSON.stringify(k.v) : k.v)).join(" ");
+  const wanted = new Set([`${path} == "unknown"`, `"unknown" == ${path}`]);
+  const at = steps.findIndex((x) => x.id === stepId);
+  return at >= 0 && steps.slice(at + 1).some((x) => (x.type === "case" || x.type === "approval") && typeof x.when === "string" && orArms(x.when).some((arm) => wanted.has(text(arm))));
 }
+
+/** Words a model may send that dismiss an alert as "benign" does (server/ai/floor.ts re-reads the same ones). */
+const DISMISSING = new Set(["benign", "false_positive", "false positive", "false-positive", "not_malicious", "not malicious", "clean", "safe", "harmless", "legitimate"]);
+/** The word as a person reads it: invisible format characters, outer space, case and a closing "." or "!" are not meaning. */
+const plainWord = (v: string): string => v.replace(/\p{Cf}/gu, "").trim().toLowerCase().replace(/[.!]+$/, "").trim();
 
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
@@ -665,7 +668,10 @@ export class Engine {
   private raiseToFloor(json: unknown, s: Step, wf: Workflow, runId: string, ctx: RunCtx): { json: unknown; floor?: Record<string, unknown> } {
     let text = "";
     try { text = JSON.stringify(ctx.event.body) ?? ""; } catch { return { json }; }
-    const t = floorTriage(json, text);
+    const heard = (json as { verdict?: unknown } | null | undefined)?.verdict;
+    // A dismissal in other words is held to the same rules as "benign": the model's word choice must not decide who looks.
+    const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
+    const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
     if (!t) return { json };
     const props = (s.output_schema as { properties?: { severity?: { enum?: unknown }; verdict?: { enum?: unknown } } } | undefined)?.properties;
     const names = props?.severity?.enum;
@@ -675,19 +681,19 @@ export class Engine {
     const severity = raised ? word : (json as { severity: unknown }).severity;
     // A "benign" the model sent is escalated to a word the step's schema allows; with no such word it stays and is flagged.
     const said = (json as { verdict?: unknown }).verdict;
-    const benign = typeof said === "string" && said.trim().toLowerCase() === "benign";
+    const benign = dismissal !== undefined;
     const allowed = props?.verdict?.enum;
     // APP-12: where the only objection is that the rules cannot confirm the benign (nothing raised, no steering) "unknown" is
-    // the truthful word. It is written only when the step's schema lists it AND some `when` has a branch of its own for it:
-    // listing a word does not show the author gates on it, and a gate on suspicious-or-malicious must not be walked past.
-    const unconfirmed = t.verdict === "unknown" && !t.steering && !raised && Array.isArray(allowed) && allowed.includes("unknown") && branchesOnUnknown(wf.steps, s.id);
+    // the truthful word. It is written only when the step's schema lists it AND a person is sure to see it: listing a word,
+    // or merely testing for it, does not show that, and a gate on suspicious-or-malicious must not be walked past.
+    const unconfirmed = t.verdict === "unknown" && !t.steering && !raised && Array.isArray(allowed) && allowed.includes("unknown") && personSeesUnknown(wf.steps, s.id);
     const target = t.verdict === "malicious" ? "malicious" : unconfirmed ? "unknown" : "suspicious";
     const verdictWord = !benign ? undefined : !Array.isArray(allowed) ? target : [target, "suspicious", "malicious", "unknown"].find((v) => allowed.includes(v));
     // severity_known false: the model sent no rating the rules know, so model_severity ("low") is only the base compared against.
     const unrated = t.severity_known ? {} : { severity_known: false };
     const floor = { model_severity: t.model_severity, ...unrated, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
       ...(benign ? { model_verdict: said, ...(verdictWord ? {} : { verdict_kept: "the step's verdict enum has no word to escalate to" }) } : {}) };
-    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, ...unrated, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: "benign", verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
+    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, ...unrated, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: dismissal, verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
     return { json: raised || verdictWord ? { ...(json as object), ...(raised ? { severity } : {}), ...(verdictWord ? { verdict: verdictWord } : {}) } : json, floor };
   }
 

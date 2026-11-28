@@ -38,7 +38,7 @@ test("changes with no undo are listed; reads, undoable actions, failed requests 
     assert.equal((app.db.prepare("SELECT status FROM runs WHERE id=?").get(run) as { status: string }).status, "succeeded", JSON.stringify(app.db.prepare("SELECT step_id,status,error FROM run_steps").all()));
 
     const sent = seen.length;
-    await app.engine.dryRun(JSON.parse((app.db.prepare("SELECT json FROM workflows WHERE id='w'").get() as { json: string }).json), { id: "evt_x", hook: hook.id, body: { users: ["00uAAA"] }, headers: {}, query: {}, received_at: 0, raw_sha256: "0".repeat(64) });
+    await app.engine.dryRun(JSON.parse((app.db.prepare("SELECT json FROM workflows WHERE id='w'").get() as { json: string }).json), { id: "evt_x", hook: hook.id, body: { users: ["00uAAA"] }, headers: {}, query: {}, method: "POST", content_type: "application/json", received_at: 0, raw_sha256: "0".repeat(64) });
     assert.equal(seen.length, sent, "a dry run sends nothing");
 
     const want = [
