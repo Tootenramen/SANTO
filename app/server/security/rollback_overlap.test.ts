@@ -65,12 +65,10 @@ test("shared undo: control, two runs on different hosts do not block each other"
   assert.equal(r.reconnects.length, 1);
 });
 
-const GAP = { todo: "OPEN GAP for core (security, 2026-11-28): sharedUndos compares input_json as one string" };
-
-test("shared undo: the same two hosts listed in another order are still shared", GAP, async () => {
+test("shared undo: the same two hosts listed in another order are still shared", async () => {
   await refused(["a1", "a2"], ["a2", "a1"]);
 });
 
-test("shared undo: a host inside a longer list is still shared", GAP, async () => {
+test("shared undo: a host inside a longer list is still shared", async () => {
   await refused(["a1", "a2"], ["a1"]);
 });

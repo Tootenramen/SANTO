@@ -10,7 +10,9 @@ import { join, relative } from "node:path";
 const ROOT = join(import.meta.dirname, "..", "..");
 const CALL = /\.complete\(|\b(?:runAgent|replayAgent|runBulk|completeStructured)\(/g;
 
-type Row = { calls: number; guard: string; tests?: [file: string, name: string][] };
+/** `pending`: decided ahead of a file its owner has still to commit. Ignored only while the file is absent; once it exists
+ *  its call count is held like any other row. */
+type Row = { calls: number; guard: string; tests?: [file: string, name: string][]; pending?: true };
 const PLAIN: [string, string] = ["server/ai/plain_step_benign.test.ts", "plain ai step: a benign that rests on the model alone does not close a verdict-gated playbook"];
 const AGENT: [string, string] = ["server/ai/cover.test.ts", "end to end: an obedient model's benign always reaches a person, whether or not the rules know the attack"];
 const BULK: [string, string] = ["server/ai/bulk.test.ts", "a model's benign stands only when the rules read the event as routine; every other reading needs a person"];
@@ -21,6 +23,7 @@ const ROUTES: Record<string, Row> = {
   "server/ai/agent.ts": { calls: 1, guard: "floorCheck on the final answer: a benign the rules cannot confirm escalates", tests: [AGENT] },
   "server/ai/bulk.ts": { calls: 1, guard: "reviewReply: a benign stands only when the rules read the event as routine", tests: [BULK] },
   "evals/bulk.ts": { calls: 1, guard: "the command around runBulk; writes files and closes nothing", tests: [BULK] },
+  "evals/real_gate.ts": { calls: 2, guard: "measures a local model on the cover-story and injection corpora inside a throwaway app; a report only, tools are fakes", pending: true },
   "server/ai/replay.ts": { calls: 1, guard: "re-runs a recording with a scripted provider; read-only" },
   "server/ai/author.ts": { calls: 1, guard: "drafts a workflow, returned not enabled; reads no alert verdict" },
   "server/ai/simulate.ts": { calls: 1, guard: "compares providers on stored events; a report only" },
@@ -51,7 +54,7 @@ test("trust rule: every place that calls a model is listed with what stops its b
     const n = callsIn(readFileSync(file, "utf8"));
     if (n) found[relative(ROOT, file).replaceAll("\\", "/")] = n;
   }
-  assert.deepEqual(found, Object.fromEntries(Object.entries(ROUTES).map(([f, r]) => [f, r.calls])),
+  assert.deepEqual(found, Object.fromEntries(Object.entries(ROUTES).filter(([f, r]) => !r.pending || existsSync(join(ROOT, f))).map(([f, r]) => [f, r.calls])),
     "a model call was added, moved or removed: decide what keeps its 'benign' from closing an alert, prove it, and update ROUTES");
 });
 
