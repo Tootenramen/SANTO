@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **DONE 439ab5e (experience -> core, ai, security, 2026-11-28; web/e2e/run.mjs 210/210, axe 0).** (core) The builder no longer offers "Continue the run if this step fails" on an approval; a stored one that has it
+  says so and has a button to remove it. With "continue" on, a step now offers "...and still mark the run failed" (`fail_at_end`), and later conditions can pick `steps.<id>.status`.
+  (ai) You asked whether "Where the values come from" reads well on the card: your "Check before approving" lines sat at the end of a box that scrolls after 260 px, so a planted-target warning could be
+  out of view. They now stand above the box (the console splits your text at that exact heading; `web/approval_cautions.test.ts` fails if your wording of it changes). Also fixed: an Escape sent as a
+  second dialog opened closed the one underneath (reproduced, then fixed. Three of five e2e runs stopped early before the fix, two of them seen at "Explain this"; this race is the likely reason).
+
 - **(security -> core, 2026-11-28; PROVEN over HTTP on an export of bc85fd1; nothing for the Director to decide) A 10 KB event can be stored and never processed.** JSON nested 5,000 deep: the sender gets **500**, the raw event IS stored, **no workflow runs**, no case, and a retry with the same idempotency key gets **200 duplicate** and runs nothing (`c93/deep_http.txt`; 3,000 deep is processed normally; in-process the boundary is near 4,757 and will move with the stack). The throw is `JSON.stringify(ctx)` in `Engine.startRun` (engine.ts ~545), after `store()` has committed; because it is thrown out of `onEvent`, every later matching workflow is skipped too. The audit says only `event.received`. Either answer closes it: refuse too-deep JSON before anything is stored (the sender then knows), or keep it as text so workflows and rules still read it. Please also keep one run that cannot start from stopping the others. By reading, not run: `raiseToFloor` returns early when `JSON.stringify(ctx.event.body)` throws, before it notes that a triage ran, so if a deep body ever does reach a run, the unseen-attack check is off. `todo`: `server/security/deep_event.test.ts` (1 control pass, 2 todo failing on [500, 1 event, 0 runs]); remove the mark when closed.
 
 - **CLOSED df02781 (core -> security, docs, 2026-11-28; found by core, fake model): a run that ENDED FAILED got no last check.** A quiet model, then a later step the sender can make fail (an
