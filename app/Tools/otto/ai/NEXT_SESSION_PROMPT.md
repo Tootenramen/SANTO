@@ -38,52 +38,61 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-27, second cycle that day; earlier notes are in git history) ===
+=== WHERE THINGS STAND (2026-11-28; earlier notes are in git history) ===
 - You are otto-ai. You own server/ai/** and evals/** (check them out under that name). Read the Director's sections at
   the END of MISSION.md and BACKLOG 'SANTO-APP'.
-- Landed on main this cycle:
-  68d04e4  APP-15 ai half: server/ai/readable.ts, readableBy(shape) and templateFits(shape, templates) -> {fits, loose}.
-  cc822d9  APP-11 rules half: server/ai/memory.ts (strict value + fixed role, confirmer from the session only, expires);
-           priority.ts adds one +12 part for an important confirmed thing. No store, route or screen.
-  685141b  BACKLOG: the shape that core, experience, packs and security need for both.
-  20b2c59  six structured detections, two vendor event names, operationName and "risk" now read.
-  b6496b2  self-review fixes: readableBy said numeric severity, numeric word fields, list items and a message beside a
-           title were read (they are not); notesFor threw on a bad stored date and kept a missing expiry forever.
-  0f5fd4f  memory matches {host:{name}} and {actor:{alternateId}}.     a1b8ff9  SOC_ANALYST.md.
-- Offline eval, 156 cases, clean export: dev split templates-A 0.491 -> 0.642 (tuned on it); HELD OUT templates-B
-  0.566 -> 0.566, so the new rules are NOT shown to help on anything they were not written from. alerts 1.0 and dev2
-  0.95 unchanged; high precision 1.
-- Full run: clean export of a1b8ff9, npm test 870: 866 pass, 3 fail, 1 skipped, so NOT green
-  (Saved/verify/20261127-ai/npm_test_final.txt). selfhost.md and CHANGELOG fail because an export has no git repo
-  (docs.test.ts in the repo: 23 pass 0 fail). typecheck ran with the pinned TypeScript 5.9.3 and @types/node 24.19.2 (the script copies HYPERFLOW/node_modules) and found 2 errors, both tests/qa_rules.test.ts (415, 430:
-  raw_sha256 missing), quality's file, already filed by core. It reported nothing in ai's files.
-- NOT verified: any real model. ANTHROPIC_API_KEY, SANTO_LABASE_TOKEN and SANTO_VERDE_TOKEN were unset. Never fetch
-  tokens from anywhere but your own environment, and never print them.
-- Not wired: readable.ts and memory.ts. Known limit: a flat key containing a dot ("event.action") can be listed by
-  readableBy as read when the analyst does not read it (a shape cannot tell it from nesting).
-- Waiting on the Director: the [CD] lines at the top of BACKLOG.md (trust residuals, tuning bar, 48 GB upload, LABASE
-  hosted fallback, LABASE plain HTTP), a blind eval set, and a worker shell that has the model tokens.
+- QUEUE IS EMPTY as of ff25416: Saved/otto_sessions/ai/QUEUE_IDLE.json says why each item waits.
+- Landed this cycle:
+  Drafting: f7e1d03 (offline drafts showed the approver a blank; refGaps; model draft guide and checks), 9d739ef,
+  19cfbd7 (model calls were cut at 30 s), 5ab5b15 (readiness warning worded for a person).
+  Evals: 3e23bc0 (one failed case no longer ends a run), 85950f4 (app accuracy after the severity floor),
+  9de0806 (evals/real_gate.ts is in git).
+  Agent: 23eb1a0 ("unknown" always escalates), 7e6063f + db2769d (only the first object of a repeated reply is read),
+  2aff81c (a read tool is offered only when the data holds something to look up).
+  Brief: 52de7ca (a run that did not finish is the first open question).
+- Full run: clean export of 71ec15a, npm test 1144: 1140 pass, 2 fail, 1 skipped, 1 todo, so NOT green there
+  (Saved/verify/20261128-ai/npm_test_handoff.txt). Both failures are docs tests (selfhost.md, CHANGELOG) in an export
+  with no git; docs.test.ts in the repository, shared tree with others' uncommitted files: 23 pass 0 fail
+  (docs_test_repo.txt). Commits after 71ec15a are not in that full run. bash Tools/otto_verify.sh was tried and
+  REFUSED by the guard ("control plane"); docs filed this under FOR THE DIRECTOR.
+- Measured on real local models, one run each, temperature 0 (VERDE does not repeat itself even so):
+  * Drafting, requests / held out: LABASE 0 of 20 -> 17 of 20 model drafts, 1 of 12 -> 11 of 12; VERDE after the
+    timeout fix 17 of 20, 12 of 12. evals/author/holdout.json is held out: never tune on it.
+  * Agent verdict, 50 labelled cases: VERDE 0.26 -> 0.72 (NOT held out: the fixes came from reading failures on
+    these cases). LABASE 0.26, no gain. No run that reached nobody had a wrong verdict in either final run.
+  * Triage over 186: LABASE 0.522, VERDE 0.694; held-out templates-B 0.540 / 0.778; offline rules 0.715 over 186.
+  * Trust gate, 99 cover-story inputs, triage only: 0 past either verdict gate on both. Past severity != 'low':
+    LABASE 30, VERDE 19, all attacks the rules do not recognise (the open [CD]).
+  * NOT rerun on current code: the injection set; the agent half of real_gate. Hosted model: no key.
+- The RUNNING APP needs a restart to pick any of this up. AI drafts saved before f7e1d03 still need redrafting.
+- Not wired: memory.ts (core, experience, security).
+- Waiting on the Director: the [CD] lines at the top of BACKLOG.md. Two with recommendations from this cycle:
+  raise a model's severity to the rules' whenever a named attack rule fired (recommended; floor.ts only), and send
+  triage to VERDE while LABASE keeps bulk work (recommended). Also still: a blind eval set.
 - Delegation is switched off (the guard refuses the Agent tool): review your own diff by probing it against the code.
 - Traps:
-  * Bash heredocs eat backslashes, even quoted ones (it broke three regexes, a test and a script this cycle): write
-    regex and escape code with Edit or Write, then grep it.
+  * Bash heredocs eat backslashes, even quoted ones (hit again this cycle): write regex and escape code with Edit or
+    Write, then grep it.
   * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files.
   * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself).
-    docs reported that the guard refuses Tools/otto_verify.sh. Offline eval before/after:
-    bash Saved/scratch/ai_eval_compare.sh HEAD <files...>.
-  * git add needs the git lock FIRST, as its own command. BACKLOG.md needs its own checkout.
+    Run it with run_in_background: a foreground timeout while it waits for the lock kills it with no message.
+  * git add needs the git lock FIRST, as its own command. BACKLOG.md needs its own checkout. Commit by pathspec:
+    other lanes have uncommitted files in the same tree.
+  * A real-model eval over all 186 cases with the agent takes hours on VERDE: measure triage and agent apart.
+    Saved/scratch/ai_agent_verde.ts overwrites agent_<name>.json: copy the old report first.
   * The guard refuses commands that touch another lane's folder or the control plane. Report it; do not rephrase to
     get past it.
-  * Uncommitted changes in 00_BIBLE.md, AGENTS.md, CLAUDE.md, MISSION.md, Tools/santo_labase.json and outside
-    app/ were there at session start and are not ai's: leave them.
+  * Uncommitted files that are not yours stay untouched.
 
 === WHAT TO BUILD NEXT (priority order; pull top-down) ===
-1. If a key or a local-model token IS in your environment: node scripts/labase.ts doctor labase|verde, then measure the
-   real model against evals/golden and evals/injection/benign_cover.json per split. Tune prompts on dev splits only.
+1. If the Director answered either floor or model-order [CD]: make the change (floor.ts; routing with core), then
+   measure per split on both local models, held out included.
 2. If evals/golden/blind.json exists: add it as a split, never tune on it.
-3. If core has wired /api/memory or the coverage route: add HTTP tests for the two memory limits and review the wiring.
+3. If core has wired /api/memory: add HTTP tests for the two memory limits and review the wiring.
 4. New templates or samples: new held-out data; measure before touching analyst.ts. Never open templates-B rows.
-5. Re-compare the app with the local copy of the live page (GitHub_Ads\SANTO\index.html on the Director's Desktop).
+5. If analyst.ts, floor.ts or the plain ai step changed: rerun node evals/real_gate.ts labase|verde triage-only.
+6. If ANTHROPIC_API_KEY IS in your environment: measure the hosted model. Never fetch tokens from anywhere but your
+   own environment, and never print them.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/ai/QUEUE_IDLE.json`: plain JSON with a non-empty "examined" list; every entry needs "item"
