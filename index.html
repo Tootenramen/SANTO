@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='52';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='53';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=52">
+<link rel="stylesheet" href="base.css?v=53">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -233,12 +233,30 @@
   .star { margin-top:44px; } .star b { display:block; font-size:clamp(3rem,calc(2rem + 4vw),7rem); font-weight:900; letter-spacing:-.04em; line-height:1; width:max-content; max-width:100%; -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; }
   .star span { display:block; margin-top:6px; font-size:clamp(1.3rem,calc(1rem + 1vw),2.2rem); font-weight:800; }
   .star-ana b { background-image:linear-gradient(95deg,#b14dff,#ff3fb5 55%,#ffb454); } .star-power b { background-image:linear-gradient(95deg,#38e08a,#22d3ee); } .star-otto b { background-image:linear-gradient(95deg,#ffe14a,#ff8a3d 50%,#ff3d9a); }
+  /* the jewel stands alone: no card, nothing between it and the stone behind */
+  #what { display:flex; flex-direction:column; align-items:center; text-align:center; gap:16vh; padding:16vh 18px; position:relative; z-index:2; }
+  #what .gem { max-width:1200px; }
+  .gkick { font-weight:800; font-size:clamp(.9rem,calc(.7rem + .8vw),1.6rem); letter-spacing:.5em; padding-left:.5em; color:#ffd98a; text-shadow:0 2px 18px #000; }
+  #what .gname { margin:22px 0 0; font-size:clamp(3.2rem,calc(1.5rem + 9vw),11rem); font-weight:900; line-height:.92; letter-spacing:-.045em; color:#fff; text-shadow:0 6px 40px rgba(0,0,0,.9); max-width:none; }
+  #what .gname em, .turn em { font-style:normal; background:linear-gradient(95deg,#22d3ee,#3b6bff 18%,#b14dff 36%,#ff3fb5 52%,#ffb454 68%,#f6e84a 80%,#38e08a 90%,#22d3ee); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; animation:shine 6s linear infinite; }
+  @keyframes shine { to { background-position:200% 0; } }
+  .gline { margin:28px auto 0; font-size:clamp(1.15rem,calc(.9rem + 1vw),2.1rem); font-weight:700; color:#fff; text-shadow:0 2px 18px #000,0 0 6px #000; }
+  .gbig { margin:0 0 34px; font-size:clamp(1.5rem,calc(1rem + 2vw),3.4rem); line-height:1.3; }
+  .prism { width:min(1200px,100%); height:auto; filter:drop-shadow(0 0 24px rgba(255,255,255,.35)); }
+  .prism .rays { animation:glow 3.2s ease-in-out infinite alternate; } @keyframes glow { from { opacity:.65; } to { opacity:1; } }
+  .turns { display:flex; flex-direction:column; gap:7vh; }
+  .turn { margin:0; font-weight:900; line-height:1; letter-spacing:-.035em; text-shadow:0 4px 30px rgba(0,0,0,.9); }
+  .turn span, .turn em { display:block; font-size:clamp(2.9rem,calc(1.2rem + 7.4vw),9rem); }
+  .turn i { display:block; margin:6px 0; font-style:normal; font-weight:700; font-size:clamp(.85rem,calc(.7rem + .5vw),1.3rem); letter-spacing:.4em; padding-left:.4em; text-transform:uppercase; color:#cfd6e6; text-shadow:0 2px 12px #000; }
+  .star strong { display:block; margin-top:8px; font-size:clamp(1.05rem,calc(.85rem + .8vw),1.9rem); font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; }
+  .star ul { list-style:none; margin:14px 0 4px; padding:0; display:flex; flex-wrap:wrap; gap:10px; } .star li { padding:10px 18px; border:1px solid rgba(255,255,255,.3); border-radius:999px; font-weight:700; font-size:clamp(.95rem,calc(.85rem + .35vw),1.25rem); color:#fff; }
+  @media (prefers-reduced-motion:reduce) { #what .gname em, .turn em, .prism .rays { animation:none; } }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
 
 <nav><div class="logo">SANTO</div>
-  <div class="links"><a href="#what">THE JEWEL</a><a href="#stars">ANA · POWER · OTTO</a><a href="#demo">SEE IT</a><a href="#system">INSIDE</a></div>
+  <div class="links"><a href="#what">THE JEWEL</a><a href="#stars">THE TEAM</a><a href="#demo">SEE IT</a><a href="#system">INSIDE</a></div>
   <div class="nav-r"><a class="btn" href="#access">REQUEST ACCESS</a></div></nav>
 
 <main>
@@ -251,38 +269,46 @@
   <div class="mono proof">SELF-HOSTED &nbsp;·&nbsp; HUMAN APPROVAL &nbsp;·&nbsp; AUDIT TRAIL &nbsp;·&nbsp; PRE-RELEASE</div></div></div>
   <div class="scroll mono hero-fade">SCROLL</div></section>
 
-<section id="what"><div class="col block">
-  <div class="label mono">/ THE PRIZED JEWEL</div>
-  <h2>Not a tool for your engineer.<br><em>The engineer.</em></h2>
-  <p class="body">Other platforms sell you homework. <b>SANTO is built to hand you the finished job.</b></p>
-  <div class="big">
-    <div><b>It learns.</b><span>Your tools. Your alerts. Their APIs.</span></div>
-    <div><b>It builds.</b><span>Every integration. Every response.</span></div>
-    <div><b>Before you ask.</b><span>No tickets. No blank canvas.</span></div>
-    <div><b>You say yes.</b><span>That's it. That's the job.</span></div>
+<section id="what">
+  <div class="gem gstop">
+    <div class="gkick">THE PRIZED JEWEL</div>
+    <h2 class="gname">NATURAL.<br>UNCUT.<br><em>BEAUTIFUL.</em></h2>
+    <p class="gline">Not software you assemble. A stone you hold to the light.</p>
   </div>
-  <p class="punch">No assembly.<br><em>Light in. Color out.</em></p>
-  <div class="row"><a class="cta" href="#access">GET EARLY ACCESS</a></div></div></section>
+  <svg class="prism gstop" viewBox="0 0 1000 300" role="img" aria-label="White light enters the jewel and leaves as color">
+    <rect x="0" y="147" width="440" height="6" fill="#fff"/>
+    <g class="rays"><polygon points="520,150 1000,40 1000,68" fill="#ff3d6e" opacity=".9"/><polygon points="520,150 1000,72 1000,100" fill="#ff8a3d" opacity=".9"/><polygon points="520,150 1000,104 1000,132" fill="#ffe14a" opacity=".9"/><polygon points="520,150 1000,136 1000,164" fill="#38e08a" opacity=".9"/><polygon points="520,150 1000,168 1000,196" fill="#22d3ee" opacity=".9"/><polygon points="520,150 1000,200 1000,228" fill="#3b6bff" opacity=".9"/><polygon points="520,150 1000,232 1000,260" fill="#b14dff" opacity=".9"/></g>
+    <polygon points="500,40 590,120 560,235 440,235 410,120" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="3"/>
+    <path d="M500 40L470 125L410 120M470 125L440 235M470 125L545 140L590 120M545 140L560 235M545 140L500 40" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="2"/>
+  </svg>
+  <div class="turns gstop">
+    <p class="turn"><span>LIGHT</span><i>into</i><em>COLOR.</em></p>
+    <p class="turn"><span>DATA</span><i>into</i><em>OUTPUT.</em></p>
+    <p class="turn"><span>PROBLEMS</span><i>into</i><em>RESULTS.</em></p>
+  </div>
+  <div class="gem gstop"><p class="gline gbig">No cutting. No polishing. No assembly.<br><b>It just shines.</b></p>
+  <a class="cta" href="#access">GET EARLY ACCESS</a></div>
+</section>
 
 <section id="stars"><div class="col block">
-  <div class="label mono">/ MEET THEM</div>
-  <h2>ANA. POWER. <em>OTTO.</em></h2>
-  <div class="star star-ana"><b>ANA</b><span>Never be lost.</span></div>
-  <figure class="glass demo"><img src="assets/santo-ana-star.gif" width="960" height="600" alt="ANA, your mentor in SANTO, explains what is waiting on you"></figure>
-  <div class="star star-power"><b>POWER</b><span>Say it. See it built.</span></div>
+  <div class="label mono">/ MEET THE TEAM</div>
+  <h2>MEET THE <em>TEAM.</em></h2>
+  <div class="star star-ana"><b>ANA</b><strong>Autonomous Neural Agent</strong><span>Never be lost again.</span><ul><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul></div>
+  <figure class="glass demo"><img src="assets/santo-ana-star.gif" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
+  <div class="star star-power"><b>POWER</b><strong>The power to build and do anything. Immediately.</strong><span>Say it. Watch it happen.</span><ul><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul></div>
   <figure class="glass demo"><img src="assets/santo-power-star.gif" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure>
-  <div class="star star-otto"><b>OTTO</b><span>The builder. Relentless.</span></div>
+  <div class="star star-otto"><b>OTTO</b><strong>The OTTOnomous builder</strong><span>Relentless. Never-ending.</span><ul><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul></div>
   <figure class="glass demo"><img src="assets/santo-otto-star.gif" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
   <p class="demonote">Pre-release. OTTO screens are from Mission Control, the factory's dashboard.</p></div></section>
 
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=52" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=52" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=52" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=52" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=52" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=53" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=53" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=53" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=53" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=53" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -312,7 +338,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=52"></script>
+<script src="mock.js?v=53"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
 <div id="tourbar" role="status" hidden>&#9654; AUTO TOUR PLAYING &middot; SCROLL TO TAKE OVER</div>
@@ -344,7 +370,7 @@
   /* each stop: [element, share of the song] */
   function stops() {
     var out = [];
-    [['#hero', 1.1], ['#what', 1.6], ['#stars figure', 1.3], ['#demo figure', 1], ['#system details', 1], ['#patron', .9], ['#access', 1]].forEach(function (p) {
+    [['#hero', 1.1], ['#what .gstop', 1], ['#stars figure', 1.3], ['#demo figure', 1], ['#system details', 1], ['#patron', .9], ['#access', 1]].forEach(function (p) {
       document.querySelectorAll(p[0]).forEach(function (el) { out.push([el, p[1]]); });
     });
     return out;

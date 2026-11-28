@@ -16,15 +16,33 @@
 
 <p align="center"><sub>The job SANTO is built for.</sub></p>
 
-## ANA · Never be lost.
+## 💎 The Prized Jewel
+
+**Natural. Uncut. Beautiful.**
+
+### LIGHT into COLOR.
+### DATA into OUTPUT.
+### PROBLEMS into RESULTS.
+
+No cutting. No polishing. No assembly. **It just shines.**
+
+## Meet the team
+
+## ANA · Autonomous Neural Agent
+
+**Never be lost again.** Knows what’s waiting. Tells you why it matters. Ask her. Get it. Move.
 
 <p align="center"><img src="assets/santo-ana-star.gif" alt="ANA, your mentor in SANTO, explains what is waiting on you" width="100%"></p>
 
-## POWER · Say it. See it built.
+## POWER · The power to build and do anything. Immediately.
+
+**Say it. Watch it happen.** Plain words in. Automation out. You say yes.
 
 <p align="center"><img src="assets/santo-power-star.gif" alt="POWER turns plain words into a drafted automation for approval" width="100%"></p>
 
-## OTTO · The builder. Relentless.
+## OTTO · The OTTOnomous builder
+
+**Relentless. Never-ending.** Never sleeps. Never stalls. Never stops building.
 
 <p align="center"><img src="assets/santo-otto-star.gif" alt="OTTO, the build factory, shown in Mission Control" width="100%"></p>
 
