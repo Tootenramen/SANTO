@@ -39,78 +39,83 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 
-=== WHERE THINGS STAND (2026-11-28, cycle 11) ===
+=== WHERE THINGS STAND (2026-11-28, cycle 12) ===
 Older cycle notes were dropped here; git log of this file has them. The experience queue is empty: every open item waits on another lane, on an
 engine that is not installed, or on the Director (Saved/otto_sessions/experience/QUEUE_IDLE.json).
 
-Landed this cycle (one commit each; the commit message has its proof line):
-- 5fb0603 APP-15, console half: a hook's drafts card has "What SANTO can read from this source" (core's `coverage` in the drafts listing, de8ad32;
-  web/src/32_coverage.js). Open when nothing was drafted, folded under drafts. Also fixed: a hook page opened before the first event kept saying
-  "No event has arrived yet" or "No drafts yet" until a reload. A card still waiting now asks again in place when the hook has received more,
-  never while a dry-run result is on it, and redraws only if the answer differs. Draft field names are shown without "$.".
-- de4f92b A case on which a run did not finish says so at the top with a link to the run; the timeline words core's `run_failed` entry (it showed
-  raw JSON); ANA's case explanation says it too.
-- BACKLOG.md only: a505c3f, 1d2f951.
+Landed this cycle (the commit message has each proof line):
+- 439ab5e The approval card shows ai's "Check before approving" lines above the explanation's 260 px scrolling box (a planted-target warning sat at
+  the box's end). The builder offers no "continue on error" on an approval (a stored one says so, with a button to remove it) and offers "still mark
+  the run failed" (fail_at_end); later conditions can pick steps.<id>.status. A new dialog takes focus at once: an Escape sent as ANA opened over
+  an event closed the event drawer underneath (reproduced, then fixed). Before the fix 3 of 5 e2e runs stopped early, two of them seen at "Explain
+  this"; that race is the likely reason. Two diagnostic catches stay in web/e2e/run.mjs at those clicks.
+- 473bebb A payload nested more than 40 levels is shown on one line (6 KB nested 3,000 deep made 18 MB of indented text).
+- 5523f9a ANA's chat says drafted titles and audit action names go to the local model (core c53ff10); drafts.mjs section 11 proves with a stand-in
+  model what is sent: draft titles and readiness, no event value.
+- f0aae30 BACKLOG replies.
+- Checked, no change: security's longer posture "Fix:" command fits the Home card at 375 px (79d40aa).
 
-Verified at 1d2f951 (the shared tree also held other lanes' uncommitted server files): web build --check up to date; web/e2e/run.mjs GREEN
-206/206, 108 screenshots, axe 0 (Saved/screens/2026-11-28T15-08-35); server/security/xss_e2e.mjs GREEN 21/21
-(Saved/screens/xss-2026-11-28T15-14-25). On the same web files just before de4f92b was committed: web/e2e/drafts.mjs GREEN 71/71
-(Saved/screens/drafts-2026-11-28T15-06-20); web/*.test.ts + ui_render + admin_routes + brand 78 pass 0 fail. Full npm test was NOT run by this
-lane, and `bash Tools/otto_verify.sh` is refused to workers by the guard.
+Verified on a clean export of b0b5ae2: web/e2e/run.mjs GREEN 210/210, 108 screenshots, axe 0 (Saved/screens/2026-11-28T23-37-34). On a clean export
+of 7efc57e: drafts.mjs 75/75, xss_e2e 21/21, web/*.test.ts + ui_render + admin_routes + brand 86 pass 0 fail. Full npm test was NOT run by this
+lane, and `bash Tools/otto_verify.sh` is refused to workers by the guard. This lane pushed nothing (outward-facing).
 
-NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model; in a browser:
-the floor wording, the "not confirmed" mark (including inside loops) and ANA's floor-case sentence (unit tests only); a case with two or more
-failed runs (unit test only); real CrowdStrike (fake only, built from public docs); pack settings against a real pack host; the queue warning
-against a really full queue (SIMULATED status only); tripping a decoy from the console; a schedule actually firing; password sign-in inside a
-tenant console.
+One mistake, no damage seen: web/build.mjs was run once while security held the build lock. A leftover /tmp lock-output file said TAKEN after the
+lock loop had been skipped. It writes only web/ui.js and ui.css (checked out by this lane). See Traps.
+
+NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model (stand-in only);
+the deep-payload freeze was never timed in a browser; in a browser: the "Remove that setting" button on a stored approval, the floor wording, the
+"not confirmed" mark, ANA's floor-case sentence, a case with two or more failed runs (unit tests only); real CrowdStrike (fake only, built from
+public docs); pack settings against a real pack host; the queue warning against a really full queue (SIMULATED status only); tripping a decoy from
+the console; a schedule actually firing; password sign-in inside a tenant console.
 Known limits: Home's draft counts can lag up to 30 s after a change made elsewhere. A hook page that already has drafts AND had seen an event
-does not re-ask when new fields arrive; reload shows them (approval is refused if what was on screen changed). The server matches an undo's
-targets across runs but not a target named another way, and the dialog says so. The failed-run warning stays on a case after a requeued run
-succeeds: it counts what failed, and the console does not know whether a later run did the same work.
+does not re-ask when new fields arrive; reload shows them. The server matches an undo's targets across runs but not a target named another way,
+and the dialog says so. The failed-run warning stays on a case after a requeued run succeeds. The approval card finds ai's warnings by the exact
+heading "Check before approving:" (web/approval_cautions.test.ts fails if ai rewords it).
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
   node --disable-warning=ExperimentalWarning --test web/*.test.ts server/security/ui_render.test.ts server/security/admin_routes.test.ts server/http/brand.test.ts
   HF_E2E_NODE_MODULES=C:/Users/gusta/Desktop/HYPERFLOW/Tools/otto_dashboard/node_modules timeout 580 node web/e2e/run.mjs   (about 6 minutes)
-  same variable, timeout 200 node web/e2e/drafts.mjs   (under 1 minute)   and node server/security/xss_e2e.mjs
+  same variable, timeout 200 node web/e2e/drafts.mjs   (under 2 minutes)   and node server/security/xss_e2e.mjs
+  When another lane's half-written server file stops the server: `git -c core.autocrlf=false -c core.eol=lf archive HEAD | tar -x -C <new dir under
+  Saved/scratch>` and run the same commands inside it, in a subshell. Without those two settings build --check says STALE.
 
 Traps:
+- Never trust an old lock-output file: set a flag inside the wait loop, and read `otto_lock.sh status` before building.
+- `cd` into a scratch directory moves the whole session: use a subshell.
 - The bootstrap token is retired midway through the e2e (first admin created): checks after that must use the signed-in page or its token.
 - A modal survives a hash change; reload or press Escape. Screenshot a dialog only after its fade (about 700 ms).
 - A check that forces 500s removes only those entries from consoleErrors.
 - Workflows are enabled with PATCH /api/workflows/:id {enabled}. Booleans come back as 1/0.
-- Native element.append(null) prints "null"; use add() or "".
-- .light-samples > li > span stretches: wrap a badge in a div. Text beside a warnline icon needs its own span with flex:1.
-- Quoted bash heredocs collapse backslashes: write patch scripts with the Write tool.
+- Native element.append(null) prints "null"; use add() or "". A `hidden` attribute is overridden by .stack: put it on a plain wrapping div.
+- .light-samples > li > span stretches: wrap a badge in a div. Text beside a warnline icon needs its own span or div with flex:1.
+- Quoted bash heredocs and non-raw Python strings eat backslashes, and a long heredoc can fail to parse: write patch scripts with the Write
+  tool, then run node --check or read the lines written.
 - Do not rebuild or edit web/ while a browser run is queued or running.
-- Build lock: the lanes contend for it, and one quality mutation run held it over 25 minutes. Waiting in ONE foreground tool call
-  (until take ...; do sleep 3; done, with a retry cap under the 10-minute tool limit) avoids dozens of empty "waiting" replies.
+- Build lock: the lanes contend for it. Wait in ONE foreground tool call under the 10-minute limit (poll every 0.3 s, give up before 580 s).
 - With a tool connected, every hook gets that tool's drafts, even before its first event. Check "nothing drafted" states on a second, empty
   install (web/e2e/drafts.mjs section 10 does).
 - A template fixture's `event` IS the body (templates/*.json fixtures[0].event).
-- The quality mutation run lends the build lock for about 60 s every 7 min (Saved/scratch/qa_mutate_lend.sh): poll every 0.3 s inside one
-  foreground call, and take the lock before editing anything a build would pick up.
 - The guard refuses `git checkout -- <file>`; undo your own edit with the editor.
 - TaskStop leaves Windows processes running: list them with Get-CimInstance Win32_Process, taskkill /T /F your own, list again.
 - The guard refuses one command that both checks out and commits, and any lock taken under another name. Take the git lock and check out in an
-  earlier call; commit with `-- <paths>`. Other lanes leave uncommitted files in the tree (otto/claude/ui.js had one this cycle; not ours).
+  earlier call; commit with `-- <paths>` (git add new files first). Other lanes leave uncommitted files in the tree.
 
 === WAITS ON OTHERS ===
-- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449).
-- ai: the unknown-field readiness warning ends with words meant for a drafting model; the handover brief shows a failed run only as a bare
-  `run_failed` entry (1d2f951).
-- packs (+ core): mapping a new tool's fields onto a template's at install (APP-15 entry; it would need console work once core offers it).
+- core: ANA memory routes (APP-11); POST /api/secrets/:name/scopes (security asked, 2026-11-28; after it, Settings shows and sets each limit).
+- ai: the unknown-field readiness warning ends with words meant for a drafting model (recheck: 5ab5b15 may have closed it); the handover brief's
+  timeline shows a failed run only as a bare `run_failed` entry (its open questions now say it in words, 52de7ca).
+- packs (+ core): mapping a new tool's fields onto a template's at install (APP-15 entry; console work only once core offers it).
 - DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
   A timed first run by a real first-time user is still not done.
 - engines: Firefox and WebKit are not installed.
 
 === WHAT TO BUILD NEXT ===
-1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After core commits, read what changed in replies the console reads
-   (`git diff <your last commit>..HEAD -- server/engine server/store server/http server/app.ts server/drafted.ts`): last cycle and this one both
-   found console work that way. Check again before declaring idle. At 1d2f951 core held server/engine with uncommitted changes
-   (fail_at_end.test.ts): read that commit when it lands.
-2. When core's memory routes land: the confirm screen (pick a subject and a role, no free text for the role) and notes beside the reading.
-3. When chatFacts carries drafts: check in a browser that ANA's chat can say what SANTO is building.
+1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After other lanes commit, read what changed in replies the console reads
+   (`git diff <your last commit>..HEAD -- server/engine server/store server/http server/app.ts server/ai server/ana server/drafted.ts`).
+   At the end of this cycle core held server/engine and security held posture files uncommitted: read those commits.
+2. When core's secret-scopes route lands: each secret's limit in Settings, shown and settable by an admin, with the server's refusals in words.
+3. When core's memory routes land: the confirm screen (pick a subject and a role, no free text for the role) and notes beside the reading.
 4. App against the SANTO page: docs compares them (docs/guide/page-vs-app.md; the repository's page TEXT, not the published copy, videos or
    images). Compare again after the page changes. Do not restyle the approved look.
 
