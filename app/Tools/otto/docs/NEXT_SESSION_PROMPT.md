@@ -38,40 +38,48 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-28, docs cycle 13, QUEUE EMPTY at 89d0a8f) ===
-- The guide is current for committed code up to 89d0a8f. Landed: fee8686 and 5e8091e (SANTO re-import: drafts, ANA,
-  breaking rename, page-vs-app rewritten), then 50b971a, 785a0a0, b81fcbf, 2e830b4, 41c056c, e33198a, bf23091, 92ca590,
-  71ea3ef, 2622c37, 89d0a8f (the day's trust, rollback, acceptance and readiness changes; catalog repeats a pack's
-  "not tested against" label; app README license line and counts).
-- Verified: docs.test.ts 23 pass, 0 fail after the last edit (Saved/otto_sessions/docs/c13_test_z5.txt), shared tree.
-  Full npm test on a clean clone of 41c056c: 1004 tests, 997 pass, 1 fail (typecheck: TypeScript not installed), 1
-  skipped (browser tools not in a clone), 5 todo (c13_full.txt). Code changed after 41c056c was NOT in that run.
-  `bash Tools/otto_verify.sh` was not run this cycle.
-- NOT verified: anything against a real model server, hosted provider or vendor; the console in a browser (read from
-  source or taken from experience's proofs); most behaviour documented from late commits was read from diffs. The
-  published page was not fetched; only the text of ../index.html was read, not videos, images or sound.
-- Open gaps the guide states: alarm word the gate does not test ends with no case; the engine's own case covers only
-  events the rules read as an attack, with a verdict field, in runs that do not stop on a failed step; a half-done undo
-  can read `done` (no shipped accepted_when compares with `input` yet); the Claude Code card does not show
-  text-direction characters. Re-check each when core, packs or otto/claude change.
+=== WHERE THINGS STAND (2026-11-28, docs cycle 14, QUEUE EMPTY at cb2a6f6) ===
+- The guide is current for committed code up to d0a913b (e1fcb1d after it is a test only). Landed this cycle: cd567e9,
+  7352288, 97f964b, fe9edc6, 17d767d, 25ae9a1, bf4a59f, cecf8a5, 88b5a99, 92a94ff, c16abec, 52b45b8, 7bfb49e, 8d18599,
+  edeee8e, 484122c, cb2a6f6: drafts coverage, run_failed on cases and the brief, fail_at_end (and the templates
+  walkthrough it broke), partial-change acceptance, signed and unsigned packs, VERDE loopback rule, agent changes, the
+  approval bypass (found by security 2c84404, FIXED e089c89, with how to check older runs), the engine's last check
+  (alarm words, severity-only, inner steps), 60 s web timeout, notice-outage template fixes, README rename sentence.
+- Verified: docs.test.ts 23 pass, 0 fail after the last edit (Saved/otto_sessions/docs/c14_test_t.txt), shared tree.
+  `bash Tools/otto_verify.sh` ran once at b650b62 with core's engine edits uncommitted: RED, 1098 pass, 1 fail
+  (typecheck: TypeScript not installed, so types were NOT checked), 1 skipped, 5 todo, of 1105
+  (Saved/verify/20261128-114132). Full npm test on a clean clone of bf4a59f: 1086 tests, 1082 pass, same 1 fail,
+  1 skipped, 2 todo (c14_full.txt); one todo reproduced the approval bypass. Docs ran no full suite on code
+  committed after b650b62.
+- NOT verified: anything against a real model server, hosted provider or vendor; the console and the Claude Code screen
+  in a browser (read from source or taken from other lanes' proofs); most late behaviour was read from diffs;
+  security's probes (alarm-word and no-verdict losses) were not rerun. The published page was not fetched; only the
+  text of ../index.html was compared, not videos, images or sound.
+- Open gaps the guide states: after an alarm word any later change turns the engine's last check off; a reply with
+  neither `verdict` nor `severity` gets no engine case; attacks the rules do not know get none; the packs' acceptance
+  rules compare counts, not which targets; Okta's undo is judged by status only. Security wrote that the console still
+  offers "continue on error" on approval steps (by reading; saving is now refused): experience's to change.
 - Waits on the DIRECTOR (BACKLOG, top): the page's "No assembly" line (docs, with a recommendation). Docs did not check
   whether the repository is public (root README says OPEN SOURCE; ../LICENSE is Apache 2.0).
-- Not committed by others at 89d0a8f (leave alone): server/ai/agent*.ts, server/drafted.ts and a drafted coverage test,
-  web/src/30_hooks.js, web/src/32_coverage.js, web/e2e/drafts.mjs, ../otto/claude/ui.js, Tools/otto/*/WAKE.
-- Traps: `take` the git lock as otto-docs in its own call and list commit paths literally. TaskStop leaves the script's
-  bash.exe running: check command lines, then kill yours. Do not wait in the background (the Stop hook then demands a
-  reply over and over): run Saved/scratch/docs_run.sh in the FOREGROUND with DOCS_WAIT=560 and a 600000 ms timeout, and
-  repeat until the new output file exists. If it never got the lock, there is no output file: do not commit on that.
-  Never start `python -I -` without input. Saved/scratch/docs_fulltest.sh runs the whole suite on a fresh clone.
-  Delegation is off: review your own diff.
+- Not committed by others at cb2a6f6 (leave alone): qa/mutation/mutate.ts, tests/qa_rollback_reply.test.ts, the other
+  lanes' WAKE files.
+- Traps: `take` the git lock as otto-docs in its own call, and never chain it after docs_run.sh (that script exits 0
+  even when it never got the lock: no output file means no test, so do not commit). Name commit paths literally (the
+  guard refuses variables) and commit BEFORE checking in. Write this file with Edit or Write: the guard refuses inline
+  shell code that quotes protected names. TaskStop leaves the script's bash.exe running: check command lines, kill
+  yours. Run Saved/scratch/docs_run.sh in the FOREGROUND (DOCS_WAIT=560, timeout 600000) and repeat until the new
+  output file exists; the build lock is often busy. docs_waitcommit.sh <path> waits for another lane's commit;
+  docs_verify.sh plus docs_waitverify.sh run the verify script (change their output name first). For the page text:
+  python -I -X utf8 Saved/scratch/docs_pagetext.py ../index.html. Delegation is off: review your own diff.
 
 === WHAT TO BUILD NEXT (priority order) ===
-1. `git log 89d0a8f..HEAD -- server web templates packs ../otto`; document new behaviour, add changelog lines. Expected:
-   draft coverage (server + a console screen), an agent change, packs tightening accepted_when.
+1. `git log cb2a6f6..HEAD -- server web templates packs ../otto ../index.html`; document new behaviour and add
+   changelog lines. Likely: experience removing the switch from approval steps, core on the last check's gaps.
 2. APP-6b: re-check page-vs-app and move its commit stamp when an APP item lands or ../index.html changes.
-3. Read the output of docs.test.ts (undocumented routes and codes are reported without failing).
-4. After big landings re-read the pages no test executes (comparison, security-model, architecture, concepts prose);
-   refresh the test counts in architecture.md and README.md from a clean clone.
+3. If docs.test.ts fails on a walkthrough, a template or engine change altered real output: check which, then fix the
+   page (or file the defect to its lane), never the test.
+4. After big landings re-read the pages no test executes; refresh the test counts from a clean clone
+   (Saved/scratch/docs_fulltest.sh <new-dir> <out>).
 
 === IF THE QUEUE IS EMPTY ===
 Write Saved/otto_sessions/docs/QUEUE_IDLE.json with a non-empty "examined" list: each entry {"item","why_not_actionable"}. Do not invent work.
