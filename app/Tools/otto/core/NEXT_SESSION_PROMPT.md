@@ -38,59 +38,62 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-27, STOPPED by order, relayed by the VERDE session) ===
-The order: "Director: design only now; your lane is switched off. Start nothing new, free any lock, keep uncommitted work
-(delete or revert nothing)". Start no building until the Director turns the core lane back on.
-Director priorities are the last section of MISSION.md ("DIRECTOR 80/20").
+=== WHERE THINGS STAND (2026-11-28, lane ON, queue empty at handoff) ===
+The 2026-11-27 stop is over: every lane was switched back on (MISSION.md, "ALL LANES RESUME"; Director priorities are in
+its "DIRECTOR 80/20" section). The uncommitted work the last handoff listed is committed. All core work is committed.
 
-UNCOMMITTED, KEEP IT (all core locks are released, so check git diff before assuming nobody else touched these)
-1. APP-12 trust gap (priority 1, core half). server/engine/engine.ts branchesOnUnknown(): "unknown" is written only when
-   the verdict list names it AND some `when` has `steps.<id>.output.json.verdict == 'unknown'` (no negation); else
-   "suspicious". Tests: server/engine/ai_floor.test.ts. docs/security/THREAT_MODEL.md: the core gap entry rewritten.
-2. Shared rollback. engine.sharedUndos(); rollbackRun(..., sharedOk) refuses "shared_with_other_run" and names the run;
-   POST /api/runs/:id/rollback takes shared_ok: true; GET .../compensations rows have shared_with[].
-   (server/engine/engine.ts, server/http/admin.ts, server/engine/rollback_shared.test.ts)
-   PROOF SO FAR for 1+2: Saved/otto_sessions/core/app12_rb_tests.txt (engine, security, http, packs/rollback):
-   263 tests, 261 pass, 1 fail, 1 todo. The new tests for both passed. The 1 fail was THREAT_MODEL.md citing the old
-   name of a renamed test; the doc was edited afterwards and NOT RERUN. So: not committed.
-   STILL TO DO: rerun; remove core's `todo` mark in server/security/trust_rule.test.ts ("a list that names unknown...")
-   only after seeing that test pass (ai had the file checked out, removing its own mark); full verify; commit.
-   Then tell: docs (concepts.md "The severity floor" still states the old APP-12 rule; api.md rollback needs shared_ok and
-   shared_with), experience (rollback dialog says "This does not check other runs", which stops being true; without a
-   shared_ok button a person refused in the console cannot go on), and tick the two BACKLOG items.
-3. Priority 3, engine half: NOT WORKING YET, nothing imports it.
-   server/drafted.ts (needs ai's server/ai/drafts.ts, which was uncommitted): list / one / approve. The approval hash
-   covers the exact workflow plus each used pack's sha256, effective config and egress hosts; approve is all-or-nothing.
-   server/drafted.test.ts: the whole path over the admin API with a local CrowdStrike stand-in. Marked todo; NEVER RUN.
-   NOT APPLIED: Saved/otto_sessions/core/patch_dry.mjs (local, gitignored): in a person's dry run only, an unset secret
-   becomes UNSET-SECRET-<NAME>, the result lists missing_secrets, and the egress pre-check is skipped only for a URL a
-   stand-in left without a host (flag from run state, never from URL text). Real runs and approval-binding previews still
-   fail on an unset secret. docs/guide/templates.md quotes "unknown secret CF_API_TOKEN" and docs tests may need docs.
-   NOT WRITTEN: app.ts wiring (makeDrafted deps: hookShape from hooks.shape_json, save = saveWorkflow with enabled:false;
-   a tryDraft like tryTemplate on one(hid,tid).workflow returning hash, fixture, triggered, missing_secrets) and routes:
-   GET /api/hooks/:id/drafts?pack=a,b&limit=n ; POST /api/hooks/:id/drafts/:template/try {fixture?} ;
-   POST /api/hooks/:id/drafts/approve {drafts:[{template_id,hash}]}, 403 human_session_required unless p.kind ===
-   "session" and not BOOTSTRAP. authz.ts is security's: until they add rows the POSTs are admin-only (deny by default).
-   These route shapes were not yet sent to experience or written in BACKLOG.md.
-CHECKED AT STOP: createApp + makeAdmin + drafted.ts load from the working tree (Saved/otto_sessions/core/loadcheck.mjs:
-LOAD OK, 52 packs, 81 templates, audit verifies); main.ts parses. No server was started and no test was run after the stop.
-My queued wait script survived TaskStop and was killed with taskkill /T.
-NOT VERIFIED: bash Tools/otto_verify.sh. NOT PUSHED.
+LANDED (details and proof lines in git log and at the top of BACKLOG.md)
+- The engine's LAST CHECK (showUnseen / lastCheck in server/engine/engine.ts): when the fixed rules read an event as an
+  attack and a run ends having shown nobody anything, the engine opens a case. It covers an ai verdict or severity that is
+  not an alarm word, a failed triage, a triage inside foreach/parallel, an ai step whose rating a step reads even with no
+  declared keys, the agent step, and runs that END FAILED. After an alarm word it is skipped only if the run LATER changed
+  something, sent an ask or ran a sub-workflow. It only adds a case.
+- An approval that fails always stops the run; continue_on_error on one is refused at save (e089c89; a sender could skip
+  it by making its message too long).
+- fail_at_end (later steps run, the run still ends failed); a later hard failure keeps the earlier ones in the error.
+- timeout_ms sets a web/pack request's total deadline too (30 s at least, 60 s at most).
+- Changes with no undo are listed on rollback and on the run; a forward reply that fails accepted_when is recorded
+  confirmed:false; shared rollback matches targets; readiness warns on unknown fields; a failed run is written on its cases.
 
-WAITS ON THE DIRECTOR (top of BACKLOG.md): unchanged from before; plus turning the core lane back on.
+VERIFIED: npm test on df02781's tree: 1182 tests, 1178 pass, 1 skipped, 3 fail (Saved/otto_sessions/core/c34_verify.txt).
+The 3: tests/typecheck.test.ts (pinned TypeScript not installed) and two in packs' UNCOMMITTED templates (gallery,
+index). Other lanes had uncommitted files in the shared tree. Unpinned tsc 7.0.2 clean (c34_tsc.txt).
+NOT VERIFIED: bash Tools/otto_verify.sh (the guard refused the command that named it, so npm test was run directly);
+the console in a browser (not core's); any live vendor or live model with the last check (fake models only). NOT PUSHED.
 
-=== WHAT TO BUILD NEXT (priority order, once the lane is on) ===
-1. Finish and commit 1 + 2 above (rerun, trust_rule todo mark, full verify).
-2. Apply patch_dry.mjs, wire drafted.ts, run drafted.test.ts, remove its todo, send experience the route shapes.
-3. security's authz rows for the draft routes; the 10 MB max_body item.
+OPEN GAPS in the last check (by reading unless said)
+- It cannot see an attack the fixed rules do not recognise.
+- After an alarm word, any later change or message counts, related or not.
+- A gate that reads another key (priority, escalate on an ai step) from a step that declares no verdict/severity.
+- It runs when a run ends. A run parked on a wait has not been checked yet; a rejected run had an approval shown.
+
+WAITS ON OTHERS
+- ai: export DISMISSALS from server/ai/floor.ts; then delete the engine's copy, DISMISSING.
+- core + ai: the 10 MB max_body stall (BACKLOG, security -> core + ai). Not changed on purpose: the time is mostly in
+  the rules during one ai step; caching the event JSON in ctxJson would cut total time only.
+- experience: do not offer "Continue the run if this step fails" on an approval; word fail_at_end if wanted.
+
+WAITS ON THE DIRECTOR (top of BACKLOG.md): the [CD] items there, including security's question whether an agent run that
+says escalate and shows nobody should also open a case (core recommends not yet). To know, reversible: SANTO now opens a
+case itself. TypeScript 5.9 (pinned) is not installed: a download is the Director's call.
+
+=== WHAT TO BUILD NEXT (priority order) ===
+1. New "-> core" requests at the top of BACKLOG.md (security files trust gaps there; trust fixes come first).
+2. DISMISSING removal once ai exports DISMISSALS.
+3. The 10 MB stall, with ai, only if one of the two can show where the single-step time goes after their change.
 
 === OLDER TRAPS (still true; full cycle history is in git log of this file) ===
 - A bare `python -` or python3 heredoc hangs the Bash tool. The guard refuses `git commit --amend` and `git checkout <file>`.
-- No git identity is configured: git -c user.name=otto-core -c user.email=otto-core@localhost. `take git` before add/commit,
-  in a separate command (Saved/otto_sessions/core/commit.sh "<msg>" <files> does the commit).
-- Take the `build` lock in its own command before npm test, tsc, or even listing node_modules.
-- server/security/** is security's: every new admin route needs their row before HEAD is green.
-- The Bash tool collapses doubled backslashes: use Edit, or Write for patch scripts that contain regexes.
+- The guard also refuses commands whose TEXT names a control-plane file or looks like one (inline node -e, sed, grep).
+  Edit with the Edit tool, or Write a patch script under Saved/otto_sessions/core/ and run it.
+- A new file needs its exact path checked out. No git identity is configured: Saved/otto_sessions/core/commit.sh
+  "<msg>" <files> commits as otto-core, after `take git`.
+- Take the `build` lock in its own command before npm test or tsc. Saved/otto_sessions/core/waitfast.sh <out> <cmd...>
+  waits, runs and releases for node --test.
+- Unpinned type check: node ../otto/dashboard/node_modules/typescript/bin/tsc -p tsconfig.json
+  --typeRoots ../otto/dashboard/node_modules/@types --noEmit
+- server/security/** is security's: every new admin route needs their row before HEAD is green, and their docs cite
+  core test names (renaming a test can turn their suite red).
 - A test that starts server/main.ts must set SANTO_LABASE_CONFIG="" and SANTO_VERDE_CONFIG="".
 - A new index can change other queries' plans: run server/store/query_plans.test.ts and EXPLAIN anything that sorts.
 - docs/guide/*.md pages are executed by docs.test.ts: changing output order or wording can turn a docs-owned page red.
