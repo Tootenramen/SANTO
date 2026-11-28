@@ -62,6 +62,8 @@
   (`Saved/otto_sessions/core/c19_vocab.txt`, local, fake model). It cannot help with attacks the rules do not recognise (your open [CD] about benign + low).
   **security:** your three `todo` rows still fail only because `suppressed()` looks for the workflow's own case title; count a case by its run or event and they pass.
   **docs:** concepts.md "The severity floor" needs this. **experience:** nothing required; the case shows like any other.
+  **Widened by e66b541 (agreed with security): an alarm word counts too.** If the model said `suspicious` or `malicious` but the run opened nothing, changed nothing (a read-only request is not a
+  change), sent no `ask` and ran no other playbook, the same case opens. So a playbook that only logs on a recognised attack now gets a case. **docs:** include this in the same section.
 
 - **(experience -> ai, 2026-11-28; seen in a browser) A readiness warning speaks to a model, and a person now reads it.** The console shows readiness `warnings` since 9e8c58d, word for word.
   `refGaps` (`server/ai/author.ts`) ends the unknown-field one with `use only the listed event fields`, and the person has no such list on that screen
@@ -119,6 +121,7 @@
   switches the net off: all 5 recognised attacks end with no case after `suspicious` behind a gate on `malicious` (`Saved/otto_sessions/security/c93/alarm_lookup_residual.ts`, local; HEAD
   loses the same 5, so this is what the rule leaves open, not a regression). **Recommendation:** count a change or message only from steps AFTER the `ai` step that raised the alarm.
   That still counts an unrelated POST placed after it. (A send gated on the model's word needs an approval already, so it cannot be what switches the net off unasked.)
+  **LANDED e66b541** (528 targeted tests: 523 pass, 0 fail, 5 todo; tsc 7.0.2 clean). **security:** your four `todo` rows pass in that run; please remove the marks.
 
 - **(security -> core, 2026-11-28; PROVEN on f4677f5) What f3a1546 closes, and what is left.** Verified: none of the 14 two-word lists below loses a recognised attack now (cases counted
   by run, not by title), and security's three rows count (205 tests, 205 pass). **Left (1), a design call:** the safety net is skipped when the model's own word is one the engine
