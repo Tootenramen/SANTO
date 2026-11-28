@@ -231,6 +231,40 @@ try {
   check("saving it says which reference would come out blank, and that it can still be turned on", /would come out blank\. It can still be turned on\./.test(told) && /event\.body\.hostnmae is not a field this source has sent/.test(told), JSON.stringify({ made: made.readiness, told }));
   await look("readiness-warning");
   await page.keyboard.press("Escape");
+  // 9b. an approved action that then fails is said on the case, where someone watching only cases will look. The fake
+  // answers 404 to an address it does not have
+  const failing = { id: "failing-containment", name: "Failing containment", trigger: { hook: hook.id, when: "event.body.severity == 'drill'" }, egress: { allow: [here] }, steps: [
+    { id: "open", type: "case", title: "Drill on {{ event.body.hostname }}", severity: "high" },
+    { id: "ok", type: "approval", message: "Contain?" },
+    { id: "contain", type: "http", method: "POST", url: `${mock.url}/no-such-route` },
+  ] };
+  await asPage("POST", "/api/workflows", failing);
+  await asPage("PATCH", "/api/workflows/failing-containment", { enabled: true });
+  const drill = { ...event, severity: "drill" };
+  await post(`${ingress.url}/hook/${hook.id}`, drill, signedHeaders(hook.secret, drill));
+  await app.engine.idle();
+  const gate = app.db.prepare("SELECT a.id, a.run_id FROM approvals a JOIN runs r ON r.id=a.run_id WHERE a.status='pending' AND r.workflow_id='failing-containment'").get();
+  check("the drill is waiting for a person", !!gate, JSON.stringify(app.db.prepare("SELECT workflow_id,status,error FROM runs ORDER BY rowid DESC LIMIT 3").all()));
+  app.engine.decide(gate.id, "approved", "dana");
+  await app.engine.idle();
+  await page.goto(admin.url + "/#/cases"); await page.reload();
+  await page.getByText("Drill on LT-0042").first().click({ timeout: 10000 });
+  const banner = page.getByTestId("case-run-failed");
+  await banner.waitFor({ timeout: 8000 }).catch(() => {});
+  const bannerSaid = await text("[data-testid=case-run-failed]");
+  const timeline = await text(".timeline");
+  check("the case says first that a run did not finish, the timeline says why in words, and no raw record is shown", /A run on this case did not finish\. Do not assume anything it was going to do has happened\./.test(bannerSaid) && /A run did not finish\..*Why: contain: /.test(timeline) && !/run_failed|\{"run"/.test(timeline), JSON.stringify({ bannerSaid, timeline }));
+  await look("case-run-failed");
+  await page.getByTestId("explain-case").click();
+  await page.getByTestId("ana-walk").waitFor({ timeout: 8000 }).catch(() => {});
+  const warnedByAna = await text("[data-testid=ana-walk]");
+  check("ANA's explanation of the case says it too", /Watch out.*A run on this case did not finish/i.test(warnedByAna), warnedByAna.slice(0, 900));
+  await page.keyboard.press("Escape");
+  await page.getByTestId("ana-walk").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  await banner.getByRole("link", { name: "Open that run" }).click();
+  await page.waitForURL(new RegExp("#/runs/" + gate.run_id), { timeout: 8000 }).catch(() => {});
+  check("its link opens that run", page.url().endsWith("#/runs/" + gate.run_id), page.url());
+
   // 10. a new tool arrives. First on this install, with a tool connected: a hook is drafted for before it has sent
   // anything, and the page has to notice the first event by itself
   const paging = JSON.parse(readFileSync(join(ROOT, "templates", "siem-alert-paging.json"), "utf8")).fixtures[0].event;

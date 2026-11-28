@@ -227,6 +227,7 @@ function anaCase(c) {
     anaLine("Why it matters", anaList([
       left === null || over ? "No response clock is running on it." : c.sla_breached_at || left < 0 ? "Its response time has run out." : "Its response clock is running: " + slaText(left) + ".",
       "Severity is a starting point set by whoever or whatever opened or escalated it. Check the evidence yourself."])),
+    failedRuns(c).length ? anaLine("Watch out", anaText(failedRunsText(failedRuns(c).length) + " The case links to it.")) : null,
     anaLine("How it got here", [anaList([
       anaOpener(c, first ? who(first) : undefined),
       tl.length ? `Timeline entries by kind: ${[...kinds].map(([k, n]) => k.replace(/_/g, " ") + " " + n).join(", ")}.` : "Its timeline is not available."]),

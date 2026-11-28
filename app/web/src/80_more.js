@@ -108,8 +108,21 @@ function timelineText(t) {
     case "merged": return `Merged into ${d.into}`;
     case "absorbed": return `Absorbed case ${d.from}`;
     case "sla_breached": return "SLA breached";
+    case "run_failed": return `A run did not finish. Do not assume anything it was going to do has happened.${d.error ? "\nWhy: " + d.error : ""}`;
     default: return t.kind + (Object.keys(d).length ? " " + JSON.stringify(d) : "");
   }
+}
+// The runs on this case that did not finish, oldest first. Someone reading only the case must not take a containment that
+// never happened for one that did, so it is said at the top as well as in its place on the timeline.
+const failedRuns = (c) => [...new Set((c.timeline || []).filter((t) => t.kind === "run_failed").map((t) => (t.data || {}).run).filter(Boolean))];
+const failedRunsText = (n) => `${n === 1 ? "A run" : n + " runs"} on this case did not finish. Do not assume anything ${n === 1 ? "it was" : "they were"} going to do has happened.`;
+function failedRunsBanner(c, close) {
+  const runs = failedRuns(c);
+  if (!runs.length) return null;
+  const last = runs[runs.length - 1];
+  return h("div", { class: "warnline", role: "note", "data-testid": "case-run-failed" }, icon("alert"),
+    h("span", { style: "flex:1" }, failedRunsText(runs.length) + " ",
+      h("a", { href: "#/runs/" + encodeURIComponent(last), onclick: () => close() }, runs.length === 1 ? "Open that run" : "Open the latest one")));
 }
 function slaBadge(c) {
   if (!c.sla_due_at || ["resolved", "closed", "merged"].includes(c.status)) return null;
@@ -150,6 +163,7 @@ async function openCase(c0) {
   const comment = h("textarea", { class: "input", id: "case-comment", placeholder: "Add a note to the timeline", "aria-label": "Comment", maxlength: "4000" });
   add(body, [
     h("div", { class: "row" }, h("span", { class: "b sev-" + c.severity }, c.severity), statusBadge(c.status), slaBadge(c), h("span", { class: "muted" }, "opened " + fmtTime(c.created_at))),
+    failedRunsBanner(c, () => close()),
     c.merged_into ? h("div", { class: "warnline" }, "Merged into ", h("button", { class: "linkbtn", type: "button", onclick: () => { close(); openCase({ id: c.merged_into }); } }, c.merged_into)) : null,
     tags.length ? h("div", { class: "chips" }, tags.map((t) => h("span", { class: "b" }, t))) : null,
     h("div", { class: "fieldrow" },
@@ -163,8 +177,8 @@ async function openCase(c0) {
       c.run_id ? h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it") : null,
       h("button", { class: "btn ghost", type: "button", "data-testid": "explain-case", onclick: () => anaCase(c) }, icon("ai"), "Explain this")),
     c.timeline ? h("section", { class: "stack", style: "gap:8px" }, h("div", { class: "lab" }, "Timeline"),
-      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : "succeeded") },
-        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : "check")),
+      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
+        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
         h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, timelineText(t))))))) : null,
     c.timeline && w ? h("div", { class: "stack", style: "gap:8px" }, comment, h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: () => { if (comment.value.trim()) refreshCase(api("POST", `/api/cases/${c.id}/comments`, { text: comment.value.trim() })); } }, icon("plus"), "Add comment")) : null,
     c.timeline && w && !c.merged_into ? caseActions(c, others, refreshCase) : null,
