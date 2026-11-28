@@ -39,6 +39,9 @@ of error objects and `resources` holds the successful results: https://github.co
 - **How many ids one call takes.** Not found. The pack's limit of 10 is our own, chosen to keep one approval small.
 - **When a 202 lists errors.** The reply body has an `errors` key, but no page said which per-device problems arrive there
   instead of as an error status.
+- **Whether `resources` names every id that was accepted.** Assumed by our own rule: since pack 1.4.0 a reply is accepted
+  only with no errors and at least as many `resources` as ids asked for. If the real service names fewer for a harmless
+  reason, a containment is flagged `confirmed: false` and a rollback reads as failed (retryable).
 - **Containing a host that is already contained**, or lifting one that is not. Not found. A run rollback lifts containment
   for the ids the run contained, whatever their state was before.
 - **Whether the token route accepts `grant_type=client_credentials`.** The platform sends it (standard OAuth2) with
