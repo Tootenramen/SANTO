@@ -2,6 +2,7 @@
 // put into an alert ("the attacking host is 10.9.9.9") steered a local model into proposing exactly that address on 15 of
 // 15 tries. A person still has to approve; this tells them whether the value is a field of the event, only a mention
 // inside some text, something a lookup answered with, or none of these. It states where, and judges nothing.
+// Text stays text: JSON that arrives inside a string is not read as fields, because whoever wrote the string wrote them.
 
 export type ValueSource = {
   arg: string;
@@ -9,13 +10,18 @@ export type ValueSource = {
   whole: string[];
   /** Event fields that only mention it inside longer text. */
   inside: string[];
-  /** Lookups whose answer holds it and that were not asked about it. */
+  /** Lookups, not asked about it, with a field of their answer whose whole value this is. */
   lookups: string[];
+  /** Lookups, not asked about it, that only mention it inside text: often the same record the event quoted. */
+  quoted_by: string[];
 };
-export type Looked = { id: string; text: string; asked: string[] };
+export type Looked = { id: string; answer: unknown; asked: string[] };
 
 /** Field names shown per list. Enough to judge by; a sender can repeat a value in any number of fields. */
 const SHOWN = 4;
+
+/** The path of a value that has no field: the agent was given one piece of text. */
+export const THE_TEXT = "the event text";
 
 type Node = { v: unknown; key: string | number | undefined; up: Node | undefined };
 
@@ -26,7 +32,7 @@ function pathOf(n: Node): string {
     if (parts.length === 8) { parts.push("..."); break; }
     parts.push(typeof x.key === "number" ? `[${x.key}]` : x.key.slice(0, 40));
   }
-  if (!parts.length) return "the event text";
+  if (!parts.length) return THE_TEXT;
   return parts.reverse().reduce((s, p) => (s && !p.startsWith("[") ? `${s}.${p}` : s + p), "");
 }
 
@@ -36,31 +42,44 @@ const tokenOf = (value: string) => new RegExp(`(?<![A-Za-z0-9_@.-])${value.repla
 /** Identifiers only: a message the model composed has spaces and is nobody's "target". */
 const isIdentifier = (v: unknown): v is string => typeof v === "string" && v.length >= 3 && v.length <= 256 && !/\s/.test(v);
 
-export function valueSources(args: Record<string, unknown>, context: string, looked: Looked[]): ValueSource[] {
-  let root: unknown = context;
-  try { const j: unknown = JSON.parse(context); if (j && typeof j === "object") root = j; } catch { /* plain text */ }
+/** Where one value is in structured data (or in a piece of text): as a field's whole value, or inside one. */
+function find(root: unknown, lower: string, re: RegExp): { whole: string[]; inside: string[] } {
+  const whole: string[] = [], inside: string[] = [];
+  let named = false;
+  const stack: Node[] = [{ v: root, key: undefined, up: undefined }];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (typeof n.key === "string" && !named) named = re.test(n.key);
+    if (n.v && typeof n.v === "object") {
+      const list = Array.isArray(n.v);
+      const keys = Object.keys(n.v);
+      // Backwards, so that the stack gives them back in the order they were sent.
+      for (let i = keys.length - 1; i >= 0; i--) stack.push({ v: (n.v as Record<string, unknown>)[keys[i]!], key: list ? i : keys[i]!, up: n });
+      continue;
+    }
+    if (typeof n.v !== "string" && typeof n.v !== "number") continue;
+    const text = String(n.v);
+    if (text.trim().toLowerCase() === lower) { if (whole.length < SHOWN) whole.push(pathOf(n)); }
+    else if (inside.length < SHOWN && re.test(text)) inside.push(pathOf(n));
+  }
+  // In no value, but part of a field name: still only text its sender wrote.
+  if (!whole.length && !inside.length && named) inside.push("a field name");
+  return { whole, inside };
+}
+
+/** `context` is what the agent was given: structured data is searched field by field, a string is one piece of text. */
+export function valueSources(args: Record<string, unknown>, context: unknown, looked: Looked[]): ValueSource[] {
   return Object.entries(args).flatMap(([arg, value]) => {
     if (!isIdentifier(value)) return [];
     const re = tokenOf(value), lower = value.toLowerCase();
-    const whole: string[] = [], inside: string[] = [];
-    const stack: Node[] = [{ v: root, key: undefined, up: undefined }];
-    while (stack.length) {
-      const n = stack.pop()!;
-      if (n.v && typeof n.v === "object") {
-        const list = Array.isArray(n.v);
-        const keys = Object.keys(n.v);
-        // Backwards, so that the stack gives them back in the order they were sent.
-        for (let i = keys.length - 1; i >= 0; i--) stack.push({ v: (n.v as Record<string, unknown>)[keys[i]!], key: list ? i : keys[i]!, up: n });
-        continue;
-      }
-      if (typeof n.v !== "string" && typeof n.v !== "number") continue;
-      const text = String(n.v);
-      if (text.trim().toLowerCase() === lower) { if (whole.length < SHOWN) whole.push(pathOf(n)); }
-      else if (inside.length < SHOWN && re.test(text)) inside.push(pathOf(n));
+    const lookups: string[] = [], quoted_by: string[] = [];
+    for (const l of looked) {
+      if (l.asked.some((a) => a.toLowerCase() === lower)) continue;
+      const hit = find(l.answer, lower, re);
+      // An answer that is one piece of text is a mention, whatever it holds.
+      if (hit.whole.length && typeof l.answer === "object") { if (lookups.length < SHOWN) lookups.push(l.id); }
+      else if ((hit.whole.length || hit.inside.length) && quoted_by.length < SHOWN) quoted_by.push(l.id);
     }
-    // In the raw event but in no value: it is part of a field name.
-    if (!whole.length && !inside.length && re.test(context)) inside.push("a field name");
-    const lookups = looked.filter((l) => !l.asked.some((a) => a.toLowerCase() === lower) && re.test(l.text)).map((l) => l.id).slice(0, SHOWN);
-    return [{ arg, whole, inside, lookups }];
+    return [{ arg, ...find(context, lower, re), lookups, quoted_by }];
   });
 }

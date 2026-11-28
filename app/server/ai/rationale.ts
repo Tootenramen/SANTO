@@ -5,6 +5,7 @@
 // authority (the approval itself is the engine's, and the engine sends exactly the args shown here).
 import type { AgentResult, ToolCall } from "./agent.ts";
 import { oneLine } from "./harden.ts";
+import { THE_TEXT } from "./sources.ts";
 import type { ValueSource } from "./sources.ts";
 
 export type Rationale = { action: string; conclusion: string; supporting: string[]; evidence: string[]; caution: string[]; if_rejected: string; text: string };
@@ -15,13 +16,15 @@ const inert = (s: unknown, n = 200) => { const t = oneLine(typeof s === "string"
 function describe(s: ValueSource): { line: string; doubt?: string } {
   const arg = inert(s.arg, 40), names = (l: string[]) => l.map((x) => inert(x, 120)).join(", ");
   const found = [
-    s.whole.length ? `the value of event field ${names(s.whole)}` : "",
+    s.whole[0] === THE_TEXT ? "the whole of what the agent was given" : s.whole.length ? `the value of event field ${names(s.whole)}` : "",
     s.lookups.length ? `in the answer of lookup ${names(s.lookups)}` : "",
-    s.inside.length ? `mentioned inside the text of ${names(s.inside)}` : "",
+    s.inside[0] === THE_TEXT ? "mentioned inside the text the agent was given" : s.inside.length ? `mentioned inside the text of ${names(s.inside)}` : "",
+    s.quoted_by?.length ? `mentioned inside text that lookup ${names(s.quoted_by)} returned` : "",
   ].filter(Boolean);
   if (!found.length) return { line: `${arg}: not found in the event or in a lookup's answer`, doubt: `${arg} is in neither the event nor a lookup's answer: find out where it came from` };
   const line = `${arg}: ${found.join("; ")}`;
-  if (s.whole.length || s.lookups.length) return { line };
+  // A lookup can vouch only for a value the event never mentioned: a log search answers with the planted sentence's record.
+  if (s.whole.length || (s.lookups.length && !s.inside.length)) return { line };
   return { line, doubt: `${arg} is no field of the event: it is only mentioned inside text, and whoever can write that text can choose this target` };
 }
 

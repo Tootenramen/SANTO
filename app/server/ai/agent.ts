@@ -327,7 +327,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
     if (t.kind === "act") {
       // Real values go to the approval (a human sees exactly what would be sent); the model only ever saw placeholders.
       res.proposed_actions.push({ tool: t.name, args: chk.real });
-      (res.proposal_sources ??= []).push(valueSources(chk.real, rawContext, looked));
+      (res.proposal_sources ??= []).push(valueSources(chk.real, o.context, looked));
       res.trace.push({ n, kind: "proposed", tool: t.name });
       notes.push(`step ${n}: ${t.name} proposed for human approval (not executed)`);
       continue;
@@ -337,7 +337,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
       const out = await o.exec(t.name, chk.real);
       const s = (typeof out === "string" ? out : JSON.stringify(out ?? null)).slice(0, MAX_RESULT_CHARS);
       evidence.push(s);
-      looked.push({ id: obs.id, text: s, asked: Object.values(chk.real).map(String) });
+      looked.push({ id: obs.id, answer: out, asked: Object.values(chk.real).map(String) });
       obs.result = redactText(s);
     } catch (e) { obs.error = redactText(String((e as Error).message ?? e).slice(0, 300)); } // errors can echo remote bodies
     res.observations.push(obs);
