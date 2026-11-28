@@ -42,7 +42,7 @@
         ]
       },
       {
-        "id": "tell",
+        "id": "tell", "continue_on_error": true, "fail_at_end": true,
         "type": "http",
         "when": "event.body.blocked > 1000",
         "method": "POST",
@@ -55,7 +55,7 @@
         "id": "approve",
         "type": "approval",
         "when": "event.body.blocked > 1000",
-        "message": "Block {{ event.body.top_source }} for the whole account (not just this rule)?"
+        "message": "Block {{ event.body.top_source }} for the whole account (not just this rule)? Chat notice failed: {{ steps.tell.output.failed == true }}."
       },
       {
         "id": "block",

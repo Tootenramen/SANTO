@@ -21,9 +21,9 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "go": "{{ event.body.confirmed == true }}" } },
       { "id": "kase", "type": "case", "when": "vars.go", "title": "Customer data incident {{ event.body.incident_id }}: {{ event.body.summary }}", "severity": "high", "tags": ["privacy", "governance"] },
-      { "id": "legal", "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
-      { "id": "ticket", "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ event.body.summary }}", "priority": "high" } },
-      { "id": "approve", "type": "approval", "when": "vars.go", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ event.body.customer_email }}? The notice says: {{ event.body.notice_text }}" },
+      { "id": "legal", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
+      { "id": "ticket", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ event.body.summary }}", "priority": "high" } },
+      { "id": "approve", "type": "approval", "when": "vars.go", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ event.body.customer_email }}? The notice says: {{ event.body.notice_text }} Legal notice failed: {{ steps.legal.output.failed == true }}. Support ticket failed: {{ steps.ticket.output.failed == true }}." },
       { "id": "notify", "type": "action", "action": "postmark.send", "when": "vars.go", "input": { "to": "{{ event.body.customer_email }}", "subject": "Notice about your data", "text": "{{ event.body.notice_text }}" } },
       { "id": "note", "type": "log", "when": "!vars.go", "message": "Incident {{ event.body.incident_id }} is not yet confirmed; no briefing or notice sent." }
     ]

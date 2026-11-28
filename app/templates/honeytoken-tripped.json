@@ -42,7 +42,7 @@
         ]
       },
       {
-        "id": "page",
+        "id": "page", "continue_on_error": true, "fail_at_end": true,
         "type": "action",
         "action": "pagerduty.trigger",
         "when": "event.body.test != true",
@@ -57,7 +57,7 @@
         "id": "approve",
         "type": "approval",
         "when": "event.body.test != true",
-        "message": "Block {{ event.body.source_ip }} (used decoy '{{ event.body.token_name }}', user agent {{ event.body.user_agent }})?"
+        "message": "Block {{ event.body.source_ip }} (used decoy '{{ event.body.token_name }}', user agent {{ event.body.user_agent }})? On-call page failed: {{ steps.page.output.failed == true }}."
       },
       {
         "id": "block",

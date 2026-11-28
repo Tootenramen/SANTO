@@ -57,7 +57,7 @@
         "ttl_s": 86400
       },
       {
-        "id": "notify",
+        "id": "notify", "continue_on_error": true, "fail_at_end": true,
         "type": "http",
         "when": "lower(event.body.type) == 'employee'",
         "method": "POST",
@@ -70,13 +70,13 @@
       {
         "id": "answer",
         "type": "wait",
-        "when": "lower(event.body.type) == 'employee'",
+        "when": "lower(event.body.type) == 'employee' && steps.notify.output.failed != true",
         "task": "{{ steps.ask.output.task_id }}"
       },
       {
         "id": "approve",
         "type": "approval",
-        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}): suspend, revoke sessions and transfer files. Recipient named by the manager: {{ steps.answer.output.answer.recipient }}"
+        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}): suspend, revoke sessions and transfer files. Recipient named by the manager: {{ steps.answer.output.answer.recipient }}. Message to the manager failed: {{ steps.notify.output.failed == true }}."
       },
       {
         "id": "suspend",

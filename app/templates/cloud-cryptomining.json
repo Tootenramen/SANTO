@@ -20,8 +20,8 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "mining": "{{ startswith(event.body.finding_type, 'CryptoCurrency:') }}" } },
       { "id": "kase", "type": "case", "when": "vars.mining", "title": "{{ event.body.finding_type }} on {{ event.body.instance_id }} ({{ event.body.account }})", "severity": "high", "tags": ["cloud", "cryptomining"] },
-      { "id": "tell", "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CHAT_WEBHOOK_URL }}", "body": { "text": "Cryptomining finding on {{ event.body.instance_id }} in {{ event.body.account }}; case {{ steps.kase.output.case_id }}." } },
-      { "id": "approve", "type": "approval", "when": "vars.mining", "message": "Stop instance {{ event.body.instance_id }} in account {{ event.body.account }}? Finding: {{ event.body.finding_type }}. It is stopped, not terminated, to keep the disk." },
+      { "id": "tell", "continue_on_error": true, "fail_at_end": true, "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CHAT_WEBHOOK_URL }}", "body": { "text": "Cryptomining finding on {{ event.body.instance_id }} in {{ event.body.account }}; case {{ steps.kase.output.case_id }}." } },
+      { "id": "approve", "type": "approval", "when": "vars.mining", "message": "Stop instance {{ event.body.instance_id }} in account {{ event.body.account }}? Finding: {{ event.body.finding_type }}. It is stopped, not terminated, to keep the disk. Chat notice failed: {{ steps.tell.output.failed == true }}." },
       { "id": "stop", "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/compute/instances/{{ urlencode(event.body.instance_id) }}/stop" },
       { "id": "note", "type": "log", "when": "!vars.mining", "message": "{{ event.body.finding_type }} (severity {{ event.body.severity }}) on {{ event.body.instance_id }} queued for review." }
     ]
