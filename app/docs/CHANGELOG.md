@@ -45,10 +45,10 @@ older entries were written under the engine's earlier name.
   failed. Tested against fake services. A workflow you already installed from a template is your own copy and does not
   change.
 
-**A severity with no verdict is covered too** (21254b3)
+**A severity with no verdict is covered too** (21254b3, 0388a11)
 - A triage that sends only a severity now counts: only the model's own `high` or `critical` is an alarm, so a low word on
   your own scale no longer closes a recognised attack with no case. This includes a failed triage that asked for a
-  severity under `continue_on_error`.
+  severity under `continue_on_error`, also when that triage sits inside `foreach` or `parallel`.
 
 **A partly done change is not accepted** (dfc3f22)
 - Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and

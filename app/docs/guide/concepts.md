@@ -154,7 +154,8 @@ the engine opens a case itself: titled `Rules read an attack, the workflow opene
 `floor`, at the rules' severity (never below `medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same
 title in the same workflow joins the open case for 24 hours. It only adds a case; it never acts. So a workflow that only
 logs a recognised attack gets a case. A triage that **fails** and lets the run go on is covered too: an `ai` step with
-`continue_on_error` that asks for a verdict or a severity (`expect_keys` or its `output_schema` names one).
+`continue_on_error` that asks for a verdict or a severity (`expect_keys` or its `output_schema` names one), and the same
+for such a step inside `foreach` or `parallel` when the run goes on.
 
 **Where it does not reach.** After an alarm, any **later** change turns the check off, related or not (a `POST` used only
 to look something up counts). A reply with neither a `verdict` nor a `severity` key, such as `priority` or `escalate`,
