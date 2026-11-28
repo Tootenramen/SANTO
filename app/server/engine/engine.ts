@@ -346,6 +346,20 @@ function acceptedBy(rule: string, output: unknown, input: unknown): boolean {
   try { return evalExpr(rule, { scope: { output, input }, refs: new Set(), secretsOk: false }) === true; } catch (e) { if (e instanceof ExprError) return false; throw e; }
 }
 
+/** Words a verdict list may use to send an alert on to a person, tried after the floor's own word. "unknown" comes last: a
+ *  gate written for any of these others would not match it. */
+const ESCALATIONS = ["suspicious", "malicious", "true positive", "escalate", "needs review", "needs investigation", "investigate", "review", "unknown"];
+/** The word from the step's own verdict list (spelled as the list spells it) that a dismissal is rewritten to, if any. */
+function escalationWord(allowed: unknown[], target: string): string | undefined {
+  const words = allowed.filter((v): v is string => typeof v === "string");
+  const key = (v: string) => plainWord(v).replace(/[_-]+/g, " ");
+  for (const want of [target, ...ESCALATIONS]) {
+    const hit = words.find((v) => v === want) ?? words.find((v) => key(v) === want);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -704,7 +718,7 @@ export class Engine {
     // or merely testing for it, does not show that, and a gate on suspicious-or-malicious must not be walked past.
     const unconfirmed = t.verdict === "unknown" && !t.steering && !raised && Array.isArray(allowed) && allowed.includes("unknown") && personSeesUnknown(wf.steps, s.id);
     const target = t.verdict === "malicious" ? "malicious" : unconfirmed ? "unknown" : "suspicious";
-    const verdictWord = !benign ? undefined : !Array.isArray(allowed) ? target : [target, "suspicious", "malicious", "unknown"].find((v) => allowed.includes(v));
+    const verdictWord = !benign ? undefined : !Array.isArray(allowed) ? target : escalationWord(allowed, target);
     // severity_known false: the model sent no rating the rules know, so model_severity ("low") is only the base compared against.
     const unrated = t.severity_known ? {} : { severity_known: false };
     const floor = { model_severity: t.model_severity, ...unrated, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,

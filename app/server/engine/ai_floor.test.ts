@@ -73,6 +73,20 @@ test("the escalated verdict is a word the step's schema allows; with none, the m
   assert.deepEqual(none.cases, ["high"], "the severity is still raised");
 });
 
+test("a list in other vocabulary is escalated in its own words, and 'unknown' is the last choice", async () => {
+  for (const [list, said, wrote] of [
+    [["true_positive", "false_positive"], "false_positive", "true_positive"],
+    [["False Positive", "True Positive"], "False Positive", "True Positive"],
+    [["false_positive", "unknown", "true_positive"], "false_positive", "true_positive"],
+    [["benign", "unknown", "needs_review"], "benign", "needs_review"],
+    [["Benign", "Malicious"], "Benign", "Malicious"],
+  ] as const) {
+    const r = await play({ severity: "low", verdict: said }, ENCODED, undefined, [...list]);
+    assert.equal(r.out.json.verdict, wrote, JSON.stringify(list));
+    assert.equal(r.out.floor!.model_verdict, said);
+  }
+});
+
 test("no verdict is invented and no other verdict is changed", async () => {
   const silent = await play({ severity: "low" }, ENCODED);
   assert.equal("verdict" in silent.out.json, false);
