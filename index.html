@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='63';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='64';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=63">
+<link rel="stylesheet" href="base.css?v=64">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -384,6 +384,10 @@
   @media (max-width:768px) {
     #demo .deck .stage figure:not(#_):not(#__):not(#___) { max-width:100%; }
   }
+  /* the picture already carries the heading, so the page does not say it twice */
+  #demo .deck .turn:not(#_):not(#__):not(#___) { display:none; }
+  #demo .deck .stage figure:not(#_):not(#__):not(#___) { max-width:max(320px,calc((100vh - 290px) * 1.37)); }
+  @media (max-width:768px) { #demo .deck .stage figure:not(#_):not(#__):not(#___) { max-width:100%; } }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -453,11 +457,11 @@
     <button type="button" style="--c:#38e08a" aria-pressed="false"><span>ACTIONS</span><b>PROOF</b><i></i></button>
     <button type="button" style="--c:#c9a0ff" aria-pressed="false"><span>LOST</span><b>READY</b><i></i></button>
   </div>
-  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=63" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
-  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=63" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
-  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=63" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
-  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=63" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
-  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=63" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
+  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=64" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
+  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=64" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
+  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=64" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
+  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=64" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
+  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=64" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
   <p class="demonote">Pre-release app. Made-up data.</p>
   </div></section>
 
@@ -482,13 +486,13 @@
   <div class="label mono">/ MEET THE TEAM</div>
   <h2 class="mega">MEET THE <em>TEAM.</em></h2>
   <div class="star star-celia"><b>CELIA</b><strong>The prioritizer</strong><span>First things first.</span><ul><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-celia-star.gif?v=63" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure>
+  <figure class="glass demo"><img src="assets/santo-celia-star.gif?v=64" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure>
   <div class="star star-ana"><b>ANA</b><strong>Autonomous Neural Agent</strong><span>Never be lost again.</span><ul><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-ana-star.gif?v=63" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
+  <figure class="glass demo"><img src="assets/santo-ana-star.gif?v=64" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
   <div class="star star-power"><b>POWER</b><strong>The power to build and do anything. Immediately.</strong><span>Say it. Watch it happen.</span><ul><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-power-star.gif?v=63" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure>
+  <figure class="glass demo"><img src="assets/santo-power-star.gif?v=64" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure>
   <div class="star star-otto"><b>OTTO</b><strong>The OTTOnomous builder</strong><span>Relentless. Never-ending.</span><ul><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-otto-star.gif?v=63" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
+  <figure class="glass demo"><img src="assets/santo-otto-star.gif?v=64" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
   <p class="demonote">Pre-release. OTTO screens are from Mission Control, the factory's dashboard.</p></div></section>
 
 <section id="access">
@@ -499,7 +503,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=63"></script>
+<script src="mock.js?v=64"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
