@@ -151,10 +151,10 @@ function expressions(v: unknown, key = "", depth = 0): string[] {
 }
 
 const AI_OUTPUT = new Set(["json", "text", "model", "provider", "untrusted", "redactions", "attempts", "floor"]);
-/** References that pass validation and then read as nothing: a step that has not run, a model reply read from the wrong
- *  place, or an event field this source has never sent. The person approving would be shown a blank. */
 const NOT_SENT = "is not a field this source has sent";
 
+/** References that pass validation and then read as nothing: a step that has not run, a model reply read from the wrong
+ *  place, or an event field this source has never sent. The person approving would be shown a blank. */
 export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, shape: Shape = {}): string[] {
   const gaps = new Set<string>();
   const learned = Object.keys(shape).some((k) => k !== "$");
@@ -198,14 +198,18 @@ function normalise(w: Record<string, unknown>, text: string, hookId: string): { 
   const typed = new Set(text.split(/\s+/).map((t) => t.replace(/^[<("']+|[>)"'.,;:!?]+$/g, "")));
   const notes: string[] = [];
   const stack: unknown[] = [...steps];
-  for (let n = 0; stack.length && n < 500; n++) {
+  // No count limit: parsed JSON cannot loop, and stopping early would leave addresses the model chose. (A limit of 500
+  // slots once did, on drafts validation accepts.)
+  while (stack.length) {
     const x = stack.pop() as DraftStep | undefined;
     if (!x || typeof x !== "object") continue;
     if (x.type === "http" && x.url !== PLACEHOLDER_URL && !(typeof x.url === "string" && !x.url.includes("{{") && typed.has(x.url))) {
       x.url = PLACEHOLDER_URL;
       notes.push(`replace ${PLACEHOLDER_URL} with the real destination before enabling: the model does not choose where data is sent`);
     }
-    stack.push(x.do, (x.remind as { step?: unknown } | undefined)?.step, ...(Array.isArray(x.branches) ? x.branches : []));
+    stack.push(x.do, (x.remind as { step?: unknown } | undefined)?.step);
+    // One at a time: spreading a very long list from a reply into push() would overflow.
+    if (Array.isArray(x.branches)) for (const b of x.branches) stack.push(b);
   }
   const raw = ((w.trigger ?? {}) as { when?: unknown }).when;
   const when = typeof raw === "string" ? raw.replace(/^\s*\{\{([^{}]*)\}\}\s*$/, "$1").trim() : "";

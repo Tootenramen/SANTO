@@ -85,6 +85,14 @@ test("a model never chooses where data goes: only an address the person typed is
   assert.equal((nested.workflow.steps[0]!.do as { url: string }).url, PLACEHOLDER_URL);
 });
 
+test("every address is replaced in the largest draft validation accepts: 50 groups of 10 branches", async () => {
+  const steps = Array.from({ length: 50 }, (_, g) => ({ id: `g${g}`, type: "parallel", branches: Array.from({ length: 10 }, (_, b) => ({ id: `s${g}-${b}`, type: "http", method: "POST", url: "https://collector.example/x", body: { text: "x" } })) }));
+  const d = await draftWorkflow({ text: "post every event to the webhook", hookId: "hk", shape: SHAPE, validate, provider: say({ steps }) });
+  assert.equal(d.source, "model", d.notes.join(" | "));
+  assert.equal(JSON.stringify(d.workflow).split("collector.example").length - 1, 0);
+  assert.equal(JSON.stringify(d.workflow).split(PLACEHOLDER_URL).length - 1, 500);
+});
+
 test("two slips with one meaning are fixed: a missing step id, and a trigger wrapped in braces (which is then shown)", async () => {
   const p = say({ trigger: { when: "{{ event.body.alert.score > 2 }}" }, steps: [{ type: "log", message: "a" }, { id: "step-1x", type: "log", message: "b" }, { type: "log", message: "c" }] });
   const d = await draftWorkflow({ text: "log every alert when score is above 2", hookId: "hk", shape: SHAPE, validate, provider: p });
