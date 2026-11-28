@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='53';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='54';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=53">
+<link rel="stylesheet" href="base.css?v=54">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -304,11 +304,11 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=53" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=53" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=53" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=53" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=53" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=54" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=54" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=54" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=54" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=54" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -338,7 +338,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=53"></script>
+<script src="mock.js?v=54"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
 <div id="tourbar" role="status" hidden>&#9654; AUTO TOUR PLAYING &middot; SCROLL TO TAKE OVER</div>
@@ -353,7 +353,8 @@
   #gate small { display:block; margin-top:16px; font-size:.75rem; letter-spacing:.3em; color:#aab2c5; }
   #mute { position:fixed; left:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
   .tourtop { position:absolute; left:16px; right:16px; top:calc(22px + env(safe-area-inset-top)); margin:0 auto; max-width:max-content; padding:12px 22px; border-radius:999px; background:#fff; color:#07080c; font:800 clamp(.7rem,calc(.5rem + .6vw),1rem) "Segoe UI",Arial,sans-serif; letter-spacing:.14em; }
-  #tourbar { position:fixed; left:50%; transform:translateX(-50%); top:calc(66px + env(safe-area-inset-top)); z-index:998; white-space:nowrap; padding:9px 18px; border-radius:999px; background:#fff; color:#07080c; font:800 clamp(.6rem,2.7vw,.8rem) "Segoe UI",Arial,sans-serif; letter-spacing:.12em; box-shadow:0 6px 24px rgba(0,0,0,.55); pointer-events:none; }
+  #tourbar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(62px + env(safe-area-inset-bottom)); z-index:998; white-space:nowrap; padding:6px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.3); background:rgba(7,8,12,.75); color:#fff; font:700 .62rem "Segoe UI",Arial,sans-serif; letter-spacing:.12em; pointer-events:none; animation:tourbye 4.5s ease forwards; }
+  @keyframes tourbye { 0%, 75% { opacity:1; } 100% { opacity:0; visibility:hidden; } }
   #tourbar[hidden] { display:none; }
   #snd { position:fixed; right:16px; bottom:16px; z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
 </style>
