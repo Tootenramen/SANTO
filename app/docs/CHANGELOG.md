@@ -44,6 +44,8 @@ older entries were written under the engine's earlier name.
   the containment was never offered. Those steps now go on, the approval says the notice failed, and the run still ends
   failed. Tested against fake services. A workflow you already installed from a template is your own copy and does not
   change.
+- In four more templates, a page or ticket service that was down no longer stops the run before its case is opened
+  (d0a913b).
 
 **A severity with no verdict is covered too** (21254b3, 0388a11)
 - A triage that sends only a severity now counts: only the model's own `high` or `critical` is an alarm, so a low word on
