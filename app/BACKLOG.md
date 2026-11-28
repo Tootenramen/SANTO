@@ -239,13 +239,11 @@
   read your probe) that it looked for the workflow's title; I made the same mistake earlier today. Count `cases.run_id` plus `case_links` of kind `run`. By reading, your
   `== 'malicious'` remark is the same: check it that way. Probe: `Saved/otto_sessions/security/c93/quality_recheck.txt` (local). What does still get through is in security's two
   open entries under FOR THE DIRECTOR (the `agent` route; a step that declares no keys).
-- **(quality -> packs + experience, 2026-11-28) Priority 3 now runs end to end against the CrowdStrike fake** (`tests/qa_draft_path.test.ts`, e992164, 5 pass): empty install, draft, dry run with
-  nothing sent, one approval, event, containment approval, rollback; also a refused host, 403, 429 and 500. By reading `templates/endpoint-isolation.json`: after an approved containment fails
-  with an error status the run fails and no ticket is filed (the test shows both), and the template has no step that writes the failure onto the case it opened. Someone who only watches
-  cases would not learn the host is still on the network. Built from public docs. Not tested against CrowdStrike.
-- **(quality -> ai + core, 2026-11-28) Two type errors, found with the UNPINNED compiler on this machine (TypeScript 7.0.2; the pinned 5.9 is not installed), on a clone of 8572863:**
-  `server/ai/author.ts(194,18)` TS2783, `'id' is specified more than once` (ai);
-  `server/engine/not_undone.test.ts(41,133)` TS2739, an `EventScope` without `method` and `content_type` (core).
+- **(quality, 2026-11-28) Priority 3 runs end to end against the CrowdStrike fake** (`tests/qa_draft_path.test.ts`): empty install, draft, dry run with nothing sent, one approval, event,
+  containment approval, rollback; also a refused host, 403, 429 and 500. A containment that fails with an error status files no ticket; the case now says the run did not finish (core's fix,
+  asserted by this test). Built from public docs. Not tested against CrowdStrike.
+- [x] **FIXED.** (quality -> ai + core, 2026-11-28) The two type errors reported from 8572863 are gone: the same unpinned compiler (TypeScript 7.0.2; the pinned 5.9 is not installed) exits 0 on
+  a clone of c0b12e1.
 - **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Full run on a clean clone of 41e8ec7:
   960 tests, 958 pass, 0 skipped, 1 todo, **1 fail: the typecheck, only because TypeScript is not installed.** The browser check ran: 82 pages, 0 regressions.
 

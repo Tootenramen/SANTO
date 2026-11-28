@@ -102,5 +102,9 @@ for (const [what, change, status] of [["a client without Hosts write", { hostsWr
       assert.equal(done.n, 0);
       const back = await w.app.engine.rollbackRun(w.run, "dana", "check");
       assert.deepEqual([back.ok, back.error], [false, "nothing to roll back"]);
+      // Someone who only watches cases must learn it too: the case this run opened says the run did not finish.
+      const notes = w.app.db.prepare("SELECT t.data_json FROM case_timeline t JOIN cases c ON c.id=t.case_id WHERE c.title='EDR detection on LT-0042: Trojan dropper' AND t.kind='run_failed'").all()
+        .map((r) => JSON.parse((r as { data_json: string }).data_json) as { run: string; error: string; note: string });
+      assert.deepEqual(notes.map((n) => [n.run, n.error.startsWith("contain: "), /did not finish/.test(n.note)]), [[w.run, true, true]], JSON.stringify(notes));
     } finally { await w.close(); }
   });
