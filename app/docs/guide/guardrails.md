@@ -109,17 +109,36 @@ The list, with the exact reverse call for each, is in the
 `contain_host`, Defender `isolate`, Okta `suspend_user` and SentinelOne `disconnect_agent`. Two things to check before
 you roll back:
 
-- **Other actions are skipped without a message.** Disabled directory accounts, disabled cloud keys, revoked sessions,
-  list changes and sent messages stay as they are. AWS access keys are left out on purpose, so that undoing a repeat
+- **Other actions stay as they are, and are named.** Disabled directory accounts, disabled cloud keys, revoked sessions,
+  list changes and sent messages are not reversed. The run (`GET /api/runs/<run>`) and the rollback reply list them in
+  `not_undone`, as `{"step_id","action","times"}`: pack actions with no `undo` that are not read-only, and `http` steps
+  with a method other than `GET` or `HEAD` (shown as the method and host), where the service answered with success. Up to
+  50 entries. It is not a full list of effects: cases, table writes, child runs and a request that failed or timed out
+  after it was sent are not in it, and runs from before this was recorded show nothing. AWS access keys are left out on purpose, so that undoing a repeat
   alert cannot switch a leaked key back on.
 - **A rollback reverses the request, not the change.** The target's state is not read first: a host that was already
   contained before the run can be released by rolling the run back. Cloudflare differs, because it deletes the rule
   that this call created.
-- **`done` means the service accepted the reverse call.** An undo is marked `done` when the call does not fail; the
-  rollback does not read the reply body. CrowdStrike, for one, can answer `202` and list errors in the body, according
-  to its public documentation. Check the target itself before you treat a rollback as complete.
+- **`done` does not prove the target changed.** A service can answer with a success status and refuse inside the reply.
+  A pack can say how to read that answer with `accepted_when` on the reverse action
+  ([writing a pack](packs.md#undo-and-acceptance)); when it is not true, the undo is recorded `failed` with
+  `undo_not_accepted` and can be retried. Where the pack has no such rule, an undo is marked `done` when the call does
+  not fail, and the reply body is not read. CrowdStrike's `lift_containment` has the rule (no errors and at least one
+  device listed), based on its public documentation; the [pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed)
+  describe the others. Check the target itself before you treat a rollback as complete.
 
-These pairs are tested against a local mock, not against the vendors' services.
+CrowdStrike pack: **built from public docs, not tested against CrowdStrike.** All of these pairs are tested against
+local mocks, not against the vendors' services.
+
+### When two runs did the same thing
+
+Two alerts about one host can each contain it. Rolling back the first would release a host the second still counts on.
+When a run's open undo has the same undo action and the same input as an open undo of another run, the rollback is
+refused with `409`, an `error` that starts `shared_with_other_run:` and names the other runs, and a `shared` list of
+`{"seq","undo","run"}`. Nothing is sent, and the refusal is audited as `rollback.refused`. To go ahead anyway, send
+`{"note": "...", "shared_ok": true}`. `GET /api/runs/<run>/compensations` shows the same thing before you try, as
+`shared_with` on each row. Only identical inputs are matched: an undo keyed on a per-call id from the service never
+matches, so no warning does not prove that no other run depends on the target.
 
 ## The posture check
 

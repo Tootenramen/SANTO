@@ -47,6 +47,7 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 | `secrets are only available in http steps` | A template outside an `http` step (or a pack's own template) read `secrets.NAME`. | Move the value into the `http` step that needs it, or call a pack that declares the secret. |
 | `out_of_scope` | The secret exists but its scope does not include this workflow or pack. | Widen the secret's scope, or use a secret scoped to this consumer. |
 | `expired` | The secret version was retired and its grace period ended. | Rotate the secret and use the current version. |
+| `undo_not_accepted` | A rollback's request went through, but the reply did not meet the pack's [`accepted_when`](packs.md#undo-and-acceptance). The undo is `failed`, not done. | Check the target in the service itself, fix the cause, then call rollback again. |
 
 ### Egress refusals
 
@@ -106,7 +107,12 @@ The sender sees one of these; a refused request stores nothing and starts nothin
 | 409 | `last_admin` | The last active admin cannot be demoted or disabled. |
 | 409 | `transition` | A case status change the lifecycle does not allow. |
 | 409 | `merged` | The case was merged and is read-only; work on the case it was merged into. |
-| 403 | `human_session_required` | Issuing or revoking a CELIA grant with the bootstrap token or an API token. Only a signed-in person can approve. |
+| 403 | `human_session_required` | Approving [drafts](api.md#post-apihooksiddraftsapprove), issuing or revoking a CELIA grant, or using the handoff note with the bootstrap token or an API token. Sign in. |
+| 409 | `refused` | Approving drafts: at least one was refused, so none was turned on. `refused` gives each `reason`. For `changed`, read the draft again and approve what you see now. |
+| 409 | `shared_with_other_run: ...` | A rollback would undo something another run did to the same target. Check the runs named, then send `shared_ok` as `true` if you still mean it ([guardrails](guardrails.md#when-two-runs-did-the-same-thing)). |
+| 503 | `no_local_model` | [Asking ANA](api.md#post-apianachat) needs LABASE or VERDE configured; it never uses a hosted provider. |
+| 429 | `busy` (ANA) | ANA answers one question at a time. Ask again when the first answer is in. |
+| 502 | `model_failed` | Every local model failed to answer ANA; `detail` names each. Run the [doctor](concepts.md#a-model-on-your-own-network-labase). |
 | 503 | `audit_unavailable` | A CELIA grant was refused because its decision could not be written to the audit sink; the gate fails closed. |
 | 429 | `throttled` | Too many failed logins for this name or address. |
 | 503 | `too_many_streams` | 20 live streams are already open. |

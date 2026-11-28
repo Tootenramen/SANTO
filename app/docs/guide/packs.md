@@ -68,6 +68,16 @@ What each part does:
 - **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.
 - **`verified`** stays `false` until the pack has been tested against the real service with a real credential.
 
+### Undo and acceptance
+
+An action may name `undo`, the action of the same pack that reverses it; see
+[guardrails](guardrails.md#a-pack-whose-action-can-be-undone). On the action used as the undo, **`accepted_when`** is
+an expression over `output` (that action's shaped `output`) that must be exactly `true` for a rollback to count. Use it
+where the service can answer with a success status and still say no, for example
+`"accepted_when": "len(output.errors) == 0 && len(output.resources) > 0"`. It is checked **only during a rollback**. When
+the same action runs as an ordinary workflow step, the step succeeds on a success status, so the workflow has to read
+the reply itself. A pack whose `accepted_when` is not a valid expression, or reads a secret, is refused when it loads.
+
 After adding or changing a file, `POST /api/packs/reload` (admin) loads it; `GET /api/packs` shows what loaded and,
 under `errors`, every file that was refused and why. Each loaded pack is identified by the SHA-256 of its file in
 the audit log and in every step that uses it.

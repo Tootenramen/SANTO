@@ -5,6 +5,10 @@ the server. It is not a language model and it sends nothing out. A model sees yo
 
 ## The routes, in the order they are tried
 
+These are the routes for AI work inside workflows. [Asking ANA](api.md#post-apianachat) uses the two local routes only.
+The optional [Claude Code screen](selfhost.md#optional-local-tools) is a separate developer tool that uses your own
+hosted account.
+
 | Order | Route | Where it runs | Turned on by |
 |---|---|---|---|
 | 1 | LABASE | an OpenAI-compatible server at a private network address | its [config](concepts.md#a-model-on-your-own-network-labase), with `"enabled": true` |
@@ -42,6 +46,7 @@ anonymous.
 | Drafting a workflow from a sentence | **your sentence as typed**, and the field paths and types learned from the hook's events |
 | Comparing providers on stored events (simulation, evals) | the events, pseudonymized |
 | `evals/bulk.ts` (run by hand, local models only) | each prompt pseudonymized, unless the job says `"redact": false`; the `system` text as written |
+| [Asking ANA](api.md#post-apianachat) (local models only, no hosted fallback) | your question and recent turns, plus counts, the names of hooks and workflows, workflow ids, run statuses and audit action names. No event bodies. **Not pseudonymized.** |
 | The local model doctor | one fixed test prompt, no event |
 
 A key inside an event can be part of a learned field path, so do not assume the paths sent when drafting are free of

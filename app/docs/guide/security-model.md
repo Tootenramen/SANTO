@@ -66,7 +66,7 @@ Proof: the same listener test asserts the stored body equals the bytes sent and 
   before that step sends anything or starts the child run.
 - **An approval covers the requests it showed.** An `http` or `action` request that was in the approval's preview and
   has changed by the time it would be sent is not sent; a new approval is opened for it. Requests the preview could not
-  compute are not compared, and the new approval has no deadline:
+  compute are not compared. The new approval is timed if the one it replaces was:
   [what you approve is what is sent](concepts.md#approvals).
 - **A model's calm answer is not taken on trust.** In `ai` steps that rate or dismiss an event (listed under [step types](concepts.md#step-types)), and in `agent` steps, the
   offline rules are read beside the model's answer: [the severity floor](concepts.md#step-types). The rules only know

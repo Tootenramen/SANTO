@@ -141,5 +141,23 @@ Everything that is yours is in `data/` (and `packs/` if you added packs). To bac
 directory. Keep `data/master.key` with the database: the secrets in it are sealed under that key and cannot be
 opened without it. Treat the directory like any credential store. To move to another machine, copy the folder and `data/` and start it there.
 
+## Optional local tools
+
+Two developer tools can be linked from the console. Both are **off** unless their variable is set, each accepts only an
+address of the form `http://127.0.0.1:<port>`, and tenants never get them. The test of this page does not run them.
+
+| Variable | What it does |
+|---|---|
+| `SANTO_CLAUDE_URL` | the console's `#/claude` screen frames a separate local program, `otto/claude/` (in the folder above this one), which runs your own installed and signed-in Claude Code on the project folder |
+| `SANTO_MISSION_CONTROL_URL` | `/mission-control` on the admin port redirects to that address, for a link in developer mode |
+
+The Claude Code program **can change files and run commands**, so it is not part of the app, which reads text an
+attacker can write. It is a separate process on its own loopback port with its own key, and SANTO does not read your
+Claude sign-in. It runs Claude Code in `manual`, `plan` or `acceptEdits` mode (never bypassing permissions), and shows
+Claude Code's permission questions as Allow / Deny cards; in `acceptEdits` mode Claude Code edits files without
+asking. It keeps the conversation on disk in its own data folder. Claude Code is a hosted model: what you send it, and
+the files it reads, leave your machine under your own account. This page does not say whether Anthropic's terms allow
+shipping such a frame in a product; treat it as a tool for your own machine.
+
 Next: [users and roles](users.md) to replace the bootstrap token, [a pack](packs.md) to connect a service, and
 [Guardrails](guardrails.md) to cap what a workflow may do.

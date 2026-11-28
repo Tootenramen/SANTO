@@ -132,8 +132,11 @@ principal loses the stream. At most 20 streams at once (`503` beyond that).
 
 ### `GET /api/info`
 
-`{"ingress_base","ai_provider","packs":<count>,"users":<bool>}`: what the console needs to draw itself. Asked through a
-tenant's admin (`/t/<id>/...`), `ingress_base` is that tenant's own and ends in `/t/<id>`.
+`{"ingress_base","ai_provider","packs":<count>,"users":<bool>,"ana_chat":[...]}`: what the console needs to draw itself.
+Asked through a tenant's admin (`/t/<id>/...`), `ingress_base` is that tenant's own and ends in `/t/<id>`. `ana_chat` lists
+the labels of the local model servers [ANA can answer from](#post-apianachat); empty means there is none.
+`claude_url` and `mission_control: true` appear only when the operator set up those two optional local tools
+([self-hosting](selfhost.md#optional-local-tools)).
 
 ### `GET /api/health`
 
@@ -174,6 +177,52 @@ which is what to do when it leaked. Audited as `hook.secret_rotated` with the gr
 Needs `hooks.write`. Body `{"body": <JSON or string>, "contentType"?}`. Ingests a test event as if it had arrived,
 without hook authentication (the operator is already authenticated); recorded with `source: "operator-test"`.
 Returns `202` like ingress.
+
+### `GET /api/hooks/:id/drafts`
+
+What SANTO proposes to automate for this hook, with no workflow written by hand. No model is called, and nothing is
+stored or sent. Templates are chosen by two kinds of evidence, kept apart in each draft's `because`: `connected` (it
+calls a pack you connected) and `fields` (the template's trigger names at least one event field, the hook has sent
+every field the trigger names, and at least half of all the event fields the template reads; `fields` lists those seen).
+These are field names only, so a match does not predict that the trigger will fire. A pack is connected when someone has
+configured it or set every secret it declares. `?pack=a,b` (up to 20) also counts packs you say you are connecting,
+before any key is set. `?limit=` is 1 to 20 (default 5).
+
+`200 {"hook","connected","drafts","not_shown","summary"}`; `404 no_such_hook`. Each draft has `template_id`,
+`template_sha256`, `title`, `because`, `trigger_never_seen` (trigger fields this hook has not sent), `also_needs` (packs
+it uses that are not connected), `settings` (secrets of its own), `calls` (`{action, known, requires_approval}`),
+`web_requests`, `runs_workflows`, `has_approval_step` (it holds one; this does not say which calls come after it),
+`samples`, and what approving would turn on: `workflow_id`, `trigger`, `steps`, `egress` (per pack: `pack, name,
+verified, description, hosts`), `readiness`, and `hash`. `not_shown` counts matches left out by the limit. A template
+that already has a workflow on this hook is not drafted again.
+
+### `POST /api/hooks/:id/drafts/:id/try`
+
+The second `:id` is a template id. Needs `workflows.write`. Body `{"fixture"?}`: one of the template's sample events (the
+first by default). A [dry run](#post-apiworkflowsdry-run) of exactly the workflow that approving would turn on: no `http`
+or pack request is sent, no case is opened and no run is stored. As in any dry run, AI steps do call the configured
+model, with the sample event.
+
+`200 {"ok":true,"hash","fixture","triggered","outcome","error"?,"steps":[...],"missing_secrets":[...]}`. If the sample
+would not start the workflow, `triggered` is `false`, `outcome` is `not_triggered` and no steps are shown. A secret that
+is not set yet shows as `UNSET-SECRET-<name>`, so you can read the requests before you have the key; the names are in
+`missing_secrets`, and a real run would fail there until they are set. A step whose `when` reads the reply of an `http`
+or `action` step carries a `note`: a dry run never gets that reply, so whether a real run does the step depends on it.
+`404` for an unknown hook or template; `422` with `errors` for an unknown fixture or an invalid workflow.
+
+### `POST /api/hooks/:id/drafts/approve`
+
+Turns drafts on. Needs `users.manage` (admin only), and a **signed-in person**: the bootstrap token and API tokens get
+`403 human_session_required`. Body `{"drafts":[{"template_id","hash"}]}`, 1 to 20, each template once, with the `hash`
+from the list or the dry run. The hash covers the workflow and, for every pack it uses, the pack file, its settings and
+its allowed hosts, so a change to any of those after you looked refuses the approval.
+
+All or nothing. `200 {"ok":true,"enabled":[{"template_id","workflow_id","version"}]}`: the workflows are saved and
+enabled, and each is audited as `draft.approved`. If any named draft is refused, nothing is saved: `409
+{"error":"refused","refused":[{"template_id","reason","problems"?}]}`, where `reason` is `changed` (the hash no longer
+matches), `not_ready` (a pack or secret is missing), `already_installed`, `invalid` or `unknown_template`; audited as
+`drafts.refused`. `404 no_such_hook`; `422 invalid` for a malformed body. Approving turns a workflow on; its `approval`
+steps still wait for their own decision on each run.
 
 ### `GET /api/events`
 
@@ -300,8 +349,13 @@ nothing is stored but one audit entry per dry run; AI steps do call the model. `
 ### `POST /api/ai/draft-workflow`
 
 Needs `workflows.write`. Body `{"text": "<what it should do, 1 to 2000 chars>", "hook_id"}`. The AI drafts a workflow
-from the text and the hook's learned event shape, validates it and repairs it, and puts an approval between AI output
-and any action. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
+from the text and the hook's learned event shape, validates it and repairs it. A model's draft is also sent back for
+repair when it would act (including from inside a loop or branch, or by starting another workflow) after AI output with
+no approval between, when it reads a step that has not run, a model reply from the wrong place or an event field the hook
+has never sent, when it lacks a step the request asked for or adds one it gave no reason for, or when it uses a secret.
+These checks are rules about wording and references; they do not prove the draft does what you meant. If the model
+cannot be reached or its draft still fails, the offline drafter writes a simpler one; `source` says which (`model` or
+`offline`) and `notes` says why. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
 "enabled":false,"notes","source","attempts","readiness"}`. `422` for an unknown hook or bad text. Enabling it is a
 separate, human, readiness-checked step.
 
@@ -314,6 +368,7 @@ separate, human, readiness-checked step.
 
 The run (also `workflow_version, cursor, started_at, triggered_by, wake_at`) and its `steps`: `idx, step_id, type,
 status, input_json, output_json, error, started_at, finished_at`. Secrets used by a step appear as `***`.
+`not_undone` lists changes the run made that SANTO has [no undo for](guardrails.md#which-shipped-pack-actions-can-be-undone).
 
 ### `GET /api/runs/:id/explain`
 
@@ -369,11 +424,11 @@ Needs `approvals.decide`. Withdraws an open task: its link stops working and the
 
 ### `GET /api/runs/:id/compensations`
 
-The undos a run recorded: `seq, step_id, action, undo_action, input_json, status` (`pending`, `running`, `done`, `failed`), `created_at, done_at, done_by, error`. See [Guardrails](guardrails.md).
+The undos a run recorded: `seq, step_id, action, undo_action, input_json, status` (`pending`, `running`, `done`, `failed`), `created_at, done_at, done_by, error`, and `shared_with`: up to 20 other runs that hold the same undo open (same action and input). See [Guardrails](guardrails.md#when-two-runs-did-the-same-thing).
 
 ### `POST /api/runs/:id/rollback`
 
-Needs `approvals.decide`. Body `{"note": "why"}` (required). Runs the run's recorded undos newest-first and stops at the first failure; a retry resumes from it. `200 {"ok":true,"results":[{"seq","action","undo","status"}]}`; `409` with `error` when the run is still active, has nothing to roll back, the note is missing, or separation of duties forbids it; `404` for an unknown run.
+Needs `approvals.decide`. Body `{"note": "why", "shared_ok"?: true}` (`note` required). Runs the run's recorded undos newest-first and stops at the first failure; a retry resumes from it. `200 {"ok":true,"results":[{"seq","action","undo","status"}]}`; `409` with `error` when the run is still active, has nothing to roll back, the note is missing, separation of duties forbids it, or another run holds one of the same undos open (`error` starts `shared_with_other_run:`, with a `shared` list; send `shared_ok` as `true` to go ahead, see [guardrails](guardrails.md#when-two-runs-did-the-same-thing)); `404` for an unknown run. An undo whose pack says the reply [did not accept it](packs.md#undo-and-acceptance) is `failed` with `undo_not_accepted`. The `200` reply, and the `409` replies for nothing to roll back and for a shared undo, also carry `not_undone`: what this rollback [does not reverse](guardrails.md#which-shipped-pack-actions-can-be-undone).
 
 ### `GET /api/posture`
 
@@ -691,6 +746,26 @@ characters (`422 invalid` otherwise). Replaces the note and writes `handoff.upda
 Needs `cases.write`. Body `{"action","resource","id"?,"grantId"?}`.
 The ANA gate: the proposer is fixed to `ana` and the executor to the santo service, so the body cannot claim another identity. Answers like
 [`/api/celia/decide`](#post-apiceliadecide) plus `request_id` and `"executed":false`, always; nothing runs here, the caller acts only on an allow and only through its own audited path.
+
+### `POST /api/ana/chat`
+
+Needs `cases.write`. Ask ANA, the guide, about what SANTO is doing. Body `{"question": "<1 to 2000 chars>",
+"history"?: [{"who":"you"|"ana","text"}], "page"?}`; the last 6 turns are sent, each cut to 1500 characters.
+
+- **Local models only**: LABASE then VERDE, if [configured](concepts.md#a-model-on-your-own-network-labase). There is no
+  hosted fallback on this route, whatever keys are set.
+- The model gets text and returns text. It has no tools, and nothing acts on its answer. Treat the answer as untrusted:
+  it can be wrong.
+- What is sent: your question, the turns above, the screen name, and facts from SANTO's records limited to counts, names
+  of hooks and workflows, workflow ids, run statuses, case counts by severity and status, and recent audit action names.
+  No event bodies, step output, error text or approval messages. **This is not pseudonymized**, so whatever you type,
+  and the names you gave things, reach the model as written.
+- A question that opens with an order such as "approve" or "isolate" gets a fixed reply saying ANA cannot do it, without
+  calling a model. This is a convenience, not the safeguard; the safeguard is that the model has no tools.
+
+`200 {"ok":true,"answer","server","model"}`; `422 invalid`; `503 no_local_model`; `429 busy` (one question at a time);
+`502 model_failed` with `detail`. Audited as `ana.asked` with who asked, whether it worked, and the server or error code,
+never the words.
 
 ## Static console
 

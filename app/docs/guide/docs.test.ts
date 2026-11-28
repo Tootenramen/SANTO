@@ -348,20 +348,18 @@ test("templates-catalog.md: every row equals what templates/*.json say; a templa
   if (missing.length) t.diagnostic(`templates-catalog.md does not list yet: ${missing.join(", ")}`);
 });
 
-test("CHANGELOG.md names only commits that exist (entries from before the 2026-11-21 SANTO import name the old repository's squashed history)", () => {
+test("CHANGELOG.md names only commits in this branch's history (entries from before the 2026-11-28 re-import name squashed commits)", () => {
   const md = read("docs/CHANGELOG.md");
   assert.match(md, /squashed into one commit/, "the page must say why old hashes are not checked");
   const sections = md.split(/^## /m).slice(1);
-  const live = sections.filter((s) => /^\d{4}-\d{2}-\d{2}/.test(s) && s.slice(0, 10) >= "2026-11-21");
+  const live = sections.filter((s) => /^\d{4}-\d{2}-\d{2}/.test(s) && s.slice(0, 10) >= "2026-11-28");
   const named = (parts: string[]) => parts.flatMap((s) => [...s.matchAll(/\(([0-9a-f]{7}(?:[^)]*))\)/g)].flatMap((m) => m[1]!.match(/\b[0-9a-f]{7}\b/g) ?? []));
   assert.ok(named(sections).length >= 20, `CHANGELOG.md names ${named(sections).length} commits`);
   const hashes = named(live);
   if (!hashes.length) return;
-  const NL = String.fromCharCode(10);
-  const r = spawnSync("git", ["cat-file", "--batch-check"], { cwd: ROOT, input: hashes.join(NL) + NL, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  const missing = r.stdout.split(NL).filter((l) => / missing$/.test(l));
-  assert.deepEqual(missing, [], "CHANGELOG.md names commits git does not have");
+  // Existing is not enough: a squashed commit stays in the local object store as a loose object, and a fresh clone lacks it.
+  const outside = hashes.filter((h) => spawnSync("git", ["merge-base", "--is-ancestor", h, "HEAD"], { cwd: ROOT }).status !== 0);
+  assert.deepEqual(outside, [], "CHANGELOG.md names commits that are not in this branch's history");
 });
 
 const GUIDE = ["README.md", "quickstart.md", "users.md", "cases.md", "receipts.md", "change-safely.md", "selfhost.md", "architecture.md", "templates.md", "templates-catalog.md", "taint-in-action.md", "end-user-tasks.md", "guardrails.md", "packs.md", "troubleshooting.md", "concepts.md", "security-model.md", "api.md", "comparison.md", "page-vs-app.md", "models-and-data.md", "first-watch.md"];
@@ -385,7 +383,7 @@ test("concepts.md documents only step types and expression functions the code ha
 });
 
 test("troubleshooting.md explains only error codes the code really produces (an unexplained one is reported, not failed)", (t) => {
-  const src = ["server/http/admin.ts", "server/app.ts", "server/hooks/ingress.ts", "server/engine/engine.ts", "server/security/ssrf.ts", "server/security/vault.ts", "server/security/authz.ts", "server/store/cases.ts", "server/store/tables.ts", "server/packs/auth.ts"]
+  const src = ["server/http/admin.ts", "server/app.ts", "server/hooks/ingress.ts", "server/engine/engine.ts", "server/security/ssrf.ts", "server/security/vault.ts", "server/security/authz.ts", "server/store/cases.ts", "server/store/tables.ts", "server/packs/auth.ts", "server/drafted.ts", "server/ana/chat.ts"]
     .map((f) => read(f).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")).join("\n");
   const code = new Set<string>();
   for (const m of src.matchAll(/error: "([a-z][a-z0-9_]+)"/g)) code.add(m[1]!);

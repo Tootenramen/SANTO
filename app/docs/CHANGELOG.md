@@ -1,11 +1,53 @@
 # Changelog
 
-What changed for someone running or building on Hyperflow, newest first. Each entry names the commit that delivered
-it; `docs/guide/docs.test.ts` checks that every commit named here exists. No releases have been tagged yet.
+What changed for someone running or building on SANTO, newest first. Each entry names the commit that delivered
+it; `docs/guide/docs.test.ts` checks that every commit named in a current entry is in this branch's history. No releases
+have been tagged yet.
 
-Entries dated before 2026-11-21 name commits from the standalone Hyperflow repository. When the engine was imported into SANTO
-(2026-11-21) its history was squashed into one commit, so those hashes no longer exist in this repository; the test
-checks only entries dated 2026-11-21 or later.
+**Older hashes cannot be looked up here.** The history has been squashed into one commit twice: when the engine was
+imported (2026-11-21), and when the repository was started again under the SANTO name (2026-11-28, `7bc66ce`). Hashes in
+entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
+older entries were written under the engine's earlier name.
+
+## 2026-11-28
+
+**Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
+- The database is `data/santo.db`, environment variables start with `SANTO_`, the default signature scheme is `santo`
+  with the header `x-santo-signature`, and signed receipts, audit exports and pack signatures use `santo.` format names.
+  Sealed secrets are bound to a `santo.` label too. There is no migration in the code: do not expect a data directory,
+  hook sender or signed file from an earlier build under the old name to work. (Read from the code; not tried on an old
+  install.) No release had been tagged.
+
+**New**
+- [Drafts SANTO builds for you](guide/concepts.md#drafts-santo-builds-for-you): a hook's page proposes automations from
+  the templates that fit your connected packs and the fields the source sends. Read one, dry-run it on a sample, and a
+  signed-in admin turns it on. The approval is refused if what was shown has changed. No model chooses them (7bc66ce).
+- [ANA](guide/concepts.md#ana-the-guide-in-the-console), the guide in the console: fixed explanations from the server's
+  records, an optional chat answered only by local models, a first-launch setup screen and a walkthrough (7bc66ce).
+  "Explain this" also covers events, cases and waiting approvals (41e8ec7).
+- [Optional local tools](guide/selfhost.md#optional-local-tools), off unless set: a Claude Code screen served by a
+  separate program, and a link to Mission Control (7bc66ce).
+- A pack can say how to tell that a service accepted an undo ([`accepted_when`](guide/packs.md#undo-and-acceptance)).
+  CrowdStrike's `lift_containment` uses it. The CrowdStrike pack is **built from public docs, not tested against
+  CrowdStrike** (7bc66ce).
+
+**Changed**
+- A run and its rollback now name the changes SANTO has no undo for, as
+  [`not_undone`](guide/guardrails.md#which-shipped-pack-actions-can-be-undone), so a rollback is not read as "everything
+  is back" (8572863).
+- A rollback is refused when [another run did the same thing to the same target](guide/guardrails.md#when-two-runs-did-the-same-thing),
+  unless you send `shared_ok` (7bc66ce).
+- A model's `benign` the rules cannot confirm becomes `unknown` only when the workflow has its own test for `unknown`;
+  listing the word in the schema is no longer enough (7bc66ce).
+- A `rebind` approval now has the same time limit as the one it replaces (7bc66ce).
+- The strategist is called CELIA in new text (916f9e9).
+
+**Fixed**
+- `autonomy: "suggest"` now also refuses acting steps nested in `foreach`, `parallel` or an `ask` reminder (7bc66ce).
+- The offline workflow drafter read the triage result from the wrong place, so the approver saw an empty message and the
+  case opened as `medium`. Model drafts are now checked for such references, for unasked-for steps and for acts nested
+  after AI output (f7e1d03). A table change or a started child workflow is also refused unless the request asks
+  (9d739ef).
 
 ## 2026-11-27
 

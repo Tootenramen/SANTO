@@ -121,10 +121,13 @@ error message and the response body are not passed on.
 `"verdict": "benign"` and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
 `suspicious` or `malicious` (to a word the schema's `verdict` list allows; with no such word it stays, and
 `output.floor.verdict_kept` says so). For a `benign` the rules merely cannot confirm, no severity is raised, and the new
-word is `unknown` instead when the schema's `verdict` list names it, nothing in the event tries to instruct the analyst
-and the severity was not raised. **If your schema lists `unknown`, a gate such as `verdict == 'suspicious'` does not
-match that case:** gate on `verdict != 'benign'` to catch every rewrite. No other verdict is changed and none is added
-where the model sent none.
+word is `unknown` instead only when all of these hold: the schema's `verdict` list names it, some `when` in the workflow
+has its own test for it, written `steps.<id>.output.json.verdict == 'unknown'` (either way round, in a condition with no
+`!` negation; `!=` is fine), nothing in the event tries to instruct the analyst, and the severity was not raised.
+Otherwise it is `suspicious` where the list allows that word. Listing `unknown` is not enough, so a gate on
+`suspicious` or `malicious` is not walked past by a word your workflow never tests. Where you do add an `unknown`
+branch, a gate on `== 'suspicious'` no longer matches that case: gate on `verdict != 'benign'` to catch every rewrite.
+No other verdict is changed and none is added where the model sent none.
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
@@ -165,10 +168,9 @@ cannot be laundered through a table into an unapproved action. Tables are manage
 and only a literal `GET`/`HEAD` action (or one its pack marks `read_only`) without `requires_approval` may be
 `read`. Read tools run during the investigation; act tools are only **proposed** in `proposed_actions`. The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
-`"autonomy": "suggest"` the agent may have read tools only, and saving is refused when a later top-level step is
-`http`, `action`, `run_workflow`, `table_upsert` or `table_delete`. **That check does not look inside `foreach` or
-`parallel`**, so such a step nested in one is accepted. `ask` is the other mode and the same as leaving `autonomy`
-out; `auto` is refused. The run escalates
+`"autonomy": "suggest"` the agent may have read tools only, and saving is refused when any later step is `http`,
+`action`, `run_workflow`, `table_upsert` or `table_delete`, including one inside a `foreach`, a `parallel` branch or
+an `ask` step's reminder. `ask` is the other mode and the same as leaving `autonomy` out; `auto` is refused. The run escalates
 (`escalate: true`, with reasons) when the agent stops early, its confidence is below `min_confidence`, its conclusion
 cites no evidence, or a tool call was refused. It also escalates when the offline rules disagree with a reading that
 would lower the alert, and whenever the model says `benign` and the rules cannot confirm it as routine: a model's
@@ -205,7 +207,46 @@ A scheduled workflow that checks a list of hosts, with a bounded loop, retries a
 }
 ```
 
+## Drafts SANTO builds for you
+
+You do not have to write a workflow to get one. For a hook, SANTO proposes automations from the shipped
+[templates](templates-catalog.md), chosen by the packs you connected and by the event fields the hook has sent. No model
+chooses them, and a proposal is not saved: it cannot run.
+
+1. **Connect.** Create a hook, and set the keys for the tools you use (or just name the packs you mean to connect).
+2. **Read.** Each draft shows its exact steps, where each pack may send, which actions require approval, what is still
+   missing and which trigger fields your source has never sent.
+3. **Try.** A dry run on one of the template's sample events shows each request that would be built. Nothing is sent. A
+   key you have not set appears as `UNSET-SECRET-<name>`. The dry run has no reply from the real service, so it cannot
+   show what a step that depends on that reply would do.
+4. **Approve.** A signed-in admin turns the chosen drafts on, all together or not at all. The approval is tied to a hash
+   of what was shown: if the workflow, a pack file, its settings or its allowed hosts changed since, it is refused. A
+   draft that is not ready (a pack or secret missing) cannot be turned on.
+
+Turning a draft on is not approval for what it later does: its `approval` steps wait for a person on every run. Routes:
+[drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page. A proposal matched by field names
+does not mean its trigger will fire on your events.
+
+## ANA, the guide in the console
+
+**Ask ANA** explains the screen you are on, and **Explain this** (on a draft, an event, a case and a waiting approval)
+walks through that one thing: what it is, why it matters, what happens either way, what to check and what is not known.
+No model writes these explanations; the sentences are fixed or come from the server's records, and text that arrived
+from outside is shown as quoted text. ANA has no button that acts or approves.
+
+- **Chat** appears only with a [local model](#a-model-on-your-own-network-labase) connected, and needs `cases.write`. It
+  is the one part a model writes, says so on each answer, and can be wrong. What it sends is listed under
+  [`POST /api/ana/chat`](api.md#post-apianachat). The conversation is held by the open page and is gone on reload.
+- **Memory.** ANA notes which screens you opened, how often and when, in that browser only, per signed-in name. It is not
+  sent to the server or to a model. The panel shows it and has **Stop remembering** and **Erase it all**.
+- **First launch.** An install with no hooks and no workflows opens on a setup checklist for a user with
+  `users.manage`, with a walkthrough that only moves between screens.
+
+This is the console as read from its source (`web/src/90_ana.js`); the documentation lane has not run it in a browser.
+
 ## Packs
+
+A pack is a JSON file
 
 A pack is a JSON file in `packs/` that declares integration actions: for each action, an input schema and an HTTP
 template, plus the secrets the pack may use and the hosts it may talk to. Packs are data, never code. A workflow calls
@@ -279,8 +320,8 @@ Only requests the preview could compute are compared. The preview stops at the n
 as form answers), and at a step it cannot evaluate. A stored preview says so with `"complete": false` and `stopped_at`.
 Requests from that point on are not covered by this comparison.
 
-A `rebind` approval has **no deadline**, even when the first approval had `timeout_s`: `expires_at` is empty and the
-run waits until someone decides.
+A `rebind` approval gets the same time to be answered as the approval it replaces, counted again from when it opens: if
+the first one was timed, so is the new one, and if it was not, neither is this.
 
 For an agent's proposals the approver also sees why: the proposed action, the conclusion and confidence, the evidence it
 cites and reasons for doubt, built from the agent's record with no further model call. `as_proposed` is true only when a
@@ -293,8 +334,7 @@ before the run resumes; later steps read them as `steps.<id>.output.input.ticket
 person typed them.
 
 An approval with `"timeout_s": 3600` (60 seconds to 30 days) that nobody decides in time is **rejected** at the
-deadline by `system-timeout` and audited as `approval.expired`. A timeout never approves. (A `rebind` approval, above,
-is the exception: it never times out.)
+deadline by `system-timeout` and audited as `approval.expired`. A timeout never approves.
 
 Only users whose role holds `approvals.decide` (`approver`, `admin`) can decide, and the decision is recorded under
 the identity that signed in, never a name typed into the request. A workflow with `"separation_of_duties": true`
