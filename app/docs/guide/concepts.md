@@ -455,7 +455,7 @@ LABASE, then VERDE, then the rest. Both are off by default. To turn LABASE on, s
 `timeout_ms` (default 120000), `max_tokens` (default 4096) and `base_url` (default `http://<host>:<port>/v1`) are
 optional. `host`, and the host in `base_url`, must be `localhost` or a loopback, private IPv4 or unique-local IPv6
 address, and both must name the same machine. Other names (including `*.local`) and link-local addresses are refused,
-and redirects are not followed. No route is added unless `enabled` is literally `true`. If both configs name the same
+and redirects are not followed. VERDE is held to a stricter rule: `localhost` or a loopback address only. No route is added unless `enabled` is literally `true`. If both configs name the same
 server, LABASE is not used.
 
 **API tokens** come only from the environment: `SANTO_LABASE_TOKEN` and `SANTO_VERDE_TOKEN`. A config file that holds a

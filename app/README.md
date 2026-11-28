@@ -1,8 +1,5 @@
 # SANTO
 
-The console is named SANTO. The engine underneath is **SANTO**: the guide, the folder, headers and routes use that
-name.
-
 Self-hosted security automation. One **universal webhook listener** takes what your tools send, stores it raw, learns
 its shape and starts the workflows that match. AI reads and drafts; its output cannot reach anything that acts until a
 person approves; every step goes into a hash-chained audit log.
