@@ -329,6 +329,48 @@ try {
     await arrived.waitFor({ timeout: 15000 }).catch(() => {});
     check("on the empty install the first event brings the draft and the reading, without a reload", (await arrived.count()) === 1 && (await cover.count()) === 1, await read());
   } finally { await admin2.close(); }
+  // 11. ANA's chat can say what SANTO is building. The "local model" is a stand-in that records exactly what it was sent:
+  // this proves what leaves SANTO and how the reply is shown, never what a real model would answer
+  const heardBy = [];
+  const standIn = await listen((req, res) => {
+    let b = ""; req.on("data", (c) => { b += c; });
+    req.on("end", () => { heardBy.push(b); res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Stand-in reply <img src=x onerror=window.__pwned=1>" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })); });
+  });
+  const verdeFile = join(OUT, "stand-in-model.json");
+  writeFileSync(verdeFile, JSON.stringify({ enabled: true, host: "127.0.0.1", port: standIn.port, base_url: standIn.url + "/v1", model: "stand-in" }));
+  const before = { verde: process.env.SANTO_VERDE_CONFIG, labase: process.env.SANTO_LABASE_CONFIG };
+  process.env.SANTO_VERDE_CONFIG = verdeFile; delete process.env.SANTO_LABASE_CONFIG;
+  const app3 = makeApp();
+  for (const [k, v] of [["SANTO_VERDE_CONFIG", before.verde], ["SANTO_LABASE_CONFIG", before.labase]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  const admin3 = await startAdmin(app3, BOOT);
+  try {
+    app3.secrets.set("FALCON_CLIENT_ID", CS.clientId); app3.secrets.set("FALCON_CLIENT_SECRET", CS.clientSecret);
+    const talk = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+    talk.on("pageerror", (e) => pageErrors.push(String(e)));
+    await talk.goto(admin3.url + "/");
+    await talk.getByLabel("API token").fill(BOOT);
+    await talk.getByRole("button", { name: "Connect" }).click();
+    await talk.locator(".nav").waitFor();
+    const call3 = async (method, path, body) => (await fetch(admin3.url + path, { method, headers: { authorization: "Bearer " + BOOT, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
+    const src = await call3("POST", "/api/hooks", { name: "Endpoint source" });
+    await call3("POST", `/api/hooks/${src.id}/test`, { body: { ...event, hostname: "PINEAPPLE-HOST" } });
+    await app3.engine.idle();
+    const titles = (await call3("GET", `/api/hooks/${src.id}/drafts`)).drafts.map((d) => d.title);
+    await talk.reload(); await talk.locator(".nav").waitFor();
+    await talk.getByRole("button", { name: /Ask ANA/ }).first().click();
+    const panel = talk.getByTestId("ana");
+    const told = (await panel.innerText({ timeout: 8000 }).catch(() => "")).replace(/\s+/g, " ");
+    check("the chat says what is sent to the model, drafted titles included", /Answered by a local model \(VERDE\)/.test(told) && /titles of drafted automations/.test(told) && /No event contents/.test(told), told.slice(-400));
+    await talk.locator("#ana-q").fill("What is SANTO building for me?");
+    await talk.locator("#ana-q").press("Enter");
+    await panel.getByText(/Stand-in reply/).waitFor({ timeout: 15000 }).catch(() => {});
+    const said3 = (await panel.innerText()).replace(/\s+/g, " ");
+    check("the reply is shown as the model's, as text, and marked as possibly wrong", /written by .* on VERDE · can be wrong/.test(said3) && said3.includes("<img src=x") && (await talk.evaluate(() => !window.__pwned && !document.querySelector("[data-testid=ana] img"))), said3.slice(-300));
+    const sentToModel = heardBy.join(" ");
+    check("the model was told the drafts the hook's page lists, by title", titles.length > 0 && heardBy.length === 1 && sentToModel.includes(`Endpoint source: ${titles.length} drafted`) && sentToModel.includes(titles[0].slice(0, 60)), titles.join(" | ") + " :: " + sentToModel.slice(sentToModel.indexOf("drafts SANTO proposes"), sentToModel.indexOf("drafts SANTO proposes") + 400));
+    check("no value from the event reached the model", !/PINEAPPLE-HOST|vssadmin|dev-7f3a|jo@example\.com/.test(sentToModel));
+    await talk.screenshot({ path: join(OUT, "ana-chat-drafts-1280.png") });
+  } finally { await admin3.close(); await standIn.close(); }
   check("the audit chain verifies", app.audit.verify().ok === true);
   check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {

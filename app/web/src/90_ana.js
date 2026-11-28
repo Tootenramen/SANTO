@@ -134,7 +134,7 @@ function anaChatBox() {
   log.addEventListener("redraw", draw);
   send.disabled = ANA_CHAT.busy;
   draw();
-  return anaLine("Chat", [h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Answered by a local model (" + servers.join(", then ") + "). Sent to it: your question, this chat, and names, statuses and counts from SANTO. No event contents. Nothing goes to a hosted AI."), log, form]);
+  return anaLine("Chat", [h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Answered by a local model (" + servers.join(", then ") + "). Sent to it: your question, this chat, and from SANTO: names, statuses, counts, the titles of drafted automations and recent audit action names. No event contents. Nothing goes to a hosted AI."), log, form]);
 }
 
 function anaPanel(extra) {
