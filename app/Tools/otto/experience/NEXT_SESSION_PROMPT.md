@@ -52,7 +52,9 @@ Landed this cycle (the commit message has each proof line):
 - 473bebb A payload nested more than 40 levels is shown on one line (6 KB nested 3,000 deep made 18 MB of indented text).
 - 5523f9a ANA's chat says drafted titles and audit action names go to the local model (core c53ff10); drafts.mjs section 11 proves with a stand-in
   model what is sent: draft titles and readiness, no event value.
-- f0aae30 BACKLOG replies.
+- f0aae30 BACKLOG replies. After the handoff: the two stale open backlog entries naming this lane were checked and marked (ANA chat drafts: done;
+  PAR-9 console half: present, its two e2e checks pass). No commit had landed after 2efe8cf at that check. QUEUE_IDLE.json now carries the
+  "examined" list the Stop hook requires (each entry: "item", "why_not_actionable"); without it the declaration is refused.
 - Checked, no change: security's longer posture "Fix:" command fits the Home card at 375 px (79d40aa).
 
 Verified on a clean export of b0b5ae2: web/e2e/run.mjs GREEN 210/210, 108 screenshots, axe 0 (Saved/screens/2026-11-28T23-37-34). On a clean export
