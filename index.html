@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='47';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='48';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=47">
+<link rel="stylesheet" href="base.css?v=48">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -278,11 +278,11 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=47" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=47" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=47" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=47" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=47" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=48" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=48" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=48" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=48" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=48" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -312,7 +312,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span></footer>
 </main>
-<script src="mock.js?v=47"></script>
+<script src="mock.js?v=48"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>SOUND ON</small></div></div>
 <button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
 <div id="yt"><div id="ytp"></div></div>
@@ -378,7 +378,10 @@
     cancelAnimationFrame(raf); running = true; label();
     jump(0); if (ready) { yt.unMute(); yt.setVolume(100); yt.loadVideoById({ videoId: 'yuRRC8K_x6E', startSeconds: FROM, endSeconds: TO }); yt.playVideo(); }
     /* if the browser blocks the sound, show the player so one tap starts it */
-    setTimeout(function () { if (running && !playing()) document.getElementById('yt').classList.add('tap'); }, 3500);
+    (function check(tries) { setTimeout(function () {
+      if (!running || playing()) return;
+      if (ready && yt.getPlayerState() === 3 && tries < 6) check(tries + 1); else document.getElementById('yt').classList.add('tap');
+    }, tries ? 2000 : 6000); })(0);
     var t = 0, last = performance.now(), asked = last;
     (function tick() {
       if (!running) return;
