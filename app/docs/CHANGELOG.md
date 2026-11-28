@@ -41,6 +41,10 @@ older entries were written under the engine's earlier name.
   and can be retried. A forward call that falls short is recorded `confirmed: false`. Judged against replies written for
   our own tests; no live service was called ([undo and acceptance](guide/packs.md#undo-and-acceptance)).
 
+- Entra ID session revoke and Defender isolate and release replies are judged too, and the four shipped templates that
+  call them open a "NOT confirmed" case. The rules come from Microsoft's public reference and were not tried on a
+  tenant (9c42556).
+
 **A failed triage cannot hide a recognised attack** (26347e3)
 - When an `ai` step that asks for a verdict fails under `continue_on_error`, the engine's
   [last check](guide/concepts.md#step-types) now applies to it too.
