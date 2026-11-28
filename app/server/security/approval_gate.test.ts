@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { makeApp, listen } from "../../tests/helpers.ts";
 
 /** One event through `approval` then a plain `http` POST to a loopback listener. Returns what was sent with nobody asked. */
-async function run(approval: object, note: string): Promise<{ saved: boolean; sent: string[]; approvals: number }> {
+async function run(approval: object, note: string, storedFlag = false): Promise<{ saved: boolean; sent: string[]; approvals: number; status?: string }> {
   const sent: string[] = [];
   const mock = await listen((req, res) => { req.resume(); req.on("end", () => { sent.push(`${req.method} ${req.url}`); res.end("{}"); }); });
   const app = makeApp({ dbPath: ":memory:" });
@@ -19,9 +19,11 @@ async function run(approval: object, note: string): Promise<{ saved: boolean; se
     ] });
     // Refusing to save such a workflow also closes the gap: then there is nothing to run.
     if (!saved.ok) return { saved: false, sent, approvals: 0 };
+    // A workflow saved before saving refused the flag: written straight to the store, as an old install would hold it.
+    if (storedFlag) assert.equal(app.db.prepare("UPDATE workflows SET json=json_set(json, '$.steps[0].continue_on_error', json('true')) WHERE id='w'").run().changes, 1);
     app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ip: "198.51.100.7", note })), authReason: "test", source: "test" });
     await app.engine.idle();
-    return { saved: true, sent, approvals: (app.db.prepare("SELECT COUNT(*) AS n FROM approvals").get() as { n: number }).n };
+    return { saved: true, sent, approvals: (app.db.prepare("SELECT COUNT(*) AS n FROM approvals").get() as { n: number }).n, status: (app.db.prepare("SELECT status FROM runs").get() as { status: string } | undefined)?.status };
   } finally { app.db.close(); await mock.close(); }
 }
 
@@ -37,7 +39,17 @@ test("approval gate: an approval whose message cannot be built sends nothing", a
   assert.deepEqual([r.saved, r.sent], [true, []]);
 });
 
-test("approval gate: continue_on_error on an approval never lets the run past it", { todo: "OPEN GAP for core (security, 2026-11-28): the failed approval is skipped over and the request is sent" }, async () => {
+test("approval gate: saving continue_on_error on an approval is refused, or the run never gets past it", async () => {
   const r = await run({ continue_on_error: true }, TOO_LONG);
   assert.deepEqual(r.sent, []);
+});
+
+test("approval gate: a stored workflow that already has the flag stops at its failed approval", async () => {
+  const r = await run({}, TOO_LONG, true);
+  assert.deepEqual([r.saved, r.sent, r.status], [true, [], "failed"]);
+});
+
+test("approval gate: a stored workflow with the flag and a message that resolves still waits for a person", async () => {
+  const r = await run({}, "short", true);
+  assert.deepEqual([r.sent, r.approvals, r.status], [[], 1, "waiting_approval"]);
 });
