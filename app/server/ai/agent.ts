@@ -114,9 +114,31 @@ export function clampLimits(l: Partial<AgentLimits> = {}): AgentLimits {
 
 const estimate = (s: string) => Math.ceil(s.length / 4);
 
-function parseReply(text: string): { call?: ToolCall; final?: Record<string, unknown> } | undefined {
-  let j: unknown;
-  try { j = JSON.parse(stripFence(text)); } catch { return undefined; }
+/** The first object of a reply that is two or more whole JSON objects and nothing else; undefined for anything else.
+ *  One local model often sends its conclusion and then a further, invented call. One linear pass. */
+function firstOfSeveral(t: string): unknown {
+  const found: unknown[] = [];
+  let depth = 0, start = -1, quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i]!;
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; continue; }
+    if (depth === 0) {
+      if (c.trim() === "") continue;
+      if (c !== "{" || found.length >= 8) return undefined;
+      start = i; depth = 1;
+    } else if (c === '"') quoted = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) { try { found.push(JSON.parse(t.slice(start, i + 1))); } catch { return undefined; } }
+  }
+  return depth === 0 && found.length > 1 ? found[0] : undefined;
+}
+
+/** One protocol object. `extra`: the reply went on to further objects, which are never read: the first one gets exactly
+ *  the checks it would get alone, so what follows it can neither run a tool nor replace a conclusion. */
+function parseReply(text: string): { call?: ToolCall; final?: Record<string, unknown>; extra?: boolean } | undefined {
+  const t = stripFence(text);
+  let j: unknown, extra = false;
+  try { j = JSON.parse(t); } catch { j = firstOfSeveral(t); extra = true; }
   if (!j || typeof j !== "object" || Array.isArray(j)) return undefined;
   const o = j as Record<string, unknown>;
   if (o.call && typeof o.call === "object" && !Array.isArray(o.call)) {
@@ -124,9 +146,9 @@ function parseReply(text: string): { call?: ToolCall; final?: Record<string, unk
     if (typeof c.tool !== "string") return undefined;
     const args = c.args === undefined ? {} : c.args;
     if (!args || typeof args !== "object" || Array.isArray(args)) return undefined;
-    return { call: { tool: c.tool, args: args as Record<string, unknown> } };
+    return { call: { tool: c.tool, args: args as Record<string, unknown> }, extra };
   }
-  if (o.final && typeof o.final === "object" && !Array.isArray(o.final)) return { final: o.final as Record<string, unknown> };
+  if (o.final && typeof o.final === "object" && !Array.isArray(o.final)) return { final: o.final as Record<string, unknown>, extra };
   return undefined;
 }
 
@@ -240,6 +262,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
       if (++badReplies >= 2) { stop("bad_output"); break; }
       continue;
     }
+    if (reply.extra) notes.push(`step ${n}: only your first JSON object was read; send exactly one per reply`);
     if (reply.final) {
       const r = checkFinal(reply.final, new Set(res.observations.map((x) => x.id)));
       if ("error" in r) {
@@ -249,7 +272,8 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
         continue;
       }
       res.final = r.final; res.status = "concluded";
-      res.trace.push({ n, kind: "final", detail: r.dropped.length ? `dropped unknown citations: ${r.dropped.join(", ").slice(0, 200)}` : undefined });
+      const details = [r.dropped.length ? `dropped unknown citations: ${r.dropped.join(", ").slice(0, 200)}` : "", reply.extra ? "only the first object of the reply was read" : ""].filter(Boolean);
+      res.trace.push({ n, kind: "final", detail: details.join("; ") || undefined });
       break;
     }
     const call = reply.call!;

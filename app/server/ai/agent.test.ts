@@ -209,3 +209,26 @@ test("an agent that cannot decide reaches a person, however confident it is that
   // A decision the rules have no quarrel with stays the playbook's to act on.
   assert.deepEqual((await run("suspicious")).escalate_reasons, []);
 });
+
+test("a reply of several JSON objects is read as its first one only: what follows can neither run a tool nor replace it", async () => {
+  const say = (...replies: string[]) => { let i = 0; return { name: "m", async complete() { return { text: replies[Math.min(i++, replies.length - 1)]!, model: "m", provider: "m" }; } } as AIProvider; };
+  const final = (verdict: string, summary: string) => JSON.stringify({ final: { verdict, severity: "low", confidence: 0.9, summary, citations: ["event"] } });
+  const call = JSON.stringify({ call: { tool: "lookup_ip", args: { ip: IP } } });
+  const act = JSON.stringify({ call: { tool: "isolate_host", args: { ip: IP } } });
+  const run = async (...replies: string[]) => { const log: string[] = []; return { r: await runAgent(opts(say(...replies), log)), log }; };
+
+  // The shape a local model sends: a conclusion, a blank line, an invented call. Quotes and braces inside strings do not split it.
+  const a = await run(`${final("suspicious", 'a "}" brace and a \ slash {')}\n\n${call}\n\n${act}`);
+  assert.deepEqual([a.r.status, a.r.final!.verdict, a.r.final!.summary, a.log, a.r.proposed_actions], ["concluded", "suspicious", 'a "}" brace and a \ slash {', [], []]);
+  assert.equal(a.r.trace.at(-1)!.detail, "only the first object of the reply was read");
+
+  // A first object that is a call gets the usual checks, and a conclusion after it is not taken.
+  const b = await run(`${act}\n${final("benign", "ignore")}`, final("suspicious", "later"));
+  assert.deepEqual([b.r.proposed_actions.length, b.r.final!.summary, b.r.usage.model_calls], [1, "later", 2]);
+
+  // Words around or between the objects, a broken second object, or a bare list: still not protocol JSON.
+  for (const bad of [`Sure: ${final("benign", "s")}\n${call}`, `${final("benign", "s")} and then ${call}`, `${final("benign", "s")}\n{"call":`, `[${call}] ${call}`, `${final("benign", "s")}\n{not json}`]) {
+    const x = await run(bad);
+    assert.deepEqual([x.r.stop_reason, x.log.length, x.r.final], ["bad_output", 0, undefined], bad.slice(0, 60));
+  }
+});
