@@ -2,7 +2,12 @@
 // Everything from Claude Code is drawn with text nodes only: it can quote files and web pages, which are not trusted.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  // Characters that reorder or hide text could make the Allow / Deny card read differently from what will run, so they
+  // are drawn as [U+XXXX]. Only the display changes. Built from code points: the source holds no invisible characters.
+  const span = (from, to) => String.fromCharCode(from) + "-" + String.fromCharCode(to);
+  const HIDDEN = new RegExp("[" + String.fromCharCode(0xad, 0x61c, 0xfeff) + span(0x200b, 0x200f) + span(0x2028, 0x202e) + span(0x2060, 0x2069) + span(0x7f, 0x9f) + "]|" + String.fromCharCode(13) + "(?!" + String.fromCharCode(10) + ")", "g");
+  const shown = (s) => String(s).replace(HIDDEN, (c) => "[U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "]");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = shown(text); return e; };
   const log = $("log"), asks = $("asks"), box = $("text"), mode = $("mode");
 
   // The key arrives once in the address's #k= part, which is never sent to any server, and is then removed from the bar.
@@ -26,8 +31,8 @@
   const detail = (summary, text, cls) => { const d = el("details", cls); d.append(el("summary", "", summary), el("pre", "", text)); return d; };
 
   function show(e) {
-    if (e.kind === "delta") { if (!live) live = add(el("div", "claude", "")); live.textContent += e.text; log.scrollTop = log.scrollHeight; return; }
-    if (e.kind === "text") { if (live) { live.textContent = e.text; live = null; } else add(el("div", "claude", e.text)); return; }
+    if (e.kind === "delta") { if (!live) live = add(el("div", "claude", "")); live.textContent += shown(e.text); log.scrollTop = log.scrollHeight; return; }
+    if (e.kind === "text") { if (live) { live.textContent = shown(e.text); live = null; } else add(el("div", "claude", e.text)); return; }
     live = null;
     if (e.kind === "you") add(el("div", "you", e.text));
     else if (e.kind === "tool") add(detail("Using " + e.name, e.input, "tool"));
