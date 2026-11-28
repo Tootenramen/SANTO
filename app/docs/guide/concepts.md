@@ -147,7 +147,9 @@ having opened **no case and asked for no approval**, the engine opens a case its
 `medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same title in the same workflow joins the open
 case for 24 hours. It only adds a case; it never acts. It does **not** cover a reply with no `verdict` field, an event
 the rules do not read as an attack, a dry run, or (read from the code) a run that stops because a step failed: watch
-[dead letters](api.md#get-apidead-letters) for those.
+[dead letters](api.md#get-apidead-letters) for those. A triage that **fails** and lets the run go on is covered: for an
+`ai` step with `continue_on_error` that asks for a verdict (`expect_keys` or its `output_schema` names `verdict`), an
+event the rules read as an attack gets the same case if the run ends with no case and no approval.
 
 **Open gap.** A model that answers with an escalation word your gate does not test, such as `suspicious` where the case
 is gated on `== 'malicious'`, counts as having raised the alarm, so the engine adds nothing and the run can end with no
@@ -249,7 +251,8 @@ chooses them, and a proposal is not saved: it cannot run.
    draft that is not ready (a pack or secret missing) cannot be turned on.
 
 Turning a draft on is not approval for what it later does: its `approval` steps wait for a person on every run. Routes:
-[drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page, and Home lists them. A proposal matched by field names
+[drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page, and Home lists them. The hook's page also says
+[what can be read from this source](api.md#get-apihooksiddrafts), from its field names. A proposal matched by field names
 does not mean its trigger will fire on your events.
 
 ## ANA, the guide in the console

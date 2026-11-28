@@ -14,21 +14,32 @@ older entries were written under the engine's earlier name.
 **Known gaps today**
 - A model that answers with an alarm word the workflow's gate does not test (`suspicious` against `== 'malicious'`) can
   still end a run with no case ([the severity floor](guide/concepts.md#step-types)).
-- An undo of several targets whose reply accepts only some of them, and lists no error, is still recorded `done`
-  ([guardrails](guide/guardrails.md#which-shipped-pack-actions-can-be-undone)).
 - The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
-  they read as an attack, when the model's reply has a `verdict`, and when the run does not stop on a failed step.
+  they read as an attack, when a model's reply has a `verdict` (or a verdict was asked for and the step failed with
+  `continue_on_error`), and when the run does not stop on a failed step.
 - The Claude Code screen's approval card can show a command in a different order from what will run
   ([optional local tools](guide/selfhost.md#optional-local-tools)).
 
-**What a source's fields allow** (de8ad32)
+**A partly done change is not accepted** (dfc3f22)
+- Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and
+  release must confirm at least as many targets as were asked for. A two-host undo that confirms one is now `failed`
+  and can be retried. A forward call that falls short is recorded `confirmed: false`. Judged against replies written for
+  our own tests; no live service was called ([undo and acceptance](guide/packs.md#undo-and-acceptance)).
+
+**A failed triage cannot hide a recognised attack** (26347e3)
+- When an `ai` step that asks for a verdict fails under `continue_on_error`, the engine's
+  [last check](guide/concepts.md#step-types) now applies to it too.
+
+**What a source's fields allow** (de8ad32, 5fb0603)
 - The [drafts listing](guide/api.md#get-apihooksiddrafts) now returns `coverage`: how many events a hook has sent, which
   offline field rules have the fields they need or only some, and how many templates match too loosely to be drafted for
   their fields. It comes from field names and types, so it does not say a rule or template will fire.
+- The console shows it on the hook's page (read from its source by the docs lane, not run by it).
 
 **Failures and undecided agents reach a person** (2b74dd1, 23eb1a0)
 - A failed run is now written on the timeline of each case it opened or joined, so a case does not read as handled when
-  the run behind it stopped.
+  the run behind it stopped. In the console the case says this first, with a link to the run, and ANA says it too
+  (de4f92b; read from the commit, not run by the docs lane).
 - An agent step whose final verdict is `unknown` now escalates, however confident the model says it is.
 
 **Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
@@ -62,7 +73,7 @@ older entries were written under the engine's earlier name.
 **Changed**
 - A pack's `accepted_when` now sees the request (`input`) as well as the reply, and is read on ordinary calls too: a
   reply that fails it does not fail the step, but the record says `confirmed: false` and the audit says
-  `action.unconfirmed`. No shipped rule compares with the request yet
+  `action.unconfirmed`
   ([undo and acceptance](guide/packs.md#undo-and-acceptance)) (643dfdb). The console's run page marks such a step "not
   confirmed" (cd11588), `foreach` and `parallel` steps included (ba9585e).
 - A run and its rollback now name the changes SANTO has no undo for, as
