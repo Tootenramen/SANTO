@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='58';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='59';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=58">
+<link rel="stylesheet" href="base.css?v=59">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -292,6 +292,26 @@
   }
   @media (prefers-reduced-motion:reduce) { h2.mega em { animation:none; } }
   .star-celia b { background-image:linear-gradient(95deg,#6ea8ff,#c9a0ff 55%,#ffd98a); }
+  /* follow the light: a beam runs down the page and each stop wakes up as it passes */
+  #system { display:flex; flex-direction:column; align-items:center; text-align:center; gap:14vh; padding-left:14px; padding-right:14px; }
+  .path { list-style:none; margin:0; padding:0; position:relative; width:100%; max-width:900px; display:flex; flex-direction:column; gap:17vh; }
+  .path .beam { position:absolute; left:50%; top:-6vh; bottom:-4vh; width:3px; margin-left:-1.5px; background:rgba(255,255,255,.12); border-radius:3px; }
+  .path .beam span { position:absolute; inset:0; transform-origin:top; transform:scaleY(0); border-radius:3px; background:linear-gradient(180deg,#fff,#6ea8ff 22%,#ff3fb5 42%,#38e08a 62%,#ffd400 80%,#fff); box-shadow:0 0 18px rgba(255,255,255,.7); }
+  .stop { position:relative; padding-top:46px; }
+  .stop::before { content:""; position:absolute; left:50%; top:0; width:18px; height:18px; margin-left:-11px; transform:rotate(45deg); border:2px solid var(--c); background:#07080c; transition:background .4s, box-shadow .4s, transform .5s; }
+  .stop.lit::before { background:var(--c); box-shadow:0 0 14px var(--c),0 0 44px var(--c); transform:rotate(225deg) scale(1.35); }
+  .in-stop { position:relative; padding:22px 6px; background:radial-gradient(closest-side,rgba(7,8,12,.96) 62%,rgba(7,8,12,0)); transition:opacity .6s, transform .7s cubic-bezier(.2,.8,.2,1); }
+  .who { display:block; font-weight:800; font-size:clamp(.75rem,calc(.65rem + .5vw),1.15rem); letter-spacing:.34em; color:var(--c); }
+  .flip { margin:14px 0 0; font-weight:900; line-height:1.04; letter-spacing:-.035em; }
+  .flip span, .flip em { display:block; font-size:clamp(2.1rem,calc(.9rem + 5vw),5.6rem); }
+  .flip em { font-style:normal; color:var(--c); text-shadow:0 0 34px color-mix(in srgb,var(--c) 55%,transparent); }
+  .flip i { display:block; margin:6px 0; font-style:normal; font-weight:700; font-size:.8rem; letter-spacing:.4em; text-transform:uppercase; color:#cfd6e6; }
+  .why { margin:18px auto 0; max-width:30ch; font-weight:700; font-size:clamp(1.1rem,calc(.9rem + .8vw),1.7rem); color:#fff; }
+  #system .mind { margin:20px auto 0; max-width:560px; text-align:center; }
+  #system .mind summary { display:inline-block; padding:11px 22px; border:1px solid rgba(255,255,255,.35); border-radius:999px; font-weight:800; font-size:.85rem; letter-spacing:.14em; text-transform:uppercase; color:#fff; background:rgba(7,8,12,.8); }
+  #system .mind summary::after { content:" +"; position:static; font-size:1rem; } #system .mind[open] summary::after { content:" \2212"; }
+  #system .mind[open] { border:0; } #system .mind ul { text-align:left; background:rgba(15,16,21,.96); border:1px solid rgba(255,255,255,.22); border-radius:18px; padding:18px 18px 12px 36px; color:#fff; }
+  .rvon .stop:not(.lit) .in-stop { opacity:.18; transform:translateY(26px) scale(.96); }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -335,38 +355,43 @@
   <div class="label mono">/ MEET THE TEAM</div>
   <h2 class="mega">MEET THE <em>TEAM.</em></h2>
   <div class="star star-celia"><b>CELIA</b><strong>The prioritizer</strong><span>First things first.</span><ul><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-celia-star.gif?v=58" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure>
+  <figure class="glass demo"><img src="assets/santo-celia-star.gif?v=59" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure>
   <div class="star star-ana"><b>ANA</b><strong>Autonomous Neural Agent</strong><span>Never be lost again.</span><ul><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-ana-star.gif?v=58" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
+  <figure class="glass demo"><img src="assets/santo-ana-star.gif?v=59" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
   <div class="star star-power"><b>POWER</b><strong>The power to build and do anything. Immediately.</strong><span>Say it. Watch it happen.</span><ul><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-power-star.gif?v=58" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure>
+  <figure class="glass demo"><img src="assets/santo-power-star.gif?v=59" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure>
   <div class="star star-otto"><b>OTTO</b><strong>The OTTOnomous builder</strong><span>Relentless. Never-ending.</span><ul><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul></div>
-  <figure class="glass demo"><img src="assets/santo-otto-star.gif?v=58" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
+  <figure class="glass demo"><img src="assets/santo-otto-star.gif?v=59" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
   <p class="demonote">Pre-release. OTTO screens are from Mission Control, the factory's dashboard.</p></div></section>
 
 <section id="demo">
   <div class="gem"><div class="gkick">SEE IT</div><h2 class="mega">WATCH IT <em>SHINE.</em></h2></div>
-  <div class="stage"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=58" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
-  <div class="stage"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=58" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
-  <div class="stage"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=58" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
-  <div class="stage"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=58" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
-  <div class="stage"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=58" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
+  <div class="stage"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=59" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
+  <div class="stage"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=59" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
+  <div class="stage"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=59" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
+  <div class="stage"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=59" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
+  <div class="stage"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=59" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
   <p class="demonote">Pre-release app. Made-up data.</p></section>
 
-<section id="system"><div class="col block">
-  <div class="label mono">/ INSIDE SANTO</div>
-  <h2 class="mega">FOUR MINDS.<br><em>ONE JEWEL.</em></h2>
-  <p class="body">Tap one.</p>
-  <div class="fam">
-    <details class="glass mind" name="mind"><summary><i class="mono">THE PRIORITIZER</i><b>CELIA</b><p>What matters, first.</p></summary>
-      <ul><li><b>What:</b> your sense of order.</li><li>Marks what to look at first.</li><li>Fixed points you can read, so you know why.</li></ul></details>
-    <details class="glass mind" name="mind"><summary><i class="mono">YOUR GUIDE</i><b>ANA</b><p>Never be lost.</p></summary>
-      <ul><li><b>What:</b> your mentor, built into SANTO.</li><li>Explains the screen, the draft and what's waiting on you.</li><li>Walks you through it. Ask her in chat with a local model.</li><li>She advises. You decide.</li></ul></details>
-    <details class="glass mind" name="mind"><summary><i class="mono">THE CREATOR</i><b>POWER</b><p>Say it. See it built.</p></summary>
-      <ul><li><b>What:</b> automation from plain words.</li><li>Describe what you want to happen.</li><li>POWER is built to turn it into a workflow.</li><li>Test it. Approve it. Then it can run.</li></ul></details>
-    <details class="glass mind" name="mind"><summary><i class="mono">THE BUILDER</i><b>OTTO</b><p>Relentless.</p></summary>
-      <ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details>
-  </div></div></section>
+<section id="system">
+  <div class="gem"><div class="gkick">INSIDE SANTO</div><h2 class="mega">FOLLOW THE <em>LIGHT.</em></h2><p class="gline">One alert. Watch where it goes.</p></div>
+  <ol class="path"><li class="beam" aria-hidden="true"><span></span></li>
+    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">01 &middot; IT ARRIVES</span>
+      <p class="flip"><span>AN ALERT</span><i>into</i><em>LIGHT.</em></p><p class="why">Your tool sends it in. SANTO keeps it exactly as it came.</p></div></li>
+    <li class="stop" style="--c:#6ea8ff"><div class="in-stop"><span class="who">02 &middot; CELIA</span>
+      <p class="flip"><span>THE PILE</span><i>into</i><em>ONE NEXT MOVE.</em></p><p class="why">She ranks what needs you, and shows you why.</p><details class="mind" name="mind"><summary>What is CELIA?</summary><ul><li><b>What:</b> your sense of order.</li><li>Marks what to look at first.</li><li>Fixed points you can read, so you know why.</li></ul></details></div></li>
+    <li class="stop" style="--c:#ff3fb5"><div class="in-stop"><span class="who">03 &middot; ANA</span>
+      <p class="flip"><span>CONFUSION</span><i>into</i><em>CLARITY.</em></p><p class="why">She explains what is on your screen and what happens next.</p><details class="mind" name="mind"><summary>What is ANA?</summary><ul><li><b>What:</b> your mentor, built into SANTO.</li><li>Explains the screen, the draft and what's waiting on you.</li><li>Walks you through it. Ask her in chat with a local model.</li><li>She advises. You decide.</li></ul></details></div></li>
+    <li class="stop" style="--c:#38e08a"><div class="in-stop"><span class="who">04 &middot; POWER</span>
+      <p class="flip"><span>WORDS</span><i>into</i><em>AUTOMATION.</em></p><p class="why">Say what should happen. POWER is built to draft it.</p><details class="mind" name="mind"><summary>What is POWER?</summary><ul><li><b>What:</b> automation from plain words.</li><li>Describe what you want to happen.</li><li>POWER is built to turn it into a workflow.</li><li>Test it. Approve it. Then it can run.</li></ul></details></div></li>
+    <li class="stop" style="--c:#ffd400"><div class="in-stop"><span class="who">05 &middot; YOU</span>
+      <p class="flip"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="why">Read it. Try it. Say yes or say no. That call is yours.</p></div></li>
+    <li class="stop" style="--c:#ffffff"><div class="in-stop"><span class="who">06 &middot; THE RECORD</span>
+      <p class="flip"><span>EVERY MOVE</span><i>into</i><em>PROOF.</em></p><p class="why">It all goes on a trail you can check.</p></div></li>
+  </ol>
+  <div class="gem builder"><div class="gkick">AND BEHIND THE JEWEL</div>
+  <p class="turn"><span>THE BACKLOG</span><i>into</i><em>BUILDS.</em></p>
+  <p class="gline">OTTO is the factory that builds SANTO.</p><details class="mind" name="mind"><summary>What is OTTO?</summary><ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details></div></section>
 
 <section id="struggle">
   <div class="gem sstop"><div class="gkick">FOR EVERYONE WHO HAS WORKED THE QUEUE</div>
@@ -392,7 +417,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=58"></script>
+<script src="mock.js?v=59"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
@@ -418,7 +443,7 @@
 <script>
 (function () {
   var resume = false, gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd');
-  var LEN = 115, raf = 0, running = false, bgm = document.getElementById('bgm');
+  var LEN = 135, raf = 0, running = false, bgm = document.getElementById('bgm');
   /* LEN is how long the tour takes, in seconds; the song plays on to its end */
   function play() { var r = bgm.play(); if (r && r.catch) r.catch(function () {}); }
   function pause() { bgm.pause(); }
@@ -427,7 +452,7 @@
   /* each stop: [element, share of the song] */
   function stops() {
     var out = [];
-    [['#hero', 1.1], ['#what .gstop', 1], ['#stars figure', 1.1], ['#demo .stage', 1.1], ['#system details', .8], ['#struggle .sstop', .9], ['#patron', 1.1], ['#access', 1]].forEach(function (p) {
+    [['#hero', 1.1], ['#what .gstop', 1], ['#stars figure', 1.1], ['#demo .stage', 1.1], ['#system > .gem:first-child', .6], ['#system .stop', .75], ['#system .builder', .8], ['#struggle .sstop', .9], ['#patron', 1.1], ['#access', 1]].forEach(function (p) {
       document.querySelectorAll(p[0]).forEach(function (el) { out.push([el, p[1]]); });
     });
     return out;
@@ -487,6 +512,12 @@
     document.documentElement.classList.add('rvon');
   }
   var bar = document.getElementById('spectrum'), aura = document.getElementById('aura'), waiting = false, last = -1;
+  var path = document.querySelector('.path'), beam = path.querySelector('.beam span'), stopsEls = path.querySelectorAll('.stop');
+  function follow() {
+    var edge = innerHeight * .68, box = beam.parentNode.getBoundingClientRect();
+    beam.style.transform = 'scaleY(' + Math.max(0, Math.min(1, (edge - box.top) / box.height)) + ')';
+    [].forEach.call(stopsEls, function (el) { el.classList.toggle('lit', el.getBoundingClientRect().top < edge); });
+  }
   var chapters = [['what', 0], ['stars', 55], ['demo', -70], ['system', 20], ['struggle', -110], ['patron', 130], ['access', 75]];
   function paint() {
     waiting = false;
@@ -494,8 +525,10 @@
     bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, scrollY / max) : 0) + ')';
     var hue = 0;
     chapters.forEach(function (c) { var el = document.getElementById(c[0]); if (el && el.getBoundingClientRect().top < innerHeight * .6) hue = c[1]; });
+    follow();
     if (hue !== last) { last = hue; aura.style.filter = 'hue-rotate(' + hue + 'deg)'; }
   }
+  addEventListener('resize', paint);
   addEventListener('scroll', function () { if (!waiting) { waiting = true; requestAnimationFrame(paint); } }, { passive: true });
   paint();
 })();

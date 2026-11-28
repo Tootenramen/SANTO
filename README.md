@@ -26,6 +26,19 @@
 
 No cutting. No polishing. No assembly. **It just shines.**
 
+## 🔦 Follow the light
+
+| | Stop | Goes in | Comes out |
+|:-:|---|---|---|
+| 01 | **IT ARRIVES** | AN ALERT | **LIGHT.** |
+| 02 | **CELIA** | THE PILE | **ONE NEXT MOVE.** |
+| 03 | **ANA** | CONFUSION | **CLARITY.** |
+| 04 | **POWER** | WORDS | **AUTOMATION.** |
+| 05 | **YOU** | A DRAFT | **A DECISION.** |
+| 06 | **THE RECORD** | EVERY MOVE | **PROOF.** |
+
+Behind the jewel: **OTTO** turns the backlog into builds.
+
 ## Meet the team
 
 ## CELIA · The prioritizer
@@ -83,6 +96,14 @@ No cutting. No polishing. No assembly. **It just shines.**
 | Your guide. | Say it. See it built. | What matters, first. | The factory behind the jewel. |
 
 ---
+
+## 🌙 We know the nights
+
+The queue that never empties. The page at 3 AM. SANTO is built to change that.
+
+### NOISE → SIGNAL.
+### 3 AM → SLEEP.
+### BURNOUT → BREATHING ROOM.
 
 ## Patron saint of the *sleepless.* Patron saint of the *relentless.*
 
