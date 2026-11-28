@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=69">
+<link rel="stylesheet" href="base.css?v=1337">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -498,6 +498,12 @@
   #demo.fit .slot .stage video:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   .stage video { display:block; width:100%; height:auto; }
   .deck .tabs button i:not(#_):not(#__):not(#___) { animation:none; }
+  /* phones and tablets open on the name and the jewel, with nothing laid over it */
+  .pitch-m { display:none; }
+  @media (max-width:768px), (orientation:portrait) and (max-width:1100px) {
+    #hero .hcopy:not(#_):not(#__):not(#___):not(#____), #hero .scroll:not(#_):not(#__):not(#___):not(#____) { display:none; }
+    .pitch-m { display:block; text-align:center; margin:0 0 18px; }
+  }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -520,6 +526,7 @@
   <div class="gem gstop">
     <div class="gkick">THE PRIZED JEWEL</div>
     <h2 class="gname">NATURAL.<br>UNCUT.<br><em>BEAUTIFUL.</em></h2>
+    <div class="pitch pitch-m"><p class="pr"><span>Light <i>into</i> <em class="c1">color.</em></span> <span>Data <i>into</i> <em class="c2">output.</em></span></p><p class="pw">It does the work for you.</p></div>
     <p class="gline">Not software you assemble. A stone you hold to the light.</p>
   </div>
   <div class="refract">
@@ -569,10 +576,10 @@
     <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
   </div>
   <div class="slot">
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=69" src="assets/demo/santo-celia-star.mp4?v=69" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=69" src="assets/demo/santo-ana-star.mp4?v=69" aria-label="ANA explains what is waiting on you"></video></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=69" src="assets/demo/santo-power-star.mp4?v=69" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=69" src="assets/demo/santo-otto-star.mp4?v=69" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
+  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=1337" src="assets/demo/santo-celia-star.mp4?v=1337" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
+  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=1337" src="assets/demo/santo-ana-star.mp4?v=1337" aria-label="ANA explains what is waiting on you"></video></figure></div>
+  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=1337" src="assets/demo/santo-power-star.mp4?v=1337" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
+  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=1337" src="assets/demo/santo-otto-star.mp4?v=1337" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
   </div>
   <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
   </div></section>
@@ -602,7 +609,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=69"></script>
+<script src="mock.js?v=1337"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
