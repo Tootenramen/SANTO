@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { draftsFor } from "./ai/drafts.ts";
 import type { Draft } from "./ai/drafts.ts";
 import type { Shape } from "./ai/author.ts";
+import { readableBy, templateFits } from "./ai/readable.ts";
 import { packsUsed } from "./packs/templates.ts";
 import type { Readiness, Template, TemplateCatalog } from "./packs/templates.ts";
 import type { PackConfig, PackRegistry } from "./packs/packs.ts";
@@ -88,7 +89,10 @@ export function makeDrafted(d: Deps) {
       const b = build(t, hid);
       return { ...x, hash: b.hash, workflow_id: b.workflow.id, trigger: b.workflow.trigger, steps: b.workflow.steps, egress: b.egress, readiness: d.readiness(b.workflow, t.packs) };
     });
-    return { hook: hid, connected, drafts, not_shown: r.not_shown, summary: r.summary };
+    // APP-15, "a new tool arrives": what the field names and types sent so far allow. No event is opened.
+    const events_seen = (d.db.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM events WHERE hook_id=? LIMIT 1000)").get(hid) as { n: number }).n;
+    const coverage = { events_seen, readable: readableBy(shape), loose_templates: templateFits(shape, d.templates.list()).loose };
+    return { hook: hid, connected, drafts, not_shown: r.not_shown, summary: r.summary, coverage };
   }
 
   /** The proposal for one named template on one hook, listed or not: for a dry run. */
