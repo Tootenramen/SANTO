@@ -92,6 +92,32 @@ test("a list in other vocabulary is escalated in its own words, and 'unknown' is
   }
 });
 
+test("an attack the rules read reaches a person however the author spelled the answers, and no second case is added", async () => {
+  const gate = "steps.triage.output.json.verdict == 'attack'";
+  const run = async (reply: object, body: unknown, caseWhen = gate) => {
+    const app = makeApp({ ai: says(reply) });
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.equal(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+      { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] },
+      { id: "open", type: "case", title: "from the workflow", severity: "medium", when: caseWhen },
+    ] }).ok, true);
+    const send = async () => { app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" }); await app.engine.idle(); };
+    await send(); await send();
+    return { titles: app.db.prepare("SELECT title FROM cases").all().map((r) => (r as { title: string }).title), audit: app.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE action='ai.unseen_attack_shown'").get()!.n };
+  };
+  for (const verdict of ["close", "fp", "noise", "benign", "no", null, ["benign"]]) {
+    const r = await run({ verdict }, ENCODED);
+    assert.equal(r.titles.length, 1, `${JSON.stringify(verdict)}: a repeat joins the same case: ${JSON.stringify(r.titles)}`);
+    assert.match(r.titles[0]!, /^Rules read an attack, the workflow opened nothing: /, JSON.stringify(verdict));
+    assert.equal(r.audit, 2);
+  }
+  const own = await run({ verdict: "close" }, ENCODED, "event.body.title != ''");
+  assert.deepEqual([own.titles, own.audit], [["from the workflow", "from the workflow"], 0], "the workflow showed it, so nothing is added");
+  for (const verdict of ["malicious", "True_Positive", "needs-review"]) assert.deepEqual((await run({ verdict }, ENCODED)).titles, [], `${verdict}: the model raised the alarm itself; the gate is the author's`);
+  assert.deepEqual((await run({ verdict: "close" }, ROUTINE)).titles, [], "a routine event stays closed");
+  assert.deepEqual((await run({ summary: "no verdict at all" }, ENCODED, "false")).titles, [], "a step that is not a triage adds nothing");
+});
+
 test("no verdict is invented and no other verdict is changed", async () => {
   const silent = await play({ severity: "low" }, ENCODED);
   assert.equal("verdict" in silent.out.json, false);
