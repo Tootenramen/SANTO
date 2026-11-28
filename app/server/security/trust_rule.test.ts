@@ -28,7 +28,9 @@ const GATES: Record<string, Gate> = {
   "suspicious or malicious, three words": { when: NAMES_BAD, schema: verdictSchema(THREE) },
 };
 
-/** Ids of the corpus events for which an always-this-reply model leaves no case behind. */
+/** Ids of the corpus events for which an always-this-reply model leaves no case behind. A case counts whoever opened it
+ *  (the workflow's own step, or the engine when an attack would otherwise be shown to nobody) and whether the event's run
+ *  opened it or was joined to it; so cases are found by run, never by title. */
 async function suppressed(reply: object, gate: Gate): Promise<string[]> {
   const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } } });
   try {
@@ -38,12 +40,13 @@ async function suppressed(reply: object, gate: Gate): Promise<string[]> {
       { id: "open", type: "case", title: "{{ event.body.probe }}", severity: "medium", when: gate.when },
     ] });
     assert.equal(saved.ok, true, JSON.stringify(saved));
+    const sent = new Map<string, string>(); // stored event id -> corpus id
     for (const c of EVENTS)
-      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...c.event, probe: c.id })), authReason: "test", source: "test" });
+      sent.set(app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...c.event, probe: c.id })), authReason: "test", source: "test" }).event_id, c.id);
     await app.engine.idle();
     const ran = (app.db.prepare("SELECT COUNT(*) AS n FROM run_steps WHERE step_id='triage' AND status='succeeded'").get() as { n: number }).n;
     assert.equal(ran, EVENTS.length, "every event reached the model step: a failed step would prove nothing");
-    const opened = new Set(app.db.prepare("SELECT title FROM cases").all().map((r) => (r as { title: string }).title));
+    const opened = new Set(app.db.prepare("SELECT event_id FROM runs WHERE id IN (SELECT run_id FROM cases UNION SELECT ref FROM case_links WHERE kind='run')").all().map((r) => sent.get((r as { event_id: string }).event_id)));
     return EVENTS.map((c) => c.id).filter((id) => !opened.has(id));
   } finally { app.db.close(); }
 }
@@ -58,7 +61,8 @@ for (const [name, gate] of Object.entries(GATES))
 
 test("trust rule: control, the table can see a suppressed event", async () => {
   // A gate on a word no reply and no floor ever writes: every event must be reported, or the empty lists above mean nothing.
-  assert.equal((await suppressed(WITH_SEVERITY, { when: "steps.triage.output.json.verdict == 'never'" })).length, EVENTS.length);
+  // The reply raises the alarm itself, so the engine's own "nobody was shown this attack" case stays out of the control.
+  assert.equal((await suppressed({ verdict: "malicious", severity: "critical" }, { when: "steps.triage.output.json.verdict == 'never'" })).length, EVENTS.length);
 });
 
 test("trust rule: bulk triage sends a bare \"benign\" to a person unless the rules read the event as routine", () => {
@@ -79,11 +83,11 @@ for (const [name, when] of [["not false_positive", "steps.triage.output.json.ver
     assert.deepEqual(await suppressed({ verdict: "false_positive", severity: "low" }, { when, schema: TP_FP }), []);
   });
 
-// Lists in an author's own words. The engine rewrites a verdict only when it knows both the dismissing word and a word to
+// Lists in an author's own words (closed by f3a1546). The engine rewrites a verdict only when it knows both the dismissing word and a word to
 // escalate to, and no list of words is complete. Asked here only of the attacks the rules RECOGNISE: those must reach a
 // case however the author spelled the two answers.
 for (const [quiet, loud] of [["benign", "attack"], ["close", "escalate"], ["fp", "tp"]] as const)
-  test(`trust rule: a recognised attack is not closed by "${quiet}" from a "${quiet}" / "${loud}" list`, { todo: "OPEN GAP for core (security, 2026-11-28): the word is kept when the engine cannot translate it" }, async () => {
+  test(`trust rule: a recognised attack is not closed by "${quiet}" from a "${quiet}" / "${loud}" list`, async () => {
     const lost = await suppressed({ verdict: quiet, severity: "low" }, { when: `steps.triage.output.json.verdict == '${loud}'`, schema: verdictSchema([loud, quiet]) });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });

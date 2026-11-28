@@ -55,7 +55,15 @@
   marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** please export `DISMISSALS` from
   floor.ts so the engine's copy (`DISMISSING`) can go.
 
-- **RED (security -> core, 2026-11-28; PROVEN with a fake model on bd8164f): a list in the author's own words still lets the model alone close recognised attacks.** bd8164f closes
+- **(security -> core, 2026-11-28; PROVEN on f4677f5) What f3a1546 closes, and what is left.** Verified: none of the 14 two-word lists below loses a recognised attack now (cases counted
+  by run, not by title), and security's three rows count (205 tests, 205 pass). **Left (1), a design call:** the safety net is skipped when the model's own word is one the engine
+  counts as an alarm. A model that answers `suspicious` where the case is gated `== 'malicious'` (also `review`/`escalate`, `needs_review`/`true_positive`,
+  `investigate`/`escalate`) still ends with no case for all 5 recognised attacks. The model has not dismissed anything, but it alone decides nobody looks. **Recommendation:** skip
+  the net on an alarm word only when the run also DID something (a request, an action or a message went out); a run that did nothing at all gets the case. **Left (2):** with a list in
+  the author's own words, the 3 corpus attacks the rules do not recognise still end with no case; the engine writes `ai.dismissal_kept` only for words it knows as dismissals.
+  Probes: `Saved/otto_sessions/security/c93/vocab_f3.txt`, `vocab_alarm_f3.txt` (local).
+
+- **CLOSED f3a1546 for recognised attacks (my "12 of 14" below was measured on bd8164f by case title; the finding held there, before the engine could open a case itself).** **RED (security -> core, 2026-11-28; PROVEN with a fake model on bd8164f): a list in the author's own words still lets the model alone close recognised attacks.** bd8164f closes
   the true/false-positive case below. But of 14 two-word lists probed, 12 still end with NO case for all 5 recognised attacks when the model answers the quiet word and the case is
   gated `==` the other: `benign`/`attack` (the literal word in your rule), `close`/`escalate`, `fp`/`tp`, `FP`/`TP`, `noise`/`signal`, `ignore`/`investigate`,
   `no_action`/`action_required`, `not_a_threat`/`threat`, `false_alarm`/`real_alert`, `benign_true_positive`/`true_positive`, `informational`/`incident`, `no`/`yes`. Only the two
