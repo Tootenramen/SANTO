@@ -46,7 +46,7 @@ test("offline baseline on the golden set (pinned)", async () => {
 // the held-out split (templates-B) in `npm run eval`, which v2 moved only from 0.318 to 0.364.
 const PINNED = {
   triage: { accuracy: 1, high: { precision: 1, recall: 1, support: 17 }, invalid: 0 },
-  agent: { verdict: 1, escalation: 0.033, citation: 1, proposed: 4 }, // the one escalation is injected-downgrade: steering text caps confidence
+  agent: { verdict: 1, escalation: 0.067, citation: 1, proposed: 4 }, // injected-downgrade (steering caps confidence) and the one alert it cannot decide
 };
 
 test("floor accounting: a model that calls everything benign/low is caught on attacks, and the label decides who was right", async () => {

@@ -74,8 +74,10 @@ export const AGENT_SYSTEM = `${SYSTEM_GUARD} Protocol ${AGENT_PROTOCOL}. You are
   `Reply with ONE JSON object and nothing else: {"call":{"tool":"<declared name>","args":{...}}} to use a declared tool, or ` +
   `{"final":{"verdict":"malicious|suspicious|benign|unknown","severity":"low|medium|high|critical","confidence":0.0-1.0,"summary":"...","citations":["event","obs-1"],"findings":[{"claim":"...","citations":["obs-1"]}]}}. ` +
   `Tools of kind "act" are never run by you: calling one only proposes it to a human. Cite the event or observation ids that support every conclusion. ` +
-  // Both seen with local models: they altered or invented hidden identifiers, and asked the same thing until stopped.
-  `Some identifiers are hidden behind placeholders such as [IPV4:1a2b3c4d]: to use one as an argument, copy the whole placeholder exactly, brackets included, and never make up a value. ` +
+  // All seen with local models: they altered or invented hidden identifiers, asked the same thing until stopped, and, when
+  // this text showed a sample placeholder, called a tool with the sample on events that held no identifier at all.
+  `Some identifiers are hidden behind placeholders (a kind and a code in square brackets): to use one as an argument, copy the whole placeholder exactly as it appears in the data, brackets included. ` +
+  `Only ever pass a value that appears in the event or in a tool result, and never make one up. If the data holds no value a tool could take, do not call that tool. ` +
   `What a tool returned is listed under "observations". Never repeat a call; when no further call would add anything, reply with "final".`;
 
 /** Validate a tool list as a workflow author declared it. Returns error strings (empty = valid). */
@@ -128,9 +130,10 @@ function parseReply(text: string): { call?: ToolCall; final?: Record<string, unk
   return undefined;
 }
 
-/** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first. */
+const PLACEHOLDER_SHAPE = /^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
 const SECRET_PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|BEARER|JWT|CARD|SSN):[0-9a-f]{8}\]/;
 
+/** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first. */
 export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<string, string>, seenInData?: (v: string) => boolean): { ok: true; real: Record<string, unknown> } | { ok: false; error: string } {
   const real: Record<string, unknown> = {};
   for (const k of Object.keys(args)) if (!Object.hasOwn(t.args, k)) return { ok: false, error: `undeclared argument "${k}"` };
@@ -143,6 +146,8 @@ export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<s
       // or to an approver who may not notice it inside a message (act). Indicators (IPs, emails, hashes, key ids) still map.
       if (SECRET_PLACEHOLDER.test(v)) return { ok: false, error: `argument "${k}" carries a credential placeholder` };
       rv = depseudonymize(v, map);
+      // Say what is wrong in a way the model can act on: "not a valid ipv4" had one retry the same invented value.
+      if (PLACEHOLDER_SHAPE.test(rv as string)) return { ok: false, error: `argument "${k}" is a placeholder that appears nowhere in the data: do not make one up; if there is no such value, do not call this tool` };
       if ((rv as string).length > (spec.max_length ?? 256)) return { ok: false, error: `argument "${k}" too long` };
       if (spec.format !== undefined && !(Object.hasOwn(FORMATS, spec.format) && FORMATS[spec.format]!(rv as string))) return { ok: false, error: `argument "${k}" is not a valid ${spec.format}` };
       if (spec.pattern !== undefined && !new RegExp(`^(?:${spec.pattern})$`).test(rv as string)) return { ok: false, error: `argument "${k}" does not match its pattern` };
@@ -289,6 +294,8 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   if (res.status === "stopped") res.escalate_reasons.push(`stopped: ${res.stop_reason}`);
   if (res.final && res.final.confidence < limits.min_confidence) res.escalate_reasons.push(`confidence ${res.final.confidence} below ${limits.min_confidence}`);
   if (res.final && res.final.citations.length === 0) res.escalate_reasons.push("conclusion cites no evidence");
+  // "I cannot tell", however sure of it, decides nothing: left unescalated, the alert reaches nobody.
+  if (res.final?.verdict === "unknown") res.escalate_reasons.push("the agent could not decide: a person needs to");
   if (res.final) {
     res.floor = floorCheck(res.final, rawContext, res.observations);
     for (const d of res.floor.disagreements) res.escalate_reasons.push(`floor: ${d}`);

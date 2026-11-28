@@ -2,7 +2,7 @@
 // keeps identifiers away from the model and escalates when it should. Run: node --test server/ai/*.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runAgent, clampLimits, validateTools, HARD } from "./agent.ts";
+import { runAgent, clampLimits, validateTools, HARD, AGENT_SYSTEM, checkArgs } from "./agent.ts";
 import type { ToolSpec, AgentOpts } from "./agent.ts";
 import { OfflineProvider } from "./provider.ts";
 import type { AIProvider } from "./provider.ts";
@@ -130,7 +130,7 @@ test("offline provider runs the whole investigation with no key: enrich, propose
 
   const quiet = await runAgent({ ...opts(new OfflineProvider(), []), context: { msg: "user logged in" } });
   assert.equal(quiet.final!.verdict, "unknown");
-  assert.deepEqual(quiet.escalate_reasons, ["confidence 0.3 below 0.6"]);
+  assert.deepEqual(quiet.escalate_reasons, ["confidence 0.3 below 0.6", "the agent could not decide: a person needs to"]);
 });
 
 test("tool declarations are validated", () => {
@@ -188,4 +188,24 @@ test("selection, not authorship: read-tool args must occur in the event or an ea
   assert.deepEqual(log, [`lookup_ip ${IP}`, "lookup_ip 192.0.2.44"], "an IP learned from a tool result may be enriched next");
   assert.deepEqual(r.proposed_actions, [{ tool: "isolate_host", args: { ip: "198.51.100.9" } }], "act tools are authored freely: a human approves them");
   assert.deepEqual(r.escalate_reasons, ["floor: model rated medium; deterministic rules rate critical [ransomware, c2]", "1 refused tool call(s): possible injection"]);
+});
+
+test("the instructions hold no sample a model could copy as a value, and an invented placeholder is refused by name", () => {
+  // A sample placeholder in the instructions was copied, as a tool argument, on events that held no identifier at all.
+  assert.doesNotMatch(AGENT_SYSTEM, /\[[A-Z][A-Z0-9_]*:[0-9a-f]{8}\]/);
+  const t: ToolSpec = { name: "lookup_ip", description: "d", kind: "read", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] };
+  const invented = checkArgs(t, { ip: "[IPV4:1a2b3c4d]" }, new Map());
+  assert.ok(!invented.ok && /is a placeholder that appears nowhere in the data/.test(invented.error), JSON.stringify(invented));
+  assert.deepEqual(checkArgs(t, { ip: "[IPV4:1a2b3c4d]" }, new Map([["[IPV4:1a2b3c4d]", "198.51.100.7"]])), { ok: true, real: { ip: "198.51.100.7" } });
+  const junk = checkArgs(t, { ip: "dc-02" }, new Map());
+  assert.ok(!junk.ok && /is not a valid ipv4/.test(junk.error));
+});
+
+test("an agent that cannot decide reaches a person, however confident it is that it cannot", async () => {
+  const final = (verdict: string) => ({ name: "m", async complete() { return { text: JSON.stringify({ final: { verdict, severity: "low", confidence: 0.99, summary: "s", citations: ["event"] } }), model: "m", provider: "m" }; } }) as AIProvider;
+  const run = (v: string) => runAgent({ provider: final(v), goal: "g", context: { title: "widget sync from partner" }, tools: [], salt: "s", exec: async () => ({}) });
+  const unknown = await run("unknown");
+  assert.deepEqual([unknown.final!.verdict, unknown.escalate, unknown.escalate_reasons], ["unknown", true, ["the agent could not decide: a person needs to"]]);
+  // A decision the rules have no quarrel with stays the playbook's to act on.
+  assert.deepEqual((await run("suspicious")).escalate_reasons, []);
 });
