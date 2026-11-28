@@ -66,3 +66,21 @@ test("floor accounting: a model that calls everything benign/low is caught on at
   const off = await runEval(cases, new OfflineProvider());
   assert.equal(off.floor.disagreements, 0, "the offline analyst IS the floor");
 });
+
+test("one failed provider call is recorded as a miss, not a lost run; a dead server still stops the eval", async () => {
+  const cases: GoldenCase[] = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, event: { n: i, title: "x" }, expect: { severity: "high" } }));
+  let call = 0;
+  const flaky: AIProvider = { name: "flaky", async complete(r) {
+    // The third case's first call times out; every other call answers.
+    if (r.prompt.includes('"n":2') && call++ === 0) throw new Error("timeout");
+    return { text: JSON.stringify({ severity: "high", action: "conclude", verdict: "malicious", confidence: 1, summary: "s", citations: [] }), model: "m", provider: "flaky" };
+  } };
+  const seen: number[][] = [];
+  const r = await runEval(cases, flaky, { progress: (n, of, errors) => seen.push([n, of, errors]) });
+  assert.deepEqual([r.cases, r.errors, r.triage.invalid], [12, 1, 1]);
+  assert.deepEqual([r.results[2]!.id, r.results[2]!.error, r.results[2]!.triage_band], ["c2", "timeout", "invalid"]);
+  assert.equal(r.triage.accuracy, 0.917);
+  assert.deepEqual([seen.length, seen.at(-1)], [12, [12, 12, 1]]);
+  const dead: AIProvider = { name: "dead", async complete() { throw new Error("ECONNREFUSED"); } };
+  await assert.rejects(runEval(cases, dead), /eval stopped: 5 cases in a row failed \(last: ECONNREFUSED\)/);
+});

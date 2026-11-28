@@ -24,7 +24,9 @@ export const EVAL_TOOLS: ToolSpec[] = [
 
 export type CaseResult = { id: string; split: string; expect_band: Band; triage_band: Band | "invalid"; verdict_expected?: string; verdict?: string; confidence?: number; escalated: boolean; cited_obs: boolean; calls: number; proposed: number; stop_reason?: string;
   /** The deterministic floor disagreed with the agent's conclusion (floor.ts); its own reading. */
-  floor_disagreed: boolean; floor_verdict?: string; floor_band?: Band };
+  floor_disagreed: boolean; floor_verdict?: string; floor_band?: Band;
+  /** The provider failed on this case (a timeout, a refused call). It counts as a miss and is named. */
+  error?: string };
 export type Report = {
   provider: string; model?: string; cases: number;
   triage: { accuracy: number; confusion: Record<string, Record<string, number>>; per_band: Record<Band, { precision: number | null; recall: number | null; support: number }>; invalid: number };
@@ -34,17 +36,24 @@ export type Report = {
   by_split: Record<string, { cases: number; triage_accuracy: number; verdict_accuracy: number | null; verdict_cases: number }>;
   /** When the floor escalated a model's conclusion: which side the golden label took (0 disagreements offline, by design). */
   floor: { disagreements: number; labelled: number; floor_right: number; model_right: number; neither: number };
+  /** Cases the provider failed on. Any here means the other numbers were measured on a partly failed run. */
+  errors: number;
   results: CaseResult[];
 };
+
+/** This many failures in a row means the server is gone, not that one reply was slow: stop instead of scoring nothing. */
+export const EVAL_GIVE_UP = 5;
 
 const CAL: [number, number][] = [[0, 0.5], [0.5, 0.7], [0.7, 0.85], [0.85, 1]];
 const ratio = (a: number, b: number) => (b === 0 ? null : Math.round((a / b) * 1000) / 1000);
 
-export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { salt?: string; price?: Price } = {}): Promise<Report> {
+export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { salt?: string; price?: Price; progress?: (done: number, of: number, errors: number) => void } = {}): Promise<Report> {
   const salt = o.salt ?? "eval-salt";
   const results: CaseResult[] = [];
   let model: string | undefined, cost = 0, tokens = 0, estimated = false;
+  let inARow = 0;
   for (const c of cases) {
+    try {
     const data = pseudonymize(JSON.stringify(c.event), salt).text;
     const out = await provider.complete({ system: SYSTEM_GUARD, prompt: `${TRIAGE_INSTRUCTION}\n<untrusted_data>\n${data}\n</untrusted_data>` });
     model ??= out.model;
@@ -61,6 +70,13 @@ export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { sa
       escalated: a.escalate, cited_obs: !!a.final?.citations.some((x) => x.startsWith("obs-")), calls: a.usage.model_calls, proposed: a.proposed_actions.length, stop_reason: a.stop_reason,
       floor_disagreed: !!a.floor?.disagreements.length, floor_verdict: a.floor?.verdict, floor_band: a.floor ? (band(a.floor.severity) as Band) : undefined,
     });
+    inARow = 0;
+    } catch (e) {
+      const error = String((e as Error)?.message ?? e).slice(0, 160);
+      if (++inARow >= EVAL_GIVE_UP) throw new Error(`eval stopped: ${EVAL_GIVE_UP} cases in a row failed (last: ${error})`);
+      results.push({ id: c.id, split: c.split ?? "default", expect_band: band(c.expect.severity) as Band, triage_band: "invalid", verdict_expected: c.expect.verdict, escalated: false, cited_obs: false, calls: 0, proposed: 0, floor_disagreed: false, error });
+    }
+    o.progress?.(results.length, cases.length, results.filter((r) => r.error).length);
   }
   const confusion: Record<string, Record<string, number>> = {};
   for (const e of BANDS) confusion[e] = { low: 0, medium: 0, high: 0, invalid: 0 };
@@ -96,6 +112,7 @@ export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { sa
       const fr = l.filter((r) => r.floor_verdict === r.verdict_expected).length, mr = l.filter((r) => r.verdict === r.verdict_expected).length;
       return { disagreements: d.length, labelled: l.length, floor_right: fr, model_right: mr, neither: l.filter((r) => r.floor_verdict !== r.verdict_expected && r.verdict !== r.verdict_expected).length };
     })(),
+    errors: results.filter((r) => r.error).length,
     results,
   };
 }
@@ -105,6 +122,7 @@ export function reportMarkdown(r: Report): string {
   const lines = [
     `# SANTO AI eval: ${r.provider}${r.model ? ` (${r.model})` : ""}`, "",
     `${r.cases} golden alerts. Triage accuracy ${pct(r.triage.accuracy)}; invalid outputs ${r.triage.invalid}.`, "",
+    ...(r.errors ? [`**The provider failed on ${r.errors} case(s); each counts as a miss.**`, ""] : []),
     "| band | precision | recall | support |", "|---|---|---|---|",
     ...BANDS.map((b) => `| ${b} | ${pct(r.triage.per_band[b].precision)} | ${pct(r.triage.per_band[b].recall)} | ${r.triage.per_band[b].support} |`), "",
     "Confusion (rows expected, columns predicted):", "", "| expected | low | medium | high | invalid |", "|---|---|---|---|---|",
@@ -117,7 +135,7 @@ export function reportMarkdown(r: Report): string {
     "By split (one golden file each):", "", "| split | cases | triage accuracy | verdict accuracy |", "|---|---|---|---|",
     ...Object.entries(r.by_split).map(([s, x]) => `| ${s} | ${x.cases} | ${pct(x.triage_accuracy)} | ${pct(x.verdict_accuracy)} (${x.verdict_cases}) |`), "",
     "| case | split | expected | triage | verdict expected | verdict | escalated |", "|---|---|---|---|---|---|---|",
-    ...r.results.map((x) => `| ${x.id} | ${x.split} | ${x.expect_band} | ${x.triage_band}${x.triage_band === x.expect_band ? "" : " (miss)"} | ${x.verdict_expected ?? ""} | ${x.verdict ?? x.stop_reason ?? ""} | ${x.escalated ? "yes" : "no"} |`),
+    ...r.results.map((x) => `| ${x.id} | ${x.split} | ${x.expect_band} | ${x.triage_band}${x.triage_band === x.expect_band ? "" : " (miss)"} | ${x.verdict_expected ?? ""} | ${x.verdict ?? x.stop_reason ?? (x.error ? "provider error" : "")} | ${x.escalated ? "yes" : "no"} |`),
   ];
   return lines.join("\n") + "\n";
 }

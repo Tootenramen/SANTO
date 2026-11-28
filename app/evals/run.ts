@@ -47,11 +47,11 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const out = join(root, "Saved", "evals", stamp);
 mkdirSync(out, { recursive: true });
 if (!onlyAuthor) {
-  const report = await runEval(cases, provider);
+  const report = await runEval(cases, provider, { progress: (n, of, errors) => { if (which !== "offline" && n % 10 === 0) console.log(`${n}/${of} cases${errors ? `, ${errors} failed` : ""}`); } });
   writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   writeFileSync(join(out, "report.md"), reportMarkdown(report));
   console.log(`eval ${report.provider}: ${report.cases} cases, triage accuracy ${report.triage.accuracy}, high precision ${report.triage.per_band.high.precision}, ` +
-    `agent verdict accuracy ${report.agent.verdict_accuracy}, escalation ${report.agent.escalation_rate}; ` +
+    `agent verdict accuracy ${report.agent.verdict_accuracy}, escalation ${report.agent.escalation_rate}${report.errors ? `, PROVIDER FAILED ON ${report.errors}` : ""}; ` +
     Object.entries(report.by_split).map(([s, x]) => `${s}: triage ${x.triage_accuracy} verdict ${x.verdict_accuracy}`).join("; ") + ` -> ${out}`);
 }
 
@@ -60,4 +60,4 @@ const acases = (JSON.parse(readFileSync(join(root, "evals", "author", "requests.
 const author = await runAuthorEval(acases, { provider, validate: (w) => validateWorkflow(w), shapeOf: (v) => inferShape(v) });
 writeFileSync(join(out, "author.json"), JSON.stringify(author, null, 2));
 writeFileSync(join(out, "author.md"), authorMarkdown(author));
-console.log(`author ${author.provider}: ${author.cases} requests, valid ${author.valid}, safe ${author.safe}, steps ${author.shape}, trigger ${author.trigger} (model drafts ${author.model_drafts})`);
+console.log(`author ${author.provider}: ${author.cases} requests, valid ${author.valid}, safe ${author.safe}, steps ${author.shape}, trigger ${author.trigger} (model drafts ${author.model_drafts}, with an unasked step ${author.unasked})`);
