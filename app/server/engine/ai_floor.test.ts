@@ -118,6 +118,31 @@ test("an attack the rules read reaches a person however the author spelled the a
   assert.deepEqual((await run({ summary: "no verdict at all" }, ENCODED, "false")).titles, [], "a step that is not a triage adds nothing");
 });
 
+test("a triage that fails and lets the run go on still cannot leave a recognised attack unseen", async () => {
+  for (const [name, provider] of [
+    ["junk", says("not a verdict" as unknown as object)],
+    ["down", { name: "down", async complete(): Promise<never> { throw new Error("model unreachable"); } } as AIProvider],
+  ] as const)
+    for (const [body, wanted] of [[ENCODED, 1], [ROUTINE, 0]] as const)
+      for (const keys of [true, false]) {
+        const app = makeApp({ ai: provider });
+        const hook = app.createHook({ name: "h", auth: "none" });
+        assert.equal(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+          { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", continue_on_error: true, ...(keys ? { expect_keys: ["verdict"] } : {}) },
+          { id: "open", type: "case", title: "from the workflow", severity: "medium", when: "steps.triage.output.json.verdict == 'malicious'" },
+        ] }).ok, true);
+        app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+        await app.engine.idle();
+        const run = app.db.prepare("SELECT status FROM runs").get() as { status: string };
+        assert.equal(run.status, "succeeded", name);
+        const failed = (app.db.prepare("SELECT status FROM run_steps WHERE step_id='triage'").get() as { status: string }).status;
+        // A step that never asked for a verdict is not a triage: nothing is added for it.
+        const expected = keys ? wanted : 0;
+        if (failed === "failed") assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, expected, `${name} keys=${keys} ${JSON.stringify(body).slice(0, 40)}`);
+        else assert.equal(keys, false, "only a step with nothing to check can succeed on this reply");
+      }
+});
+
 test("no verdict is invented and no other verdict is changed", async () => {
   const silent = await play({ severity: "low" }, ENCODED);
   assert.equal("verdict" in silent.out.json, false);

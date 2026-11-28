@@ -373,6 +373,12 @@ function noteUnconfirmed(into: unknown[], record: unknown): void {
     if (x?.confirmed === false && into.length < 20) into.push(x);
 }
 
+/** True when an `ai` step says it wants a verdict. */
+function asksVerdict(s: Step): boolean {
+  const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
+  return (Array.isArray(o.expect_keys) && o.expect_keys.includes("verdict")) || o.output_schema?.properties?.verdict !== undefined;
+}
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -695,12 +701,21 @@ export class Engine {
         const failed = s.continue_on_error ? { failed: true, ...(e instanceof HttpStatusError ? { status: e.status } : {}) } : null;
         ctx.steps[s.id] = failed ? { status: "failed", output: failed } : { status: "failed" };
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
+        // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
+        if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) this.noteUnseen(s, ctx, JSON.stringify(ctx.event.body) ?? "");
         if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, `${s.id}: ${msg}`); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
     if (ctx.unseen && !ctx.dry) this.showUnseen(wf, runId, ctx, ctx.unseen);
     this.setRun(runId, "succeeded", wf.steps.length, ctx);
+  }
+
+  /** A triage that did not raise the alarm, on an event the rules read as an attack: remembered until the run ends. */
+  private noteUnseen(s: Step, ctx: RunCtx, text: string): void {
+    if (ctx.dry || ctx.unseen) return;
+    const rules = floorTriage({ verdict: "benign" }, text);
+    if (rules && (rules.verdict === "suspicious" || rules.verdict === "malicious")) ctx.unseen = { step: s.id, severity: rules.raise_to, rules: rules.rules.slice(0, 10) };
   }
 
   /**
@@ -740,10 +755,7 @@ export class Engine {
     // A dismissal in other words is held to the same rules as "benign": the model's word choice must not decide who looks.
     const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
     // Whatever else the model called it: only a word the engine knows as escalating counts as the model raising the alarm.
-    if (!ctx.dry && !ctx.unseen && json && typeof json === "object" && Object.hasOwn(json, "verdict") && !(typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " ")))) {
-      const rules = floorTriage({ verdict: "benign" }, text);
-      if (rules && (rules.verdict === "suspicious" || rules.verdict === "malicious")) ctx.unseen = { step: s.id, severity: rules.raise_to, rules: rules.rules.slice(0, 10) };
-    }
+    if (json && typeof json === "object" && Object.hasOwn(json, "verdict") && !(typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " ")))) this.noteUnseen(s, ctx, text);
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
     if (!t) return { json };
     const props = (s.output_schema as { properties?: { severity?: { enum?: unknown }; verdict?: { enum?: unknown } } } | undefined)?.properties;
