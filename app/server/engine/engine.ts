@@ -394,8 +394,12 @@ function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | u
 }
 /** A triage that failed while the run goes on raised no alarm. Inside `foreach` / `parallel` this is noted whether or not
  *  the inner step itself carries on: the step holding it may. A run that stops is never read for this. */
-function noteFailedTriage(s: Step, ctx: RunCtx): void {
-  if (s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
+function noteFailedTriage(s: Step, wf: Workflow, ctx: RunCtx): void {
+  if (s.type === "ai" && (asksVerdict(s) || readsRating(wf, s.id))) ctx.unseen ??= s.id;
+}
+/** True when some step of the workflow reads this step's verdict or severity: a gate, or a case's severity. */
+function readsRating(wf: Workflow, id: string): boolean {
+  return new RegExp(`\\bsteps\\.${id.replace(/[^\w-]/g, "\\$&")}\\.output\\.json\\.(verdict|severity)\\b`).test(JSON.stringify(wf.steps));
 }
 /** True when an `ai` step says it wants a verdict or a severity. */
 function asksVerdict(s: Step): boolean {
@@ -737,7 +741,7 @@ export class Engine {
         ctx.steps[s.id] = failed ? { status: "failed", output: failed } : { status: "failed" };
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
-        if (s.continue_on_error) noteFailedTriage(s, ctx);
+        if (s.continue_on_error) noteFailedTriage(s, wf, ctx);
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
         if (!carriesOn(s)) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
@@ -805,11 +809,10 @@ export class Engine {
     const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
     // Whatever else the model called it: only a word the engine knows as escalating counts as the model raising the alarm.
     // A triage that sends only a severity raises it with "high" or "critical", in the model's own reply, not the floor's.
+    // A reply in any other shape (plain text, a nested or renamed key) to a step whose rating the workflow reads raised none.
     const rating = triageAnswer(json);
-    if (rating) {
-      if (typeof rating.said === "string" && rating.alarms.has(plainWord(rating.said).replace(/[_-]+/g, " "))) ctx.alarmed ??= { step: s.id, ...this.lastChange() };
-      else ctx.unseen ??= s.id;
-    }
+    if (rating && typeof rating.said === "string" && rating.alarms.has(plainWord(rating.said).replace(/[_-]+/g, " "))) ctx.alarmed ??= { step: s.id, ...this.lastChange() };
+    else if (rating || readsRating(wf, s.id)) ctx.unseen ??= s.id;
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
     if (!t) return { json };
     const props = (s.output_schema as { properties?: { severity?: { enum?: unknown }; verdict?: { enum?: unknown } } } | undefined)?.properties;
@@ -1175,7 +1178,7 @@ export class Engine {
               else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteUnconfirmed(unsure, r.input); }
             } catch (e) {
               if (e instanceof RebindNeeded) throw e;
-              noteFailedTriage(inner, ctx);
+              noteFailedTriage(inner, wf, ctx);
               if (!inner.continue_on_error) throw new Error(`item ${i}: ${(e as Error).message}`);
               out[i] = { error: (e as Error).message };
             } finally { for (const x of iref) refs.add(x); }
@@ -1200,7 +1203,7 @@ export class Engine {
           } catch (e) {
             if (e instanceof RebindNeeded) throw e;
             ctx.steps[b.id] = { status: "failed" };
-            noteFailedTriage(b, ctx);
+            noteFailedTriage(b, wf, ctx);
             if (!b.continue_on_error) throw new Error(`${b.id}: ${(e as Error).message}`);
             return "failed";
           } finally { this.propagateTaint(b, bref, ctx); for (const x of bref) refs.add(x); }

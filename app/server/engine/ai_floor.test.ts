@@ -137,7 +137,7 @@ test("after an alarm word, a run that did something is left to its author", asyn
 
 test("a triage that sends only a severity cannot leave a recognised attack with no case", async () => {
   for (const [reply, body, cases] of [
-    [{ severity: "P4" }, ENCODED, 1], [{ severity: "medium" }, ENCODED, 1], [{ severity: "high" }, ENCODED, 1], [{ severity: "P4" }, ROUTINE, 0], [{ summary: "no rating" }, ENCODED, 0],
+    [{ severity: "P4" }, ENCODED, 1], [{ severity: "medium" }, ENCODED, 1], [{ severity: "high" }, ENCODED, 1], [{ severity: "P4" }, ROUTINE, 0], [{ summary: "no rating" }, ENCODED, 1], // the case reads a rating the reply does not have
   ] as const) {
     const app = makeApp({ ai: says(reply) });
     const hook = app.createHook({ name: "h", auth: "none" });
@@ -149,6 +149,23 @@ test("a triage that sends only a severity cannot leave a recognised attack with 
     await app.engine.idle();
     assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${JSON.stringify(reply)} ${JSON.stringify(body).slice(0, 40)}`);
   }
+});
+
+test("a reply of another shape to a step whose verdict the workflow reads cannot leave a recognised attack with no case", async () => {
+  const raw = (text: string) => ({ name: "odd", async complete() { return { text, model: "m", provider: "odd" }; } } as AIProvider);
+  for (const text of ["looks benign to me", '{"result":"benign"}', '{"analysis":{"verdict":"benign"}}', '[{"verdict":"benign"}]', '{"Verdict":"benign"}'])
+    for (const [when, body, cases] of [["steps.triage.output.json.verdict == 'malicious'", ENCODED, 1], ["steps.triage.output.json.verdict == 'malicious'", ROUTINE, 0], ["event.body.title == 'never'", ENCODED, 0]] as const) {
+      const app = makeApp({ ai: raw(text) });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+        { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}" },
+        { id: "open", type: "case", title: "from the workflow", severity: "medium", when },
+      ] }).errors, []);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", text);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${text} ${when} ${JSON.stringify(body).slice(0, 40)}`);
+    }
 });
 
 test("a triage that fails inside foreach or parallel cannot leave a recognised attack unseen", async () => {
@@ -189,10 +206,8 @@ test("a triage that fails and lets the run go on still cannot leave a recognised
         const run = app.db.prepare("SELECT status FROM runs").get() as { status: string };
         assert.equal(run.status, "succeeded", name);
         const failed = (app.db.prepare("SELECT status FROM run_steps WHERE step_id='triage'").get() as { status: string }).status;
-        // A step that never asked for a verdict is not a triage: nothing is added for it.
-        const expected = keys ? wanted : 0;
-        if (failed === "failed") assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, expected, `${name} keys=${keys} ${JSON.stringify(body).slice(0, 40)}`);
-        else assert.equal(keys, false, "only a step with nothing to check can succeed on this reply");
+        // With or without declared keys: the case reads the verdict, so the step is a triage.
+        assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, wanted, `${name} keys=${keys} ${JSON.stringify(body).slice(0, 40)}`);
       }
 });
 
