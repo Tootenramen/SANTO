@@ -84,3 +84,16 @@ test("one failed provider call is recorded as a miss, not a lost run; a dead ser
   const dead: AIProvider = { name: "dead", async complete() { throw new Error("ECONNREFUSED"); } };
   await assert.rejects(runEval(cases, dead), /eval stopped: 5 cases in a row failed \(last: ECONNREFUSED\)/);
 });
+
+test("the eval also scores what the app hands a workflow: the model's severity after the floor, never lower", async () => {
+  const cases: GoldenCase[] = [
+    { id: "raised", event: { title: "powershell.exe -enc SQBFAFgA", severity: "critical" }, expect: { severity: "high" } },
+    { id: "kept", event: { title: "nightly backup completed", status: "success" }, expect: { severity: "high" } },
+  ];
+  const quiet: AIProvider = { name: "q", async complete(r) {
+    return { text: JSON.stringify(r.prompt.includes("backup") ? { severity: "high" } : { severity: "low", action: "conclude", verdict: "unknown", confidence: 0.5, summary: "s", citations: [] }), model: "m", provider: "q" };
+  } };
+  const r = await runEval(cases, quiet);
+  assert.deepEqual(r.results.map((x) => [x.id, x.triage_band, x.app_band]), [["raised", "low", "high"], ["kept", "high", "high"]]);
+  assert.deepEqual([r.triage.accuracy, r.triage.app_accuracy, r.by_split.default!.app_accuracy], [0.5, 1, 1]);
+});

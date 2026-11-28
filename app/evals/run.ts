@@ -50,9 +50,9 @@ if (!onlyAuthor) {
   const report = await runEval(cases, provider, { progress: (n, of, errors) => { if (which !== "offline" && n % 10 === 0) console.log(`${n}/${of} cases${errors ? `, ${errors} failed` : ""}`); } });
   writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   writeFileSync(join(out, "report.md"), reportMarkdown(report));
-  console.log(`eval ${report.provider}: ${report.cases} cases, triage accuracy ${report.triage.accuracy}, high precision ${report.triage.per_band.high.precision}, ` +
+  console.log(`eval ${report.provider}: ${report.cases} cases, triage accuracy ${report.triage.accuracy} (in the app, after the floor: ${report.triage.app_accuracy}), high precision ${report.triage.per_band.high.precision}, ` +
     `agent verdict accuracy ${report.agent.verdict_accuracy}, escalation ${report.agent.escalation_rate}${report.errors ? `, PROVIDER FAILED ON ${report.errors}` : ""}; ` +
-    Object.entries(report.by_split).map(([s, x]) => `${s}: triage ${x.triage_accuracy} verdict ${x.verdict_accuracy}`).join("; ") + ` -> ${out}`);
+    Object.entries(report.by_split).map(([s, x]) => `${s}: triage ${x.triage_accuracy} (app ${x.app_accuracy}) verdict ${x.verdict_accuracy}`).join("; ") + ` -> ${out}`);
 }
 
 // AI-5: the authoring assistant on evals/author/requests.json (valid / safe / asked-for steps / trigger).
