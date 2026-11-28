@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='42';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='43';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=42">
+<link rel="stylesheet" href="base.css?v=43">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -278,11 +278,11 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=42" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=42" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=42" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=42" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=42" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=43" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=43" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=43" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=43" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=43" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -312,5 +312,28 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span></footer>
 </main>
-<script src="mock.js?v=42"></script>
+<script src="mock.js?v=43"></script>
+<div id="gate" role="dialog" aria-label="Enter SANTO"><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>SOUND ON</small></div></div>
+<button id="snd" type="button" hidden>&#9632; MUTE</button>
+<audio id="bgm" src="assets/music.m4a" loop preload="auto"></audio>
+<style>
+  #gate { position:fixed; inset:0; z-index:999; display:flex; align-items:center; justify-content:center; text-align:center; background:#07080c; transition:opacity .8s; }
+  #gate.out { opacity:0; pointer-events:none; }
+  #gate b { display:block; font-size:clamp(3.4rem,calc(2rem + 7vw),9rem); font-weight:900; letter-spacing:.12em; padding-left:.12em; line-height:1; color:#fff; }
+  #gate span { display:block; margin-top:14px; font-size:clamp(.8rem,calc(.6rem + .6vw),1.2rem); font-weight:700; letter-spacing:.3em; color:#e8ecf6; }
+  #enter { margin-top:42px; padding:16px 56px; border:0; border-radius:999px; background:#fff; color:#07080c; font:800 1.05rem "Segoe UI",Arial,sans-serif; letter-spacing:.24em; cursor:pointer; }
+  #gate small { display:block; margin-top:16px; font-size:.75rem; letter-spacing:.3em; color:#aab2c5; }
+  #snd { position:fixed; right:16px; bottom:16px; z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
+</style>
+<noscript><style>#gate { display:none; }</style></noscript>
+<script>
+(function () {
+  var gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd'), bgm = document.getElementById('bgm'), muted = false;
+  function play() { bgm.volume = .9; var r = bgm.play(); if (r && r.catch) r.catch(function () {}); }
+  btn.onclick = function () { play(); gate.classList.add('out'); setTimeout(function () { gate.remove(); }, 900); snd.hidden = false; };
+  btn.focus();
+  snd.onclick = function () { muted = !muted; if (muted) { bgm.pause(); snd.innerHTML = '&#9654; SOUND ON'; } else { play(); snd.innerHTML = '&#9632; MUTE'; } };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) bgm.pause(); else if (!snd.hidden && !muted) play(); });
+})();
+</script>
 </body></html>

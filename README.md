@@ -1,5 +1,7 @@
 <p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-ad.jpg" alt="SANTO, the patron saint of security. Light in. Color out." width="100%"></a></p>
 
+<p align="center"><b><a href="https://tootenramen.github.io/SANTO/">&#9654; ENTER THE SANTO PAGE (SOUND ON)</a></b></p>
+
 <p align="center"><b>Other platforms sell you homework. SANTO is built to hand you the finished job.</b></p>
 
 <p align="center"><a href="https://tootenramen.github.io/SANTO/"><b>SEE SANTO →</b></a></p>
