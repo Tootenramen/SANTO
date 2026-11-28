@@ -56,6 +56,8 @@ older entries were written under the engine's earlier name.
   the run behind it stopped. In the console the case says this first, with a link to the run, and ANA says it too
   (de4f92b; read from the commit, not run by the docs lane).
 - An agent step whose final verdict is `unknown` now escalates, however confident the model says it is.
+- The agent offers the model a read tool only once the data holds something it could be asked about, so a model is not
+  invited to invent an address to look up (2aff81c).
 
 **Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
 - The database is `data/santo.db`, environment variables start with `SANTO_`, the default signature scheme is `santo`

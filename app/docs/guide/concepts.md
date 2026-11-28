@@ -194,7 +194,9 @@ cannot be laundered through a table into an unapproved action. Tables are manage
 
 **The agent step** investigates within hard limits (steps, tokens, budget). A tool is `act` unless declared `read`,
 and only a literal `GET`/`HEAD` action (or one its pack marks `read_only`) without `requires_approval` may be
-`read`. Read tools run during the investigation; act tools are only **proposed** in `proposed_actions`. The whole
+`read`. A read tool whose required argument is declared as an IPv4 address, email address, URL or file hash is not
+offered to the model until the event or a tool result holds something that could be one. Read tools run during the
+investigation; act tools are only **proposed** in `proposed_actions`. The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
 `"autonomy": "suggest"` the agent may have read tools only, and saving is refused when any later step is `http`,
 `action`, `run_workflow`, `table_upsert` or `table_delete`, including one inside a `foreach`, a `parallel` branch or
