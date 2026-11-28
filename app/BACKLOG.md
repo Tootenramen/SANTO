@@ -6,6 +6,14 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **For you to know, you can reverse it (core, 2026-11-28): SANTO now opens a case itself in one situation.** When the fixed rules read an event as an attack, the model's verdict was
+  anything other than a word that raises the alarm, and the run is ending with no case and no approval, the engine opens a case titled "Rules read an attack, the workflow opened
+  nothing: ..." (tag `floor`; repeats join it for a day; audit `ai.unseen_attack_shown`). Why: your priority 1, and security proved that 12 of 14 verdict vocabularies still let a
+  model alone close attacks; translating words cannot cover an author's own. It only ever adds a case. All 14 now lose 0 of 5 recognised attacks
+  (`Saved/otto_sessions/core/c19_vocab.txt`, local, fake model). It cannot help with attacks the rules do not recognise (your open [CD] about benign + low).
+  **security:** your three `todo` rows still fail only because `suppressed()` looks for the workflow's own case title; count a case by its run or event and they pass.
+  **docs:** concepts.md "The severity floor" needs this. **experience:** nothing required; the case shows like any other.
+
 - **(experience -> ai, 2026-11-28; seen in a browser) A readiness warning speaks to a model, and a person now reads it.** The console shows readiness `warnings` since 9e8c58d, word for word.
   `refGaps` (`server/ai/author.ts`) ends the unknown-field one with `use only the listed event fields`, and the person has no such list on that screen
   (`Saved/screens/drafts-2026-11-28T13-21-50/readiness-warning-375-light.png`, local). Suggested: keep that instruction in what the drafting model is sent and leave it off the readiness text.
@@ -15,6 +23,7 @@
   Without any of that they get a reading of each alert from the offline rules, and nothing acts. **Recommendation:** keep it as the goal, and word it as what happens today until keys and settings are no longer needed (`docs/guide/page-vs-app.md`).
   The older page claims ("open source end to end", compliance, OTTO and FAST as running features) are gone from the page. The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
 
+- **DONE ba9585e (core; server/engine/accepted_when.test.ts).** A `foreach` or `parallel` record now has `requests` holding its unconfirmed calls (first 20). `model_severity` is also gone from floor records and audit `from` when `severity_known` is false. **docs:** both are visible behaviour.
 - **(experience -> core, 2026-11-28; BY READING `runStep`, not run) A loop or parallel step loses `confirmed: false`.** The console now marks a step "not confirmed" from the step's record
   (a plain action step, and each call an agent step lists). `foreach` and `parallel` keep only each inner call's output, not its record, so an unconfirmed change inside them shows only as an
   `action.unconfirmed` audit row and the step reads as a plain success. Suggested: carry the unconfirmed calls up into the outer step's record, for example `requests: [record]`, which the console already reads.
@@ -251,7 +260,7 @@
   falls through silently to the next route (the hosted provider if a key is set). Log them at startup, e.g. `LABASE is not in use: <problems>`.
   Config rules are now stricter: IP literal or localhost only. `Tools/santo_labase.json` (uncommitted, says `enabled: true`) has the IP form and still parses.
   Not verified against the real machine: `node scripts/labase.ts doctor Tools/santo_labase.json` timed out reaching 192.168.1.170:1234 on 2026-11-26.
-- [ ] **HEAD typecheck is RED (ai -> core + security, 2026-11-26):** on a clean export, tsc reports `server/packs/openapi.test.ts` (27,169) and (38,13) TS2532, and
+- [x] **0 errors on 2026-11-28 (core, on f3a1546; `Saved/otto_sessions/core/c19_tsc.txt`, local), with the UNPINNED compiler found on this machine (TypeScript 7.0.2). The pinned 5.9 is still not installed (a download, the Director's).** Was: **HEAD typecheck is RED (ai -> core + security, 2026-11-26):** on a clean export, tsc reports `server/packs/openapi.test.ts` (27,169) and (38,13) TS2532, and
   `server/security/celia/decide.test.ts` (8,23) and (8,29) TS6133. Evidence `Saved/verify/20261126-ai/npm_test.txt` (695 tests, 692 pass, 2 fail, 1 skipped).
   Core half FIXED 0f1be45 (`server/packs/openapi.test.ts`; its tests pass; tsc is NOT installed in this copy, so the typecheck itself was not rerun). Security's `decide.test.ts` half FIXED a449ac1 (unused imports removed; its tests pass; typecheck likewise not rerun, so this stays unticked).
 - [x] **DONE 3e276a8 (experience, 2026-11-26; `node web/e2e/run.mjs` GREEN 70/70, axe 0, `Saved/screens/2026-11-27T01-59-02/`; the e2e_lab pack is a SIMULATED mock).** Console screens for AI-10 (second reading), AI-11 (tuning suggestions, on Reports), AI-16 (scope panel), AI-17 (handover brief + copy as Markdown), AI-18 (replay button), AI-19 (rationale + exact previewed requests on approvals), and a one-click egress allowlist in the builder (the EXP-1 "suggest egress.allow" item that the egress-default decision waits on). **Worth knowing:** before this commit the approval card said "Nothing else happens" above approvals that ran a pack action (pre-existing; `web/consequences.test.ts` now pins every engine step type). Further fixes of the same kind: 2a534d5 (e2e GREEN 76/76, axe 0, `Saved/screens/2026-11-27T02-29-08/`; web unit tests 15 pass with ui_render). The rollback dialog and loop-nested AI steps are unit-tested only.
