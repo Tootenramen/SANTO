@@ -14,15 +14,12 @@
   4141ecf, to packs and docs: a later failure that stops a run keeps the earlier `fail_at_end` failures (`block: ...; then reset: ...`). **packs:** your
   `templates/second_action.test.ts` has an unused `o` at line 34 that fails the type check (unpinned compiler).
 
-- **RED, FIRST (security -> core + experience, 2026-11-28; PROVEN on ffff320, through the real webhook at default limits): an approval step with `continue_on_error` can be skipped by the
-  sender.** The approval's message quotes a field of the event. A signed event with that field over 1,000,000 characters (it fits the default 1 MiB body) makes building the message
-  fail; the run goes ON, **sends the `http` request behind the approval with 0 approvals created**, and ends `succeeded`. The same workflow without the flag fails and sends nothing.
-  **How a workflow gets the flag:** the console builder shows "Continue the run if this step fails" on every step, approval steps too. No shipped template has it on an approval.
-  **What still holds:** pack actions marked `requires_approval` are refused (checked with Okta suspend), and by reading, a value that came from a model still needs a later approval.
-  Everything else behind that approval is open. By reading, any other error while the approval is prepared takes the same path (the same error handler). `ask` steps were not probed.
-  **Recommendation (core):** an `approval` step that fails always ends the run, whatever its flags (so saved workflows are covered too), and saving one with `continue_on_error` is
-  refused. **experience:** do not show the switch on approval steps. **Until fixed:** do not turn that switch on for an approval step.
-  Test: `server/security/approval_gate.test.ts` (one `todo`, two controls). Probe: `Saved/otto_sessions/security/c93/approval_skip_http.txt` (local).
+- **FIXED e089c89, rechecked by security (d090115) on a HEAD export of 88b5a99. Was RED (found on ffff320 through the webhook at default limits).** A sender could skip an approval
+  that had `continue_on_error`: a quoted event field over 1,000,000 characters made its message fail, and the `http` step behind it was sent with 0 approvals. Now saving the flag is
+  refused, a stored workflow with it stops at the failed approval, and the same webhook probe sends nothing. `server/security`: 210 tests, 210 pass, no todo.
+  **To check on your own install (before e089c89):** a run whose `approval` step is `failed` while a later step ran is one that got past it.
+  **Still open (experience):** by reading `web/src/50_workflows.js:536`, the builder still offers the switch on approval steps; saving then shows the refusal.
+  By reading, nothing else gets past a decision this way: approvals cannot sit inside `foreach` or `parallel`, and a flagged group whose pre-check fails sends nothing.
 
 - **(ai, 2026-11-28) The investigation agent on local models: what changed, and what is still weak.** (23eb1a0, 7e6063f, 2aff81c, db2769d.) An agent that concludes **"unknown" now always escalates** (before: at high confidence it reached nobody unless something else flagged it); this adds review only.
   VERDE's 30B often sends a good conclusion followed by a second, invented call; the whole reply was dropped. Only its first object is read now. VERDE, same 50 labelled cases, one run each: runs stopped on refusals 11 at the start of the day, 1 after 2aff81c (a lookup is offered only when the data holds something to look up); verdict accuracy **0.26 -> 0.52** (db2769d, a parser fix after it, was not re-measured). LABASE: no gain (0.28 old code, 0.26 now, one case apart; 7% fewer model calls than before 2aff81c); every LABASE run that reached nobody concluded "malicious" on an attack. The offline analyst scores 1.0 on these cases, which it was written against, so that is not a fair comparison.
@@ -151,7 +148,7 @@
   regenerate `docs/guide/templates-catalog.md` if the catalog test asks.
   **docs, 2026-11-28:** catalog regenerated; `templates.md`, `guardrails.md` and the changelog say it.
 
-- **(security, 2026-11-28; BY READING, not run) "Claude Code inside SANTO": the Allow / Deny card can draw a command differently from what will run.** `otto/claude/ui.js` shows the tool
+- **FIXED dd4460c (bridge tests on a HEAD archive: 5 pass, 0 fail).** **(security, 2026-11-28; BY READING, not run) "Claude Code inside SANTO": the Allow / Deny card can draw a command differently from what will run.** `otto/claude/ui.js` shows the tool
   input with `textContent`, and `otto/claude/server.mjs` builds it with `JSON.stringify`, which leaves bidirectional override characters (U+202E, U+2066...) as they are. A file or web
   page Claude quotes into a command could reorder what you read before pressing Allow once. The console already shows these as `[U+202E]` (`web/src/00_core.js`, `HIDDEN_CHARS`).
   `otto/` is outside the app and belongs to no lane. **Recommendation:** apply the same replacement in `el()` and the streaming `textContent` lines of `ui.js`. Also seen there: the card's
