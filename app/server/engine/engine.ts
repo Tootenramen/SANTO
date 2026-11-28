@@ -33,7 +33,7 @@ import type { OAuth2Auth, SigV4Auth, DuoAuth } from "../packs/auth.ts";
 import { checkRetry, retryPolicy, backoffDelay, retryClass, parseCron } from "./control.ts";
 import { runAgent } from "../ai/agent.ts";
 import { isBuiltinTool, relatedEvents } from "../ai/correlate.ts";
-import { toolsFromPacks, validateAgentStep, limitsOf, ACTING_STEPS } from "../ai/agent_step.ts";
+import { toolsFromPacks, validateAgentStep, limitsOf, isReadOnly, ACTING_STEPS } from "../ai/agent_step.ts";
 import { sodViolation } from "../security/authz.ts";
 import type { Cases } from "../store/cases.ts";
 import type { Tables } from "../store/tables.ts";
@@ -1075,6 +1075,8 @@ export class Engine {
         const r = await this.guardEgress({ run: runId, step: s.id }, req, () => {
           if (strict && !req.allowHosts) throw new SsrfError("no_allowlist", "SANTO_EGRESS=allowlist: this workflow declares no egress.allow", "");
         }, async () => (ctx.dry ? DRY : this.withRetry(s, runId, () => this.httpCall(req, s.allow_failure === true))), !!ctx.dry && !!ctx.unset?.size);
+        const answered = (r as { status?: unknown }).status;
+        if (!ctx.dry && req.method !== "GET" && req.method !== "HEAD" && typeof answered === "number" && answered < 300) this.noteIrreversible(runId, s.id, `http ${req.method} ${maskText(new URL(req.url).host, used)}`);
         return { output: r, input: { method: req.method, url: req.url, headers: req.headers, body: req.body, ...(names.size ? { secrets: [...names].sort() } : {}) }, masks: used }; // secret NAMES only
       }
       case "action": {
@@ -1169,7 +1171,7 @@ export class Engine {
       const undoRef = `${pack.id}.${action.undo.action}`;
       this.d.db.prepare("INSERT INTO compensations(run_id,step_id,action,undo_action,input_json,status,created_at) VALUES(?,?,?,?,?,?,?)").run(where.run, where.step, ref, undoRef, JSON.stringify(undoInput), "pending", this.now());
       this.d.audit.append("engine", "compensation.recorded", { run: where.run, step: where.step, action: ref, undo: undoRef });
-    }
+    } else if (!action.undo && !where.dry && where.compensate !== false && !isReadOnly(action)) this.noteIrreversible(where.run, where.step, ref);
     return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, request: { method: req.method, url: req.url, headers: req.headers, body: req.body } }, masks: used };
   }
 
@@ -1178,7 +1180,7 @@ export class Engine {
    * secrets, egress allowlist and masking as any pack call), stop at the first failure (retry later picks up from there), never
    * spend the circuit breaker (a rollback must work when the breaker has tripped), and record nothing new to undo.
    */
-  async rollbackRun(runId: string, byRaw: string, noteRaw = "", sharedOk = false): Promise<{ ok: boolean; error?: string; shared?: { seq: number; undo: string; run: string }[]; results?: { seq: number; action: string; undo: string; status: string; error?: string }[] }> {
+  async rollbackRun(runId: string, byRaw: string, noteRaw = "", sharedOk = false): Promise<{ ok: boolean; error?: string; shared?: { seq: number; undo: string; run: string }[]; results?: { seq: number; action: string; undo: string; status: string; error?: string }[]; not_undone?: { step_id: string; action: string; times: number }[] }> {
     const by = byRaw.replace(/[|\x00-\x1f\x7f]/g, "_").slice(0, 60) || "operator";
     const run = this.d.db.prepare("SELECT * FROM runs WHERE id=?").get(runId) as (Row & { status: string; workflow_id: string }) | undefined;
     if (!run) return { ok: false, error: "not_found" };
@@ -1197,12 +1199,13 @@ export class Engine {
       if (shared.length && !sharedOk) return;
       if (comps.length) this.d.db.prepare("UPDATE compensations SET status='running' WHERE run_id=? AND status IN ('pending','failed')").run(runId);
     });
-    if (!comps.length) return { ok: false, error: "nothing to roll back" };
+    const not_undone = this.notUndone(runId);
+    if (!comps.length) return { ok: false, error: "nothing to roll back", not_undone };
     if (shared.length && !sharedOk) {
       const others = [...new Set(shared.map((x) => x.run))];
       const error = `shared_with_other_run: ${others.slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""} did the same thing to the same target and has not been rolled back; undoing it here undoes it there too. Send shared_ok to roll back anyway.`;
       this.d.audit.append(`human:${by}`, "rollback.refused", { run: runId, reason: "shared_with_other_run", others: others.slice(0, 20) });
-      return { ok: false, error, shared: shared.slice(0, 50) };
+      return { ok: false, error, shared: shared.slice(0, 50), not_undone };
     }
     this.d.audit.append(`human:${by}`, "run.rollback_started", { run: runId, undos: comps.length, note, ...(shared.length ? { shared_ok: [...new Set(shared.map((x) => x.run))].slice(0, 20) } : {}) });
     const results: { seq: number; action: string; undo: string; status: string; error?: string }[] = [];
@@ -1226,7 +1229,17 @@ export class Engine {
         failed = true;
       }
     }
-    return { ok: !failed, results };
+    return { ok: !failed, results, not_undone };
+  }
+
+  private noteIrreversible(run: string, step: string, action: string): void {
+    this.d.db.prepare("INSERT INTO irreversible(run_id,step_id,action,created_at) VALUES(?,?,?,?)").run(run, step, action, this.now());
+  }
+
+  /** What this run changed that SANTO has no undo for (a pack action that declares none, or an http request that is not a
+   *  read), so a rollback is never read as "everything is back". Only requests the service answered with success. */
+  notUndone(runId: string): { step_id: string; action: string; times: number }[] {
+    return (this.d.db.prepare("SELECT step_id, action, COUNT(*) AS times FROM irreversible WHERE run_id=? GROUP BY step_id, action ORDER BY MIN(seq) LIMIT 50").all(runId) as { step_id: string; action: string; times: number }[]).map((r) => ({ ...r }));
   }
 
   /** This run's open undos that another run also holds open (same undo action, same input, so the same target): running one

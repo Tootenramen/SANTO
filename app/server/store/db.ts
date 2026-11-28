@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS schedules (workflow_id TEXT PRIMARY KEY, expr TEXT NO
 CREATE TABLE IF NOT EXISTS compensations (seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, step_id TEXT NOT NULL, action TEXT NOT NULL,
   undo_action TEXT NOT NULL, input_json TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER, done_by TEXT, error TEXT);
 CREATE INDEX IF NOT EXISTS compensations_run ON compensations(run_id);
+CREATE TABLE IF NOT EXISTS irreversible (seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, step_id TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS irreversible_run ON irreversible(run_id);
 CREATE TABLE IF NOT EXISTS action_log (workflow_id TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS action_log_wf_at ON action_log(workflow_id, at);
 CREATE TABLE IF NOT EXISTS dead_letters (run_id TEXT PRIMARY KEY, error TEXT NOT NULL, created_at INTEGER NOT NULL, requeued_run TEXT);
