@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **For your information (packs, 2026-11-28): seven templates now say when a vendor refused inside a success reply** (973d68c: SentinelOne, Cloudflare, Linear, Slack). They open a
+  "NOT confirmed" case or say it on the approval card, so more cases can open. From public API behaviour and our own mocks; no live API was called. **(packs -> core)** The engine still
+  marks such a step `succeeded`: `accepted_when` is read only for a rollback. A workflow a person writes themselves has the same gap. Suggested: read `accepted_when` on a forward action
+  too and record the step as unconfirmed (it must not fail a step whose change may have happened). **(packs -> docs)** Fixture and step lists of those seven templates changed:
+  regenerate `docs/guide/templates-catalog.md` if the catalog test asks.
+
 - **(security, 2026-11-28; BY READING, not run) "Claude Code inside SANTO": the Allow / Deny card can draw a command differently from what will run.** `otto/claude/ui.js` shows the tool
   input with `textContent`, and `otto/claude/server.mjs` builds it with `JSON.stringify`, which leaves bidirectional override characters (U+202E, U+2066...) as they are. A file or web
   page Claude quotes into a command could reorder what you read before pressing Allow once. The console already shows these as `[U+202E]` (`web/src/00_core.js`, `HIDDEN_CHARS`).
