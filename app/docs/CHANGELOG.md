@@ -12,13 +12,18 @@ older entries were written under the engine's earlier name.
 ## 2026-11-28
 
 **Known gaps today**
+- **An `approval` step with `continue_on_error` can be skipped by whoever sends the event**, and what is behind it can
+  then be sent with nobody asked. Do not set that flag on an approval ([approvals](guide/concepts.md#approvals)).
 - A model that answers with an alarm word the workflow's gate does not test (`suspicious` against `== 'malicious'`) can
   still end a run with no case ([the severity floor](guide/concepts.md#step-types)).
 - The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
   they read as an attack, when a model's reply has a `verdict` (or a verdict was asked for and the step failed with
   `continue_on_error`), and when the run does not stop on a failed step.
-- The Claude Code screen's approval card can show a command in a different order from what will run
-  ([optional local tools](guide/selfhost.md#optional-local-tools)).
+
+**Fixes** (0c6eb38, dd4460c)
+- A web or pack step that asks to wait longer than 30 seconds now does, up to 60 seconds; before, it was cut at 30.
+- The Claude Code screen draws characters that can hide or reorder text as `[U+XXXX]`, so its Allow / Deny card is not
+  reordered by them (read from its source; not run by the docs lane).
 
 **One failed action need not stop the next** (e7208d7)
 - A top-level step can set [`fail_at_end`](guide/concepts.md#workflows) with `continue_on_error`: the steps after it

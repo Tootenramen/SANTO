@@ -100,7 +100,7 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
 | `table_delete` | `table`, `key` | `{"deleted"}` |
 | `run_workflow` | `workflow` (another workflow's id), `input`? | `{"run_id","workflow"}`; the child runs on its own |
 | `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised` |
-| `http` | `url`, `method`? (GET), `headers`?, `body`?, `timeout_ms`? (10000), `allow_failure`?, `retry`? | `{"status","body","truncated"}` |
+| `http` | `url`, `method`? (GET), `headers`?, `body`?, `timeout_ms`? (10000; no wait is longer than 60000), `allow_failure`?, `retry`? | `{"status","body","truncated"}` |
 | `action` | `action`: `"<pack>.<action>"`, `input`, `retry`? | what the pack's action declares |
 | `foreach` | `items` (a template yielding an array), `do` (one inner step, no `id`), `max_items`? (100, at most 1000), `concurrency`? (1 to 10) | `{"count","items":[...]}`; inside, `item` and `index` |
 | `parallel` | `branches`: 1 to 10 inner steps, each with its own `id` | `{"<branch id>": "succeeded" \| "skipped" \| "failed"}`; each branch's output is `steps.<branch id>.output` |
@@ -342,6 +342,14 @@ which steps did happen, so read the run for that.
 An `approval` step creates a pending approval with a message and pauses the run. A person decides with
 `POST /api/approvals/<id>` (`approved` or `rejected`, with a note). Approved: the run resumes at the next step.
 Rejected: the run ends as `rejected` and no later step runs. A decision is final: deciding twice returns `409`.
+
+**Open gap: never set `continue_on_error` on an `approval` step.** With it, an approval that fails to be prepared is
+skipped and the run goes on with nobody asked. The sender can cause that: an event field over 1,000,000 characters,
+quoted in the message, still fits the default body limit. Security showed an `http` request behind such an approval being
+sent with no approval created, in a run that ended `succeeded`. Saving does not refuse the flag, and the console's
+builder offers it on every step. Pack actions marked `requires_approval` are still refused, and (read from the code)
+values that came from a model still need a later approval. No shipped template has the flag on an approval
+(`server/security/approval_gate.test.ts`, a `todo` row).
 
 **What you approve is what is sent.** When an approval opens, the engine works out the `http` and `action` requests
 that follow it, without sending anything, and stores them with the approval as its preview, secrets masked. Before one

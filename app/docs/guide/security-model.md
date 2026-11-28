@@ -157,6 +157,7 @@ is failed as `interrupted`, never re-sent. Recorded step data is capped at 200 K
 
 | Gap | Effect today | Backlog |
 |---|---|---|
+| **An `approval` step with `continue_on_error` can be skipped** | a sender can make the approval fail to be prepared; the run goes on and what is behind it can be sent with nobody asked ([details](concepts.md#approvals)). Do not set the flag on approvals | security's finding in the backlog, 2026-11-28 |
 | Separation of duties is opt-in per workflow | without `"separation_of_duties": true`, an approver may approve a run they triggered | SEC-1 |
 | Egress is open by default | without `egress.allow` (or `SANTO_EGRESS=allowlist`), a raw `http` step may call any public host | SEC-2 |
 | The chain check alone cannot catch a consistent rewrite | someone with database write access could rewrite the whole chain; keep [signed exports](receipts.md) or the chain head somewhere else | SEC-3 |
