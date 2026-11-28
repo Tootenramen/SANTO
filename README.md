@@ -14,6 +14,18 @@
 
 <p align="center"><sub>The job SANTO is built for.</sub></p>
 
+## ANA · Never be lost.
+
+<p align="center"><img src="assets/santo-ana-star.gif" alt="ANA, your mentor in SANTO, explains what is waiting on you" width="100%"></p>
+
+## POWER · Say it. See it built.
+
+<p align="center"><img src="assets/santo-power-star.gif" alt="POWER turns plain words into a drafted automation for approval" width="100%"></p>
+
+## OTTO · The builder. Relentless.
+
+<p align="center"><img src="assets/santo-otto-star.gif" alt="OTTO, the build factory, shown in Mission Control" width="100%"></p>
+
 ## One alert in. Answers out.
 
 <p align="center"><img src="assets/santo-light.gif" alt="A sample alert goes in and a verdict, case and briefing come out" width="100%"></p>
@@ -25,10 +37,6 @@
 ## Built. Explained. Approved.
 
 <p align="center"><img src="assets/santo-drafts.gif" alt="A drafted automation is explained, tried on a sample and approved" width="100%"></p>
-
-## Ask ANA.
-
-<p align="center"><img src="assets/santo-ana.gif" alt="ANA explains an approval that is waiting" width="100%"></p>
 
 ## Proof. One click.
 
