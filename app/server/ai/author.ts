@@ -191,7 +191,7 @@ function normalise(w: Record<string, unknown>, text: string, hookId: string): { 
     let id = `step-${i + 1}`;
     while (taken.has(id)) id += "x";
     taken.add(id);
-    steps[i] = { id, ...s };
+    steps[i] = { ...s, id };
   });
   const typed = new Set(text.split(/\s+/).map((t) => t.replace(/^[<("']+|[>)"'.,;:!?]+$/g, "")));
   const notes: string[] = [];
