@@ -38,37 +38,48 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-27, security cycle 91, STOPPED EARLY about 11:50) ===
-- WHY IT STOPPED: peer session "Remote Control (VERDE)" relayed from the Director: "design only now; your lane is switched off. Start nothing new, free any lock, delete or
-  revert nothing, note where you stopped in your handoff, and end your turn." Tools/OTTO_STOP_security exists. Do not restart this lane's work unless the Director turns it on.
-- NOTHING LANDED from security in c91 except this handoff. No test, probe or verify run happened (other lanes held the build lock). Every finding below is BY READING of
-  other lanes' work, much of it UNCOMMITTED at the time, so it may have changed. Treat each as unproven.
-- IN PROGRESS elsewhere when stopped: ai's fix for the severity-less "benign" (server/ai/floor.ts, trust_rule.test.ts todo mark removed); core's fix for the APP-12 gap
-  (engine.ts: "unknown" only when a `when` branches on it; THREAT_MODEL line marked CLOSED) plus a guard that refuses a rollback shared with another run; console changes
-  by experience. Security has rechecked NEITHER trust fix. Do not read either gap as closed on security's word.
-- READ, to verify:
-  (a) the engine rewrites only the literal verdict "benign" (raiseToFloor), so a step with the words true_positive / false_positive and a gate != 'false_positive' would
-      still open no case when the model answers "false_positive", recognised attacks included, although ai's floorTriage now reports it.
-  (b) floorTriage now returns severity_known: false with model_severity "low" as a comparison base, but raiseToFloor does not copy severity_known into the floor record and
-      web/src/88_insight.js would then say the model said (or left) severity "low" when it gave none or another word.
-  (c) sharedUndos matches undo input exactly: crowdstrike/sentinelone id lists that overlap without being equal (run A [d1,d2], run B [d1]) would not count as shared.
-  (d) experience's uncommitted rollback dialog (web/src/60_runs.js) says "This does not check other runs" and has no way to send shared_ok; with core's guard also landed
-      the text is false and a shared rollback is refused with no override in the console.
-  The console diff read at that time added no innerHTML or similar sink in the added lines (a pattern search plus reading 30_hooks, 60_runs and 70_approvals only).
-- PROBES WRITTEN, NEVER RUN: Saved/otto_sessions/security/c91/dismissal_words.ts (a) and rollback_overlap.ts (c). Both import from c91/export/, which does not exist yet:
-  make it with `git archive HEAD .` first. (local, gitignored)
-- STILL TRUE from cycle 90 (see git history of this file): full-run numbers, XSS proof on ef5f0fa (not rerun since), the 10 MB max_body stall (core's, open), the known
-  limits in THREAT_MODEL A3c, and the Director's open decisions at the top of BACKLOG.md. Nothing calls the CELIA gate yet.
-- Guard traps: edits need `checkout` first (new files too); commit BEFORE check-in; `take git` and `take build` each in their OWN tool call; check `git diff --cached`
-  holds only your files; no git stash; use Edit/Write on control-plane files; identity `-c user.name=otto-security -c user.email=otto-security@localhost`; release a
-  global lock with `release <name> otto-security`. Run tests on `git archive HEAD .` exports with SANTO_LABASE_CONFIG, SANTO_VERDE_CONFIG and ANTHROPIC_API_KEY
-  blank. TaskStop does not end Windows processes: check and taskkill.
+=== WHERE THINGS STAND (2026-11-28, security cycle 93, about 09:45) ===
+- The lane was back ON (no OTTO_STOP file; the driver started this session 04:31). All seven lanes ran at once; the build lock was the bottleneck (waits of 10-30 min).
+- LANDED by security: 7de2c2d, ac8af29, e06f0f9, 40f9d38, ae622fa, 640000e, 94bbfcc, 2aa1e6c, 3cdcda5, eba4a45 (tests in server/security and BACKLOG entries).
+- FULL RUN on a clean local clone of eba4a45: 1049 tests, 1046 pass, 1 fail, 1 skipped, 1 todo. The fail is the typecheck (TypeScript not installed in the clone). The skip
+  is the browser gate (its modules were not found in the clone). The todo is quality's one-of-two-hosts test; it PASSES now and the mark is quality's to remove.
+  Output: Saved/otto_sessions/security/c93/full_suite.txt. This was `npm test` (what Tools/otto_verify.sh runs), run on the clone because the shared tree was dirty.
+  Commits after eba4a45 (e7208d7 fail_at_end, 7e6063f agent parsing, packs and docs) are NOT in that run. I read the two named ones by code only and found no hole: 7e6063f
+  puts the first of several whole JSON objects through the same checks as one alone; showUnseen runs before a fail_at_end run is marked failed.
+- XSS browser proof: GREEN 21/21 on 785a0a0 (mine); experience reports 21/21 at 1d2f951 (not rerun by me).
+- CLOSED today and rechecked by security with a probe or test: severity-less benign, APP-12 unknown, the true/false-positive list; own-vocabulary lists for attacks the rules
+  RECOGNISE (f3a1546, the engine opens its own case; 14 lists lose 0 of 5); shared rollback with reordered or overlapping hosts (0318da5); undo "done" on affected:0,
+  success:false and one-of-two hosts (973d68c, dfc3f22). Floor record wording and rollback dialog: fixed by core and experience (their proof; I only read the dialog diff).
+  ai's real_gate row is in model_routes (ignored only while the file is absent).
+- **RED, OPEN, FIRST (2c84404, PROVEN on ffff320 through the webhook at default limits): an approval step with `continue_on_error` is skipped when its message cannot be built**
+  (a quoted event field over 1,000,000 characters). The `http` step behind it is sent, 0 approvals, run `succeeded`. The console builder offers that switch on approval steps.
+  `requires_approval` pack actions are still refused. Test: server/security/approval_gate.test.ts (`todo`). Filed for core and experience.
+- OPEN, all filed at the top of BACKLOG.md (1 and 2 share one entry):
+  1. (core, design call) the unseen-attack net is skipped when the model's word is an ALARM word: "suspicious" against a gate == 'malicious' (also review/escalate,
+     needs_review/true_positive, investigate/escalate) loses 5/5. Measured on f4677f5, before 2773109 and 26347e3: rerun c93/vocab_alarm_byrun.ts.
+  2. With an author's own words, the 3 corpus attacks the rules do not recognise still end with no case (c93/vocab_byrun.ts).
+  3. (core) 10 MB stall: many-keys 4.4 s -> 5.1 s around f3a1546, one run each, not isolated to that call. 2773109 made the second pass lazy, but by reading my probe's shape
+     (nothing shown) still takes it; not re-measured.
+  4. BY READING: the otto/claude approval card showed hidden bidi characters as-is. A fix sits UNCOMMITTED in ../otto/claude/ui.js (not security's edit; it looked complete
+     when read about 05:50). Somebody has to commit it; otto/ is outside the app and no lane owns it. The rest of the bridge read well.
+- DECIDED by security: api.us-gov-2.crowdstrike.mil and US-3 stay out of the CrowdStrike allowlist.
+- Nothing calls the CELIA gate from the engine (only /api/ana/request).
+- TRAP: a probe or test that finds cases by TITLE misses the engine's own case. Count cases by run (cases.run_id and case_links kind='run'), as trust_rule.test.ts does.
+- Guard traps: edits need `checkout` first, again after every check-in; commit BEFORE check-in; `take git` and `take build` each in their OWN tool call (a loop that only
+  retries `take` is accepted; it can run in the background for up to 2 h); a Bash command naming driver_state.json, a stop marker or a control-plane file in a way that could
+  write is refused (use Read); check `git diff --cached` holds only your files; no git stash; use Edit/Write on control-plane files; identity
+  `-c user.name=otto-security -c user.email=otto-security@localhost`; release a global lock with `release <name> otto-security`. Run tests on `git archive HEAD .` exports (a
+  local clone for the full suite) with SANTO_LABASE_CONFIG, SANTO_VERDE_CONFIG and ANTHROPIC_API_KEY blank. XSS proof from an export needs
+  HF_E2E_NODE_MODULES=<repo>/otto/dashboard/node_modules. TaskStop does not end Windows processes: check and taskkill.
 
-=== WHAT TO BUILD NEXT (only once the Director turns this lane on again; top-down) ===
-1. Recheck the committed trust fixes on an export: server/security/trust_rule.test.ts, c90/verdict_only.ts, c91/dismissal_words.ts; dry runs and a schema with no severity.
-2. Run c91/rollback_overlap.ts against the committed shared-undo guard; check the console against it (c, d) and the floor record text (b). File what holds in BACKLOG.
-3. Re-check whatever core lands for the 10 MB stall (c89/floor_cost_10mb.ts).
-4. Review each new surface since ef5f0fa (packs 4deec20 and 2d0239b, core's server/drafted.ts, console); rerun server/security/xss_e2e.mjs.
+=== WHAT TO BUILD NEXT (top-down) ===
+0. Recheck the RED fix. Then go after the same shape elsewhere, by running: an `ask` step with continue_on_error; an error thrown by previewFrom or precheckGroup (approval
+   binding for loops and branches) on a step that has the flag; any other way a throw reaches that error handler before a person has decided.
+1. Full verification on the new HEAD (clone), then recheck OPEN 1 and 2 with the by-run probes.
+2. Run, not just read, e7208d7 and the templates that adopt fail_at_end: what a requeue of such a dead letter runs a second time, and whether a later approval still binds
+   after an earlier step failed.
+3. Re-measure OPEN 3 (c93/cost_two_pass.ts <export dir>) and re-check whatever core lands for it.
+4. Check that ../otto/claude/ui.js got committed; run `node --test otto/claude/server.test.mjs`.
 5. If core wires CELIA into the engine or adds run receipts, review it, then IDEAS-security round 3 #4 and #5.
 
 === IF THE QUEUE IS EMPTY ===
