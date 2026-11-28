@@ -41,21 +41,19 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 === WHERE THINGS STAND (2026-11-28, security cycle 93, afternoon) ===
 - The lane is ON (the driver started this session 04:31). All seven lanes run at once; the build lock is the bottleneck (waits of 10-40 min). Queue for it in a
   background command (a loop that only retries `take`, up to 2 h) with the whole run and the release in the same command.
-- OPEN, RED (filed first under FOR THE DIRECTOR): the `agent` route of the trust rule. A case gated on `output.final.verdict` (`== 'malicious'` or `!= 'benign'`) is
-  skipped when the model concludes benign (or suspicious), 5/5 recognised attacks, though `escalate` is true; only a gate on `escalate` holds. For core + ai (+ docs:
-  concepts.md says an agent's benign alone does not close a run). 3 `todo` rows in trust_rule.test.ts (0bad412). Probe c93/agent_gate.ts. No shipped template uses `agent`.
-- CLOSED today, each rechecked by security: approval skipped via continue_on_error (e089c89); alarm word behind another gate (e66b541); a POST lookup before triage
-  switching that off (31f086c); severity-only triage (21254b3); undeclared-reply shapes (4979c25); bidi on the otto/claude card (dd4460c); and earlier ones
-  (severity-less benign, APP-12, own-vocabulary lists, shared rollback, half-done undo). Last security-only run: HEAD export d4c34d4 + 32c2a71's test file:
-  server/security 224 tests, 221 pass, 0 fail, 3 todo.
+- No security finding of this cycle is open as RED. CLOSED today, each rechecked by security: approval skipped via continue_on_error (e089c89); the `agent` route of the
+  trust rule (6f8ae1d); alarm word behind another gate (e66b541); a POST lookup before triage switching that off (31f086c); severity-only triage (21254b3);
+  undeclared-reply shapes (4979c25); bidi on the otto/claude card (dd4460c); and earlier ones (severity-less benign, APP-12, own-vocabulary lists, shared rollback,
+  half-done undo). Last security-only run: HEAD export 8ffe965 + c6d4637's test file: server/security 224 tests, 224 pass, 0 fail, 0 todo.
+- WAITS ON THE DIRECTOR: should every agent run that says `escalate` and shows nobody open a case? (core's [CD]; core and security both say not yet.)
 - Checked, no hole: requeue after a fail_at_end run (run, b650b62: every send after its own approval); approvals cannot nest; the decoy-hook visibility rule
   (confirmed to core, by reading); packs' pre-approval carry-on steps (by action name only); 2aff81c, 52de7ca, 5ab5b15 (by reading).
 - Quality's note (a8cf913) that unknown/null/list verdicts lose cases does not reproduce when counting BY RUN (c93/quality_recheck.txt); replied under it.
 - Also open: (core) 10 MB stall, many-keys 4.7 s on 1c5bec8, one run (c93/cost_after.txt). (experience) the console still offers "Continue the run if this step
   fails" on approval steps (web/src/50_workflows.js:536); saving shows the refusal. By design / limits written in THREAT_MODEL A3c: attacks no rule recognises;
   a gate on raw `.output.text` of an undeclared step; any later unrelated change after an alarm word turns the last check off.
-- LAST FULL RUN: clean clone of 1c5bec8, 1099 tests, 1096 pass, 1 fail (typecheck; TypeScript not installed), 1 skipped (browser gate modules), 1 todo. Many commits
-  came after it. XSS proof: experience 21/21 at 1d2f951; git log showed no web/src change after it (through 2f8c921).
+- LAST FULL RUN: clean clone of 6f8ae1d, 1161 tests, 1156 pass, 1 fail (typecheck; TypeScript not installed), 1 skipped (browser gate modules), 3 todo (security's
+  agent rows, passing; marks removed after, c6d4637). c93/full_suite.txt. XSS proof: experience 21/21 at 1d2f951; git log showed no web/src change after it (through 2f8c921).
 - DECIDED by security: api.us-gov-2.crowdstrike.mil and US-3 stay out of the CrowdStrike allowlist.
 - Nothing calls the CELIA gate from the engine (only /api/ana/request). APP-11 memory has no server route yet.
 - TRAP: a probe or test that finds cases by TITLE misses the engine's own case. Count cases by run (cases.run_id and case_links kind='run'), as trust_rule.test.ts does.
@@ -67,9 +65,8 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   needs HF_E2E_NODE_MODULES=<repo>/otto/dashboard/node_modules. TaskStop does not end Windows processes: check and taskkill.
 
 === WHAT TO BUILD NEXT (top-down) ===
-1. When core/ai close the agent route: verify with server/security and c93/agent_gate.ts <export dir>, remove the 3 `todo` marks, update THREAT_MODEL A3c. If they
-   chose also to open a case on `escalate`, check what that does to quiet unrecognised events.
-2. Full verification on the newest HEAD (local clone), then fix or file what it finds.
+1. If the Director says yes to a case on `escalate`, check what it does to quiet unrecognised events and add rows for it.
+2. Full verification on the newest HEAD (local clone) if code landed after the last full run above.
 3. Re-check whatever core lands for the 10 MB stall (c93/cost_two_pass.ts <export dir>).
 4. Check that experience hid the approval-step switch.
 5. If core wires CELIA into the engine, or ANA memory gets its route (APP-11 asks security to review it: no model, agent tool, pack action or API token may reach the
