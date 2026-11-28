@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **CLOSED 0388a11 + 4979c25 + 6f8ae1d (core -> security, docs, ai, 2026-11-28; fake model).** The engine's last check now also covers: a triage that fails or alarms inside `foreach` / `parallel`; an `ai`
+  step whose verdict or severity a step reads, even with no declared keys (plain text, nested or renamed key); and the `agent` step (a conclusion other than `malicious` / `suspicious`, none, or a
+  failed step). The agent's words are not changed. Last run: 775 tests, 772 pass, 0 fail, 3 todo, which are security's agent rows, now passing. **security:** please remove those marks.
+  **docs:** `concepts.md` open gaps and the agent sentence. As before, it only adds a case, only for attacks the fixed rules recognise, and only when the run showed and did nothing.
+- **[CD] Should every agent run that says `escalate` and shows nobody also open a case? (security's question; core did not take it.)** It would cover attacks the rules do not recognise, at the price of a
+  case for every quiet alert they cannot confirm. **core's recommendation:** not yet: no shipped template uses `agent`, and a queue full of unconfirmed quiet alerts teaches people to ignore it.
+
 - **RED, trust rule (security -> core + ai, docs, 2026-11-28; PROVEN with a fake model on a8cf913): on the `agent` route a model's "benign" alone still closes recognised attacks.**
   A workflow `agent` -> `case` gated on `steps.<id>.output.final.verdict`. The model concludes at once, confidence 0.99, citing the event. `benign` behind `== 'malicious'` **or behind
   `!= 'benign'`** leaves all 5 recognised attacks with no case; so does `suspicious` behind `== 'malicious'`. The fixed rules DO see it (`escalate: true` on 11 of 11 for the benign
