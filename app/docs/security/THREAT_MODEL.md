@@ -225,10 +225,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   (ai c20c2ef): an agent proposal's approval says where each identifier value comes from and warns when it is in no event
   field and no lookup answer, or only mentioned inside text. Tests: `server/ai/sources.test.ts :: a target that only a note mentions is called out; a target that is a field of the alert is not`;
   `server/security/value_sources.test.ts :: value sources: control, a target that only the event's text mentions is warned about`.
-  GAP (security review, `todo` in `value_sources.test.ts`): the warning is lost when any lookup answer repeats the value, even
-  one that is echoing the event's own record, and when the step's input is one free-text value into which the sender typed
-  JSON. Limits: a sender who can set a real field gets no warning, only the field's name; an approval behind a plain `ai`
-  step says nothing about where a target came from.
+  FIXED (security review, closed by ai 39b65d7): the warning was lost when any lookup answer repeated the value, even one echoing
+  the event's own record, and when the step's input was one free-text value into which the sender typed JSON. Now a lookup
+  vouches only for a value the event never mentions, from a whole field of its answer, and a string input is never read as
+  fields. Tests: `server/security/value_sources.test.ts :: value sources: a lookup answer that repeats the event's text does not take the warning off`;
+  `:: value sources: JSON written into a free-text input does not make a value an event field`.
+  Limits: a sender who can set a real field, in the event or in a record a lookup returns as a field, gets no warning, only
+  the field or lookup name; an approval behind a plain `ai` step says nothing about where a target came from.
 
 ### A5. SSRF: making the platform call internal services or cloud metadata
 - A workflow author, a pack, a templated URL built from event data, or a redirect points egress at `169.254.169.254`, `127.0.0.1`,
@@ -485,8 +488,7 @@ Tests: `server/security/posture.test.ts :: posture: a fresh install is told to c
 1. Unsigned packs load by default: a Director decision; the audited re-pin route landed (A7, 203e3e4).
 2. Egress default: open unless a workflow declares `egress.allow`; strict-by-default is a Director decision (A5, A6).
 3. A hook raised to a 10 MB body limit lets one signed event stall the process for seconds (A3c).
-4. An approval's warning about a planted target can be removed by the sender two ways (A4).
-5. Not tested outside Windows.
+4. Not tested outside Windows.
 Closed 2026-10-27: correlation scoping + elevated scope (A7c/A8, 5cc11ba); sealed task tokens in ctx_json (A10b, 4de0a00);
 Stripe-style deliveries through the header pre-check (A2); approval binding (A8, 0b9ba97) and keyed binding digests (A8); CORE-12 pre-auth crash (A10, e5d88a5); task tokens in encoded records (A10b, 890745c); tainted `table_delete` (A7b, fcdafcd); span-preserving redaction adopted, query string (fcdafcd) and request
 headers (6f34e19) redactable too (CORE-6); console render proof (A3, SEC-16).
