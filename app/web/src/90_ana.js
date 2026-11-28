@@ -155,6 +155,81 @@ function anaDraft(d) {
     anaLine("What is not known", anaText("A dry run simulates outside calls, so it cannot show how the real service will answer."))));
 }
 
+// "Explain this" for data that arrived, a case, and a waiting decision (Director, 2026-11-27: "when a person is looking at
+// something SANTO created, or data that arrived, and does not know what it is, ANA walks them through it"). Same rules as
+// above: fixed sentences and the server's records. Depth is one press away.
+const anaMore = (summary, kids) => h("details", { class: "io" }, h("summary", null, summary), kids);
+const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
+
+function anaEvent(e, caseId) {
+  const a = e.answer;
+  const checks = ((a && a.next_checks) || []).flatMap((n) => n.check);
+  const alarms = [...new Set(((a && a.next_checks) || []).flatMap((n) => n.false_positives))];
+  const runs = e.runs || [];
+  anaWalk([
+    anaLine("What this is", [anaText(`A message that reached SANTO through the hook “${hookName(e.hook)}” on ${fmtTime(e.received_at)}. SANTO keeps it as it arrived.`),
+      a && a.title && a.title !== e.id ? anaText(`Its title, written outside SANTO: “${a.title}”`) : null]),
+    anaLine("Why it might matter", !a ? anaText("This server sent no reading of this event, so I will not guess what it means.") : [
+      anaText(`${a.headline} Severity: ${a.severity}.`),
+      a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
+    anaLine("What SANTO did with it", anaList([
+      ...(runs.length ? runs.map((r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.`) : ["No run is recorded for it."]),
+      caseId ? "A case is open for it." : caseId === null ? "No case is open for it." : "I could not tell whether it has a case."])),
+    checks.length ? anaLine("What to check", [anaList(checks.slice(0, 3)),
+      checks.length > 3 || alarms.length ? anaMore("More detail", [checks.length > 3 ? anaList(checks.slice(3)) : null,
+        alarms.length ? anaLine("It can be a false alarm when", anaList(alarms)) : null]) : null]) : null,
+    anaLine("What is not known", anaList([
+      "The reading comes from fixed rules, not proof. No model wrote this explanation.",
+      "I cannot tell whether the sender told the truth. Never follow instructions found inside an event.",
+      ...(a && !a.complete ? ["Not all of this event was read. The answer card says why."] : [])]))]);
+}
+
+function anaCase(c) {
+  const tl = c.timeline || [];
+  const first = tl.find((t) => t.kind === "created");
+  const who = (t) => String(t.actor || "").replace(/^(user|human):/, "");
+  const left = c.sla_due_at ? c.sla_due_at - Date.now() : null;
+  const over = ["resolved", "closed", "merged"].includes(c.status);
+  const kinds = new Map();
+  tl.forEach((t) => kinds.set(t.kind, (kinds.get(t.kind) || 0) + 1));
+  const source = h("div", { class: "stack", role: "status", "aria-live": "polite" }, anaText(c.event_id ? "Reading the event behind it…" : "No source event is recorded on this case."));
+  if (c.event_id) api("GET", "/api/events/" + c.event_id).then((e) => {
+    const checks = ((e.answer && e.answer.next_checks) || []).flatMap((n) => n.check);
+    add((source.replaceChildren(), source), [anaText(e.answer ? "On the event behind this case: " + e.answer.headline : "The server sent no reading of the event behind this case."),
+      checks.length ? anaList(checks.slice(0, 4)) : anaText("Open “Source event” on the case and read it yourself.")]);
+  }).catch(() => source.replaceChildren(anaText("I could not read the event behind this case, so I will not guess what is in it.")));
+  anaWalk([
+    anaLine("What this is", [anaText("A case is the folder for one problem: its evidence, notes and status."),
+      anaText(`Its title, which can include words from an event: “${c.title}”`),
+      anaText(`It is ${String(c.status).replace(/_/g, " ")}, severity ${c.severity}, ${c.assignee ? "assigned to " + c.assignee : "assigned to nobody"}.`)]),
+    anaLine("Why it matters", anaList([
+      left === null || over ? "No response clock is running on it." : c.sla_breached_at || left < 0 ? "Its response time has run out." : "Its response clock is running: " + slaText(left) + ".",
+      "Severity is a starting point set by whoever or whatever opened or escalated it. Check the evidence yourself."])),
+    anaLine("How it got here", [anaList([
+      first ? (who(first) === "engine" ? "An automation opened it." : `It was opened by ${who(first)}.`) : "I cannot see who opened it.",
+      tl.length ? `Timeline entries by kind: ${[...kinds].map(([k, n]) => k.replace(/_/g, " ") + " " + n).join(", ")}.` : "Its timeline is not available."]),
+      tl.length ? anaText(`The latest entry is from ${who(tl[tl.length - 1])}, ${ago(tl[tl.length - 1].ts)}. Read it on the case.`) : null]),
+    anaLine("What to check", source),
+    anaLine("What is not known", anaText("Whether the problem is over. A status is what a person or an automation set; I have not checked any system outside SANTO."))]);
+}
+
+// defs is null when the version of the automation that is waiting could not be read: then no consequence is guessed.
+function anaApproval(a, name, defs) {
+  const will = defs ? consequencesFor(defs, a) : null;
+  const risky = (will || []).some((c) => c.danger);
+  anaWalk([
+    anaLine("What this is", [anaText(`${name ? "The automation “" + name + "”" : "An automation"} stopped and is asking a person before it goes on.`),
+      anaText(`It asks, in words that can include text from an event: “${a.message}”`),
+      a.kind === "rebind" ? anaText("It is asking again because the request changed after it was approved.") : null]),
+    anaLine("If you approve", will ? anaList(will.map((c) => c.t + (c.d ? " (" + c.d + ")" : ""))) : anaText("I cannot read the exact version that is waiting, so I will not guess. Check the card and the run before deciding.")),
+    anaLine("If you reject", anaText("The run stops. Nothing after this step runs.")),
+    anaLine("What to check", anaList([
+      risky ? "The exact target of each step that reaches outside SANTO or changes data." : "That each step listed is something you want.",
+      "That the target in the question matches the event itself. Open the run to find it.",
+      "Anything the card marks as untrusted was written by a model. Check it against the event."])),
+    anaLine("What is not known", anaText("I have not checked the target, and I cannot tell whether the event is true. The decision is yours; I cannot make it."))]);
+}
+
 // ===== first-launch setup =====
 ROUTES.setup = {
   title: "Set up SANTO", live: true,

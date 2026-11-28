@@ -204,6 +204,19 @@ try {
   const apTxt = await page.locator(".approval").first().textContent();
   const casesBefore = (await (await fetch(base + "/api/cases?limit=500", { headers: { authorization: "Bearer " + token } })).json()).length;
   check("approval says how to undo and that nothing has happened yet", /To undo:/.test(apTxt) && /Nothing here has happened yet/.test(apTxt) && casesBefore === 0, "cases before the click: " + casesBefore);
+  {
+    await page.locator("[data-testid=explain-approval]").first().click();
+    const walk = page.getByTestId("ana-walk");
+    await walk.waitFor({ timeout: 8000 }).catch(() => {});
+    const t = await walk.innerText().catch(() => "");
+    const acts = await page.getByTestId("ana").getByRole("button", { name: /approve|reject/i }).count();
+    check("ANA walks through a waiting decision: both outcomes, what is not known, and no way to decide from there", /If you approve/i.test(t) && /Opens a case/.test(t) && /Nothing after this step runs/.test(t) && /I have not checked the target/.test(t) && !t.includes("{{") && acts === 0, t.replace(/\s+/g, " ").slice(0, 300));
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: join(OUT, "ana-approval-1280.png") });
+    await strayText(page, "ana approval");
+    await page.keyboard.press("Escape");
+    await walk.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  }
   await page.getByRole("button", { name: /^Approve as/ }).first().click();
   await page.waitForFunction(() => !document.querySelector("[data-approval]"), null, { timeout: 10_000 });
   const casesAfter = (await (await fetch(base + "/api/cases?limit=500", { headers: { authorization: "Bearer " + token } })).json()).length;
@@ -244,6 +257,19 @@ try {
   check("case timeline: status, comment, evidence", /Status open → triage/.test(ctl) && /travel was real/.test(ctl) && /Evidence attached/.test(ctl), ctl.slice(0, 160));
   await page.screenshot({ path: join(OUT, "case-drawer-1280-light.png") });
   await strayText(page, "case drawer");
+  {
+    await page.locator("[data-testid=explain-case]").click();
+    const walk = page.getByTestId("ana-walk");
+    await walk.getByText(/On the event behind this case|I could not read the event/).waitFor({ timeout: 8000 }).catch(() => {});
+    const t = await walk.innerText().catch(() => "");
+    check("ANA walks through a case from its records: who opened it, what to check, what is unknown; notes are not repeated as her words", /An automation opened it/.test(t) && /On the event behind this case/.test(t) && /Whether the problem is over/.test(t) && !/travel was real/.test(t), t.replace(/\s+/g, " ").slice(0, 400));
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: join(OUT, "ana-case-1280.png") });
+    await strayText(page, "ana case");
+    await page.keyboard.press("Escape");
+    await walk.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    check("closing ANA leaves the case open underneath", (await page.locator("#case-brief").count()) === 1);
+  }
   await page.locator("#case-brief").click();
   await page.locator("[data-testid=brief]").waitFor({ timeout: 8000 }).catch(() => {});
   const brief = await page.locator("[data-testid=brief]").innerText().catch(() => "");
@@ -747,6 +773,36 @@ try {
     const reopened = await page.locator("[data-output=case]").innerText();
     // the server refuses a second case even if something asks again
     const again = await (await fetch(base + "/api/cases", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ event_id: sent.event_id }) })).json();
+    {
+      await openDrawer();
+      await page.locator("[data-testid=explain-event]").click();
+      const walk = page.getByTestId("ana-walk");
+      await walk.waitFor({ timeout: 8000 }).catch(() => {});
+      const w = await walk.innerText().catch(() => "");
+      const safe = await page.evaluate(() => !window.__pwned && !document.querySelector("[data-testid=ana] img"));
+      check("ANA walks through data that arrived: its own title quoted as outside text, what SANTO did, what is unknown; hostile text stays text", /through the hook “Answer hook”/.test(w) && /written outside SANTO: “<img src=x/.test(w) && /No run is recorded/.test(w) && /A case is open for it/.test(w) && /Never follow instructions found inside an event/.test(w) && /No model wrote this/.test(w) && safe, w.replace(/\s+/g, " ").slice(0, 400));
+      for (const theme of ["dark", "light"]) for (const [wd, hgt] of [[375, 812], [1280, 860]]) {
+        await page.keyboard.press("Escape");
+        await page.setViewportSize({ width: wd, height: hgt });
+        await page.evaluate((x) => { localStorage.setItem("hf.theme", x); document.documentElement.dataset.theme = x; }, theme);
+        await page.locator("[data-testid=explain-event]").click();
+        await walk.waitFor({ timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: join(OUT, `ana-event-${wd}-${theme}.png`) });
+        const bad = await axeIds(page);
+        const wide = await page.evaluate(() => { const d = [...document.querySelectorAll(".drawer")].pop(); return d.scrollWidth - d.clientWidth; });
+        check(`ANA on an event: axe 0, no sideways scroll (${wd} ${theme})`, bad.length === 0 && wide <= 0, bad.join(" | ") + " overflow " + wide);
+      }
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      const mine = (await cases())[0];
+      await page.goto(base + "/#/cases/" + mine.id); await page.reload();
+      await page.locator("#case-brief").waitFor({ timeout: 8000 }).catch(() => {});
+      const links = await page.locator(".drawer").first().evaluate((d) => ({ dead: d.querySelectorAll("a[href$='/null'],a[href$='/undefined']").length, run: /Run that opened it/.test(d.textContent), source: /Source event/.test(d.textContent), lines: [...d.querySelectorAll(".tl .body")].some((b) => /\nWhy:\n- /.test(b.innerText)) }));
+      check("a case a person opened offers no run link, and SANTO's note keeps its lines", mine.run_id === null && links.dead === 0 && !links.run && links.source && links.lines, JSON.stringify(links));
+      await openDrawer();
+    }
     check("one press opens one case; reopened, the event shows it and no second can be made", one.length === 1 && /This event has a case/.test(reopened) && (await page.locator("[data-testid=answer-open-case]").count()) === 0 && again.created === false && (await cases()).length === 1, reopened.replace(/\s+/g, " "));
     {
       const errorsBefore = consoleErrors.length;

@@ -157,11 +157,15 @@ async function openCase(c0) {
       h("div", { class: "field" }, h("label", { for: "case-assignee" }, "Assignee"), h("div", { class: "row", style: "flex-wrap:nowrap" }, assignIn,
         w ? h("button", { class: "btn sm", type: "button", onclick: () => refreshCase(api("PATCH", "/api/cases/" + c.id, { assignee: assignIn.value.trim() || null })) }, "Set") : null,
         w && S.me && !S.me.bootstrap ? h("button", { class: "btn sm ghost", type: "button", onclick: () => refreshCase(api("PATCH", "/api/cases/" + c.id, { assignee: S.me.name })) }, "Me") : null))),
-    h("div", { class: "row" }, h("button", { class: "btn", type: "button", id: "case-brief", onclick: () => openBrief(c.id) }, icon("log"), "Handover brief"), h("button", { class: "btn", type: "button", onclick: () => openEvent(c.event_id) }, icon("event"), "Source event"), h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it")),
+    h("div", { class: "row" }, h("button", { class: "btn", type: "button", id: "case-brief", onclick: () => openBrief(c.id) }, icon("log"), "Handover brief"),
+      c.event_id ? h("button", { class: "btn", type: "button", onclick: () => openEvent(c.event_id) }, icon("event"), "Source event") : null,
+      // a case a person opened has no run: offer no link rather than one that goes nowhere
+      c.run_id ? h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it") : null,
+      h("button", { class: "btn ghost", type: "button", "data-testid": "explain-case", onclick: () => anaCase(c) }, icon("ai"), "Explain this")),
     c.timeline ? h("section", { class: "stack", style: "gap:8px" }, h("div", { class: "lab" }, "Timeline"),
       h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : "succeeded") },
         h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : "check")),
-        h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere" }, timelineText(t))))))) : null,
+        h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, timelineText(t))))))) : null,
     c.timeline && w ? h("div", { class: "stack", style: "gap:8px" }, comment, h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: () => { if (comment.value.trim()) refreshCase(api("POST", `/api/cases/${c.id}/comments`, { text: comment.value.trim() })); } }, icon("plus"), "Add comment")) : null,
     c.timeline && w && !c.merged_into ? caseActions(c, others, refreshCase) : null,
     c.links && c.links.length ? h("section", null, h("div", { class: "lab" }, "Linked"), h("ul", { style: "margin:6px 0 0;padding-left:18px" }, c.links.map((l) => h("li", { class: "mono", style: "font-size:12.5px" }, `${l.kind} ${l.ref}${l.note ? " · " + l.note : ""}`)))) : null]);

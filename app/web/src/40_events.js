@@ -16,7 +16,8 @@ async function openEvent(id) {
     const [e, cases] = await Promise.all([api("GET", "/api/events/" + id), api("GET", "/api/cases?limit=500").catch(() => null)]);
     let close = () => {};
     close = drawer("Event", h("div", { class: "stack" },
-      h("div", { class: "row" }, h("span", { class: "b info" }, hookName(e.hook)), h("span", { class: "b" }, e.content_type), h("span", { class: "muted" }, fmtTime(e.received_at))),
+      h("div", { class: "row" }, h("span", { class: "b info" }, hookName(e.hook)), h("span", { class: "b" }, e.content_type), h("span", { class: "muted" }, fmtTime(e.received_at)),
+        h("button", { class: "btn ghost sm", type: "button", "data-testid": "explain-event", onclick: () => anaEvent(e, caseOfEvent(cases, id)) }, icon("ai"), "Explain this")),
       answerCard(id, e.answer, () => close(), { runs: e.runs, caseId: caseOfEvent(cases, id) }),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Payload (as received, rendered as text)"), h("pre", { class: "code" }, pretty(e.body))),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "SHA-256 of the raw body"), h("pre", { class: "code" }, e.raw_sha256)),
