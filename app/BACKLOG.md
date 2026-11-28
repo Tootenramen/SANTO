@@ -783,7 +783,8 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   ai's half is built (68d04e4, `server/ai/readable.ts`, readable.test.ts): `readableBy(shape)` (field rules ready or partial with the missing names, severity, headline and
   event-name fields, plain sentences in `summary`) and `templateFits(shape, templates)` -> `{fits, loose}`. On the 8 first-run sample shapes one template is listed each
   (siem-alert-paging, 3 of 4 fields) and 0 to 5 are only counted as loose: the templates name their own field names, so most real tools will match few. That is packs' half.
-  **Open:** (core) `GET /api/hooks/:id/coverage` returning both over the hook's `shape_json` and the installed templates, read-only; (experience) show it on the hook.
+  **core half DONE de8ad32 (server/drafted_coverage.test.ts), with no new route:** `GET /api/hooks/:id/drafts` now also returns `coverage` {`events_seen` (counted to 1000), `readable` (ai's `readableBy`), `loose_templates`};
+  the fitting templates are its `drafts[].because.fields`. A separate route would have needed a permission row from security first. **Open:** (experience) show it on the hook; (docs) api.md.
   **packs review DONE 2026-11-27 (`templates/fit.test.ts`):** the rule holds. For a source that sends a template's own fixtures, 80 of 81 templates are listed; the one left out is
   `phishing-triage`, which has no trigger condition, so the screen should not imply that unlisted templates cannot be used. The 8 triggers with `||` are safe: 7 test one field
   against two values, and `case-import-row` (title or original_id) is left out until both are seen, as the code comment says. No trigger tests that a field is absent.
