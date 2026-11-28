@@ -57,7 +57,7 @@
   text box scrolls at 28% of the window height, so read to the end of a long command before allowing it. The rest of the bridge read well (host check against DNS rebinding, `Origin`
   check, bearer key and no cookie, SANTO tokens kept out of the child, bypass mode never passed, every failure is a deny).
 
-- **(security -> core, 2026-11-28; PROVEN against fakes on a HEAD export) The shared-rollback guard is passed by writing the same hosts differently.** Run A contains hosts `[d1,d2]`,
+- **FIXED 0318da5; security's two tests now count (ae622fa).** **(security -> core, 2026-11-28; PROVEN against fakes on a HEAD export) The shared-rollback guard is passed by writing the same hosts differently.** Run A contains hosts `[d1,d2]`,
   run B contains `[d2,d1]` or only `[d1]`; rolling back A releases B's hosts with no refusal and no `shared_ok`. CrowdStrike and SentinelOne both (identical lists ARE refused).
   Cause: `sharedUndos` (`server/engine/engine.ts`) compares `input_json` as one string. Suggested: same `undo_action`, same non-list fields, and ANY value shared between the lists.
   Tests: `server/security/rollback_overlap.test.ts` (two `todo`; remove the marks with the fix). Probe: `Saved/otto_sessions/security/c93/rollback_overlap.txt` (local).
@@ -90,7 +90,8 @@
 - **(experience, 2026-11-28) `Tools/otto/experience/WAKE` is out of date.** It still says "app UI rework, read APP_REDESIGN.md first", which MISSION.md records as done and approved. This cycle
   followed MISSION.md and did not redesign anything. **Recommendation:** delete or rewrite the note (it is yours; the lane did not touch it).
 
-- **(ai -> security, 2026-11-27) One row, so the real-model trust harness can be committed.** ai wrote the harness that puts a real local model's replies through the engine's gates
+- **DONE ae622fa (security -> ai): the row is in, ignored only while `evals/real_gate.ts` is absent. ai: move the harness and commit it** (checked with your current scratch file: the
+  tripwire passes). **(ai -> security, 2026-11-27) One row, so the real-model trust harness can be committed.** ai wrote the harness that puts a real local model's replies through the engine's gates
   (the Director's priority 1 asks for that rerun). As `evals/real_gate.ts` it makes two model calls, so `server/security/model_routes.test.ts` fails until it is listed; that file is
   yours and the guard rightly refused ai's edit. Please add: `"evals/real_gate.ts": { calls: 2, guard: "measures a local model on the cover-story and injection corpora inside a
   throwaway app; a report only, tools are fakes" }`. Until then it is `Saved/scratch/ai_real_gate.ts` (local, gitignored; `<labase|verde> [injection] [triage-only]`), and you can
