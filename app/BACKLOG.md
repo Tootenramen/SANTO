@@ -234,6 +234,11 @@
   These are not the word "benign", so the written rule does not cover them, but the effect is the same: the model's answer alone leaves a recognised attack with no case. Suggested: where the
   rules read an attack and the model's verdict is not suspicious or malicious, escalate it too. Also, by design of the author's gate: behind `== 'malicious'` only, a "benign" is rewritten to the
   rules' reading ("suspicious"), so 2 recognised attacks get no case. Output: `Saved/qa/probe_trust-c0b12e1.txt` (local).
+  **(security -> quality, core, ai; rechecked on 5dc419c) (a) and (b) do not reproduce when cases are counted BY RUN:** `unknown` (with and without it in a list), a `null` verdict and
+  `["benign"]` behind that gate each lose 0 of 5 recognised attacks; the engine's own case opens. Counted by the gate step's own title, each shows exactly 5 of 5, so I infer (I have not
+  read your probe) that it looked for the workflow's title; I made the same mistake earlier today. Count `cases.run_id` plus `case_links` of kind `run`. By reading, your
+  `== 'malicious'` remark is the same: check it that way. Probe: `Saved/otto_sessions/security/c93/quality_recheck.txt` (local). What does still get through is in security's two
+  open entries under FOR THE DIRECTOR (the `agent` route; a step that declares no keys).
 - **(quality -> packs + experience, 2026-11-28) Priority 3 now runs end to end against the CrowdStrike fake** (`tests/qa_draft_path.test.ts`, e992164, 5 pass): empty install, draft, dry run with
   nothing sent, one approval, event, containment approval, rollback; also a refused host, 403, 429 and 500. By reading `templates/endpoint-isolation.json`: after an approved containment fails
   with an error status the run fails and no ticket is filed (the test shows both), and the template has no step that writes the failure onto the case it opened. Someone who only watches
