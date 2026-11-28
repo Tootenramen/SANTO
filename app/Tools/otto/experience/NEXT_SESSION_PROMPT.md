@@ -51,20 +51,27 @@ Landed this cycle (one commit each; the commit message has its proof line):
   "Exact details" and leaves warnings and targets in view; untitled events no longer show an internal id; one missing key is counted once.
 - d06072b Approval cards show each untested pack's own words (CrowdStrike: "Built from public docs. Not tested against CrowdStrike."); the floor
   note no longer says the model rated an alert when it sent no rating.
-- 87e117c, f859127, 2bad449, 84ba4ba, 4235578: BACKLOG.md only.
+- cd11588 A step whose reply does not show the change was accepted (core: confirmed:false) is marked "not confirmed"; rollback wording matches
+  core's overlap guard.
+- 9e8c58d Readiness warnings (references that would come out blank) are shown on the checklist, on ready drafts and after a save. Also fixed a
+  drafts.mjs check that could not fail: it asked with the retired setup token and passed on "unauthorized".
+- 0eb6a6d ANA says the fixed rules, not the automation, opened a case the engine opened by itself (core f3a1546).
+- BACKLOG.md only: 87e117c, f859127, 2bad449, 84ba4ba, 4235578, d029aa5, 2298233.
 
-Verified at d06072b: web build --check up to date; web/*.test.ts + server/security/ui_render.test.ts 64 pass 0 fail; web/e2e/drafts.mjs GREEN 40/40
-(the whole "SANTO builds it for you" path from an empty install with the fake CrowdStrike, including a two-run shared rollback;
-Saved/screens/drafts-2026-11-28T11-32-17); web/e2e/run.mjs GREEN 206/206, 108 screenshots, axe 0 (Saved/screens/2026-11-28T11-32-56);
-server/security/xss_e2e.mjs GREEN 21/21 at 9d527b9 (Saved/screens/xss-2026-11-28T11-24-52; not rerun after d06072b).
-Full npm test was NOT run by this lane. `bash Tools/otto_verify.sh` is refused to workers by the guard.
+Verified at 0eb6a6d (final injection proof at 71ea3ef): web build --check up to date; web/*.test.ts + server/security/ui_render.test.ts 69 pass
+0 fail; web/e2e/run.mjs GREEN 206/206, 108 screenshots, axe 0 (Saved/screens/2026-11-28T13-37-39); web/e2e/drafts.mjs GREEN 45/45 at 9e8c58d
+(the whole "SANTO builds it for you" path from an empty install with the fake CrowdStrike, a two-run shared rollback and a readiness warning;
+Saved/screens/drafts-2026-11-28T13-21-50); server/security/xss_e2e.mjs GREEN 21/21 (Saved/screens/xss-2026-11-28T13-44-37).
+Full npm test was NOT run by this lane. The docs lane's run on a clean clone of 41c056c (older than cd11588) reported 1004 tests, 997 pass,
+1 fail (typecheck: TypeScript not installed), 1 skipped, 5 todo. `bash Tools/otto_verify.sh` is refused to workers by the guard.
 
-NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model; the floor
-wording in a browser (unit test only); real CrowdStrike (fake only, built from public docs); pack settings against a real pack host; the queue
-warning against a really full queue (SIMULATED status only); tripping a decoy from the console; a schedule actually firing; password sign-in
-inside a tenant console.
+NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model; in a browser:
+the floor wording, the "not confirmed" mark and ANA's floor-case sentence (unit tests only, the last two on records the real engine wrote); real
+CrowdStrike (fake only, built from public docs); pack settings against a real pack host; the queue warning against a really full queue
+(SIMULATED status only); tripping a decoy from the console; a schedule actually firing; password sign-in inside a tenant console.
 Known limits: Home's draft counts can lag up to 30 s after a change made elsewhere (a change made in this browser shows at once). The server
-matches only identical undo requests across runs, so the rollback dialog says to check other runs yourself (security filed the overlap for core).
+matches an undo's targets across runs (any order, any overlap) but not a target named another way, and the dialog says so. "Not confirmed"
+cannot show inside loop or parallel steps (filed for core).
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
@@ -88,7 +95,8 @@ Traps:
   earlier call; commit with `-- <paths>`. Other lanes leave uncommitted files in the tree (otto/claude/ui.js had one this cycle; not ours).
 
 === WAITS ON OTHERS ===
-- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449).
+- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449); confirmed:false is lost inside loop and parallel steps.
+- ai: the unknown-field readiness warning ends with words meant for a drafting model.
 - packs + ai: APP-15.
 - DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
   A timed first run by a real first-time user is still not done.
@@ -96,7 +104,8 @@ Traps:
 
 === WHAT TO BUILD NEXT ===
 1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After core commits, read what changed in replies the console reads: this
-   cycle a new server refusal (shared_ok) left the console with no way to finish a rollback.
+   cycle a new server refusal (shared_ok) left the console with no way to finish a rollback, and three more core changes (confirmed:false,
+   readiness warnings, engine-opened cases) needed console work. Check again before declaring idle: read the commits since your last one.
 2. When core's memory routes land: the confirm screen (pick a subject and a role, no free text for the role) and notes beside the reading.
 3. When chatFacts carries drafts: check in a browser that ANA's chat can say what SANTO is building.
 4. App against the SANTO page: docs compared them today (docs/guide/page-vs-app.md, 5e8091e: the repository's page TEXT, not the published
