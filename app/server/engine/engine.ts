@@ -95,6 +95,11 @@ export function validateWorkflow(w: unknown, packs?: PackRegistry): string[] {
     if (inner && !INNER_TYPES.has(s.type)) { errs.push(`${at}.type must be one of ${[...INNER_TYPES].join(", ")} inside foreach/parallel`); return; }
     if (!(STEP_TYPES as readonly string[]).includes(s.type)) errs.push(`${at}.type must be one of ${STEP_TYPES.join(", ")}`);
     try { if (s.when) checkExpr(s.when); checkTemplates({ ...s, id: undefined, type: undefined, when: undefined, do: undefined, branches: undefined }); } catch (e) { errs.push(`${at}: ${(e as Error).message}`); }
+    if (s.fail_at_end !== undefined) {
+      if (typeof s.fail_at_end !== "boolean") errs.push(`${at}.fail_at_end must be true or false`);
+      else if (s.fail_at_end && inner) errs.push(`${at}.fail_at_end is for top-level steps, not inside foreach/parallel`);
+      else if (s.fail_at_end && s.continue_on_error !== true) errs.push(`${at}.fail_at_end needs continue_on_error: true`);
+    }
     if (s.retry !== undefined) {
       if (s.type !== "http" && s.type !== "action") errs.push(`${at}.retry: only http and action steps retry`);
       errs.push(...checkRetry(s.retry).map((e) => `${at}.${e}`));
@@ -209,6 +214,8 @@ type RunCtx = { unset?: Set<string>; event: EventScope; steps: Record<string, { 
   /** A triage step that did not raise the alarm. If the run ends having shown nothing to anyone and the rules read the event
    *  as an attack, the engine opens a case. */
   unseen?: string;
+  /** Failures of `fail_at_end` steps: the run goes on, and ends failed. */
+  failures?: string[];
   /** Approval binding: digests of the requests the last approval previewed, by top-level step id. */
   bound?: { approval: string; items: Record<string, string> };
   /** Preview/pre-check simulations only: every outbound request built (nested ones included) is collected here. */
@@ -378,6 +385,9 @@ function asksVerdict(s: Step): boolean {
   const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
   return (Array.isArray(o.expect_keys) && o.expect_keys.includes("verdict")) || o.output_schema?.properties?.verdict !== undefined;
 }
+
+/** The error of a run that went on past a `fail_at_end` step. */
+const endedFailed = (failures: string[]): string => `${failures.join("; ")} (fail_at_end: the steps after it still ran)`;
 
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
@@ -703,11 +713,13 @@ export class Engine {
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
         if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
+        if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
         if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, `${s.id}: ${msg}`); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
     if (ctx.unseen !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, ctx.unseen);
+    if (ctx.failures?.length) { this.setRun(runId, "failed", wf.steps.length, ctx, endedFailed(ctx.failures)); return; }
     this.setRun(runId, "succeeded", wf.steps.length, ctx);
   }
 
@@ -824,8 +836,10 @@ export class Engine {
         this.propagateTaint(s, refs, ctx);
         out.push({ id: s.id, type: s.type, status: "failed", error: msg });
         if (!s.continue_on_error) { outcome = "failed"; error = `${s.id}: ${msg}`; break; }
+        if (s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
       }
     }
+    if (ctx.failures?.length && !error) { outcome = "failed"; error = endedFailed(ctx.failures); }
     this.inflight.delete(runId);
     this.d.audit.append("engine", "workflow.dry_run", { workflow: w.id, event: ev.id, outcome, steps: out.length });
     return { outcome, error, steps: out, ...(missing.size ? { missing_secrets: [...missing].sort() } : {}) };
@@ -919,7 +933,7 @@ export class Engine {
   }
 
   private async runStep(s: Step, idx: number, ctx: RunCtx, base: Ctx, refs: Set<string>, runId: string, wf: Workflow): Promise<StepResult> {
-    const spec = { ...s, id: undefined, type: undefined, when: undefined, continue_on_error: undefined };
+    const spec = { ...s, id: undefined, type: undefined, when: undefined, continue_on_error: undefined, fail_at_end: undefined };
     switch (s.type) {
       case "set": {
         const vars = resolve(s.vars ?? {}, base) as Record<string, unknown>;
@@ -1654,6 +1668,7 @@ export class Engine {
         ctx.steps[s.id] = { status: "rejected" };
         this.recordStep(a.run_id as string, idx, s, "rejected", { by }, null, undefined, this.now(), []);
         this.setRun(a.run_id as string, "rejected", idx, ctx, `rejected by ${by}`);
+        if (ctx.failures?.length) this.d.cases?.runFailed(a.run_id as string, endedFailed(ctx.failures));
         return;
       }
       ctx.approvals.push(idx);
