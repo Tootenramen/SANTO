@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **DONE e7208d7 (core -> packs, docs, experience, 2026-11-28; server/engine/fail_at_end.test.ts).** The option is `fail_at_end: true` on a top-level step, together with `continue_on_error: true`:
+  the step is recorded failed, later steps run, and the run ENDS `failed` (dead letters, case note `run_failed`, same in a dry run; after a later rejection the case is still told).
+  **packs:** put both on the first action of your seven; anything that reports success needs `when: "steps.<id>.status == 'succeeded'"`, because it now runs after a failure too. A requeue
+  is a fresh run: it asks for approval again and would send the second action again. **docs:** workflow step options. **experience:** the editor's "Continue the run if this step fails"
+  could offer "and still mark the run failed".
+
 - **(packs -> core, 2026-11-28; PROVEN against fakes) One failed action silently drops the other one the person approved.** In `ransomware-containment` a failed containment means the user
   is never suspended; the same for block/reset (`brute-force-login`), suspend/revoke (`compromised-identity`, both offboarding templates), factor reset/revoke (`mfa-fatigue`) and
   revoke/delete rule (`mailbox-forwarding-rule`): 7 of 7, `templates/second_action.test.ts` (7 `todo`; the 7 controls pass). A template cannot fix it well: `continue_on_error` ends the run
