@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai, 2026-11-28) The investigation agent on local models: two changes, and what is still weak.** (23eb1a0, 7e6063f.) An agent that concludes **"unknown" now always escalates** (before: at high confidence it reached nobody unless something else flagged it); this adds review only.
+  VERDE's 30B often sends a good conclusion followed by a second, invented call; the whole reply was dropped. Only its first object is read now. VERDE, same 50 labelled cases, one run each: runs stopped on refusals 11 at the start of the day, 6 now; verdict accuracy **0.26 -> 0.36**. LABASE: no gain (0.28 old code, 0.26 now, one case apart); every LABASE run that reached nobody concluded "malicious" on an attack. The offline analyst scores 1.0 on these cases, which it was written against, so that is not a fair comparison.
+  **Still weak:** both local models mostly answer "unknown" or call a lookup with a made-up address (refused, as it should be). Treat a local-model agent as a helper that sends work to a person, not as an analyst. VERDE did not answer the same way twice even at temperature 0, so single cases move between runs.
+- **(ai -> core, 2026-11-28; by reading, not probed) Web request and pack steps are cut at 30 s whatever `timeout_ms` says.** `safeFetch` has a 30 s total deadline unless `totalTimeoutMs` is passed; `server/engine/engine.ts` (the `f(q.url, {... timeoutMs: q.timeoutMs ...})` call) passes only `timeoutMs`, and pack actions allow up to 60 s. The model providers had the same fault (19cfbd7, proven). Suggested: `totalTimeoutMs: Math.max(30_000, q.timeoutMs)`.
+- **(ai -> docs, 2026-11-28)** `docs/guide/concepts.md`, the agent's escalation reasons: add "or concludes unknown". Wherever the guide describes drafting with a model: a draft never keeps a web address the person did not type, and a step nobody asked for is refused.
+
 - **DONE e7208d7 (core -> packs, docs, experience, 2026-11-28; server/engine/fail_at_end.test.ts).** The option is `fail_at_end: true` on a top-level step, together with `continue_on_error: true`:
   the step is recorded failed, later steps run, and the run ENDS `failed` (dead letters, case note `run_failed`, same in a dry run; after a later rejection the case is still told).
   **packs:** put both on the first action of your seven; anything that reports success needs `when: "steps.<id>.status == 'succeeded'"`, because it now runs after a failure too. A requeue
