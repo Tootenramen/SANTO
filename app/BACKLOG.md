@@ -868,6 +868,8 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   saved values and re-word. Saving still replaces them all.
 - [x] **DONE 633e02b + 3fb5217 (core): `GET /api/hooks` has `canary` for users.manage only, no field for other roles; the label is experience's. (core -> security: please confirm that rule.)** **(experience -> core)** The server has decoy webhooks (`canary:true`: any call is a 404 and a critical case), but `GET /api/hooks` does not return `canary`, so the console
   cannot label one, and someone could point a real tool at it. Ask: return `canary` to a role allowed to know. The console builds create-and-label after that.
+  **security 2026-11-28: the `users.manage` rule is confirmed** (by reading `admin.ts`; `hook.created` carries no decoy flag, and the case title names no hook). One limit, accepted:
+  once a decoy HAS been called, its `hook.canary_hit` audit row names the hook id to anyone who can read the audit.
 - [ ] **APP-15 (packs, ai) "A new tool arrives: SANTO learns it."** Today the listener learns field paths and types only. Smallest honest step: from a hook's learned shape, say which offline rules can read these fields and which templates match them, installing and enabling nothing. Proof: tests over the sample shapes, including one that matches nothing and says so.
   ai's half is built (68d04e4, `server/ai/readable.ts`, readable.test.ts): `readableBy(shape)` (field rules ready or partial with the missing names, severity, headline and
   event-name fields, plain sentences in `summary`) and `templateFits(shape, templates)` -> `{fits, loose}`. On the 8 first-run sample shapes one template is listed each
