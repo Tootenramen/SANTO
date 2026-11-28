@@ -278,8 +278,10 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `:: pack url values are percent-encoded (config.* is not), so input cannot rewrite path or query`.
 - A secret sent without TLS: an enabled workflow `http` step or poll source whose address is written `http://` to another machine
   and whose address, headers or body name a secret is a high posture finding. It is a report, not a block. An address that comes
-  whole from a secret is not judged (posture opens no secret), and pack steps are not looked at. Test:
-  `server/security/posture.test.ts :: posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source`.
+  whole from a secret is not judged (posture opens no secret). The same finding covers a pack that declares a secret and whose
+  operator config holds an `http://` address to another machine (`pack:<id>`), whether or not a workflow uses it yet. Tests:
+  `server/security/posture.test.ts :: posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source`;
+  `:: posture: a pack with a credential pointed at plain http on another machine is found`.
 - Per-secret limits: the vault admits only the listed workflows, poll sources and packs, and audits a refusal. A secret has no
   limit until an operator sets one, offline, with `server/security/scopesecret.ts` (OPERATIONS 4c). No API route or console
   screen sets it. Test:

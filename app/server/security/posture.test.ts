@@ -224,3 +224,18 @@ test("posture: a stored secret written over plain http to another machine is fou
   app.db.prepare("UPDATE workflows SET enabled=0").run();
   assert.deepEqual(found(), [], "what is off sends nothing");
 });
+
+test("posture: a pack with a credential pointed at plain http on another machine is found", () => {
+  const app = hardened();
+  const set = (id: string, config: Record<string, unknown>) => assert.deepEqual(app.configurePack(id, { config }).errors, [], id);
+  const found = () => posture({ db: app.db, env: {} }).findings.filter((f) => f.id === "egress.secret_cleartext");
+  set("abuseipdb", { base_url: "https://api.example.com" });
+  set("greynoise", { base_url: "http://127.0.0.1:9000" });
+  set("epss", { base_url: "http://api.example.com" });
+  assert.deepEqual(found(), [], "TLS, loopback, and a pack that holds no credential");
+
+  set("abuseipdb", { base_url: "http://api.example.com" });
+  set("defender", { login_base: "http://login.example.com" });
+  app.db.prepare("INSERT INTO pack_configs(pack_id,json,updated_at) VALUES(?,?,?)").run("not_on_disk", JSON.stringify({ config: { base_url: "HTTP://api.example.com" } }), 1);
+  assert.deepEqual(found().map((f) => [f.severity, f.subjects]), [["high", ["pack:abuseipdb", "pack:defender", "pack:not_on_disk"]]]);
+});

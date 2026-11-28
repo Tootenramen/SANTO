@@ -37,12 +37,23 @@ function hasRawHttp(steps: Step[] | undefined): boolean {
 }
 
 type Sent = Step & { url?: unknown; headers?: unknown; body?: unknown };
+/** An address written with plain http:// that does not stay on this machine. */
+function plainHttpElsewhere(url: unknown): boolean {
+  if (typeof url !== "string" || !/^\s*http:\/\//i.test(url)) return false;
+  try { return !isLoopbackHost(new URL(url.replace(/\{\{[^{}]*\}\}/g, "x").trim()).hostname.replace(/^\[|\]$/g, "")); } catch { return true; }
+}
 /** A request written with plain http:// to another machine, whose address, headers or body name a stored secret. Only the
  *  written scheme can be read: posture opens no secret, so an address that comes whole from one is not judged. */
 function secretInClear(r: { url?: unknown; headers?: unknown; body?: unknown }): boolean {
-  if (typeof r.url !== "string" || !/^\s*http:\/\//i.test(r.url)) return false;
-  if (!/\{\{[^{}]*\bsecrets\b/.test(JSON.stringify([r.url, r.headers ?? null, r.body ?? null]))) return false;
-  try { return !isLoopbackHost(new URL(r.url.replace(/\{\{[^{}]*\}\}/g, "x").trim()).hostname.replace(/^\[|\]$/g, "")); } catch { return true; }
+  return plainHttpElsewhere(r.url) && /\{\{[^{}]*\bsecrets\b/.test(JSON.stringify([r.url, r.headers ?? null, r.body ?? null]));
+}
+/** Whether a pack's manifest (installed, else shipped) declares a credential. One that cannot be read counts as holding one. */
+function packHoldsSecrets(id: string, dataDir?: string): boolean {
+  if (!/^[a-z0-9_]+$/.test(id)) return true;
+  for (const dir of [...(dataDir ? [join(dataDir, "installed_packs")] : []), join(import.meta.dirname, "..", "..", "packs")]) {
+    try { return ((JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as { secrets?: unknown[] }).secrets?.length ?? 0) > 0; } catch { /* try the next place */ }
+  }
+  return true;
 }
 function stepsSendInClear(steps: Sent[] | undefined): boolean {
   return (steps ?? []).some((s) => (s?.type === "http" && secretInClear(s)) || (s?.do ? stepsSendInClear([s.do]) : false) || stepsSendInClear(s?.branches));
@@ -125,12 +136,15 @@ export function posture(i: PostureInput): Posture {
 
   checked.push("egress.cleartext");
   const sources = tableExists(db, "sources") ? all<{ id: string; def_json: string }>("SELECT id,def_json FROM sources WHERE enabled=1 ORDER BY id") : [];
+  // A pack builds its addresses (base_url, a login address) from the operator's config, and sends its credential to them.
+  const packRows = tableExists(db, "pack_configs") ? all<{ pack_id: string; json: string }>("SELECT pack_id,json FROM pack_configs ORDER BY pack_id") : [];
   const clearSends = [
     ...workflows.filter((w) => stepsSendInClear(w.def.steps)).map((w) => w.id),
     ...sources.filter((r) => { try { return secretInClear(JSON.parse(r.def_json)); } catch { return false; } }).map((r) => r.id),
+    ...packRows.filter((r) => { try { return Object.values((JSON.parse(r.json) as { config?: Record<string, unknown> }).config ?? {}).some(plainHttpElsewhere) && packHoldsSecrets(r.pack_id, i.dataDir); } catch { return false; } }).map((r) => `pack:${r.pack_id}`),
   ];
   if (clearSends.length) findings.push({ id: "egress.secret_cleartext", severity: "high", threat: "A6", subjects: clearSends,
-    title: `${clearSends.length} workflow(s) or poll source(s) send a stored secret over plain HTTP`,
+    title: `${clearSends.length} workflow(s), poll source(s) or pack setting(s) send a stored secret over plain HTTP`,
     detail: "Anyone who can watch the network between this machine and that host can read the secret and use it.",
     fix: "Change the address to https://. If the other end has no TLS, put it behind a TLS proxy, then replace the secret." });
 
