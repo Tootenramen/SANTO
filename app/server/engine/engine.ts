@@ -330,6 +330,17 @@ const DISMISSING = new Set(["benign", "false_positive", "false positive", "false
 /** The word as a person reads it: invisible format characters, outer space, case and a closing "." or "!" are not meaning. */
 const plainWord = (v: string): string => v.replace(/\p{Cf}/gu, "").trim().toLowerCase().replace(/[.!]+$/, "").trim();
 
+/** What an undo releases: `key` is the action with every field that is not a list (exact), `lists` the members of each list
+ *  field in field order. Two undos share a target when the keys are equal and each pair of lists has a member in common:
+ *  hosts listed in another order, or one host out of a longer list, are the same hosts. */
+function targetsOf(undo: string, inputJson: string): { key: string; lists: Set<string>[] } {
+  const input = JSON.parse(inputJson) as unknown;
+  const fields = input && typeof input === "object" && !Array.isArray(input) ? Object.entries(input as Record<string, unknown>) : [["", input] as [string, unknown]];
+  fields.sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+  const lists = fields.filter(([, v]) => Array.isArray(v)).map(([, v]) => new Set((v as unknown[]).map((m) => canon(m))));
+  return { key: canon([undo, fields.map(([k, v]) => (Array.isArray(v) ? [k] : [k, v]))]), lists };
+}
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -1250,12 +1261,27 @@ export class Engine {
     return (this.d.db.prepare("SELECT step_id, action, COUNT(*) AS times FROM irreversible WHERE run_id=? GROUP BY step_id, action ORDER BY MIN(seq) LIMIT 50").all(runId) as { step_id: string; action: string; times: number }[]).map((r) => ({ ...r }));
   }
 
-  /** This run's open undos that another run also holds open (same undo action, same input, so the same target): running one
-   *  releases what that other run still counts on. Matches exact inputs only: an undo keyed on a vendor's per-call id never matches. */
+  /** This run's open undos whose target another run also holds open, so running one releases what that run still counts on.
+   *  Same undo action and same target, however the request listed it (see targetsOf). An undo keyed on a vendor's per-call
+   *  id never matches. */
   sharedUndos(runId: string): { seq: number; undo: string; run: string }[] {
-    return this.d.db.prepare(`SELECT a.seq AS seq, a.undo_action AS undo, b.run_id AS run FROM compensations a JOIN compensations b
-      ON b.undo_action=a.undo_action AND b.input_json=a.input_json AND b.run_id<>a.run_id AND b.status IN ('pending','failed','running')
-      WHERE a.run_id=? AND a.status IN ('pending','failed') GROUP BY a.seq, b.run_id ORDER BY a.seq DESC, b.run_id`).all(runId) as { seq: number; undo: string; run: string }[];
+    type Row = { seq: number; run_id: string; undo_action: string; input_json: string };
+    const mine = this.d.db.prepare("SELECT seq, run_id, undo_action, input_json FROM compensations WHERE run_id=? AND status IN ('pending','failed') ORDER BY seq DESC").all(runId) as Row[];
+    if (!mine.length) return [];
+    const actions = [...new Set(mine.map((c) => c.undo_action))];
+    const others = this.d.db.prepare(`SELECT seq, run_id, undo_action, input_json FROM compensations WHERE run_id<>? AND status IN ('pending','failed','running') AND undo_action IN (${actions.map(() => "?").join(",")})`).all(runId, ...actions) as Row[];
+    const held = new Map<string, { run: string; lists: Set<string>[] }[]>();
+    for (const c of others) {
+      const t = targetsOf(c.undo_action, c.input_json);
+      let at = held.get(t.key);
+      if (!at) held.set(t.key, (at = []));
+      at.push({ run: c.run_id, lists: t.lists });
+    }
+    return mine.flatMap((c) => {
+      const t = targetsOf(c.undo_action, c.input_json);
+      const runs = new Set((held.get(t.key) ?? []).filter((o) => t.lists.every((l, i) => !l.isDisjointFrom(o.lists[i]!))).map((o) => o.run));
+      return [...runs].sort().map((run) => ({ seq: c.seq, undo: c.undo_action, run }));
+    });
   }
 
   /** OAuth2 client-credentials exchange, held to the pack's egress allowlist. The reply is never recorded. */
