@@ -141,29 +141,27 @@ rewrite. No other verdict is changed and none is added where the model sent none
 not open. Gate on "not the dismissal" (`verdict != 'false_positive'`) and keep an escalation word in the list.
 
 **The last word: a case the engine opens itself.** Rewriting words cannot cover every vocabulary, so there is one more
-check that does not depend on your gates. If the rules read the event as `suspicious` or `malicious`, the model's reply
-has a `verdict` that is **not** one of the escalation words above (`unknown` does not count as one), and the run ends
-having opened **no case and asked for no approval**, the engine opens a case itself: titled
-`Rules read an attack, the workflow opened nothing: <event title>`, tagged `floor`, at the rules' severity (never below
-`medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same title in the same workflow joins the open
-case for 24 hours. It only adds a case; it never acts. It does **not** cover a reply with no `verdict` field, an event
-the rules do not read as an attack, a dry run, or (read from the code) a run that stops because a step failed: watch
-[dead letters](api.md#get-apidead-letters) for those. A triage that **fails** and lets the run go on is covered: for an
-`ai` step with `continue_on_error` that asks for a verdict (`expect_keys` or its `output_schema` names `verdict`), an
-event the rules read as an attack gets the same case if the run ends with no case and no approval.
+check that does not depend on your gates. It reads the model's answer to a triage: its `verdict`, or, in a reply with no
+`verdict`, its `severity`. The model **raised the alarm** only if its verdict is one of the escalation words above
+(`unknown` does not count as one), or, with no verdict, if its own severity is `high` or `critical`. When the rules read
+the event as `suspicious` or `malicious`, the run ends having opened **no case and asked for no approval**, and either:
 
-**An alarm word alone is not enough either.** If the model's verdict was an escalation word (`suspicious`, `malicious`
-and the others above), the same case opens when the rules read an attack and the run opened no case, asked for no
-approval, and **after that `ai` step** (the first to raise the alarm) made no change, sent no `ask` and started no other
-workflow. A read (`GET`, `HEAD` or an action its pack marks read-only) is not a change. So a workflow that only logs a recognised attack gets a case.
+- the model did not raise the alarm, or
+- it did, but **after that `ai` step** (the first to raise it) the run made no change, sent no `ask` and started no other
+  workflow (a `GET`, `HEAD` or an action its pack marks read-only is not a change),
 
-**Open gaps.** After an alarm word, any later successful change turns this last check off, even an unrelated one or a
-`POST` used only to look something up, so a `suspicious` answer to a case gated on `== 'malicious'` can then end with no
-case. And a reply with a `severity` but **no `verdict`** never gets the engine's case: with an author's own scale, the
-model's lowest word can close a recognised attack (security showed 5 of 5 lost with `P4` against a gate on `P1`, and 2
-of 5 with `medium` behind a `high`/`critical` gate). Ask for a `verdict` in the step, gate on "not the dismissal", and
-list only the verdict words your gates test. Attacks the rules do not recognise get no such case whatever the words
-(`server/security/trust_rule.test.ts` and security's notes in the backlog).
+the engine opens a case itself: titled `Rules read an attack, the workflow opened nothing: <event title>`, tagged
+`floor`, at the rules' severity (never below `medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same
+title in the same workflow joins the open case for 24 hours. It only adds a case; it never acts. So a workflow that only
+logs a recognised attack gets a case. A triage that **fails** and lets the run go on is covered too: an `ai` step with
+`continue_on_error` that asks for a verdict or a severity (`expect_keys` or its `output_schema` names one).
+
+**Where it does not reach.** After an alarm, any **later** change turns the check off, related or not (a `POST` used only
+to look something up counts). A reply with neither a `verdict` nor a `severity` key, such as `priority` or `escalate`,
+gets no engine case (read from the code). Nor does an event the rules do not read as an attack, whatever the model
+says, a dry run, or (read from the code) a run that stops because a step failed: watch
+[dead letters](api.md#get-apidead-letters) for those. Ask for a `verdict` in the step, gate on "not the dismissal", and
+list only the verdict words your gates test (`server/security/trust_rule.test.ts`).
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`, when it sent one the rules know)

@@ -12,14 +12,10 @@ older entries were written under the engine's earlier name.
 ## 2026-11-28
 
 **Known gaps today**
-- A model that answers with an alarm word the workflow's gate does not test (`suspicious` against `== 'malicious'`) can
-  still end a run with no case when the run also made some other change after the `ai` step
-  ([the severity floor](guide/concepts.md#step-types)).
-- A model reply with a `severity` and no `verdict` never gets the engine's own case, so a low word on your own scale can
-  close an attack the rules recognise.
-- The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
-  they read as an attack, when a model's reply has a `verdict` (or a verdict was asked for and the step failed with
-  `continue_on_error`), and when the run does not stop on a failed step.
+- The engine's [last check](guide/concepts.md#step-types) is off after an alarm once the run makes any later change,
+  related or not, and it never runs for a reply with neither a `verdict` nor a `severity`.
+- The offline rules are a fixed list: the last check opens a case only for events they read as an attack, and not in a
+  run that stops on a failed step.
 
 **Fixes** (0c6eb38, dd4460c)
 - A web or pack step that asks to wait longer than 30 seconds now does, up to 60 seconds; before, it was cut at 30.
@@ -42,6 +38,11 @@ older entries were written under the engine's earlier name.
 - When the model raised the alarm but the run opened, asked, changed and started nothing, the engine now opens its own
   case for an event the rules read as an attack. A workflow that only logs such an event will now get a case. Only what
   the run did after that triage counts, so an earlier `POST` lookup does not turn the check off (31f086c).
+
+**A severity with no verdict is covered too** (21254b3)
+- A triage that sends only a severity now counts: only the model's own `high` or `critical` is an alarm, so a low word on
+  your own scale no longer closes a recognised attack with no case. This includes a failed triage that asked for a
+  severity under `continue_on_error`.
 
 **A partly done change is not accepted** (dfc3f22)
 - Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and
