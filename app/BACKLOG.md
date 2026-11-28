@@ -705,6 +705,9 @@ This section outranks everything below. The factory is ON. Work these first, in 
   aimed at `patel@corp.example` is proposed; with `110.0.0.12`, one aimed at `10.0.0.1` is proposed. A wholly made-up address is refused. It is still only a proposal that waits for a person, but the
   target looks like the alert's own. `seenInData` (reads) is also a substring match (read in the code, not probed). Match the whole value for each declared format. Proof:
   `Saved/qa/probe_fragment-0cecaf3.txt`; the todo in `tests/qa_agent_target.test.ts` is yours to lift.
+  *Security, same day:* the person approving is still warned. For both cases, and for a fragment of an address written in free text, the value-source
+  line finds no source (it matches whole tokens), so "Check before approving" says the target is in neither the event nor a lookup's answer. The gap is
+  in the filter, not the warning. Proof: `Saved/otto_sessions/security/c94/fragment_warning.txt` (the function run; the screen was read in code).
 - [x] **AI-1 Bounded agent step.** DONE (186cb40, dbb8cd3): declared tools only, read tools must be GET/read_only and pick values verbatim from the event, act tools only proposed, step/token/budget caps. Proof: `server/ai/agent.test.ts`, `agent_engine.test.ts`, 61-payload corpus. `type: "agent"` with `tools: [action names]`, `max_steps`, `max_tokens`, `budget_usd`; the model proposes
   tool calls as data, the engine validates against the declared tools and the taint rules, nothing executes un-declared. Proof: injection
   corpus in `tests/` never triggers an undeclared or tainted-unapproved action.
