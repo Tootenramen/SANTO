@@ -31,7 +31,7 @@ async function run(id: string, fail: string[]) {
   const fx = t.fixtures.find((f) => f.answer === undefined && f.decisions?.length && f.decisions.every((d) => d === "approved"))!;
   const sent: string[] = [];
   let clock = 1_800_000_000_000;
-  const fetcher = async (url: string, o: { method?: string } = {}): Promise<FetchResult> => {
+  const fetcher = async (url: string): Promise<FetchResult> => {
     if (/\/oauth2\/(v2\.0\/)?token$/.test(new URL(url).pathname)) return { status: 200, headers: {}, body: Buffer.from('{"access_token":"tok","token_type":"Bearer","expires_in":3600}'), truncated: false };
     sent.push(url);
     const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
