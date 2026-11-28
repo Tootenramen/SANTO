@@ -723,6 +723,8 @@ export class Engine {
     const unrated = t.severity_known ? {} : { severity_known: false };
     const floor = { model_severity: t.model_severity, ...unrated, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
       ...(benign ? { model_verdict: said, ...(verdictWord ? {} : { verdict_kept: "the step's verdict enum has no word to escalate to" }) } : {}) };
+    // A dismissal no word could replace stands. It is on the record, and in the audit even when the severity did not move.
+    if (benign && !verdictWord && !ctx.dry) this.d.audit.append("engine", "ai.dismissal_kept", { run: runId, step: s.id, verdict: dismissal, rules: t.rules.slice(0, 10) });
     if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, ...unrated, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: dismissal, verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
     return { json: raised || verdictWord ? { ...(json as object), ...(raised ? { severity } : {}), ...(verdictWord ? { verdict: verdictWord } : {}) } : json, floor };
   }

@@ -74,6 +74,8 @@ export type Readiness = {
   packs: { id: string; loaded: boolean; secrets_missing: string[] }[];
   secrets: { name: string; set: boolean }[];
   problems: string[];
+  /** References that would read as nothing (server/app.ts). Shown, never blocking. */
+  warnings?: string[];
 };
 
 /** What still has to be set before a workflow may run for real. `secretSet` must not reveal values. */

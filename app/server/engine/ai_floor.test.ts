@@ -26,8 +26,9 @@ async function play(reply: object, body: unknown, levels = ["low", "medium", "hi
   const out = JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='triage'").get() as { output_json: string }).output_json) as { text: string; json: { severity: string; verdict?: string }; floor?: { model_severity: string; severity: string; rules: string[]; model_verdict?: string; verdict_kept?: string } };
   const cases = app.db.prepare("SELECT severity FROM cases").all().map((r) => (r as { severity: string }).severity);
   const approvals = (app.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE status='pending'").get() as { n: number }).n;
+  const kept = app.db.prepare("SELECT data_json FROM audit WHERE action='ai.dismissal_kept'").all().map((r) => (JSON.parse((r as { data_json: string }).data_json) as { verdict: string }).verdict);
   const audit = app.db.prepare("SELECT data_json FROM audit WHERE action='ai.floor_raised'").all().map((r) => JSON.parse((r as { data_json: string }).data_json) as { from: string; to: string; verdict_to?: string });
-  return { out, cases, approvals, audit };
+  return { out, cases, approvals, audit, kept };
 }
 
 test("a model answering 'low' on an attack still gets the case and the approval; its own words stay in the record", async () => {
@@ -71,6 +72,10 @@ test("the escalated verdict is a word the step's schema allows; with none, the m
   assert.equal(none.out.json.verdict, "benign");
   assert.match(none.out.floor!.verdict_kept!, /no word to escalate to/);
   assert.deepEqual(none.cases, ["high"], "the severity is still raised");
+  assert.deepEqual([none.kept, narrow.kept], [["benign"], []]);
+  // Nothing else moved (the model already said high), so this row is the only trace outside the step's record.
+  const unmoved = await play({ severity: "high", verdict: "benign" }, ENCODED, undefined, ["benign"]);
+  assert.deepEqual([unmoved.audit.length, unmoved.kept], [0, ["benign"]]);
 });
 
 test("a list in other vocabulary is escalated in its own words, and 'unknown' is the last choice", async () => {
