@@ -11,11 +11,11 @@ const RANSOM = { title: "ransomware note found", message: "ransomware encrypted 
 const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
 
 /** The shape of the shipped playbooks: the case depends on the model's severity, and so does the approval. */
-async function play(reply: object, body: unknown, levels = ["low", "medium", "high"], verdicts?: string[], branches: string[] = []) {
+async function play(reply: object, body: unknown, levels = ["low", "medium", "high"], verdicts?: string[], branches: string[] = [], required = ["severity"]) {
   const app = makeApp({ ai: says(reply) });
   const hook = app.createHook({ name: "h", auth: "none" });
   const saved = app.saveWorkflow({ id: "pb", name: "pb", trigger: { hook: hook.id }, steps: [
-    { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", output_schema: { type: "object", required: ["severity"], properties: { severity: { type: "string", enum: levels }, verdict: { type: "string", ...(verdicts ? { enum: verdicts } : {}) } } } },
+    { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", output_schema: { type: "object", required, properties: { severity: { type: "string", enum: levels }, verdict: { type: "string", ...(verdicts ? { enum: verdicts } : {}) } } } },
     { id: "open", type: "case", title: "alert", severity: "{{ steps.triage.output.json.severity }}", when: "steps.triage.output.json.severity != 'low'" },
     { id: "gate", type: "approval", message: "contain?", when: "steps.triage.output.json.severity == 'high'" },
     ...branches.map((when, i) => ({ id: `branch${i}`, type: "log", message: "branch", when })),
@@ -128,4 +128,15 @@ test("a benign the rules merely cannot confirm reads 'unknown' only where the sc
   }
   const attack = await play({ severity: "low", verdict: "benign" }, ENCODED, undefined, all, branch);
   assert.ok(attack.out.json.verdict === "suspicious" || attack.out.json.verdict === "malicious", "an attack the rules read is never 'unknown'");
+});
+
+test("when the model sent no rating the rules know, the record and the audit say so instead of passing the base off as its word", async () => {
+  for (const reply of [{ verdict: "benign" }, { verdict: "benign", severity: "P1" }]) {
+    const r = await play(reply, ENCODED, ["low", "medium", "high", "P1"], undefined, [], []);
+    assert.equal((r.out.floor as unknown as { severity_known?: boolean }).severity_known, false, JSON.stringify(reply));
+    assert.deepEqual(r.audit.map((a) => (a as unknown as { severity_known?: boolean }).severity_known), [false], JSON.stringify(reply));
+  }
+  const rated = await play({ severity: "low", verdict: "benign" }, ENCODED);
+  assert.equal("severity_known" in rated.out.floor!, false);
+  assert.equal("severity_known" in rated.audit[0]!, false);
 });

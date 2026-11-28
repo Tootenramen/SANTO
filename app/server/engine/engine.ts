@@ -683,9 +683,11 @@ export class Engine {
     const unconfirmed = t.verdict === "unknown" && !t.steering && !raised && Array.isArray(allowed) && allowed.includes("unknown") && branchesOnUnknown(wf.steps, s.id);
     const target = t.verdict === "malicious" ? "malicious" : unconfirmed ? "unknown" : "suspicious";
     const verdictWord = !benign ? undefined : !Array.isArray(allowed) ? target : [target, "suspicious", "malicious", "unknown"].find((v) => allowed.includes(v));
-    const floor = { model_severity: t.model_severity, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
+    // severity_known false: the model sent no rating the rules know, so model_severity ("low") is only the base compared against.
+    const unrated = t.severity_known ? {} : { severity_known: false };
+    const floor = { model_severity: t.model_severity, ...unrated, severity, verdict: t.verdict, rules: t.rules, steering: t.steering, disagreements: t.disagreements,
       ...(benign ? { model_verdict: said, ...(verdictWord ? {} : { verdict_kept: "the step's verdict enum has no word to escalate to" }) } : {}) };
-    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: "benign", verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
+    if ((raised || verdictWord) && !ctx.dry) this.d.audit.append("engine", "ai.floor_raised", { run: runId, step: s.id, from: t.model_severity, ...unrated, to: raised ? word : t.model_severity, ...(verdictWord ? { verdict_from: "benign", verdict_to: verdictWord } : {}), rules: t.rules.slice(0, 10) });
     return { json: raised || verdictWord ? { ...(json as object), ...(raised ? { severity } : {}), ...(verdictWord ? { verdict: verdictWord } : {}) } : json, floor };
   }
 
