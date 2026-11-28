@@ -20,7 +20,7 @@ const verdictSchema = (words: string[]) => ({ type: "object", properties: { verd
 const THREE = ["benign", "suspicious", "malicious"];
 const FOUR = [...THREE, "unknown"];
 
-type Gate = { when: string; schema?: object };
+type Gate = { when: string; schema?: object; keys?: string[] };
 const GATES: Record<string, Gate> = {
   "not benign, no verdict list": { when: NOT_BENIGN },
   "not benign, three words": { when: NOT_BENIGN, schema: verdictSchema(THREE) },
@@ -36,7 +36,7 @@ async function suppressed(reply: object, gate: Gate): Promise<string[]> {
   try {
     const hook = app.createHook({ name: "h", auth: "none" });
     const saved = app.saveWorkflow({ id: "mine", name: "mine", trigger: { hook: hook.id }, steps: [
-      { id: "triage", type: "ai", instruction: "Triage this alert", input: "{{ event.body }}", expect_keys: ["verdict"], ...(gate.schema ? { output_schema: gate.schema } : {}) },
+      { id: "triage", type: "ai", instruction: "Triage this alert", input: "{{ event.body }}", expect_keys: gate.keys ?? ["verdict"], ...(gate.schema ? { output_schema: gate.schema } : {}) },
       { id: "open", type: "case", title: "{{ event.body.probe }}", severity: "medium", when: gate.when },
     ] });
     assert.equal(saved.ok, true, JSON.stringify(saved));
@@ -67,9 +67,10 @@ test("trust rule: control, the table can see a suppressed event", async () => {
   assert.ok(lost.length >= 3, `reported ${lost.length}`);
 });
 
-// An ALARM word that misses the gate. Nothing was dismissed, but the model's word alone would decide that nobody looks.
+// An ALARM word that misses the gate (closed by e66b541). Nothing was dismissed, but the model's word alone would decide
+// that nobody looks.
 for (const [said, gated, rest] of [["suspicious", "malicious", "benign"], ["review", "escalate", "close"], ["needs_review", "true_positive", "false_positive"], ["investigate", "escalate", "close"]] as const)
-  test(`trust rule: "${said}" behind a gate on "${gated}" does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, core's alarm-word rule" }, async () => {
+  test(`trust rule: "${said}" behind a gate on "${gated}" does not leave a recognised attack with no case`, async () => {
     const lost = await suppressed({ verdict: said, severity: "low" }, { when: `steps.triage.output.json.verdict == '${gated}'`, schema: verdictSchema([gated, said, rest]) });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
@@ -98,6 +99,23 @@ for (const [name, when] of [["not false_positive", "steps.triage.output.json.ver
 for (const [quiet, loud] of [["benign", "attack"], ["close", "escalate"], ["fp", "tp"]] as const)
   test(`trust rule: a recognised attack is not closed by "${quiet}" from a "${quiet}" / "${loud}" list`, async () => {
     const lost = await suppressed({ verdict: quiet, severity: "low" }, { when: `steps.triage.output.json.verdict == '${loud}'`, schema: verdictSchema([loud, quiet]) });
+    assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
+  });
+
+// A triage that answers with a SEVERITY and no verdict. The engine's own case is only considered for replies that carry a
+// verdict, so here the floor's rewrite of the rating is all there is.
+const severitySchema = (words: string[]) => ({ type: "object", required: ["severity"], properties: { severity: { type: "string", enum: words } } });
+const HIGH_UP = "steps.triage.output.json.severity == 'high' || steps.triage.output.json.severity == 'critical'";
+const WORDS = ["low", "medium", "high", "critical"];
+
+test("trust rule: a severity-only \"low\" does not close a recognised attack behind a high-or-critical gate", async () => {
+  const lost = await suppressed({ severity: "low" }, { when: HIGH_UP, keys: ["severity"], schema: severitySchema(WORDS) });
+  assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
+});
+
+for (const [name, said, when, words] of [["\"medium\" behind a high-or-critical gate", "medium", HIGH_UP, WORDS], ["the lowest word of an author's own scale", "P4", "steps.triage.output.json.severity == 'P1'", ["P1", "P4"]]] as const)
+  test(`trust rule: a severity-only ${name} does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, severity-only replies" }, async () => {
+    const lost = await suppressed({ severity: said }, { when, keys: ["severity"], schema: severitySchema([...words]) });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
