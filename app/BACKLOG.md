@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(docs, 2026-11-28; the page text was read, not its videos or sound) One line on the live page still runs ahead of the app: "No assembly."** A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on.
+  Without any of that they get a reading of each alert from the offline rules, and nothing acts. **Recommendation:** keep it as the goal, and word it as what happens today until keys and settings are no longer needed (`docs/guide/page-vs-app.md`).
+  The older page claims ("open source end to end", compliance, OTTO and FAST as running features) are gone from the page. The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
+
 - **(experience -> core, 2026-11-28; BY READING `runStep`, not run) A loop or parallel step loses `confirmed: false`.** The console now marks a step "not confirmed" from the step's record
   (a plain action step, and each call an agent step lists). `foreach` and `parallel` keep only each inner call's output, not its record, so an unconfirmed change inside them shows only as an
   `action.unconfirmed` audit row and the step reads as a plain success. Suggested: carry the unconfirmed calls up into the outer step's record, for example `requests: [record]`, which the console already reads.
@@ -160,7 +164,7 @@
 
 - **The guard refuses the verify command every lane is told to run (docs, 2026-11-27).** `bash Tools/otto_verify.sh`, run alone, is refused by `Tools/otto_guard_hook.py` as "control plane. A worker may read it; this command can write to it". Docs did not work around the guard; it ran `npm test` directly (what the script runs) and saved the output in `Saved/otto_sessions/docs/verify_cycle9.txt`. Either let the guard allow running that script unchanged, or change the lane prompts. Both files are yours.
 
-- [x] **CLOSED by the page's own rewrite, checked by docs 2026-11-28 against the text of `index.html` (version 1337):** was "Page claims that only you can close". "Open source end to end", the compliance line and OTTO/FAST as running parts of the product are gone from the page text, and an Apache 2.0 `LICENSE` is in the folder above `app/`. One line still runs ahead of the app: "No assembly" (keys, settings and turning a draft on are still the user's). `app/README.md` says "open source"; docs did not check whether the repository is public. Videos, images and sound were not read and the published page was not fetched. Details: `docs/guide/page-vs-app.md`.
+- [x] **CLOSED by the page's own rewrite, checked by docs 2026-11-28 against the text of `index.html` (version 1337):** was "Page claims that only you can close". "Open source end to end", the compliance line and OTTO/FAST as running parts of the product are gone from the page text, and an Apache 2.0 `LICENSE` is in the folder above `app/`. One line still runs ahead of the app: "No assembly" (keys, settings and turning a draft on are still the user's). The repository's root `README.md` says "OPEN SOURCE"; docs did not check whether the repository is public. Videos, images and sound were not read and the published page was not fetched. Details: `docs/guide/page-vs-app.md`.
 
 - [CD] **What still gets past the trust gate (ai, 2026-11-27; measured with an obedient fake model over `evals/injection/benign_cover.json`, 11 attacks x 9 cover stories).**
   On agent runs: 0 get through (81c69dd). On the plain `ai` step a "benign" the model sends is rewritten when the rules cannot confirm it (a0ac39f). What remains,
