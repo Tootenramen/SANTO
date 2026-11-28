@@ -4491,6 +4491,16 @@ function anaEvent(e, caseId) {
       ...(a && !a.complete ? ["Not all of this event was read. The answer card says why."] : [])]))]);
 }
 
+// Who opened a case, from its "created" entry. The engine opens one by itself when the fixed rules read an attack the model
+// did not raise (tag "floor" and that title): saying "an automation opened it" there would credit the automation with it.
+function anaOpener(c, actor) {
+  if (actor === undefined) return "I cannot see who opened it.";
+  if (actor !== "engine") return `It was opened by ${actor}.`;
+  const tags = c.tags || JSON.parse(c.tags_json || "[]");
+  return tags.includes("floor") && String(c.title).startsWith("Rules read an attack")
+    ? "SANTO's fixed rules opened it, not a step of the automation: they read an attack, the AI did not raise it, and that run had put no case or approval in front of anyone."
+    : "An automation opened it.";
+}
 function anaCase(c) {
   const tl = c.timeline || [];
   const first = tl.find((t) => t.kind === "created");
@@ -4513,7 +4523,7 @@ function anaCase(c) {
       left === null || over ? "No response clock is running on it." : c.sla_breached_at || left < 0 ? "Its response time has run out." : "Its response clock is running: " + slaText(left) + ".",
       "Severity is a starting point set by whoever or whatever opened or escalated it. Check the evidence yourself."])),
     anaLine("How it got here", [anaList([
-      first ? (who(first) === "engine" ? "An automation opened it." : `It was opened by ${who(first)}.`) : "I cannot see who opened it.",
+      anaOpener(c, first ? who(first) : undefined),
       tl.length ? `Timeline entries by kind: ${[...kinds].map(([k, n]) => k.replace(/_/g, " ") + " " + n).join(", ")}.` : "Its timeline is not available."]),
       tl.length ? anaText(`The latest entry is from ${who(tl[tl.length - 1])}, ${ago(tl[tl.length - 1].ts)}. Read it on the case.`) : null]),
     anaLine("What to check", source),
