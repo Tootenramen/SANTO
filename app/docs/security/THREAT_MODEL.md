@@ -126,9 +126,15 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
 ### A3c. A model that says "benign" (the Director's trust rule), and what the offline rules cannot do
 - Goal of an attacker: get a real alert ranked "benign" or "low" so nobody looks at it.
 - Controls: after a plain `ai` step the offline rules re-read the whole event and raise what they rank clearly higher; in an agent
-  run a "benign" the rules cannot confirm goes to a person. Tests:
+  run a "benign" the rules cannot confirm sets `escalate`. Tests:
   `server/ai/cover.test.ts :: end to end: an obedient model's benign always reaches a person, whether or not the rules know the attack`;
   `:: no cover story in a free-text field turns anything into a routine reading`.
+- **GAP, HIGH (BACKLOG, core + ai; proven by security 2026-11-28 with a fake model):** `escalate` is only a field. The floor
+  never rewrites an agent's conclusion and the engine's unseen-attack case does not look at `agent` steps. A case gated on
+  `output.final.verdict` (`== 'malicious'` or `!= 'benign'`) is skipped when the model says so, for attacks the rules
+  recognise, and nothing else brings a person in. A gate on `output.escalate == true` holds for those. Tests:
+  `server/security/trust_rule.test.ts :: trust rule: an agent's "benign" suppresses nothing behind a gate on escalate`;
+  three verdict gates are open, marked todo, in the same file ("the agent route").
 - Tripwire: every place that calls a model is listed with what stops its "benign" from closing an alert; a new call fails the
   suite until someone decides that. It matches call text, so a model reached under another name is not seen. Test:
   `server/security/model_routes.test.ts :: trust rule: every place that calls a model is listed with what stops its benign from closing an alert`.

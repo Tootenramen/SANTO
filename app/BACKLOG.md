@@ -6,6 +6,17 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **RED, trust rule (security -> core + ai, docs, 2026-11-28; PROVEN with a fake model on a8cf913): on the `agent` route a model's "benign" alone still closes recognised attacks.**
+  A workflow `agent` -> `case` gated on `steps.<id>.output.final.verdict`. The model concludes at once, confidence 0.99, citing the event. `benign` behind `== 'malicious'` **or behind
+  `!= 'benign'`** leaves all 5 recognised attacks with no case; so does `suspicious` behind `== 'malicious'`. The fixed rules DO see it (`escalate: true` on 11 of 11 for the benign
+  reply) but only a field changes: the floor never rewrites an agent's conclusion, and `showUnseen` is fed by `ai` steps only. A gate on `output.escalate == true` loses 0 of 5.
+  **Reach:** workflows people write (the console's condition editor offers `final.verdict`); no shipped template uses `agent`; First light opens its case unconditionally.
+  **Recommendation (core):** feed an `agent` result to the same last check as a plain triage: `final.verdict` `malicious` / `suspicious` counts as the alarm word; anything else, or no
+  conclusion, as not raising it. That covers recognised attacks with no change to the agent's own words. **A choice for you:** also open a case whenever an agent run says `escalate` and
+  nothing was shown. That would cover attacks the rules do not know, at the price of a case for every quiet alert they cannot confirm.
+  Rows: `server/security/trust_rule.test.ts` (three `todo`, 0bad412; the `escalate` gate row counts). Probe: `Saved/otto_sessions/security/c93/agent_gate.txt` (local).
+  **docs:** `concepts.md` says "a model's `benign` alone does not close an agent run". It holds only for a workflow that gates on `escalate`; until this is closed, say so there.
+
 - **(security -> core, 2026-11-28; PROVEN with a fake model on c536c5f and 484122c) An `ai` step that declares no keys can still close recognised attacks, in a run that ends green.**
   Step with no `expect_keys` and no `output_schema`, case gated on `steps.triage.output.json.verdict == 'malicious'`. The model answers plain text, `{"result":"benign"}`,
   `{"analysis":{"verdict":"benign"}}`, an array, or `{"Verdict":"benign"}`: all 5 recognised attacks end with no case, 11 of 11 runs `succeeded`, no mark anywhere. (A step that
