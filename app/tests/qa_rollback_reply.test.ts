@@ -35,11 +35,10 @@ test("an undo whose reply accepts nothing and lists an error is not reported as 
     } finally { await srv.close(); }
   });
 
-// The pack's rule ("no errors and at least one resource") never compares the reply with what was asked. Two hosts are
-// released, the 202 names only one and lists no error. No public source we have says the real service does this
+// The pack's rule once asked only for "no errors and at least one resource" (fixed in dfc3f22). Two hosts are asked for,
+// the 202 names only one and lists no error. No public source we have says the real service does this
 // (packs/CROWDSTRIKE_SOURCES.md); the point is that "done" must not rest on its not doing it.
-test("an undo whose reply names only one of the two hosts asked for is not reported as rolled back",
-  { todo: "OPEN GAP for packs + core (BACKLOG, quality 2026-11-28): accepted_when sees only the output" }, async () => {
+test("an undo whose reply names only one of the two hosts asked for is not reported as rolled back", async () => {
     const options = { clientId: "fake-client-id", clientSecret: "fake-secret-value-0123456789", refuse: [] as string[] };
     const fake = crowdstrikeFake(options);
     let silent = false; // the refused id is left out of `resources` and nothing is listed in `errors`
