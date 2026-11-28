@@ -798,6 +798,8 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   (siem-alert-paging, 3 of 4 fields) and 0 to 5 are only counted as loose: the templates name their own field names, so most real tools will match few. That is packs' half.
   **core half DONE de8ad32 (server/drafted_coverage.test.ts), with no new route:** `GET /api/hooks/:id/drafts` now also returns `coverage` {`events_seen` (counted to 1000), `readable` (ai's `readableBy`), `loose_templates`};
   the fitting templates are its `drafts[].because.fields`. A separate route would have needed a permission row from security first. **Open:** (experience) show it on the hook; (docs) api.md.
+  **experience half DONE 5fb0603:** the hook's drafts card has "What SANTO can read from this source" (open when nothing was drafted, folded under drafts). `web/e2e/drafts.mjs` 63/63, `web/e2e/run.mjs` 206/206 axe 0, `xss_e2e` 21/21 (local, Edge only, fake CrowdStrike).
+  Fixed with it: a hook page that was open before the first event kept saying "No event has arrived yet" (or "No drafts yet") until a reload. **docs:** both are visible behaviour. Still not built: mapping a new tool's fields onto a template's (packs' note below).
   **packs review DONE 2026-11-27 (`templates/fit.test.ts`):** the rule holds. For a source that sends a template's own fixtures, 80 of 81 templates are listed; the one left out is
   `phishing-triage`, which has no trigger condition, so the screen should not imply that unlisted templates cannot be used. The 8 triggers with `||` are safe: 7 test one field
   against two values, and `case-import-row` (title or original_id) is left out until both are seen, as the code comment says. No trigger tests that a field is absent.
