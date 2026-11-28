@@ -164,6 +164,10 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   counts, related to the alarm or not. Tests:
   `server/engine/ai_floor.test.ts :: an attack the rules read reaches a person however the author spelled the answers, and no second case is added`;
   `server/security/trust_rule.test.ts :: trust rule: "suspicious" behind a gate on "malicious" does not leave a recognised attack with no case`.
+  A run that ends failed gets the same check (core df02781: a quiet model plus a later failure the sender can force used to
+  leave only a dead letter): `server/engine/ai_floor.test.ts :: a run that ends failed gets the same last check, and its case says the run did not finish`.
+  By reading, two other endings do not run it: boot recovery failing an interrupted run, and the internal-error catch around a
+  whole run. A rejected run has an approval, so someone was asked.
 - CLOSED (found by security 2026-11-28, fixed by core 21254b3): a triage that sent a severity and no verdict never got
   that case, so `medium` behind a high-or-critical gate, or the lowest word of an author's own scale, could leave recognised
   attacks with no case. Tests:
