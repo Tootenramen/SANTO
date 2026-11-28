@@ -556,7 +556,9 @@ export class Engine {
   /** Every failed run lands in the dead-letter queue, from which an operator can requeue it (a fresh run, same event, same workflow snapshot). */
   private deadLetter(runId: string, error: string) {
     const r = this.d.db.prepare("INSERT OR IGNORE INTO dead_letters(run_id,error,created_at) VALUES(?,?,?)").run(runId, error.slice(0, 2000), this.now());
-    if (r.changes) this.d.audit.append("engine", "run.dead_lettered", { run: runId });
+    if (!r.changes) return;
+    this.d.audit.append("engine", "run.dead_lettered", { run: runId });
+    this.d.cases?.runFailed(runId, error);
   }
 
   deadLetters(limit = 100): { run_id: string; workflow_id: string; event_id: string; error: string; created_at: number; requeued_run: string | null }[] {

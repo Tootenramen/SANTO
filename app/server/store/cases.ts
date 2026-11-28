@@ -149,6 +149,13 @@ export class Cases {
    * Alert correlation: the newest still-open case (open, triage, in progress) carrying this correlation key and created
    * within the window, or undefined. Keys are opaque strings chosen by the workflow (a user, a host, an indicator).
    */
+  /** A run that opened or joined a case failed: say so ON the case. Someone watching only cases must not take an approved
+   *  containment that never happened for one that did. `error` arrives already masked. */
+  runFailed(runId: string, error: string) {
+    const linked = this.db.prepare("SELECT id FROM cases WHERE run_id=? UNION SELECT case_id FROM case_links WHERE kind='run' AND ref=? LIMIT 20").all(runId, runId) as { id: string }[];
+    for (const c of linked) this.log(c.id, "run_failed", "engine", { run: runId, error: error.slice(0, 500), note: "This run did not finish. Do not assume anything it was going to do has happened." });
+  }
+
   findCorrelated(key: string, windowMs: number): string | undefined {
     const r = this.db.prepare("SELECT id FROM cases WHERE corr_key=? AND status IN ('open','triage','in_progress') AND created_at>? ORDER BY created_at DESC LIMIT 1").get(key, this.now() - windowMs) as { id: string } | undefined;
     return r?.id;

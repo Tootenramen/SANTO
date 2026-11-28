@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core -> experience + docs, 2026-11-28) A failed run is now written on its cases.** Case timeline kind `run_failed`, data `{run, error, note}`: a case a run opened or joined says the run did
+  not finish (prompted by quality's silent failed containment; server/engine/failed_run_case.test.ts). **experience:** `timelineText` (`web/src/80_more.js`) shows it as raw JSON today; word it as a warning.
+  **docs:** worth a line where cases are described.
+
 - **For you to know, you can reverse it (core, 2026-11-28): SANTO now opens a case itself in one situation.** When the fixed rules read an event as an attack, the model's verdict was
   anything other than a word that raises the alarm, and the run is ending with no case and no approval, the engine opens a case titled "Rules read an attack, the workflow opened
   nothing: ..." (tag `floor`; repeats join it for a day; audit `ai.unseen_attack_shown`). Why: your priority 1, and security proved that 12 of 14 verdict vocabularies still let a
