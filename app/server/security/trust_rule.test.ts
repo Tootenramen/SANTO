@@ -72,6 +72,14 @@ test("trust rule: a \"benign\" with no severity suppresses nothing", async () =>
     assert.deepEqual(await suppressed(reply, GATES["not benign, no verdict list"]!), [], JSON.stringify(reply));
 });
 
+// The common SOC vocabulary. The verdict list has no word the floor knows how to escalate to, so the dismissal stands and
+// is only flagged on the step record: for the person watching for cases, the model alone has closed the alert.
+const TP_FP = verdictSchema(["true_positive", "false_positive"]);
+for (const [name, when] of [["not false_positive", "steps.triage.output.json.verdict != 'false_positive'"], ["true_positive", "steps.triage.output.json.verdict == 'true_positive'"]] as const)
+  test(`trust rule: "false_positive, low" suppresses nothing behind the gate "${name}" with a true/false positive list`, { todo: "OPEN GAP for core (security, 2026-11-28): no escalation word in the list, so the verdict is kept" }, async () => {
+    assert.deepEqual(await suppressed({ verdict: "false_positive", severity: "low" }, { when, schema: TP_FP }), []);
+  });
+
 // A gate that also BRANCHES on "unknown" is a different shape: quality holds that one in tests/qa_trust_open.test.ts.
 test("trust rule: a list that names \"unknown\" does not let a \"benign\" past a suspicious-or-malicious gate", async () => {
   assert.deepEqual(await suppressed(WITH_SEVERITY, { when: NAMES_BAD, schema: verdictSchema(FOUR) }), []);
