@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='54';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='55';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=54">
+<link rel="stylesheet" href="base.css?v=55">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -251,6 +251,46 @@
   .star strong { display:block; margin-top:8px; font-size:clamp(1.05rem,calc(.85rem + .8vw),1.9rem); font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; }
   .star ul { list-style:none; margin:14px 0 4px; padding:0; display:flex; flex-wrap:wrap; gap:10px; } .star li { padding:10px 18px; border:1px solid rgba(255,255,255,.3); border-radius:999px; font-weight:700; font-size:clamp(.95rem,calc(.85rem + .35vw),1.25rem); color:#fff; }
   @media (prefers-reduced-motion:reduce) { #what .gname em, .turn em, .prism .rays { animation:none; } }
+  /* the whole page speaks the way the jewel does: no cards, huge words, light turning into color */
+  #stars > .block:not(#_):not(#__), #system > .block:not(#_):not(#__) { background:transparent; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; width:calc(100% - 28px); max-width:1200px; margin:0 auto; padding:0 4px; }
+  #stars, #system, #demo, #struggle, #patron, #access { position:relative; z-index:2; padding-top:18vh; padding-bottom:18vh; background:linear-gradient(180deg,transparent,rgba(7,8,12,.84) 14vh,rgba(7,8,12,.84) calc(100% - 14vh),transparent); }
+  #stars h2.mega.mega:not(#_), #system h2.mega.mega:not(#_), h2.mega.mega:not(#_) { margin:20px auto 0; font-size:clamp(2.4rem,calc(1rem + 6.4vw),8.5rem); font-weight:900; line-height:.95; letter-spacing:-.045em; color:#fff; text-align:center; text-shadow:0 6px 40px rgba(0,0,0,.9); max-width:none; }
+  h2.mega em { font-style:normal; background:linear-gradient(95deg,#22d3ee,#3b6bff 18%,#b14dff 36%,#ff3fb5 52%,#ffb454 68%,#f6e84a 80%,#38e08a 90%,#22d3ee); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; animation:shine 6s linear infinite; }
+  h2.mega.second.second:not(#_):not(#__) { margin-top:9vh; }
+  #stars .label, #system .label { display:none; } #system p.body { text-align:center; }
+  #demo, #struggle, #patron, #access { display:flex; flex-direction:column; align-items:center; text-align:center; gap:15vh; padding-left:18px; padding-right:18px; }
+  #demo .stage { width:100%; max-width:1100px; display:flex; flex-direction:column; align-items:center; }
+  #demo .stage figure { width:100%; margin:34px 0 0; box-shadow:0 0 0 1px rgba(255,255,255,.2),0 0 90px rgba(140,90,255,.35),0 30px 80px rgba(0,0,0,.7); }
+  #demo .stage img { display:block; width:100%; height:auto; border-radius:inherit; }
+  #demo .turn span, #demo .turn em { font-size:clamp(2.5rem,calc(1rem + 5.4vw),6.5rem); }
+  .turn.long em { font-size:clamp(2.4rem,calc(1rem + 5.6vw),7rem); }
+  #struggle .turns { gap:18vh; }
+  .turn i { display:flex; align-items:center; justify-content:center; gap:14px; padding-left:0; }
+  .turn i::before, .turn i::after { content:""; height:2px; width:18vw; max-width:180px; background:linear-gradient(90deg,transparent,#fff); transition:transform 1s cubic-bezier(.2,.8,.2,1) .25s; transform-origin:right; }
+  .turn i::after { background:linear-gradient(90deg,#fff,#ff3fb5,#ffb454,#38e08a,transparent); transform-origin:left; transition-delay:.55s; }
+  .cta.huge { display:inline-block; margin-top:40px; padding:22px 40px; font-size:clamp(1rem,calc(.8rem + .8vw),1.6rem); box-shadow:0 0 60px rgba(177,77,255,.55); }
+  #access { min-height:92svh; justify-content:center; }
+  .star { text-align:center; margin-top:14vh; } #stars .star b { margin:0 auto; font-size:clamp(4.2rem,calc(2rem + 9vw),11rem); } .star ul { justify-content:center; margin-bottom:22px; }
+  #stars figure.demo { box-shadow:0 0 90px rgba(140,90,255,.35),0 30px 80px rgba(0,0,0,.7); }
+  /* a thread of light that fills as you go, and a glow that changes color with each chapter */
+  #spectrum { position:fixed; left:0; top:0; height:3px; width:100%; z-index:997; transform-origin:left; transform:scaleX(0); background:linear-gradient(90deg,#fff,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a); pointer-events:none; }
+  #aura { position:fixed; left:50%; top:50%; width:140vmax; height:140vmax; margin:-70vmax 0 0 -70vmax; z-index:1; pointer-events:none; opacity:.18; mix-blend-mode:screen; background:radial-gradient(closest-side,#7c4dff,transparent 70%); transition:filter 1.4s ease; }
+  /* words rise into place and the color arrives a beat after the light (only once the script is running) */
+  .rvon .rv > * { opacity:0; transform:translateY(46px); transition:opacity .8s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
+  .rvon .rv > *:nth-child(2) { transition-delay:.18s; } .rvon .rv > *:nth-child(3) { transition-delay:.42s; } .rvon .rv > *:nth-child(4) { transition-delay:.6s; }
+  .rvon .turn.rv > em { transform:translateY(30px) scale(.86); }
+  .rvon .turn.rv i::before, .rvon .turn.rv i::after { transform:scaleX(0); }
+  .rvon .rv.in > *, .rvon .turn.rv.in > em { opacity:1; transform:none; }
+  .rvon .turn.rv.in i::before, .rvon .turn.rv.in i::after { transform:scaleX(1); }
+  #mute span, #snd span { margin-right:8px; } #mute em, #snd em { font-style:normal; }
+  @media (max-width:768px) {
+    /* round icon buttons, so they stop covering the words */
+    #mute, #snd { width:46px; height:46px; padding:0; display:flex; align-items:center; justify-content:center; }
+    #mute[hidden], #snd[hidden] { display:none; }
+    #mute span, #snd span { margin:0; font-size:1rem; letter-spacing:0; } #mute em, #snd em { display:none; }
+    #demo, #struggle, #patron, #access { padding-left:12px; padding-right:12px; }
+  }
+  @media (prefers-reduced-motion:reduce) { h2.mega em { animation:none; } }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -292,7 +332,7 @@
 
 <section id="stars"><div class="col block">
   <div class="label mono">/ MEET THE TEAM</div>
-  <h2>MEET THE <em>TEAM.</em></h2>
+  <h2 class="mega">MEET THE <em>TEAM.</em></h2>
   <div class="star star-ana"><b>ANA</b><strong>Autonomous Neural Agent</strong><span>Never be lost again.</span><ul><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul></div>
   <figure class="glass demo"><img src="assets/santo-ana-star.gif" width="960" height="600" alt="ANA explains what is waiting on you"></figure>
   <div class="star star-power"><b>POWER</b><strong>The power to build and do anything. Immediately.</strong><span>Say it. Watch it happen.</span><ul><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul></div>
@@ -301,19 +341,18 @@
   <figure class="glass demo"><img src="assets/santo-otto-star.gif" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure>
   <p class="demonote">Pre-release. OTTO screens are from Mission Control, the factory's dashboard.</p></div></section>
 
-<section id="demo"><div class="col block">
-  <div class="label mono">/ SEE IT</div>
-  <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=54" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=54" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=54" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=54" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=54" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
-  <p class="demonote">Pre-release app. Made-up data.</p></div></section>
+<section id="demo">
+  <div class="gem"><div class="gkick">SEE IT</div><h2 class="mega">WATCH IT <em>SHINE.</em></h2></div>
+  <div class="stage"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=55" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
+  <div class="stage"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=55" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
+  <div class="stage"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=55" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
+  <div class="stage"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=55" width="960" height="600" alt="The audit chain is verified with one click"></figure></div>
+  <div class="stage"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=55" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure></div>
+  <p class="demonote">Pre-release app. Made-up data.</p></section>
 
 <section id="system"><div class="col block">
   <div class="label mono">/ INSIDE SANTO</div>
-  <h2>Four minds.<br><em>One jewel.</em></h2>
+  <h2 class="mega">FOUR MINDS.<br><em>ONE JEWEL.</em></h2>
   <p class="body">Tap one.</p>
   <div class="fam">
     <details class="glass mind" name="mind"><summary><i class="mono">YOUR GUIDE</i><b>ANA</b><p>Never be lost.</p></summary>
@@ -326,23 +365,37 @@
       <ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details>
   </div></div></section>
 
-<section id="patron"><div class="col block">
-  <div class="label mono">/ WHY SANTO</div>
-  <h2>Patron saint of the <em>sleepless.</em><br>Patron saint of the <em>relentless.</em></h2>
-  <p class="body">So you can sleep.</p></div></section>
+<section id="struggle">
+  <div class="gem sstop"><div class="gkick">FOR EVERYONE WHO HAS WORKED THE QUEUE</div>
+  <h2 class="mega">WE KNOW<br><em>THE NIGHTS.</em></h2>
+  <p class="gline">The queue that never empties. The page at 3 AM.<br>SANTO is built to change that.</p></div>
+  <div class="turns">
+    <p class="turn sstop"><span>NOISE</span><i>into</i><em>SIGNAL.</em></p>
+    <p class="turn sstop"><span>3 AM</span><i>into</i><em>SLEEP.</em></p>
+    <p class="turn sstop long"><span>BURNOUT</span><i>into</i><em>BREATHING ROOM.</em></p>
+  </div></section>
 
-<section id="access"><div class="col block final">
-  <div class="label mono">/ EARLY ACCESS</div>
-  <h2>Bring your <em>worst alert.</em></h2>
-  <div class="row"><a class="cta" href="https://github.com/Tootenramen" rel="noopener">REQUEST EARLY ACCESS</a></div></div></section>
+<section id="patron">
+  <div class="gem"><div class="gkick">WHY SANTO</div>
+  <h2 class="mega">PATRON SAINT<br>OF THE <em>SLEEPLESS.</em></h2>
+  <h2 class="mega second">PATRON SAINT<br>OF THE <em>RELENTLESS.</em></h2>
+  <p class="gline gbig"><b>So you can sleep.</b></p></div></section>
+
+<section id="access">
+  <div class="gem"><div class="gkick">EARLY ACCESS</div>
+  <h2 class="mega">BRING YOUR<br><em>WORST ALERT.</em></h2>
+  <p class="gline">Watch what the light does to it.</p>
+  <a class="cta huge" href="https://github.com/Tootenramen" rel="noopener">REQUEST EARLY ACCESS</a></div></section>
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=54"></script>
+<script src="mock.js?v=55"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
-<button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
+<button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
+<div id="spectrum" aria-hidden="true"></div>
+<div id="aura" aria-hidden="true"></div>
 <div id="tourbar" role="status" hidden>&#9654; AUTO TOUR PLAYING &middot; SCROLL TO TAKE OVER</div>
-<button id="mute" type="button" aria-pressed="false" hidden>&#128266; MUTE</button>
+<button id="mute" type="button" aria-pressed="false" hidden aria-label="Mute"><span>&#128266;</span><em>MUTE</em></button>
 <audio id="bgm" src="assets/music.m4a" preload="auto"></audio>
 <style>
   #gate { position:fixed; inset:0; z-index:999; display:flex; align-items:center; justify-content:center; text-align:center; background:#07080c; transition:opacity .8s; }
@@ -362,7 +415,7 @@
 <script>
 (function () {
   var resume = false, gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd');
-  var LEN = 85, raf = 0, running = false, bgm = document.getElementById('bgm');
+  var LEN = 115, raf = 0, running = false, bgm = document.getElementById('bgm');
   /* LEN is how long the tour takes, in seconds; the song plays on to its end */
   function play() { var r = bgm.play(); if (r && r.catch) r.catch(function () {}); }
   function pause() { bgm.pause(); }
@@ -371,7 +424,7 @@
   /* each stop: [element, share of the song] */
   function stops() {
     var out = [];
-    [['#hero', 1.1], ['#what .gstop', 1], ['#stars figure', 1.3], ['#demo figure', 1], ['#system details', 1], ['#patron', .9], ['#access', 1]].forEach(function (p) {
+    [['#hero', 1.1], ['#what .gstop', 1], ['#stars figure', 1.1], ['#demo .stage', 1.1], ['#system details', .8], ['#struggle .sstop', .9], ['#patron', 1.1], ['#access', 1]].forEach(function (p) {
       document.querySelectorAll(p[0]).forEach(function (el) { out.push([el, p[1]]); });
     });
     return out;
@@ -383,7 +436,7 @@
     return Math.max(0, Math.min(max, r.top + scrollY - pad));
   }
   function stop() { running = false; cancelAnimationFrame(raf); snd.dataset.on = ''; label(); }
-  function label() { snd.innerHTML = running ? '&#9632; STOP TOUR' : '&#9654; REPLAY TOUR'; document.getElementById('tourbar').hidden = !running; }
+  function label() { snd.innerHTML = running ? '<span>&#9632;</span><em>STOP TOUR</em>' : '<span>&#9654;&#xFE0E;</span><em>REPLAY TOUR</em>'; document.getElementById('tourbar').hidden = !running; }
   function start() {
     var list = stops(), total = list.reduce(function (a, x) { return a + x[1]; }, 0);
     var at = -1, from = 0, began = 0, opened = null, acc = 0;
@@ -411,12 +464,37 @@
   }
   btn.onclick = function () { start(); gate.classList.add('out'); setTimeout(function () { gate.remove(); }, 900); snd.hidden = false; mute.hidden = false; };
   var mute = document.getElementById('mute');
-  mute.onclick = function () { bgm.muted = !bgm.muted; mute.setAttribute('aria-pressed', String(bgm.muted)); mute.innerHTML = bgm.muted ? '&#128263; UNMUTE' : '&#128266; MUTE'; };
+  mute.onclick = function () { bgm.muted = !bgm.muted; mute.setAttribute('aria-pressed', String(bgm.muted)); mute.innerHTML = bgm.muted ? '<span>&#128263;</span><em>UNMUTE</em>' : '<span>&#128266;</span><em>MUTE</em>'; };
   snd.onclick = function () { if (running) { stop(); pause(); } else start(); };
   /* the visitor takes over by scrolling: the tour lets go, the song plays out */
   ['wheel', 'touchstart'].forEach(function (n) { addEventListener(n, function () { if (running) stop(); }, { passive: true }); });
   addEventListener('keydown', function (ev) { if (running && /^(Arrow|Page|Home|End|Escape| )/.test(ev.key)) stop(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { resume = playing(); pause(); } else if (resume) play(); });
+})();
+</script>
+<script>
+(function () {
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!still && 'IntersectionObserver' in window) {
+    var els = document.querySelectorAll('.turn, #what .gem, #demo > .gem, #struggle .gem, #patron .gem, #access .gem, .star');
+    var io = new IntersectionObserver(function (list) {
+      list.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('in'); else if (e.boundingClientRect.top > 0) e.target.classList.remove('in'); });
+    }, { threshold: .15 });
+    els.forEach(function (el) { el.classList.add('rv'); io.observe(el); });
+    document.documentElement.classList.add('rvon');
+  }
+  var bar = document.getElementById('spectrum'), aura = document.getElementById('aura'), waiting = false, last = -1;
+  var chapters = [['what', 0], ['stars', 55], ['demo', -70], ['system', 20], ['struggle', -110], ['patron', 130], ['access', 75]];
+  function paint() {
+    waiting = false;
+    var max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, scrollY / max) : 0) + ')';
+    var hue = 0;
+    chapters.forEach(function (c) { var el = document.getElementById(c[0]); if (el && el.getBoundingClientRect().top < innerHeight * .6) hue = c[1]; });
+    if (hue !== last) { last = hue; aura.style.filter = 'hue-rotate(' + hue + 'deg)'; }
+  }
+  addEventListener('scroll', function () { if (!waiting) { waiting = true; requestAnimationFrame(paint); } }, { passive: true });
+  paint();
 })();
 </script>
 </body></html>
