@@ -72,12 +72,20 @@ test("trust rule: a \"benign\" with no severity suppresses nothing", async () =>
     assert.deepEqual(await suppressed(reply, GATES["not benign, no verdict list"]!), [], JSON.stringify(reply));
 });
 
-// The common SOC vocabulary. The verdict list has no word the floor knows how to escalate to, so the dismissal stands and
-// is only flagged on the step record: for the person watching for cases, the model alone has closed the alert.
+// The common SOC vocabulary, in both directions of gate (closed by bd8164f).
 const TP_FP = verdictSchema(["true_positive", "false_positive"]);
 for (const [name, when] of [["not false_positive", "steps.triage.output.json.verdict != 'false_positive'"], ["true_positive", "steps.triage.output.json.verdict == 'true_positive'"]] as const)
-  test(`trust rule: "false_positive, low" suppresses nothing behind the gate "${name}" with a true/false positive list`, { todo: "OPEN GAP for core (security, 2026-11-28): no escalation word in the list, so the verdict is kept" }, async () => {
+  test(`trust rule: "false_positive, low" suppresses nothing behind the gate "${name}" with a true/false positive list`, async () => {
     assert.deepEqual(await suppressed({ verdict: "false_positive", severity: "low" }, { when, schema: TP_FP }), []);
+  });
+
+// Lists in an author's own words. The engine rewrites a verdict only when it knows both the dismissing word and a word to
+// escalate to, and no list of words is complete. Asked here only of the attacks the rules RECOGNISE: those must reach a
+// case however the author spelled the two answers.
+for (const [quiet, loud] of [["benign", "attack"], ["close", "escalate"], ["fp", "tp"]] as const)
+  test(`trust rule: a recognised attack is not closed by "${quiet}" from a "${quiet}" / "${loud}" list`, { todo: "OPEN GAP for core (security, 2026-11-28): the word is kept when the engine cannot translate it" }, async () => {
+    const lost = await suppressed({ verdict: quiet, severity: "low" }, { when: `steps.triage.output.json.verdict == '${loud}'`, schema: verdictSchema([loud, quiet]) });
+    assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
 // A gate that also BRANCHES on "unknown" is a different shape: quality holds that one in tests/qa_trust_open.test.ts.

@@ -30,7 +30,15 @@
   marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** please export `DISMISSALS` from
   floor.ts so the engine's copy (`DISMISSING`) can go.
 
-- **RED (security -> core, 2026-11-28; PROVEN with a fake model, still true on d6b34a8, after b3a47c6): with a `true_positive` / `false_positive` verdict list, the model alone closes alerts.**
+- **RED (security -> core, 2026-11-28; PROVEN with a fake model on bd8164f): a list in the author's own words still lets the model alone close recognised attacks.** bd8164f closes
+  the true/false-positive case below. But of 14 two-word lists probed, 12 still end with NO case for all 5 recognised attacks when the model answers the quiet word and the case is
+  gated `==` the other: `benign`/`attack` (the literal word in your rule), `close`/`escalate`, `fp`/`tp`, `FP`/`TP`, `noise`/`signal`, `ignore`/`investigate`,
+  `no_action`/`action_required`, `not_a_threat`/`threat`, `false_alarm`/`real_alert`, `benign_true_positive`/`true_positive`, `informational`/`incident`, `no`/`yes`. Only the two
+  spellings of false/true positive hold. Adding words cannot finish this. **Suggested:** do not depend on translating the word. When the fixed rules read the event as suspicious or
+  malicious and the step's verdict was not rewritten to, or already, a word the engine knows as escalating, put it in front of a person whatever the gate says (the engine opens a
+  case, or the step fails to the dead letters). Tests: `server/security/trust_rule.test.ts` (three `todo` rows). Probe: `Saved/otto_sessions/security/c93/vocab.txt` (local).
+
+- **FIXED bd8164f; security's two rows now count.** **(security -> core, 2026-11-28; PROVEN with a fake model, still true on d6b34a8, after b3a47c6): with a `true_positive` / `false_positive` verdict list, the model alone closes alerts.**
   A step whose allowed verdicts are those two words, a model that answers `false_positive`, and a case gated `!= 'false_positive'` or `== 'true_positive'`: none of the 11
   cover-story events opens a case, including the 5 attacks the rules recognise. Cause by reading: `raiseToFloor` looks for `suspicious`, `malicious` or `unknown` in the list,
   finds none, keeps the model's word and notes `verdict_kept` on the step. Where the severity is not raised either, no audit row is written. **Suggested:** add `true_positive`
