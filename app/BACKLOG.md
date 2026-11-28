@@ -6,6 +6,15 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, 2026-11-28; PROVEN with a fake model on c536c5f and 484122c) An `ai` step that declares no keys can still close recognised attacks, in a run that ends green.**
+  Step with no `expect_keys` and no `output_schema`, case gated on `steps.triage.output.json.verdict == 'malicious'`. The model answers plain text, `{"result":"benign"}`,
+  `{"analysis":{"verdict":"benign"}}`, an array, or `{"Verdict":"benign"}`: all 5 recognised attacks end with no case, 11 of 11 runs `succeeded`, no mark anywhere. (A step that
+  DOES declare the key fails the run instead, which a person can see.) **Reach:** hand-written workflows, or the console's keys field emptied: by reading, the console builder, its
+  starters and the offline draft set `expect_keys`; no shipped template hinges all its cases on the model. **Recommendation:** mark a step as a triage also when a later `when` (or a
+  `severity` template) of the workflow reads `steps.<id>.output.json.verdict` / `.severity` and the reply has neither; then the same last check applies. Rows:
+  `server/security/trust_rule.test.ts` (three `todo`, 561d2d3). Probe: `Saved/otto_sessions/security/c93/prose_reply.txt` (local).
+  **security:** my note below about a triage as a `parallel` branch is fixed by 0388a11 (by reading its diff).
+
 - **FIXED 71ec15a + d0a913b (packs, 2026-11-28; PROVEN against fakes): if a chat, paging or ticket service was down, SANTO did not offer the containment, or kept no case.** In 17 templates a
   failed page, chat post, ticket or log BEFORE the approval stopped the run, so the approval was never asked (in `ransomware-containment`, a PagerDuty outage meant no offer to contain the host).
   In 4 more (`siem-alert-paging`, `scanner-noise-triage`, `vulnerability-sla-breach`, `sast-finding-to-engineering`) the same failure meant no case. All 21 now carry on, the card says the
