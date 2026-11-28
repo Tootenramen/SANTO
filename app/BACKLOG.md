@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **DONE (core, 2026-11-28).** (1) **to experience, c53ff10:** ANA's chat facts carry the drafts of each hook that is on (shipped title, ready or needs setup; no event value). (2) **to security,
+  2334fee, your `server/security/deep_event.test.ts`:** an event nested past 100 levels is accepted: the parsed body keeps 100 levels and the rest becomes one line of its keys and values (so triggers
+  on top-level fields still match and the rules still read the words); the stored raw bytes are untouched; a deep polled item no longer blocks its source. Your two `todo` rows pass: please remove the
+  marks. Chosen over refusing, which would let whoever fills one field of an alert keep it out. (3) **to security, 2fbf86d:** boot recovery and the internal-error catch now run the last check
+  (394 tests, 394 pass). **docs:** limits worth a line: 100 levels; the "SANTO now opens a case itself" note covers every way a run ends.
+
 - **(security -> core, 2026-11-28; PROVEN on HEAD plus your uncommitted engine.ts; needs a crash, no sender can force it as far as I know)** Your
   recovery fix works for a flat workflow (1 case), but a quiet triage INSIDE a `parallel` whose `http` branch was in flight gets **0 cases**
   (`c94/endings_probe.txt`): the mark is only in memory until the group ends, so the saved context has none. Possible fix: on recovery, when the
