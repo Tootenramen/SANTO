@@ -341,6 +341,11 @@ function targetsOf(undo: string, inputJson: string): { key: string; lists: Set<s
   return { key: canon([undo, fields.map(([k, v]) => (Array.isArray(v) ? [k] : [k, v]))]), lists };
 }
 
+/** A pack's `accepted_when` over the reply and the input that asked for it. A rule that cannot be evaluated accepts nothing. */
+function acceptedBy(rule: string, output: unknown, input: unknown): boolean {
+  try { return evalExpr(rule, { scope: { output, input }, refs: new Set(), secretsOk: false }) === true; } catch (e) { if (e instanceof ExprError) return false; throw e; }
+}
+
 /** A title that resolved to nothing (a missing field, a blank, an object) is replaced by the event's own title: a queue never reads "undefined". */
 function caseTitle(v: unknown, ev: EventScope): string {
   const t = v === undefined || v === null || typeof v === "object" ? "" : String(v);
@@ -1191,7 +1196,11 @@ export class Engine {
       this.d.db.prepare("INSERT INTO compensations(run_id,step_id,action,undo_action,input_json,status,created_at) VALUES(?,?,?,?,?,?,?)").run(where.run, where.step, ref, undoRef, JSON.stringify(undoInput), "pending", this.now());
       this.d.audit.append("engine", "compensation.recorded", { run: where.run, step: where.step, action: ref, undo: undoRef });
     } else if (!action.undo && !where.dry && where.compensate !== false && !isReadOnly(action)) this.noteIrreversible(where.run, where.step, ref);
-    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, request: { method: req.method, url: req.url, headers: req.headers, body: req.body } }, masks: used };
+    // A reply the pack's own rule does not accept is marked, never failed: the change may have happened, so the step goes on
+    // (and keeps its undo) while the record and the audit say it is not confirmed. A rollback judges its undo itself.
+    const unconfirmed = !where.dry && where.compensate !== false && action.accepted_when !== undefined && !acceptedBy(action.accepted_when, output, input);
+    if (unconfirmed) this.d.audit.append("engine", "action.unconfirmed", { run: where.run, step: where.step, action: ref });
+    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
   }
 
   /**
@@ -1235,7 +1244,7 @@ export class Engine {
         const x = await this.invokeAction(c.undo_action, JSON.parse(c.input_json), { run: runId, step: `undo:${c.step_id}`, workflow: run.workflow_id, compensate: false });
         // A request that went through is not an undo that happened: the pack says how to read the service's own answer.
         const rule = this.d.packs?.action(c.undo_action)?.action.accepted_when;
-        if (rule && evalExpr(rule, { scope: { output: x.output }, refs: new Set(), secretsOk: false }) !== true)
+        if (rule && !acceptedBy(rule, x.output, JSON.parse(c.input_json)))
           throw new Error(`undo_not_accepted: the service answered, but did not accept the undo: ${maskText(JSON.stringify(x.output ?? null), x.masks).slice(0, 300)}`);
         this.d.db.prepare("UPDATE compensations SET status='done', done_at=?, done_by=?, error=NULL WHERE seq=?").run(this.now(), by, c.seq);
         this.d.audit.append(`human:${by}`, "compensation.done", { run: runId, seq: c.seq, undo: c.undo_action });

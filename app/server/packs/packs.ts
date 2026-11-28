@@ -21,8 +21,9 @@ export type PackHttp = { method?: string; url: string; headers?: Record<string, 
 export type PackAction = { title?: string; description?: string; input_schema: Schema; http: PackHttp; output?: unknown; requires_approval?: boolean;
   /** Reversible actions: the action that undoes this one (same pack) and its input, templated from {input, output, response}. */
   undo?: { action: string; input?: unknown };
-  /** For an action used as an undo: an expression over { output }. When it is not true, the service did not accept the
-   *  undo even though the request succeeded (a 202 that lists its own errors), so the rollback is recorded as failed. */
+  /** An expression over { output, input }. When it is not true, the service did not accept the change even though the
+   *  request succeeded (a 202 that lists its own errors, or names fewer targets than asked): on an undo the rollback is
+   *  recorded as failed, on any other call the step's record says confirmed: false and the audit says action.unconfirmed. */
   accepted_when?: string };
 export type Pack = {
   id: string; name: string; version: string; description?: string; vendor?: string; category?: string;
@@ -90,7 +91,7 @@ export function validatePack(p: unknown): string[] {
     for (const s of secretRefs(a.http)) if (!secrets.includes(s)) errs.push(`${at}: uses secret "${s}" not declared in secrets`);
     if (a.output !== undefined && secretRefs(a.output).size) errs.push(`${at}.output: secrets are only available in http`);
     if (a.accepted_when !== undefined) {
-      if (typeof a.accepted_when !== "string" || !a.accepted_when || secretRefs(a.accepted_when).size) errs.push(`${at}.accepted_when must be an expression over output`);
+      if (typeof a.accepted_when !== "string" || !a.accepted_when || secretRefs(a.accepted_when).size) errs.push(`${at}.accepted_when must be an expression over output and input`);
       else try { checkExpr(a.accepted_when); } catch (e) { errs.push(`${at}.accepted_when: ${(e as Error).message}`); }
     }
     if (a.undo !== undefined) {
