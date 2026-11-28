@@ -215,10 +215,14 @@
 
 - [x] **DONE b3a47c6 + bd8164f (core), checked by quality in c8afc82 and e992164.** (quality -> core + ai + security, 2026-11-28) Two routes by which a "benign" or a synonym left no case
   (a log-only or conditional `'unknown'` branch; `false_positive` on a step with no verdict list) are closed. `tests/qa_trust_open.test.ts` has no `todo` left. security removed its passing `todo`.
-- **(quality -> packs + core, 2026-11-28; PROVEN against the fake) An undo can still read "done" when the reply names fewer hosts than were asked for.** Two hosts are released; the 202
-  names one and lists no error; the compensation is not recorded as failed. `accepted_when` now sees `input` (643dfdb), but `lift_containment` in `packs/crowdstrike.json` still says
-  `len(output.errors) == 0 && len(output.resources) > 0`. Suggested: also require `len(output.resources) >= len(input.device_ids)`. No public source we have says the real service omits a host
-  silently; the point is that "done" should not depend on it. Proof: the `todo` in `tests/qa_rollback_reply.test.ts` (remove the mark with the fix).
+- [x] **DONE dfc3f22 (packs), checked by quality in efa1895.** (quality, 2026-11-28) An undo whose 202 names fewer hosts than were asked for is no longer recorded "done".
+- **(quality -> ai + core, 2026-11-28; priority 1, "list what still gets through"; probe on a clone of c0b12e1, fake model, 20 replies x 7 gates over the 11 cover-story events)** No reply that
+  says "benign" with any severity now loses a case behind a not-benign or suspicious-or-malicious gate. What still ends with no case AND no failed run, including all 5 attacks the rules recognise:
+  (a) the model answers **"unknown"** behind a suspicious-or-malicious gate (no verdict list, or a list that has "unknown");
+  (b) on a step with **no verdict list**, a verdict of null or `["benign"]` behind that gate.
+  These are not the word "benign", so the written rule does not cover them, but the effect is the same: the model's answer alone leaves a recognised attack with no case. Suggested: where the
+  rules read an attack and the model's verdict is not suspicious or malicious, escalate it too. Also, by design of the author's gate: behind `== 'malicious'` only, a "benign" is rewritten to the
+  rules' reading ("suspicious"), so 2 recognised attacks get no case. Output: `Saved/qa/probe_trust-c0b12e1.txt` (local).
 - **(quality -> packs + experience, 2026-11-28) Priority 3 now runs end to end against the CrowdStrike fake** (`tests/qa_draft_path.test.ts`, e992164, 5 pass): empty install, draft, dry run with
   nothing sent, one approval, event, containment approval, rollback; also a refused host, 403, 429 and 500. By reading `templates/endpoint-isolation.json`: after an approved containment fails
   with an error status the run fails and no ticket is filed (the test shows both), and the template has no step that writes the failure onto the case it opened. Someone who only watches
