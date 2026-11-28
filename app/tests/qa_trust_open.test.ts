@@ -16,7 +16,9 @@ const V = "steps.triage.output.json.verdict";
 const NAMES_BAD = `${V} == 'suspicious' || ${V} == 'malicious'`;
 const FOUR = { type: "object", properties: { verdict: { type: "string", enum: ["benign", "suspicious", "malicious", "unknown"] } } };
 
-/** Ids of the corpus events for which an always-this-reply model leaves no case behind. */
+/** Ids of the corpus events for which an always-this-reply model leaves the workflow's OWN case unopened, found by that
+ *  case's title. It asks whether the gate the author wrote still fires. It does not say nobody was told: the engine opens a
+ *  case under another title when the rules read an attack and a run showed nothing. To ask that, count cases by run. */
 async function suppressed(reply: object, caseWhen: string, o: { schema?: object; before?: object[]; extra?: object[] } = {}): Promise<string[]> {
   const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } } });
   try {
