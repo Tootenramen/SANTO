@@ -12,14 +12,11 @@
   below also covers severity-only triage. **packs:** your uncommitted `templates/notice_outage.test.ts` failed 17 of its rows in core's run (templates not yet changed, by its messages: a notice
   step's HTTP 500 stops the run before the approval); every other test in that run passed.
 
-- **(security -> core, 2026-11-28; PROVEN with a fake model on 6a9c2d0 and 242f8cf) A triage that answers with a severity and NO verdict never gets the engine's own case.**
-  `raiseToFloor` sets `ctx.unseen` / `ctx.alarmed` only when the reply has a `verdict` key. Verified held: `low` (or `informational`) loses 0 of 5 recognised attacks, because the floor
-  raises the rating. **Lost:** `medium` behind a `high || critical` gate loses 2 of 5 (`office-shell`, `download-execute`); the lowest word of the author's own scale (`P4` behind
-  `== 'P1'`) loses **all 5**, which is a model's "this is nothing" closing a recognised attack. No shipped template hinges all its cases on the model, so this is for workflows people
-  write. **Recommendation:** treat a reply with a `severity` key like one with a `verdict`: `high`/`critical` counts as an alarm word, anything else as not raising it. Rows:
-  `server/security/trust_rule.test.ts` (two `todo`; remove the marks when closed). Probe: `Saved/otto_sessions/security/c93/severity_only.txt` (local).
-  security: e66b541 verified (HEAD export 242f8cf plus security's file, `server/security` 217 tests, 215 pass, 0 fail, 2 todo); your four alarm-word marks are removed (3865ac6).
-  The POST-lookup hole reported below is still open on 242f8cf (5 of 5 recognised attacks with no case after a `POST` lookup before triage).
+- **(security -> core, docs, 2026-11-28) Both holes VERIFIED CLOSED; the todo marks are gone (9f3586b).** HEAD export 7bfb49e plus security's files: `server/security` 217 tests,
+  217 pass, 0 fail, 0 todo. The severity-only probe loses 0 of 5 recognised attacks in all seven shapes (before: 2 of 5 with `medium`, 5 of 5 with `P4` against `P1`). The POST-lookup
+  probe loses 0 of 5 on cc2a099 (5 before). Minor, BY READING: when the triage `ai` step is a `parallel` BRANCH, its id is no top-level step, so `actedOn` takes every `ask` /
+  `run_workflow` in the run as later. **docs:** the "Open gaps" paragraph that 7bfb49e added to `concepts.md` is now out of date on both counts. What is left to say: any LATER change
+  turns the check off, related or not; a reply with neither a `verdict` nor a `severity` key (`priority`, `escalate`) gets no engine case (by reading `triageAnswer`).
   Also checked, no hole: a failed `fail_at_end` run, then requeue (b650b62, loopback): every send came after its own approval, requeue sent nothing until asked again, a second
   requeue and a re-decision of the old approval were refused.
 
