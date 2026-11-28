@@ -33,7 +33,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "event.body.last_login_days >= 90 && event.body.has_admin",
+        "when": "event.body.last_login_days >= 90 && event.body.has_admin && lower(event.body.has_admin) != 'false'",
         "title": "Dormant admin account {{ event.body.user }} ({{ event.body.last_login_days }} days)",
         "severity": "medium",
         "tags": [
@@ -140,6 +140,7 @@
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"dormant, no admin rights","event":{"user":"intern@example.com","user_id":"00uINT","manager":"cio@example.com","last_login_days":180,"has_admin":false},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase":"skipped","approve":"succeeded","disable":"succeeded","note":"skipped"},"http":["POST idp-admin-url.example.test/users/00uINT/lifecycle/deactivate"],"cases":[]}}
   ]
 }

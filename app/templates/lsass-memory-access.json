@@ -18,7 +18,7 @@
     "name": "LSASS memory access",
     "trigger": { "hook": "$HOOK", "when": "lower(event.body.target_process) == 'lsass.exe' && event.body.access == 'read'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "suspicious": "{{ !event.body.signed || !(event.body.process == 'MsMpEng.exe' || event.body.process == 'CSFalconService.exe') }}" } },
+      { "id": "flag", "type": "set", "vars": { "suspicious": "{{ lower(event.body.signed) != 'true' || !(event.body.process == 'MsMpEng.exe' || event.body.process == 'CSFalconService.exe') }}" } },
       { "id": "kase", "type": "case", "when": "vars.suspicious", "title": "{{ event.body.process }} read LSASS on {{ event.body.host }}", "severity": "critical", "tags": ["endpoint", "credential-access"] },
       { "id": "approve", "type": "approval", "when": "vars.suspicious", "message": "Isolate {{ event.body.host }}? {{ event.body.process }} (signed: {{ event.body.signed }}) read LSASS memory." },
       { "id": "isolate", "type": "http", "when": "vars.suspicious", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
@@ -46,6 +46,7 @@
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"unsigned process using a security agent's name","event":{"target_process":"lsass.exe","access":"read","process":"MsMpEng.exe","signed":false,"host":"ws-116"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","approve":"succeeded","isolate":"succeeded","note":"skipped"},"http":["POST edr-admin-url.example.test/hosts/ws-116/isolate"],"cases":[{"severity":"critical"}]}}
   ]
 }

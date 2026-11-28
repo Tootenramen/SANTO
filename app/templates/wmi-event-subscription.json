@@ -18,7 +18,7 @@
     "name": "WMI event subscription persistence",
     "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'wmi_consumer_created'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && event.body.signed == true }}" } },
+      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && lower(event.body.signed) == 'true' }}" } },
       { "id": "kase", "type": "case", "when": "vars.rogue && !vars.known", "title": "{{ event.body.consumer_type }} '{{ event.body.name }}' created on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.rogue && !vars.known", "message": "Isolate {{ event.body.host }}? {{ event.body.creator_process }} created WMI consumer '{{ event.body.name }}'." },
       { "id": "isolate", "type": "http", "when": "vars.rogue && !vars.known", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },

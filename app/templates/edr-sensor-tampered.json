@@ -19,12 +19,12 @@
     "name": "EDR sensor stopped outside maintenance",
     "trigger": { "hook": "$HOOK", "when": "event.body.status == 'sensor_stopped' || event.body.status == 'sensor_uninstalled'" },
     "steps": [
-      { "id": "kase", "type": "case", "when": "!event.body.maintenance_window", "title": "EDR {{ event.body.status }} on {{ event.body.hostname }} (last user {{ event.body.last_user }})", "severity": "high", "tags": ["endpoint", "defense-evasion"] },
-      { "id": "page", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "pagerduty.trigger", "when": "!event.body.maintenance_window", "input": { "summary": "EDR {{ event.body.status }} on {{ event.body.hostname }}", "source": "{{ event.body.hostname }}", "severity": "error", "dedup_key": "edr-tamper-{{ event.body.machine_id }}" } },
-      { "id": "approve", "type": "approval", "when": "!event.body.maintenance_window", "message": "Isolate {{ event.body.hostname }}? Its EDR sensor reported '{{ event.body.status }}' outside any maintenance window. On-call page failed: {{ steps.page.output.failed == true }}." },
-      { "id": "isolate", "type": "action", "action": "defender.isolate", "when": "!event.body.maintenance_window", "input": { "machine_id": "{{ event.body.machine_id }}", "comment": "SANTO: EDR {{ event.body.status }} outside maintenance" } },
+      { "id": "kase", "type": "case", "when": "lower(event.body.maintenance_window) != 'true'", "title": "EDR {{ event.body.status }} on {{ event.body.hostname }} (last user {{ event.body.last_user }})", "severity": "high", "tags": ["endpoint", "defense-evasion"] },
+      { "id": "page", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "pagerduty.trigger", "when": "lower(event.body.maintenance_window) != 'true'", "input": { "summary": "EDR {{ event.body.status }} on {{ event.body.hostname }}", "source": "{{ event.body.hostname }}", "severity": "error", "dedup_key": "edr-tamper-{{ event.body.machine_id }}" } },
+      { "id": "approve", "type": "approval", "when": "lower(event.body.maintenance_window) != 'true'", "message": "Isolate {{ event.body.hostname }}? Its EDR sensor reported '{{ event.body.status }}' outside any maintenance window. On-call page failed: {{ steps.page.output.failed == true }}." },
+      { "id": "isolate", "type": "action", "action": "defender.isolate", "when": "lower(event.body.maintenance_window) != 'true'", "input": { "machine_id": "{{ event.body.machine_id }}", "comment": "SANTO: EDR {{ event.body.status }} outside maintenance" } },
       {"id":"unaccepted","type":"case","when":"exists(steps.isolate.output) && steps.isolate.output.sent != false && !(steps.isolate.output.status == 'Pending' || steps.isolate.output.status == 'InProgress' || steps.isolate.output.status == 'Succeeded')","title":"{{ event.body.hostname }}: isolation NOT confirmed. Defender's reply did not say the action was accepted. Check the machine in the Defender portal.","severity":"high","tags":["endpoint","containment-failed"]},
-      { "id": "note", "type": "log", "when": "event.body.maintenance_window", "message": "{{ event.body.hostname }}: {{ event.body.status }} during maintenance." }
+      { "id": "note", "type": "log", "when": "lower(event.body.maintenance_window) == 'true'", "message": "{{ event.body.hostname }}: {{ event.body.status }} during maintenance." }
     ]
   },
   "fixtures": [

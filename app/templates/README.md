@@ -36,6 +36,11 @@ from any vendor's library.
   that may arrive as a string through `num()` before `==`. Otherwise the alert or the safety step is skipped and the run
   still succeeds. Keep an **allow-list** exact when a miss only causes an extra alert. Add a row to `VARIANTS` in
   `gallery.test.ts`: it replays a fixture with the other spelling and expects the identical outcome.
+- Many tools send booleans as text (`"false"`, `"True"`), and `!x`, `x == true` and a bare `x` all misread it: `!"false"` is
+  false. Where `true` **quiets** an alert, write `lower(x) != 'true'` to act and `lower(x) == 'true'` to stay quiet, so only
+  something that reads as true can quiet it. Where `true` **raises** one, use `lower(x) == 'true'`, or
+  `x && lower(x) != 'false'` to keep any other value raising it. `string_booleans.test.ts` resends every fixture with its
+  booleans and numbers as text and expects the same outcome; it only sees a field that some fixture decides on.
 - A step that branches on the model's severity gives the `ai` step an `output_schema` with a severity `enum`. With
   `expect_keys` alone, a reply of `High` or `critical` fails `== 'high'` and the response is silently skipped.
 - A failed lookup is not a clean result. With `continue_on_error`, the failed step's output is
@@ -80,7 +85,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | cloud | [Cryptomining on a cloud instance](cloud-cryptomining.json) | no | yes | 2 |
 | cloud | [Cloud root account signed in](cloud-root-login.json) | no | no | 2 |
 | cloud | [GuardDuty finding: read the detail, escalate high, archive noise on approval](guardduty-finding-triage.json) | no | yes | 3 |
-| cloud | [Mass deletion of cloud resources or backups](mass-cloud-deletion.json) | no | yes | 2 |
+| cloud | [Mass deletion of cloud resources or backups](mass-cloud-deletion.json) | no | yes | 3 |
 | cloud | [Risky OAuth app consent](oauth-consent-review.json) | no | yes | 2 |
 | cloud | [Storage bucket made public](public-storage-bucket.json) | no | yes | 2 |
 | cloud | [Cloud function created or changed with a public trigger](serverless-function-backdoor.json) | no | yes | 2 |
@@ -90,7 +95,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | data-protection | [Bulk transfer to personal web storage](exfil-personal-web-storage.json) | no | yes | 3 |
 | data-protection | [Lost or stolen laptop: lock it remotely](lost-device-lock.json) | no | yes | 4 |
 | devsecops | [Vulnerable dependency advisory](dependency-advisory.json) | no | no | 2 |
-| devsecops | [Secret pushed to a repository](github-secret-leak.json) | no | no | 2 |
+| devsecops | [Secret pushed to a repository](github-secret-leak.json) | no | no | 3 |
 | devsecops | [High-severity code finding: file it where engineers work and say so in chat](sast-finding-to-engineering.json) | no | no | 4 |
 | devsecops | [Critical code or dependency issue found by Snyk](snyk-critical-issue.json) | no | no | 3 |
 | endpoint | [Browser credential store read by an unexpected process](browser-credential-theft.json) | no | yes | 3 |
@@ -98,7 +103,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | endpoint | [Endpoint detection: isolate the host](endpoint-isolation.json) | yes | yes | 4 |
 | endpoint | [One workstation logs on to many hosts](lateral-movement-fanout.json) | no | yes | 5 |
 | endpoint | [Signed system binary used to fetch or run remote code](lolbin-download-execute.json) | no | yes | 2 |
-| endpoint | [LSASS memory access](lsass-memory-access.json) | no | yes | 2 |
+| endpoint | [LSASS memory access](lsass-memory-access.json) | no | yes | 3 |
 | endpoint | [Office application spawned a shell or script host](office-spawns-shell.json) | no | yes | 2 |
 | endpoint | [Unsigned service or scheduled task created on a server](persistence-new-service.json) | no | yes | 5 |
 | endpoint | [Ransomware behaviour: contain fast, with a human](ransomware-containment.json) | no | yes | 4 |
@@ -109,7 +114,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | governance | [Analyst verdict on an alert: record it in Splunk, tell the team about true positives](alert-verdict-feedback.json) | no | no | 2 |
 | governance | [Confirmed customer-data incident: brief legal, open a ticket, notify only after approval](customer-data-incident-notice.json) | no | yes | 2 |
 | governance | [Firewall rule opens a management port to the internet](firewall-change-review.json) | no | yes | 2 |
-| governance | [Dormant account review](stale-account-review.json) | no | yes | 3 |
+| governance | [Dormant account review](stale-account-review.json) | no | yes | 4 |
 | identity | [Sign-in from an anonymizing network](anonymizer-sign-in.json) | no | yes | 3 |
 | identity | [Password spraying and brute force](brute-force-login.json) | no | yes | 5 |
 | identity | [Compromised identity response](compromised-identity.json) | yes | yes | 3 |
@@ -117,11 +122,11 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | identity | [User reports a Duo push as fraud](duo-push-fraud.json) | no | yes | 2 |
 | identity | [Employee email found in a public credential dump](employee-credential-breach.json) | no | yes | 8 |
 | identity | [Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval](entra-risky-user-response.json) | no | yes | 5 |
-| identity | [New federation trust or admin MFA method](idp-federation-trust-added.json) | no | yes | 2 |
+| identity | [New federation trust or admin MFA method](idp-federation-trust-added.json) | no | yes | 3 |
 | identity | [Impossible travel: ask the user first](impossible-travel-ask.json) | no | yes (+ end-user `ask`) | 5 |
 | identity | [Impossible travel sign-in](impossible-travel.json) | yes | yes | 3 |
 | identity | [Kerberoasting: burst of service ticket requests](kerberoasting-spike.json) | no | yes | 2 |
-| identity | [MFA push fatigue](mfa-fatigue.json) | no | yes | 2 |
+| identity | [MFA push fatigue](mfa-fatigue.json) | no | yes | 3 |
 | identity | [Admin role granted without a change ticket](new-admin-unticketed.json) | no | yes | 2 |
 | identity | [Repeated failed sign-ins to the team password vault](password-vault-signin-attack.json) | no | yes | 3 |
 | identity | [Stolen session token replayed](token-replay.json) | no | yes | 4 |

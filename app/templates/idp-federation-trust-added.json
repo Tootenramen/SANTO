@@ -18,7 +18,7 @@
     "name": "New federation trust or admin MFA method",
     "trigger": { "hook": "$HOOK", "when": "event.body.action == 'domain.federation.add' || event.body.action == 'mfa.factor.enroll'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "alarm": "{{ event.body.action == 'domain.federation.add' || (event.body.target_is_admin == true && event.body.actor != event.body.target) }}" } },
+      { "id": "flag", "type": "set", "vars": { "alarm": "{{ event.body.action == 'domain.federation.add' || (lower(event.body.target_is_admin) == 'true' && event.body.actor != event.body.target) }}" } },
       { "id": "kase", "type": "case", "when": "vars.alarm", "title": "{{ event.body.action }} by {{ event.body.actor }} on {{ event.body.target }}", "severity": "high", "tags": ["identity", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.alarm", "message": "Remove {{ event.body.action }} on {{ event.body.target }} made by {{ event.body.actor }}?" },
       { "id": "remove", "type": "http", "when": "vars.alarm", "method": "POST", "url": "{{ secrets.IDP_ADMIN_URL }}/rollback/{{ urlencode(event.body.change_id) }}" },
@@ -46,6 +46,7 @@
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"someone else adds a factor to an admin","event":{"action":"mfa.factor.enroll","actor":"svc-helpdesk","target":"root-admin","target_is_admin":true,"change_id":"chg-903"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","kase":"succeeded","approve":"succeeded","remove":"succeeded","note":"skipped"},"http":["POST idp-admin-url.example.test/rollback/chg-903"],"cases":[{"severity":"high"}]}}
   ]
 }

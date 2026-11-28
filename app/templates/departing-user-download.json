@@ -33,7 +33,7 @@
       {
         "id": "watch",
         "type": "case",
-        "when": "event.body.files_downloaded >= 500 && !event.body.leaver",
+        "when": "event.body.files_downloaded >= 500 && !(event.body.leaver && lower(event.body.leaver) != 'false')",
         "title": "{{ event.body.user }} downloaded {{ event.body.files_downloaded }} files",
         "severity": "medium",
         "tags": [
@@ -43,7 +43,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "event.body.files_downloaded >= 500 && event.body.leaver",
+        "when": "event.body.files_downloaded >= 500 && event.body.leaver && lower(event.body.leaver) != 'false'",
         "title": "Departing {{ event.body.user }} downloaded {{ event.body.files_downloaded }} files",
         "severity": "high",
         "tags": [
@@ -54,13 +54,13 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.files_downloaded >= 500 && event.body.leaver",
+        "when": "event.body.files_downloaded >= 500 && event.body.leaver && lower(event.body.leaver) != 'false'",
         "message": "Suspend file access for departing {{ event.body.user }} pending review? {{ event.body.files_downloaded }} files in {{ event.body.window_hours }} h."
       },
       {
         "id": "suspend",
         "type": "http",
-        "when": "event.body.files_downloaded >= 500 && event.body.leaver",
+        "when": "event.body.files_downloaded >= 500 && event.body.leaver && lower(event.body.leaver) != 'false'",
         "method": "POST",
         "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/drive/suspend"
       }

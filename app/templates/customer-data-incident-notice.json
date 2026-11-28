@@ -19,7 +19,7 @@
     "name": "Confirmed customer-data incident: brief legal, open a ticket, notify only after approval",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.customer_email) && exists(event.body.confirmed)" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "go": "{{ event.body.confirmed == true }}" } },
+      { "id": "flag", "type": "set", "vars": { "go": "{{ lower(event.body.confirmed) == 'true' }}" } },
       { "id": "kase", "type": "case", "when": "vars.go", "title": "Customer data incident {{ event.body.incident_id }}: {{ event.body.summary }}", "severity": "high", "tags": ["privacy", "governance"] },
       { "id": "legal", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
       { "id": "ticket", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ event.body.summary }}", "priority": "high" } },

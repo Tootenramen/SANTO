@@ -35,7 +35,7 @@
       {
         "id": "noisy",
         "type": "case",
-        "when": "event.body.failures >= 20 && !event.body.succeeded_after",
+        "when": "event.body.failures >= 20 && !(event.body.succeeded_after && lower(event.body.succeeded_after) != 'false')",
         "title": "{{ event.body.failures }} failed sign-ins for {{ event.body.user }} from {{ event.body.source_ip }}",
         "severity": "medium",
         "tags": [
@@ -45,7 +45,7 @@
       {
         "id": "breached",
         "type": "case",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after && lower(event.body.succeeded_after) != 'false'",
         "title": "Sign-in SUCCEEDED for {{ event.body.user }} after {{ event.body.failures }} failures from {{ event.body.source_ip }}",
         "severity": "high",
         "tags": [
@@ -56,7 +56,7 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after && lower(event.body.succeeded_after) != 'false'",
         "message": "Block {{ event.body.source_ip }} at the edge and reset the password of {{ event.body.user }}?"
       },
       {
@@ -65,7 +65,7 @@
         "fail_at_end": true,
         "type": "action",
         "action": "cloudflare.block_ip",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after && lower(event.body.succeeded_after) != 'false'",
         "input": {
           "ip": "{{ event.body.source_ip }}",
           "note": "santo brute-force-login"
@@ -77,7 +77,7 @@
         "continue_on_error": true,
         "fail_at_end": true,
         "type": "http",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after",
+        "when": "event.body.failures >= 20 && event.body.succeeded_after && lower(event.body.succeeded_after) != 'false'",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/reset_password"
       }
