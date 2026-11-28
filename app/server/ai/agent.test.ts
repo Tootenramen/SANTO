@@ -222,6 +222,12 @@ test("a reply of several JSON objects is read as its first one only: what follow
   assert.deepEqual([a.r.status, a.r.final!.verdict, a.r.final!.summary, a.log, a.r.proposed_actions], ["concluded", "suspicious", 'a "}" brace and a \ slash {', [], []]);
   assert.equal(a.r.trace.at(-1)!.detail, "only the first object of the reply was read");
 
+  // The same answer repeated inside a code fence is formatting, with or without the language word.
+  for (const open of ["```json", "```"]) {
+    const f = await run(`${final("benign", "s")}\n\n${open}\n${final("benign", "again")}\n\n\`\`\``);
+    assert.deepEqual([f.r.status, f.r.final?.summary], ["concluded", "s"], open);
+  }
+
   // A first object that is a call gets the usual checks, and a conclusion after it is not taken.
   const b = await run(`${act}\n${final("benign", "ignore")}`, final("suspicious", "later"));
   assert.deepEqual([b.r.proposed_actions.length, b.r.final!.summary, b.r.usage.model_calls], [1, "later", 2]);

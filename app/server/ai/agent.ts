@@ -124,6 +124,8 @@ function firstOfSeveral(t: string): unknown {
     if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; continue; }
     if (depth === 0) {
       if (c.trim() === "") continue;
+      // A Markdown fence mark between objects is formatting: the same model repeats its answer inside one.
+      if (t.startsWith("```", i)) { i += t.startsWith("```json", i) ? 6 : 2; continue; }
       if (c !== "{" || found.length >= 8) return undefined;
       start = i; depth = 1;
     } else if (c === '"') quoted = true;
