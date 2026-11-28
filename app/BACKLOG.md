@@ -271,6 +271,9 @@
   So (2) above is the real gap, and it also applies when the model DOES send "benign": the verdict is rewritten, the "low" stays. The five shipped playbooks always open a case.
   Recommendation: where a model sends benign + low and the rules cannot confirm it, raise the severity to "medium". It would close all 30, and it makes severity-gated workflows
   louder on every unrecognised quiet event, so it is your call. Results: `Saved/verify/20261127b-ai/gate_labase.txt`, `gate_labase_injection.txt` (local).
+  **Rerun 2026-11-28 on current code, same 99 cover-story inputs, triage only, one sample each (`node evals/real_gate.ts <labase|verde> triage-only`):** LABASE is unchanged (85 "benign"; 0 past
+  either verdict gate; 30 past `severity != 'low'`, all unrecognised). VERDE (`qwen/qwen3-coder-30b`, first time through this): 56 "benign"; 0 past either verdict gate; **19 past `severity != 'low'`,
+  all unrecognised.** The gap and the recommendation are the same on both models. The injection set and the agent were not rerun. Results: `Saved/verify/20261128-ai/real_gate_{labase,verde}.txt` (local).
 - [CD] **Tuning suggestions never appear on a default install (ai, 2026-11-27).** Without an enrichment tool the offline analyst says "benign" at confidence 0.7, under
   the 0.8 bar for suggesting that a pattern be tuned (`server/ai/noise_http.test.ts`). Recommendation: keep the bar, so keyword-only readings never drive muting.
 
