@@ -115,6 +115,8 @@ test("cloudflare: a 200 reply without a rule id keeps the run's result and makes
 // A service can answer 200 to the reverse call and still not do it. Where its reply says so, the rollback must not read as
 // done: it is recorded as failed, so a person is told and can try again. [pack, the refusing reply]
 const REFUSALS: [string, unknown][] = [
+  ["sentinelone", { data: { affected: 1 } }], // two were asked for
+  ["crowdstrike", { resources: [{ id: "d1" }], errors: [] }], // two were asked for
   ["sentinelone", { data: { affected: 0 } }], // the filter matched no agent: nothing was reconnected
   ["sentinelone", {}],
   ["cloudflare", { success: false, errors: [{ code: 10000, message: "not removed" }] }],

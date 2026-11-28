@@ -1,7 +1,7 @@
 {
   "id": "slack",
   "name": "Slack",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "vendor": "Slack",
   "category": "chat",
   "verified": false,
@@ -31,6 +31,7 @@
   },
   "actions": {
     "post_message": {
+      "accepted_when": "output.ok == true",
       "title": "Post a message",
       "description": "chat.postMessage to a channel id or name. Slack can answer HTTP 200 and still refuse the message: read the ok output.",
       "input_schema": {
@@ -79,6 +80,7 @@
       "ungated_reason": "Notifies your own workspace; informs, changes nothing."
     },
     "lookup_user_by_email": {
+      "accepted_when": "output.ok == true",
       "title": "Find a user by email",
       "description": "users.lookupByEmail; returns the Slack user id.",
       "input_schema": {
@@ -107,6 +109,7 @@
       }
     },
     "archive_channel": {
+      "accepted_when": "output.ok == true",
       "title": "Archive a channel",
       "description": "conversations.archive. Destructive for collaboration, so it needs an approval.",
       "requires_approval": true,

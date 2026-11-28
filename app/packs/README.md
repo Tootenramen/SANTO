@@ -39,11 +39,13 @@ alert), rollback still reverses it. Cloudflare is the exception, because the rul
 before rolling back.
 
 **A success status is not proof.** Some services answer 2xx and say "no" inside the reply. Where the reply has an explicit
-answer, the pack declares `accepted_when` for the reverse call (CrowdStrike, Cloudflare, SentinelOne), so a refused
-rollback is recorded as failed and can be retried. For forward calls the engine marks the step succeeded, so a template
-has to check the reply itself: the shipped ones do for CrowdStrike containment, SentinelOne disconnect, Cloudflare
-block, Linear issue and Slack notice. A workflow you write needs the same check. Defender and Okta reverse calls have
-no such rule: their replies are judged by status code only.
+answer, the pack declares `accepted_when` (CrowdStrike containment and release, SentinelOne disconnect and reconnect,
+Cloudflare block and unblock, Slack, Linear). For CrowdStrike and SentinelOne the reply must confirm at least as many
+targets as were asked for. A reverse call that fails its rule is a failed rollback and can be retried. A forward call
+that fails it is recorded `confirmed: false` with an `action.unconfirmed` audit row; the step does **not** fail, because the
+change may have happened, so a template that acts on it still checks the reply and says so (the shipped ones do).
+`packs/accepted.test.ts` judges every rule. How a real service counts a target that was already in the wanted state is
+not verified: such a call may be reported as not confirmed. Defender and Okta have no rule: status code only.
 
 **Nothing else is reversed.** A rollback skips every other action without saying so, for example Entra ID or Google
 Workspace account disable, GCP key disable, Duo lockout, session revocation, URL-list changes and sent messages.

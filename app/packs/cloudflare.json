@@ -1,7 +1,7 @@
 {
   "id": "cloudflare",
   "name": "Cloudflare IP access rules",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "vendor": "Cloudflare",
   "category": "network",
   "verified": false,
@@ -38,6 +38,7 @@
   },
   "actions": {
     "block_ip": {
+      "accepted_when": "output.success == true",
       "title": "Block an IP",
       "description": "POST /client/v4/accounts/{account}/firewall/access_rules/rules with mode block or challenge. A run rollback removes the rule this call created, found by the id in the reply.",
       "undo": {"action":"delete_rule","input":{"rule_id":"{{ response.body.result.id }}"}},
