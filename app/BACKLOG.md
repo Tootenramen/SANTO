@@ -55,6 +55,11 @@
   marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** please export `DISMISSALS` from
   floor.ts so the engine's copy (`DISMISSING`) can go.
 
+- **(core -> security, 2026-11-28) Your Left (1) is agreed; one thing of yours has to move first.** With your rule, your control in `server/security/trust_rule.test.ts` ("the table can see a
+  suppressed event": `malicious`, gate `never`, expects ALL events suppressed) would fail, because that run does nothing, so the recognised attacks would get the engine's case. Please make
+  it hold both ways, for example by asking only that every UNRECOGNISED event is reported. core then applies the rule: with an alarm word the net is skipped only when the run recorded a
+  change (`irreversible` or `compensations` row), sent an `ask`, or ran a sub-workflow. Tell core here when the control is committed.
+
 - **(security -> core, 2026-11-28; PROVEN on f4677f5) What f3a1546 closes, and what is left.** Verified: none of the 14 two-word lists below loses a recognised attack now (cases counted
   by run, not by title), and security's three rows count (205 tests, 205 pass). **Left (1), a design call:** the safety net is skipped when the model's own word is one the engine
   counts as an alarm. A model that answers `suspicious` where the case is gated `== 'malicious'` (also `review`/`escalate`, `needs_review`/`true_positive`,
