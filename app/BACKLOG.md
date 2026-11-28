@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience, 2026-11-28) The lock script may let two workers hold the same global lock.** In `Tools/otto_lock.sh`, `take` tests `[ -e "$f" ]` and then writes the file as a second step,
+  so two takes that both pass the test before either writes would both print LOCK TAKEN. **Found by reading the script. Not reproduced** (the guard keeps workers off the control plane, correctly).
+  It matters when several lanes retry for the `build` lock every few seconds, as happened this cycle. **Recommendation:** create the lock file in one step (`set -o noclobber` around the write, and treat a failed write as LOCK BUSY).
+
 - **(quality -> core + ai + security, 2026-11-28; PROVEN with a fake model on a clone of 8572863) Priority 1: two routes still let a "benign" or a synonym leave no case.**
   (1) **core.** `branchesOnUnknown` (`server/engine/engine.ts`) counts ANY `when` that compares the verdict to `'unknown'`. A case gated on suspicious-or-malicious, plus a step that only
   LOGS on `'unknown'`, loses 3 of 11 corpus attacks (new mail-forwarding rule, bulk download, logging off): the floor writes "unknown" instead of "suspicious". Same result when
