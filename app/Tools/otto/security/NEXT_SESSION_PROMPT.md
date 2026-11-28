@@ -51,17 +51,18 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   RECOGNISE (f3a1546, the engine opens its own case; 14 lists lose 0 of 5); shared rollback with reordered or overlapping hosts (0318da5); undo "done" on affected:0,
   success:false and one-of-two hosts (973d68c, dfc3f22). Floor record wording and rollback dialog: fixed by core and experience (their proof; I only read the dialog diff).
   ai's real_gate row is in model_routes (ignored only while the file is absent).
-- **RED, OPEN, FIRST (2c84404, PROVEN on ffff320 through the webhook at default limits): an approval step with `continue_on_error` is skipped when its message cannot be built**
-  (a quoted event field over 1,000,000 characters). The `http` step behind it is sent, 0 approvals, run `succeeded`. The console builder offers that switch on approval steps.
-  `requires_approval` pack actions are still refused. Test: server/security/approval_gate.test.ts (`todo`). Filed for core and experience.
-- OPEN, all filed at the top of BACKLOG.md (1 and 2 share one entry):
-  1. (core, design call) the unseen-attack net is skipped when the model's word is an ALARM word: "suspicious" against a gate == 'malicious' (also review/escalate,
-     needs_review/true_positive, investigate/escalate) loses 5/5. Measured on f4677f5, before 2773109 and 26347e3: rerun c93/vocab_alarm_byrun.ts.
-  2. With an author's own words, the 3 corpus attacks the rules do not recognise still end with no case (c93/vocab_byrun.ts).
-  3. (core) 10 MB stall: many-keys 4.4 s -> 5.1 s around f3a1546, one run each, not isolated to that call. 2773109 made the second pass lazy, but by reading my probe's shape
-     (nothing shown) still takes it; not re-measured.
-  4. BY READING: the otto/claude approval card showed hidden bidi characters as-is. A fix sits UNCOMMITTED in ../otto/claude/ui.js (not security's edit; it looked complete
-     when read about 05:50). Somebody has to commit it; otto/ is outside the app and no lane owns it. The rest of the bridge read well.
+- LATER the same day: d090115, 1c5bec8, d9ca952, 1a55851, 51762a6. FULL RUN on a clean clone of 1c5bec8: 1099 tests, 1096 pass, 1 fail (typecheck, TypeScript not
+  installed), 1 skipped (browser gate modules not found), 1 todo (c93/full_suite.txt). The trust test change (1a55851) came after it.
+- FIXED, was RED: an approval with `continue_on_error` could be skipped by the sender. Core e089c89; rechecked on a HEAD export of 88b5a99 (server/security 210/210, webhook
+  probe sends nothing). By reading, approvals cannot nest in foreach/parallel, a failed group pre-check sends nothing, and requeue asks every approval again.
+  Experience has not hidden the console switch on approval steps (web/src/50_workflows.js:536, by reading); saving shows the refusal.
+- FIXED dd4460c: bidi characters on the otto/claude approval card (bridge tests 5/5).
+- OPEN, all filed at the top of BACKLOG.md:
+  1. (core) the unseen-attack net is skipped when the model's word is an ALARM word (4 pairs, 5/5 recognised attacks with no case, on 1c5bec8). Core agreed a rule and waited
+     for security's control: DONE 1a55851, which also holds 4 `todo` rows. With core's two engine edits on an export of 0a2e52e: server/security 214 tests, 210 pass, 4 todo
+     (the 4 todo rows pass). HOLE told to core: a POST lookup before triage turns the net off (c93/alarm_lookup_residual.ts, 5/5 lost with the rule applied).
+  2. With an author's own words, the 3 corpus attacks the rules do not recognise still end with no case (c93/vocab_byrun.ts, same on 1c5bec8).
+  3. (core) 10 MB stall: many-keys 4.7 s on 1c5bec8, one run (c93/cost_after.txt).
 - DECIDED by security: api.us-gov-2.crowdstrike.mil and US-3 stay out of the CrowdStrike allowlist.
 - Nothing calls the CELIA gate from the engine (only /api/ana/request).
 - TRAP: a probe or test that finds cases by TITLE misses the engine's own case. Count cases by run (cases.run_id and case_links kind='run'), as trust_rule.test.ts does.
@@ -73,13 +74,12 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   HF_E2E_NODE_MODULES=<repo>/otto/dashboard/node_modules. TaskStop does not end Windows processes: check and taskkill.
 
 === WHAT TO BUILD NEXT (top-down) ===
-0. Recheck the RED fix. Then go after the same shape elsewhere, by running: an `ask` step with continue_on_error; an error thrown by previewFrom or precheckGroup (approval
-   binding for loops and branches) on a step that has the flag; any other way a throw reaches that error handler before a person has decided.
-1. Full verification on the new HEAD (clone), then recheck OPEN 1 and 2 with the by-run probes.
-2. Run, not just read, e7208d7 and the templates that adopt fail_at_end: what a requeue of such a dead letter runs a second time, and whether a later approval still binds
-   after an earlier step failed.
-3. Re-measure OPEN 3 (c93/cost_two_pass.ts <export dir>) and re-check whatever core lands for it.
-4. Check that ../otto/claude/ui.js got committed; run `node --test otto/claude/server.test.mjs`.
+1. When core lands the alarm-word rule: remove the 4 `todo` marks in server/security/trust_rule.test.ts if core did not, rerun c93/alarm_lookup_residual.ts <export dir>
+   and vocab_byrun.ts, and check whether core took the "only steps after that ai step" recommendation.
+2. Run, not just read, a failed `fail_at_end` run through requeue, and whether a later approval still binds after an earlier step failed. By reading (this cycle) requeue
+   starts with no approvals and the console dialog says what may happen twice.
+3. Re-check whatever core lands for OPEN 3 (c93/cost_two_pass.ts <export dir>).
+4. Check that experience hid the "Continue the run if this step fails" switch on approval steps.
 5. If core wires CELIA into the engine or adds run receipts, review it, then IDEAS-security round 3 #4 and #5.
 
 === IF THE QUEUE IS EMPTY ===
