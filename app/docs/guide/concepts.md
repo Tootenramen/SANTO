@@ -139,6 +139,16 @@ rewrite. No other verdict is changed and none is added where the model sent none
 `true_positive`, and a list with no word from the line above keeps the dismissal, so a case gated on the verdict does
 not open. Gate on "not the dismissal" (`verdict != 'false_positive'`) and keep an escalation word in the list.
 
+**The last word: a case the engine opens itself.** Rewriting words cannot cover every vocabulary, so there is one more
+check that does not depend on your gates. If the rules read the event as `suspicious` or `malicious`, the model's reply
+has a `verdict` that is **not** one of the escalation words above (`unknown` does not count as one), and the run ends
+having opened **no case and asked for no approval**, the engine opens a case itself: titled
+`Rules read an attack, the workflow opened nothing: <event title>`, tagged `floor`, at the rules' severity (never below
+`medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same title in the same workflow joins the open
+case for 24 hours. It only adds a case; it never acts. It does **not** cover a reply with no `verdict` field, an event
+the rules do not read as an attack, a dry run, or (read from the code) a run that stops because a step failed: watch
+[dead letters](api.md#get-apidead-letters) for those.
+
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
 with the rules that fired, `output.text` still holds the model's reply, and each raise is audited as

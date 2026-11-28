@@ -341,7 +341,7 @@ It may also carry `warnings` (up to 20): references that would read as nothing, 
 such as `steps.<id>.json` where the result is under `steps.<id>.output`, a step read before it runs, or an
 `event.body` field this hook has not sent (checked only once the hook has learned some fields). **Warnings never block**
 enabling, because a source may send a field only sometimes, and none does not prove the references are right. The
-console does not show them yet (read from its source).
+console shows them, on drafts and after a save too.
 
 ### `POST /api/workflows/simulate`
 

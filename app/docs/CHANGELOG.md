@@ -14,8 +14,8 @@ older entries were written under the engine's earlier name.
 **Known gaps today**
 - An undo of several targets whose reply accepts only some of them, and lists no error, is still recorded `done`
   ([guardrails](guide/guardrails.md#which-shipped-pack-actions-can-be-undone)).
-- An `ai` step whose `verdict` list has none of the [escalation words](guide/concepts.md#step-types) keeps a dismissal
-  the rules cannot confirm.
+- The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
+  they read as an attack, when the model's reply has a `verdict`, and when the run does not stop on a failed step.
 - The Claude Code screen's approval card can show a command in a different order from what will run
   ([optional local tools](guide/selfhost.md#optional-local-tools)).
 
@@ -27,9 +27,11 @@ older entries were written under the engine's earlier name.
   install.) No release had been tagged.
 
 **New**
+- When the rules read an attack, the model did not raise the alarm and the run showed it to nobody, the engine
+  [opens a case itself](guide/concepts.md#step-types), whatever words the workflow's verdicts use (f3a1546).
 - Workflow [readiness](guide/api.md#get-apiworkflowsidreadiness) warns about references that would read as nothing. It
-  does not block, and the console does not show the warnings yet. A dismissal no verdict word could replace is audited
-  as `ai.dismissal_kept` (8c14d89).
+  does not block (8c14d89), and the console shows the warnings (9e8c58d). A dismissal no verdict word could replace is
+  audited as `ai.dismissal_kept` (8c14d89).
 - [Drafts SANTO builds for you](guide/concepts.md#drafts-santo-builds-for-you): a hook's page proposes automations from
   the templates that fit your connected packs and the fields the source sends. Read one, dry-run it on a sample, and a
   signed-in admin turns it on. The approval is refused if what was shown has changed. No model chooses them (7bc66ce).
