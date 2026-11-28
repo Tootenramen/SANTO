@@ -104,7 +104,22 @@ function ago(t) {
 }
 const dur = (a, b) => { if (!a || !b) return ""; const ms = b - a; return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s"; };
 const short = (id, n = 10) => (id && id.length > n + 4 ? id.slice(0, n) + "…" : id || "");
-const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v === "string") { try { return JSON.stringify(JSON.parse(v), null, 2); } catch { return v; } } return JSON.stringify(v, null, 2); };
+// Indenting grows with the square of the nesting: 6 KB nested 3,000 deep is 18 MB of text, enough to hang the tab, and a
+// sender chooses the nesting. Past this depth the value is shown on one line.
+const INDENT_DEPTH = 40;
+function nestsDeeper(v, limit) {
+  const stack = [[v, 1]];
+  while (stack.length) {
+    const [x, d] = stack.pop();
+    if (!x || typeof x !== "object") continue;
+    if (d > limit) return true;
+    for (const y of Object.values(x)) stack.push([y, d + 1]);
+  }
+  return false;
+}
+const asJson = (v) => { try { return nestsDeeper(v, INDENT_DEPTH) ? `Nested more than ${INDENT_DEPTH} levels deep, so it is not indented:
+${JSON.stringify(v)}` : JSON.stringify(v, null, 2); } catch { return "Too deeply nested to show here."; } };
+const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v !== "string") return asJson(v); let parsed; try { parsed = JSON.parse(v); } catch { return v; } return asJson(parsed); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const STATUS_TONE = { succeeded: "ok", failed: "bad", rejected: "bad", waiting_approval: "warn", running: "info", queued: "", skipped: "", pending: "warn", approved: "ok", open: "warn", closed: "ok" };
 const statusBadge = (s) => h("span", { class: "b " + (STATUS_TONE[s] || "") }, String(s || "").replace(/_/g, " "));
