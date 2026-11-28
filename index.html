@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=69">
+<link rel="stylesheet" href="base.css?v=1337">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -508,6 +508,24 @@
     #hero .hcopy .ghost:not(#_):not(#__):not(#___):not(#____):not(#_____), #hero .hcopy .proof:not(#_):not(#__):not(#___):not(#____):not(#_____), #hero .scroll:not(#_):not(#__):not(#___):not(#____):not(#_____) { display:none; }
     #hero .hcopy .row:not(#_):not(#__):not(#___):not(#____):not(#_____) { justify-content:center; margin-top:10px; margin-bottom:0; }
   }
+</style><style>
+  html,html:root,body{scroll-snap-type:none!important}
+  #fxc{position:absolute;inset:0;pointer-events:none}
+html body #demo{min-height:0!important;height:auto!important;display:block!important;padding:9vh 18px 120px!important;text-align:center;overflow:visible!important}
+#demo h2{font-size:clamp(2rem,4.6vw,3.8rem);font-weight:900;margin:6px 0 22px}
+#demo .rgbx{font-style:normal;color:transparent;background:linear-gradient(90deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:ltr 3s linear infinite;text-shadow:none!important;-webkit-text-fill-color:transparent;display:inline-block}
+@keyframes ltr{from{background-position:200% 0}to{background-position:0 0}}
+.crew{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:1160px;margin:0 auto}
+@media(max-width:768px){.crew{grid-template-columns:1fr 1fr}}
+.crew article{border-radius:16px;overflow:hidden;background:rgba(9,10,16,.9);border:1px solid rgba(255,255,255,.18);transition:.3s;text-align:left}
+.crew article:hover{transform:translateY(-8px);border-color:var(--c);box-shadow:0 18px 60px -12px var(--c)}
+.crew video{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
+.crew p{margin:0;padding:11px 14px 13px}.crew b{display:block;color:var(--c);font-size:1.25rem;font-weight:900;letter-spacing:.1em}.crew span{font-size:.85rem;color:#d5dbea;font-weight:700}
+
+  #finale{height:460vh;position:relative;z-index:2}#finale .pin{position:sticky;top:0;height:100vh;display:flex;align-items:flex-end;justify-content:center;padding:0 16px 17vh;text-align:center}
+  #finale .fm{display:none}
+  html body #finale .fw1{text-shadow:none!important}
+  #finale .fw1{opacity:0;font:900 clamp(1rem,2.6vw,2.2rem) "Segoe UI",Arial,sans-serif;letter-spacing:.22em;color:transparent;background:linear-gradient(90deg,#fff,#22d3ee,#b14dff,#ff3fb5,#ffb454,#fff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:ltr 3s linear infinite}
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -569,24 +587,6 @@
   <p class="turn"><span>THE BACKLOG</span><i>into</i><em>BUILDS.</em></p>
   <p class="gline">OTTO is the factory that builds SANTO.</p><details class="mind" name="mind"><summary>What is OTTO?</summary><ul><li><b>What:</b> the factory behind the jewel.</li><li>Work split into lanes: core, AI, security, quality, integrations, docs.</li><li>AI workers write and test SANTO's code.</li></ul></details></div></section>
 
-<section id="demo">
-  <div class="deck">
-  <div class="dhead"><div class="gkick" id="team">MEET THE TEAM</div><h2>WATCH THEM <em class="rgb">SHINE.</em></h2></div>
-  <div class="tabs team" role="group" aria-label="Meet the team">
-    <button type="button" style="--c:#8fb4ff" aria-pressed="false"><b>CELIA</b><i></i></button>
-    <button type="button" style="--c:#ff3fb5" aria-pressed="false"><b>ANA</b><i></i></button>
-    <button type="button" style="--c:#38e08a" aria-pressed="false"><b>POWER</b><i></i></button>
-    <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
-  </div>
-  <div class="slot">
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=69" src="assets/demo/santo-celia-star.mp4?v=69" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=69" src="assets/demo/santo-ana-star.mp4?v=69" aria-label="ANA explains what is waiting on you"></video></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=69" src="assets/demo/santo-power-star.mp4?v=69" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=69" src="assets/demo/santo-otto-star.mp4?v=69" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
-  </div>
-  <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
-  </div></section>
-
 <section id="struggle">
   <div class="gem sstop"><div class="gkick">FOR EVERYONE WHO HAS WORKED THE QUEUE</div>
   <h2 class="mega">WE KNOW<br><em>THE NIGHTS.</em></h2>
@@ -604,15 +604,25 @@
   <p class="gline gbig"><b>So you can sleep.</b></p>
   <p class="gline">Stop building. Start owning.</p></div></section>
 
+<section id="finale" aria-label="SANTO, the patron saint of security"><i class="fm" data-p="0.04"></i><i class="fm" data-p="0.34"></i><i class="fm" data-p="0.62"></i><i class="fm" data-p="0.92"></i><div class="pin"><p class="fw1">THE PATRON SAINT OF SECURITY.</p></div></section>
+
 <section id="access">
   <div class="gem"><div class="gkick">EARLY ACCESS</div>
   <h2 class="mega">BRING YOUR<br><em>WORST ALERT.</em></h2>
   <p class="gline">Watch what the light does to it.</p>
   <a class="cta huge" href="https://github.com/Tootenramen" rel="noopener">REQUEST EARLY ACCESS</a></div></section>
 
+<section id="demo"><div class="gkick" id="team">MEET THE TEAM</div><h2>WATCH THEM <em class="rgbx">SHINE.</em></h2><div class="crew">
+<article style="--c:#8fb4ff"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-celia-star.jpg?v=1337" src="assets/demo/santo-celia-star.mp4?v=1337" aria-label="CELIA: First things first."></video><p><b>CELIA</b><span>First things first.</span></p></article>
+<article style="--c:#ff3fb5"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-ana-star.jpg?v=1337" src="assets/demo/santo-ana-star.mp4?v=1337" aria-label="ANA: Never be lost again."></video><p><b>ANA</b><span>Never be lost again.</span></p></article>
+<article style="--c:#38e08a"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-power-star.jpg?v=1337" src="assets/demo/santo-power-star.mp4?v=1337" aria-label="POWER: Say it. Watch it happen."></video><p><b>POWER</b><span>Say it. Watch it happen.</span></p></article>
+<article style="--c:#ffb454"><video muted loop playsinline preload="metadata" poster="assets/demo/santo-otto-star.jpg?v=1337" src="assets/demo/santo-otto-star.mp4?v=1337" aria-label="OTTO: Relentless. Never-ending."></video><p><b>OTTO</b><span>Relentless. Never-ending.</span></p></article>
+</div><p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p></section>
+
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=69"></script>
+<script src="mock.js?v=1337"></script>
+<script src="finale.js?v=1337"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
@@ -647,7 +657,7 @@
   /* each stop: [element, share of the song] */
   function stops() {
     var out = [];
-    [['#hero', 1.1], ['#what > .gem.gstop:first-child', 1], ['#what .refract', 1.6], ['#what > .gem.gstop:last-child', 1], ['#system > .gem:first-child', .6], ['#system .stop', .75], ['#system .builder', .8], ['#demo .deck', 1.1], ['#struggle', 2], ['#patron', 1.1], ['#access', 1]].forEach(function (p) {
+    [['#hero', 1.1], ['#what > .gem.gstop:first-child', 1], ['#what .refract', 1.6], ['#what > .gem.gstop:last-child', 1], ['#system > .gem:first-child', .6], ['#system .stop', .75], ['#system .builder', .8], ['#struggle', 2], ['#patron', 1.1], ['#finale .fm', .9], ['#access', 1], ['#demo', 1.2]].forEach(function (p) {
       document.querySelectorAll(p[0]).forEach(function (el) {
         if (!el.classList.contains('deck')) { out.push([el, p[1]]); return; }
         for (var n = 0; n < el.querySelectorAll('.stage').length; n++) out.push([el, p[1], n]);
@@ -656,6 +666,7 @@
     return out;
   }
   function target(el) {
+    if (el.dataset.p !== undefined) { var fb = el.parentNode.getBoundingClientRect(); return fb.top + scrollY + (fb.height - innerHeight) * +el.dataset.p; }
     if (el.classList.contains('deck')) el = el.parentNode;
     if (el.id === 'hero') return 0;
     if (el.offsetHeight >= innerHeight - 2) return el.getBoundingClientRect().top + scrollY;
@@ -737,54 +748,5 @@
   paint();
 })();
 </script>
-<script>
-(function () {
-  var deck = document.querySelector('.deck'), tabs = deck.querySelectorAll('.tabs button'), panes = deck.querySelectorAll('.stage');
-  var vids = [].map.call(panes, function (p) { return p.querySelector('video'); });
-  var at = 0, seen = false, held = false, done = false, next = 0, stuck = 0, last = -1;
-  function bar(f) { tabs[at].querySelector('i').style.transform = 'scaleX(' + f + ')'; }
-  function play() { var r = vids[at].play(); if (r && r.catch) r.catch(function () {}); }
-  function show(n) {
-    clearTimeout(next);
-    vids[at].pause(); bar(0);
-    at = n; done = false; stuck = 0; last = -1;
-    [].forEach.call(panes, function (p, i) { p.classList.toggle('show', i === n); });
-    [].forEach.call(tabs, function (b, i) { b.setAttribute('aria-pressed', String(i === n)); });
-    var vid = vids[n];
-    vid.preload = 'auto';
-    try { vid.currentTime = 0; } catch (e) {}
-    vids[(n + 1) % vids.length].preload = 'auto';
-    if (seen) play();
-  }
-  function finish() {
-    if (done) return;
-    done = true; bar(1);
-    if (document.documentElement.classList.contains('touring')) return;   /* the tour moves on by itself */
-    next = setTimeout(function () { if (!seen) return; if (held) show(at); else show((at + 1) % vids.length); }, held ? 2500 : 700);
-  }
-  vids.forEach(function (vid, i) {
-    vid.loop = false; vid.muted = true;
-    vid.addEventListener('ended', function () { if (i === at) finish(); });
-    vid.addEventListener('timeupdate', function () { if (i === at && !done && vid.duration) bar(vid.currentTime / vid.duration); });
-  });
-  /* only if a video truly cannot play (blocked or broken) does the show go on without it */
-  setInterval(function () {
-    if (!seen || done || document.hidden) return;
-    var t = vids[at].currentTime;
-    stuck = t === last ? stuck + 1 : 0; last = t;
-    if (stuck === 3) play();
-    if (stuck >= 15) finish();
-  }, 1000);
-  window.santoDemo = function (n) { held = false; show(n); };
-  window.santoDemoDone = function () { return done; };
-  [].forEach.call(tabs, function (b, i) { b.onclick = function () { held = true; show(i); }; });
-  deck.classList.add('on'); document.getElementById('demo').classList.add('fit'); show(0);
-  if ('IntersectionObserver' in window) new IntersectionObserver(function (e) {
-    var now = e[e.length - 1].intersectionRatio >= .35;
-    if (now === seen) return;
-    seen = now;
-    if (!seen) { clearTimeout(next); vids[at].pause(); } else if (done) show(at); else play();
-  }, { threshold: [0, .35, .6] }).observe(deck);
-})();
-</script>
+
 </body></html>
