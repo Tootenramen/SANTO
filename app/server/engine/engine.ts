@@ -165,6 +165,7 @@ export function validateWorkflow(w: unknown, packs?: PackRegistry): string[] {
     // AI-15: a daily dollar cap for this workflow's AI. A cap that cannot be read must not silently mean "no cap".
     if ((s.type === "ai" || s.type === "agent") && s.budget_usd_per_day !== undefined && !(typeof s.budget_usd_per_day === "number" && Number.isFinite(s.budget_usd_per_day) && s.budget_usd_per_day >= 0)) errs.push(`${at}.budget_usd_per_day must be a number >= 0`);
     if (s.type === "approval" && typeof s.message !== "string") errs.push(`${at}.message required`);
+    if (s.type === "approval" && s.continue_on_error) errs.push(`${at}.continue_on_error is not allowed on an approval: a run never gets past an approval that nobody gave`);
     if (s.type === "approval" && s.timeout_s !== undefined && !(Number.isInteger(s.timeout_s) && (s.timeout_s as number) >= 60 && (s.timeout_s as number) <= 30 * 86_400)) errs.push(`${at}.timeout_s must be an integer 60..2592000`);
     if (s.type === "approval" && s.form !== undefined) {
       // PAR-6 human-task form: the approver answers typed fields, validated before the run resumes.
@@ -388,6 +389,10 @@ function asksVerdict(s: Step): boolean {
 
 /** The error of a run that went on past a `fail_at_end` step. */
 const endedFailed = (failures: string[]): string => `${failures.join("; ")} (fail_at_end: the steps after it still ran)`;
+
+/** Whether the run goes on when this step fails. Never past an approval, whatever the stored workflow says: the sender can
+ *  make one fail to be prepared, and the steps behind it would then run with nobody asked. */
+const carriesOn = (s: Step): boolean => !!s.continue_on_error && s.type !== "approval";
 
 /** A later failure that stops the run must not drop the earlier ones it went past. */
 const afterEarlier = (failures: string[] | undefined, error: string): string => failures?.length ? `${failures.join("; ")}; then ${error}` : error;
@@ -711,13 +716,13 @@ export class Engine {
         const msg = maskText(e instanceof ExprError ? `expression: ${e.message}` : (e as Error).message, this.inflight.get(runId) ?? []); // the run error is stored and audited too
         // What may be known later about the failure: that it failed, and the HTTP status when there was one, so "404: no
         // record" can be told from a rejected key or a rate limit. Never the message or the response body.
-        const failed = s.continue_on_error ? { failed: true, ...(e instanceof HttpStatusError ? { status: e.status } : {}) } : null;
+        const failed = carriesOn(s) ? { failed: true, ...(e instanceof HttpStatusError ? { status: e.status } : {}) } : null;
         ctx.steps[s.id] = failed ? { status: "failed", output: failed } : { status: "failed" };
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
         if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
-        if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
+        if (!carriesOn(s)) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
@@ -838,7 +843,7 @@ export class Engine {
         ctx.steps[s.id] = { status: "failed" };
         this.propagateTaint(s, refs, ctx);
         out.push({ id: s.id, type: s.type, status: "failed", error: msg });
-        if (!s.continue_on_error) { outcome = "failed"; error = afterEarlier(ctx.failures, `${s.id}: ${msg}`); break; }
+        if (!carriesOn(s)) { outcome = "failed"; error = afterEarlier(ctx.failures, `${s.id}: ${msg}`); break; }
         if (s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
       }
     }
