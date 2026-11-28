@@ -135,6 +135,22 @@ test("after an alarm word, a run that did something is left to its author", asyn
   } finally { await mock.close(); }
 });
 
+test("a triage that sends only a severity cannot leave a recognised attack with no case", async () => {
+  for (const [reply, body, cases] of [
+    [{ severity: "P4" }, ENCODED, 1], [{ severity: "medium" }, ENCODED, 1], [{ severity: "high" }, ENCODED, 1], [{ severity: "P4" }, ROUTINE, 0], [{ summary: "no rating" }, ENCODED, 0],
+  ] as const) {
+    const app = makeApp({ ai: says(reply) });
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+      { id: "triage", type: "ai", instruction: "rate", input: "{{ event.body }}" },
+      { id: "open", type: "case", title: "from the workflow", severity: "medium", when: "steps.triage.output.json.severity == 'P1'" },
+    ] }).errors, []);
+    app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+    await app.engine.idle();
+    assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${JSON.stringify(reply)} ${JSON.stringify(body).slice(0, 40)}`);
+  }
+});
+
 test("a triage that fails and lets the run go on still cannot leave a recognised attack unseen", async () => {
   for (const [name, provider] of [
     ["junk", says("not a verdict" as unknown as object)],

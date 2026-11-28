@@ -384,10 +384,19 @@ function noteUnconfirmed(into: unknown[], record: unknown): void {
     if (x?.confirmed === false && into.length < 20) into.push(x);
 }
 
-/** True when an `ai` step says it wants a verdict. */
+const HIGH_RATINGS = new Set(["high", "critical"]);
+/** What a model's reply answered a triage with: its verdict, or with no verdict its severity. Undefined: not a triage. */
+function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | undefined {
+  if (!json || typeof json !== "object") return undefined;
+  const o = json as { verdict?: unknown; severity?: unknown };
+  if (Object.hasOwn(o, "verdict")) return { said: o.verdict, alarms: ALARMS };
+  return Object.hasOwn(o, "severity") ? { said: o.severity, alarms: HIGH_RATINGS } : undefined;
+}
+/** True when an `ai` step says it wants a verdict or a severity. */
 function asksVerdict(s: Step): boolean {
   const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
-  return (Array.isArray(o.expect_keys) && o.expect_keys.includes("verdict")) || o.output_schema?.properties?.verdict !== undefined;
+  const props = o.output_schema?.properties as { verdict?: unknown; severity?: unknown } | undefined;
+  return (Array.isArray(o.expect_keys) && (o.expect_keys.includes("verdict") || o.expect_keys.includes("severity"))) || props?.verdict !== undefined || props?.severity !== undefined;
 }
 
 /** The error of a run that went on past a `fail_at_end` step. */
@@ -788,8 +797,10 @@ export class Engine {
     // A dismissal in other words is held to the same rules as "benign": the model's word choice must not decide who looks.
     const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
     // Whatever else the model called it: only a word the engine knows as escalating counts as the model raising the alarm.
-    if (json && typeof json === "object" && Object.hasOwn(json, "verdict")) {
-      if (typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " "))) ctx.alarmed ??= { step: s.id, ...this.lastChange() };
+    // A triage that sends only a severity raises it with "high" or "critical", in the model's own reply, not the floor's.
+    const rating = triageAnswer(json);
+    if (rating) {
+      if (typeof rating.said === "string" && rating.alarms.has(plainWord(rating.said).replace(/[_-]+/g, " "))) ctx.alarmed ??= { step: s.id, ...this.lastChange() };
       else ctx.unseen ??= s.id;
     }
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
