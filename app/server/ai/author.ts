@@ -86,6 +86,8 @@ const MIGHT_ASK: { types: string[]; what: string; words: string[] }[] = [
   { types: ["http", "action"], what: "send, post or notify anything", words: ["post", "notify", "notification", "send", "slack", "teams", "webhook", "page", "alert me", "message", "forward", "e-?mail", "mail", "tell", "report to", "escalat", "ping", "call", "inform", "block", "isolat", "disabl", "contain", "quarantin", "revok", "push", "http", "api"] },
   { types: ["case"], what: "open a case", words: ["case", "incident", "ticket", "escalat", "track"] },
   { types: ["ai", "agent"], what: "use AI", words: ["triage", "summar", "classif", "analy", "ai\\b", "agent", "enrich", "investigat", "assess", "explain", "describ", "categori", "priorit", "decid", "judg", "draft", "model", "score it", "look into"] },
+  { types: ["table_upsert", "table_delete"], what: "change a table", words: ["table", "list", "allow-?list", "block-?list", "watch-?list", "add", "remov", "delet", "updat", "sav", "stor", "remember", "mark"] },
+  { types: ["run_workflow"], what: "start another workflow", words: ["workflow", "playbook", "automation", "run"] },
 ];
 
 const KNOWN_WORDS = ["log", "record", "keep", "approv", "human", "review", "confirm", "person", "when", "every", "each"];

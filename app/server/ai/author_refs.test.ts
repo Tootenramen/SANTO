@@ -124,3 +124,9 @@ test("a value the person typed is not 'wording copied from the request'", () => 
   assert.deepEqual(intentGaps("When source equals secret_exposed_in_repo, open a case", w("secret_exposed_in_repo")), []);
   assert.match(intentGaps("When source equals secret_exposed_in_repo, open a case", w("secret_exposed_in_repo, open a case"))[0]!, /copied from the request/);
 });
+
+test("changing a table or starting another workflow is never added to a draft unasked", () => {
+  const steps: DraftStep[] = [{ id: "d", type: "table_delete" }, { id: "u", type: "table_upsert" }, { id: "r", type: "run_workflow" }];
+  assert.deepEqual(unaskedSteps("log it", steps).map((u) => u.type), ["table_upsert", "table_delete", "run_workflow"]);
+  assert.deepEqual(unaskedSteps("remove the host from the watchlist, then run the cleanup playbook", steps), []);
+});
