@@ -14,6 +14,20 @@ function openItems(r) {
   const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
   return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
 }
+// References the server says would read as nothing, so an approval question or a request could go out with a blank in it.
+// They never block, so they are said wherever readiness is, a ready one included.
+function readinessWarnings(r) {
+  const w = (r && r.warnings) || [];
+  if (!w.length) return null;
+  return h("div", { class: "warnline", "data-testid": "readiness-warnings", style: "flex-direction:column;align-items:flex-start;gap:4px" },
+    h("b", null, "Parts of this would come out blank. It can still be turned on."),
+    w.map((t) => h("span", { style: "overflow-wrap:anywhere" }, t)));
+}
+// one element either way: callers place it like any other node
+function withWarnings(node, r) {
+  const w = readinessWarnings(r);
+  return w ? h("div", { class: "stack", style: "gap:8px" }, node, w) : node;
+}
 function readinessList(r) {
   if (!r) return null;
   const items = [
@@ -21,8 +35,8 @@ function readinessList(r) {
     ...r.secrets.filter((s) => s.set || openItems(r).secrets.includes(s)).map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
     ...extraProblems(r).map((p) => [false, p]),
   ];
-  if (!items.length) return h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it.");
-  return h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)")))));
+  if (!items.length) return withWarnings(h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it."), r);
+  return withWarnings(h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)"))))), r);
 }
 const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(Object.values(openItems(r)).reduce((n, l) => n + l.length, 0), "thing") + " to set up");
 

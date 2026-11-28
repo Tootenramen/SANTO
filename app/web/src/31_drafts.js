@@ -66,7 +66,7 @@ function draftBlock(hook, d, reload, open) {
     d.web_requests.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Its own web requests (steps " + d.web_requests.join(", ") + ") send data too. Their addresses are in the exact steps below.") : null,
     d.runs_workflows.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "It also starts " + d.runs_workflows.join(", ") + ". What those do is not shown here.")) : null,
     h("details", { class: "io" }, h("summary", null, "Exact trigger and steps"), h("pre", { class: "code", style: "max-height:260px" }, pretty({ trigger: d.trigger, steps: d.steps }))),
-    d.readiness.ready ? null : readinessList(d.readiness),
+    d.readiness.ready ? readinessWarnings(d.readiness) : readinessList(d.readiness),
     h("div", { class: "row", style: "flex-wrap:wrap" }, h("button", { class: "btn ghost", type: "button", onclick: () => anaDraft(d) }, icon("ai"), "Explain this"), can("workflows.write") ? attempt : null, can("users.manage") ? approve : h("span", { class: "muted", style: "font-size:13px" }, "An admin turns these on.")),
     out)));
 }

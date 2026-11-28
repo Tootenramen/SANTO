@@ -1649,7 +1649,7 @@ function draftBlock(hook, d, reload, open) {
     d.web_requests.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Its own web requests (steps " + d.web_requests.join(", ") + ") send data too. Their addresses are in the exact steps below.") : null,
     d.runs_workflows.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "It also starts " + d.runs_workflows.join(", ") + ". What those do is not shown here.")) : null,
     h("details", { class: "io" }, h("summary", null, "Exact trigger and steps"), h("pre", { class: "code", style: "max-height:260px" }, pretty({ trigger: d.trigger, steps: d.steps }))),
-    d.readiness.ready ? null : readinessList(d.readiness),
+    d.readiness.ready ? readinessWarnings(d.readiness) : readinessList(d.readiness),
     h("div", { class: "row", style: "flex-wrap:wrap" }, h("button", { class: "btn ghost", type: "button", onclick: () => anaDraft(d) }, icon("ai"), "Explain this"), can("workflows.write") ? attempt : null, can("users.manage") ? approve : h("span", { class: "muted", style: "font-size:13px" }, "An admin turns these on.")),
     out)));
 }
@@ -2268,6 +2268,7 @@ async function builder(arg) {
       // the server keeps a workflow switched off while it is not ready (unconfigured pack, unset secret): say why
       if (r.enabled === false && r.readiness && !r.readiness.ready) modal(`Saved v${r.version}, switched off`, h("div", { class: "stack" },
         h("p", { class: "muted", style: "margin:0" }, "It cannot run until everything below is green. Then switch it on from the Workflows page."), readinessList(r.readiness)));
+      else if (r.readiness && r.readiness.warnings) modal(`Saved v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}`, h("div", { class: "stack" }, readinessWarnings(r.readiness)));
       else toast("Saved", `${wf.name} is v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}.`, "ok", "check");
       S.draft = null; await refreshCounts();
       if (isNew) go("workflows", wf.id); else render();
@@ -3359,6 +3360,20 @@ function openItems(r) {
   const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
   return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
 }
+// References the server says would read as nothing, so an approval question or a request could go out with a blank in it.
+// They never block, so they are said wherever readiness is, a ready one included.
+function readinessWarnings(r) {
+  const w = (r && r.warnings) || [];
+  if (!w.length) return null;
+  return h("div", { class: "warnline", "data-testid": "readiness-warnings", style: "flex-direction:column;align-items:flex-start;gap:4px" },
+    h("b", null, "Parts of this would come out blank. It can still be turned on."),
+    w.map((t) => h("span", { style: "overflow-wrap:anywhere" }, t)));
+}
+// one element either way: callers place it like any other node
+function withWarnings(node, r) {
+  const w = readinessWarnings(r);
+  return w ? h("div", { class: "stack", style: "gap:8px" }, node, w) : node;
+}
 function readinessList(r) {
   if (!r) return null;
   const items = [
@@ -3366,8 +3381,8 @@ function readinessList(r) {
     ...r.secrets.filter((s) => s.set || openItems(r).secrets.includes(s)).map((s) => [s.set, s.set ? `Secret ${s.name} is set` : `Set secret ${s.name} (Settings)`]),
     ...extraProblems(r).map((p) => [false, p]),
   ];
-  if (!items.length) return h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it.");
-  return h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)")))));
+  if (!items.length) return withWarnings(h("div", { class: "okline" }, "Nothing to configure: it can run as soon as you enable it."), r);
+  return withWarnings(h("ul", { class: "checklist", "aria-label": "Readiness checklist" }, items.map(([ok, t]) => h("li", { class: ok ? "ok" : "todo" }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ok ? "check" : "dot")), h("span", null, t, h("span", { class: "sr-only" }, ok ? " (done)" : " (to do)"))))), r);
 }
 const readyBadge = (r) => !r ? null : r.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, plural(Object.values(openItems(r)).reduce((n, l) => n + l.length, 0), "thing") + " to set up");
 

@@ -18,6 +18,21 @@ test("a pack's missing secret is listed once, not again as a secret or a problem
   assert.deepEqual([o.packs.length, o.secrets.map((s) => s.name), o.problems], [1, ["URL"], []]);
 });
 
+type Node = { cls: string; kids: unknown[] };
+const h = (_: string, a: { class?: string } | null, ...kids: unknown[]): Node => ({ cls: a?.class ?? "", kids: kids.flat(Infinity).filter(Boolean) });
+const draw = vm.runInNewContext(`${src.slice(src.indexOf("function extraProblems"), src.indexOf("const readyBadge"))}\nreadinessList`, { h, icon: () => null }) as (r: unknown) => Node;
+const text = (n: unknown): string => (typeof n === "string" ? n : ((n as Node)?.kids ?? []).map(text).join(" "));
+const clear = { ready: true, packs: [], secrets: [], problems: [] };
+
+test("a warning is shown even when nothing blocks, and nothing is added without one", () => {
+  const warned = draw({ ...clear, warnings: ["event.body.hots is not a field this source has sent"] });
+  assert.ok(text(warned).includes("Nothing to configure"), text(warned));
+  assert.ok(text(warned).includes("would come out blank. It can still be turned on. event.body.hots"), text(warned));
+  assert.equal(draw(clear).cls, "okline");
+  const blocked = draw({ ...clear, ready: false, secrets: [{ name: "URL", set: false }], warnings: ["steps.x is read before any step with that id has run"] });
+  assert.ok(text(blocked).includes("Set secret URL") && text(blocked).includes("steps.x is read before"), text(blocked));
+});
+
 test("a pack that is not installed is one thing; a problem the console does not know is kept", () => {
   const o = count({ packs: [{ id: "x", loaded: false, secrets_missing: [] }], secrets: [], problems: ['pack "x" is not installed', "something new from the server"] });
   assert.deepEqual([o.packs.length, o.problems], [1, ["something new from the server"]]);

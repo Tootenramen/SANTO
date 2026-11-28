@@ -180,8 +180,15 @@ try {
   await page.goto(admin.url + "/#/home"); await page.reload();
   await page.locator("h1").first().waitFor();
   await page.waitForTimeout(700);
-  const after = await call((await page.evaluate(() => sessionStorage.getItem("hf.token"))) || BOOT, "GET", `/api/hooks/${hook.id}/drafts`);
-  check("what is on is no longer offered, and Home's count matches what is left", !(after.drafts || []).some((d) => d.template_id === tid) && (!after.drafts?.length || (await text("[data-testid=home-drafts]")).includes(`${after.drafts.length} automation`)), JSON.stringify({ left: after.drafts?.map((d) => d.template_id), home: await text("[data-testid=home-drafts]") }));
+  // asked with the page's own sign-in: the setup token was retired when the first admin was made
+  const signedIn = async () => {
+    const t = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("hf-token"))));
+    if (!t) throw new Error("the page holds no sign-in");
+    return t;
+  };
+  const asPage = async (method, path, body) => call(await signedIn(), method, path, body);
+  const after = await asPage("GET", `/api/hooks/${hook.id}/drafts`);
+  check("what is on is no longer offered, and Home's count matches what is left", Array.isArray(after.drafts) && !after.drafts.some((d) => d.template_id === tid) && (!after.drafts.length || (await text("[data-testid=home-drafts]")).includes(`${after.drafts.length} automation`)), JSON.stringify({ left: after.drafts?.map((d) => d.template_id), home: await text("[data-testid=home-drafts]") }));
 
   // 8. a second alert contains the same host. Rolling the first run back would release it for the second one too
   const firstRun = app.db.prepare("SELECT run_id FROM compensations ORDER BY seq LIMIT 1").get()?.run_id;
@@ -212,6 +219,18 @@ try {
   await page.waitForTimeout(900);
   const done = app.db.prepare("SELECT status,error FROM compensations WHERE run_id=?").all(firstRun);
   check("with it ticked the host is released at the fake, and the page still says what has no undo", lifts() === 1 && done.every((c) => c.status === "done") && /SANTO has no undo for what these steps changed/.test(await text("[data-testid=run-no-undo]")), JSON.stringify({ lifts: lifts(), done, said: (await dialog.count()) ? await dialog.innerText() : "" }));
+
+  // 9. a hand-made automation with a mistyped field: it is valid and may be turned on, and its approval would read blank
+  const typo = { id: "typo-check", name: "Typo check", trigger: { hook: hook.id, when: "event.body.severity == 'never'" }, steps: [{ id: "ask", type: "approval", message: "Isolate {{ event.body.hostnmae }}?" }] };
+  const made = await asPage("POST", "/api/workflows", typo);
+  await page.goto(admin.url + "/#/workflows/typo-check"); await page.reload();
+  await page.locator("#wf-save").click({ timeout: 10000 });
+  const warning = page.getByTestId("readiness-warnings");
+  await warning.waitFor({ timeout: 8000 }).catch(() => {});
+  const told = await text("[data-testid=readiness-warnings]");
+  check("saving it says which reference would come out blank, and that it can still be turned on", /would come out blank\. It can still be turned on\./.test(told) && /event\.body\.hostnmae is not a field this source has sent/.test(told), JSON.stringify({ made: made.readiness, told }));
+  await look("readiness-warning");
+  await page.keyboard.press("Escape");
   check("the audit chain verifies", app.audit.verify().ok === true);
   check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {
