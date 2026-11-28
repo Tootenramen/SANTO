@@ -1,6 +1,4 @@
-<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-hero.webp" alt="SANTO, the patron saint of security. Light in. Color out." width="100%"></a></p>
-
-<h1 align="center">Stop building automation. Start owning it.</h1>
+<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-ad.jpg" alt="SANTO, the patron saint of security. Light in. Color out." width="100%"></a></p>
 
 <p align="center"><b>Other platforms sell you homework. SANTO is built to hand you the finished job.</b></p>
 

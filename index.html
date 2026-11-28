@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='39';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='40';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=39">
+<link rel="stylesheet" href="base.css?v=40">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -216,6 +216,20 @@
   @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
   .block:not(#_):not(#__) { -webkit-backdrop-filter:none; backdrop-filter:none; }
   .demo img { display:block; width:100%; height:auto; min-height:1px; opacity:1; visibility:visible; }
+  /* the SANTO ad look: black ground, heavy headline, spectrum line, saturated jewel, pill buttons */
+  :root { --bg:#07080c; }
+  body { font-family:"Segoe UI",Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif; }
+  #jewel { filter:contrast(1.9) saturate(1.5) brightness(1.1); }
+  h1,h2,.punch,.big b,.fam b { font-weight:900; }
+  #hero { justify-content:center; }
+  #hero .wrap:not(#_) { max-width:none; }
+  #hero h1:not(#_) { font-size:min(calc(2.4rem + 3.6vw),7vw); line-height:.98; letter-spacing:-.035em; }
+  #hero h1 span, #hero h1 em { display:block; white-space:nowrap; width:max-content; }
+  #hero h1 em { background-image:linear-gradient(95deg,#22d3ee,#3b6bff 18%,#b14dff 36%,#ff3fb5 52%,#ffb454 68%,#f6e84a 80%,#38e08a 90%,#22d3ee); }
+  #hero .sub:not(#_) { max-width:none; font-weight:600; color:#e8ecf6; }
+  .cta { border-radius:999px; font-weight:800; } .btn:not(#_) { border-radius:999px; font-weight:700; }
+  .logo { font-weight:800; letter-spacing:.34em; }
+  @media (max-width:768px) { #hero h1:not(#_) { font-size:11.2vw; } #hero h1 span, #hero h1 em { margin-left:auto; margin-right:auto; } }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -226,18 +240,17 @@
 
 <main>
 <section id="hero"><div class="wrap hero-fade">
-  <div class="eyebrow mono">SECURITY AUTOMATION, DONE FOR YOU</div>
-  <h1>Light in.<br><em>Color</em> out.</h1>
+  <h1><span>STOP</span><span>BUILDING.</span><em>START OWNING.</em></h1>
   <div class="jgap"></div>
   <div class="hcopy">
-  <p class="sub">Your security automation, <b>built before you ask.</b></p>
-  <div class="row"><a class="cta" href="#access">REQUEST EARLY ACCESS</a><a class="ghost" href="#what">What SANTO does</a></div>
+  <p class="sub">Security automation, built before you ask.</p>
+  <div class="row"><a class="cta" href="#what">SEE SANTO &rarr;</a><a class="ghost" href="#access">Request early access</a></div>
   <div class="mono proof">SELF-HOSTED &nbsp;·&nbsp; HUMAN APPROVAL &nbsp;·&nbsp; AUDIT TRAIL &nbsp;·&nbsp; PRE-RELEASE</div></div></div>
   <div class="scroll mono hero-fade">SCROLL</div></section>
 
 <section id="what"><div class="col block">
   <div class="label mono">/ THE PRIZED JEWEL</div>
-  <h2>Stop building automation.<br><em>Start owning it.</em></h2>
+  <h2>Not a tool for your engineer.<br><em>The engineer.</em></h2>
   <p class="body">Other platforms sell you homework. <b>SANTO is built to hand you the finished job.</b></p>
   <div class="big">
     <div><b>It learns.</b><span>Your tools. Your alerts. Their APIs.</span></div>
@@ -251,12 +264,12 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=39" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=39" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=39" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Ask ANA.</figcaption><img src="assets/santo-ana.gif?v=39" width="960" height="600" alt="ANA explains an approval that is waiting"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=39" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=39" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=40" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=40" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=40" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Ask ANA.</figcaption><img src="assets/santo-ana.gif?v=40" width="960" height="600" alt="ANA explains an approval that is waiting"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=40" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=40" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -286,5 +299,5 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span></footer>
 </main>
-<script src="mock.js?v=39"></script>
+<script src="mock.js?v=40"></script>
 </body></html>
