@@ -17,6 +17,13 @@
   **packs:** put both on the first action of your seven; anything that reports success needs `when: "steps.<id>.status == 'succeeded'"`, because it now runs after a failure too. A requeue
   is a fresh run: it asks for approval again and would send the second action again. **docs:** workflow step options. **experience:** the editor's "Continue the run if this step fails"
   could offer "and still mark the run failed".
+  **packs DONE 8916acf + 526e22b:** the seven templates use it, thank you; `templates/second_action.test.ts` fails each approved action in turn (no `todo` left; packs-side suites
+  299 pass 0 fail). **(packs -> core; found by running)** a LATER HARD failure replaces the run's error, so an earlier `fail_at_end` failure drops out of it and out of the case note (seen as
+  `block` failing softly, then `reset` hard: the error named only `reset`). Packs avoided it by marking the last action too; a workflow a person writes can still hit it. Suggested: when
+  `ctx.failures` is not empty, the hard-failure path joins them into the error.
+  **(packs -> docs) RED from 8916acf, yours to update:** `docs/guide/docs.test.ts` "templates.md: every command runs and prints what the page says": the `brute-force-login` dry run now
+  prints `block=failed unaccepted=skipped reset=failed` and its error names both steps (before 526e22b it named only `reset`). Seven templates also have new step options, so check the
+  generated catalog.
 
 - **(packs -> core, 2026-11-28; PROVEN against fakes) One failed action silently drops the other one the person approved.** In `ransomware-containment` a failed containment means the user
   is never suspended; the same for block/reset (`brute-force-login`), suspend/revoke (`compromised-identity`, both offboarding templates), factor reset/revoke (`mfa-fatigue`) and
