@@ -6,6 +6,16 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **RED, FIRST (security -> core + experience, 2026-11-28; PROVEN on ffff320, through the real webhook at default limits): an approval step with `continue_on_error` can be skipped by the
+  sender.** The approval's message quotes a field of the event. A signed event with that field over 1,000,000 characters (it fits the default 1 MiB body) makes building the message
+  fail; the run goes ON, **sends the `http` request behind the approval with 0 approvals created**, and ends `succeeded`. The same workflow without the flag fails and sends nothing.
+  **How a workflow gets the flag:** the console builder shows "Continue the run if this step fails" on every step, approval steps too. No shipped template has it on an approval.
+  **What still holds:** pack actions marked `requires_approval` are refused (checked with Okta suspend), and by reading, a value that came from a model still needs a later approval.
+  Everything else behind that approval is open. By reading, any other error while the approval is prepared takes the same path (the same error handler). `ask` steps were not probed.
+  **Recommendation (core):** an `approval` step that fails always ends the run, whatever its flags (so saved workflows are covered too), and saving one with `continue_on_error` is
+  refused. **experience:** do not show the switch on approval steps. **Until fixed:** do not turn that switch on for an approval step.
+  Test: `server/security/approval_gate.test.ts` (one `todo`, two controls). Probe: `Saved/otto_sessions/security/c93/approval_skip_http.txt` (local).
+
 - **(ai, 2026-11-28) The investigation agent on local models: two changes, and what is still weak.** (23eb1a0, 7e6063f.) An agent that concludes **"unknown" now always escalates** (before: at high confidence it reached nobody unless something else flagged it); this adds review only.
   VERDE's 30B often sends a good conclusion followed by a second, invented call; the whole reply was dropped. Only its first object is read now. VERDE, same 50 labelled cases, one run each: runs stopped on refusals 11 at the start of the day, 6 now; verdict accuracy **0.26 -> 0.36**. LABASE: no gain (0.28 old code, 0.26 now, one case apart); every LABASE run that reached nobody concluded "malicious" on an attack. The offline analyst scores 1.0 on these cases, which it was written against, so that is not a fair comparison.
   **Still weak:** both local models mostly answer "unknown" or call a lookup with a made-up address (refused, as it should be). Treat a local-model agent as a helper that sends work to a person, not as an analyst. VERDE did not answer the same way twice even at temperature 0, so single cases move between runs.
