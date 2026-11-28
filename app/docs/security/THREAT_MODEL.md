@@ -141,10 +141,21 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   verdict, with a control that proves the table can see a suppressed event. With a reply of "benign" and "low", no event is
   suppressed. Tests: `server/security/trust_rule.test.ts :: trust rule: control, the table can see a suppressed event`;
   `:: trust rule: bulk triage sends a bare "benign" to a person unless the rules read the event as routine`.
-- **GAP, RED (BACKLOG, ai; found by security 2026-11-27, cycle 90):** a plain `ai` step reply of "benign" with no severity the
-  rules know is not re-read at all: all 11 corpus events, attacks the rules recognise included, get no case and no floor record.
-  Until fixed, a workflow that gates on a verdict should also require a severity from a fixed list. Open test (marked todo):
+- CLOSED (found by security 2026-11-27): a "benign" with no severity the rules know was not re-read at all. Test:
   `server/security/trust_rule.test.ts :: trust rule: a "benign" with no severity suppresses nothing`.
+- The last control, which does not depend on the words a model or an author uses: when the rules read an attack and a run is
+  ending with no case and no approval, the engine opens its own case (f3a1546). After an alarm word (e66b541) that is skipped
+  only if the run changed something, sent an `ask` or ran another playbook. Tests:
+  `server/engine/ai_floor.test.ts :: an attack the rules read reaches a person however the author spelled the answers, and no second case is added`;
+  `server/security/trust_rule.test.ts :: trust rule: "suspicious" behind a gate on "malicious" does not leave a recognised attack with no case`.
+- **GAP (BACKLOG, core; proven by security 2026-11-28 with a fake model):** that case is only considered when the reply has a
+  `verdict` key. A severity-only triage that answers `medium` behind a high-or-critical gate, or the lowest word of the
+  author's own scale, can leave recognised attacks with no case. Open tests (marked todo):
+  `server/security/trust_rule.test.ts :: trust rule: a severity-only "medium" behind a high-or-critical gate does not leave a recognised attack with no case`;
+  `:: trust rule: a severity-only the lowest word of an author's own scale does not leave a recognised attack with no case`.
+- **GAP (BACKLOG, core; proven the same day):** after an alarm word, ANY send in the run counts as "changed something",
+  including a `POST` lookup made before triage that never reads the model's answer.
+- Both GAPs leave a run on record with no case. Attacks no rule recognises are outside this control (below).
 - **CLOSED 2026-11-27 (core; found by security, cycle 90):** core 2976929 wrote "unknown" wherever a step's verdict list named
   it, so a case gated only on "suspicious" or "malicious" could be skipped. "unknown" is now written only when the list names it
   AND a `when` of the workflow branches on `verdict == 'unknown'`; otherwise "suspicious". Residual: an author whose "unknown"
@@ -159,8 +170,8 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   - The watch briefing groups rows by hook, title and reading, not by user or host: one row can stand for several targets. It says how
     many are alike and names the newest and up to ten more ids. It leaves events the rules read as routine out of "needs you".
 - Cost, measured 2026-11-27 with one 1 MiB signed body through one `ai` step: longest event-loop stall 82 to 131 ms (70,000 keys:
-  526 ms). **GAP (BACKLOG):** on a hook raised to the 10 MB `max_body`, one event stalls 0.6 to 1.2 s, and 3.7 s for 600,000 keys
-  (5.4 s before ai dab7bec).
+  526 ms). **GAP (BACKLOG):** on a hook raised to the 10 MB `max_body`, one event stalls 0.6 to 1.8 s, and 4.7 s for 600,000 keys
+  (one run each on 1c5bec8, 2026-11-28; 3.7 s after ai dab7bec, 5.4 s before it).
 - Local model servers (`server/ai/labase.ts`): VERDE is loopback only. LABASE is reached over the LAN without TLS, so its token and
   the redacted prompt can be read by whoever can observe that network. Moving it behind TLS is a Director decision (BACKLOG).
   The posture check reports this, and a hosted provider standing behind a local model. Test:
@@ -187,6 +198,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   human. Read tools must now be GET/HEAD or declare `read_only`, and destructive or org-leaving pack actions now require approval.
   Tests: `server/ai/agent_engine.test.ts :: every shipped pack action that writes is refused as a read tool`;
   `:: agent step: read tool runs against the pack, act tool is only proposed; executing it without a later approval is refused`.
+- FIXED (found by security 2026-11-28, high; fixed by core e089c89): an `approval` step with `continue_on_error` was skipped
+  when its message could not be built, and the sender controls that: a quoted event field over 1,000,000 characters fits the
+  default 1 MiB body. The `http` step behind it was sent with no approval. Now saving the flag on an approval is refused and a
+  stored workflow with it stops at the failed approval. On a run made before the fix, a `failed` approval step followed by a
+  step that ran is one that got past it. Tests:
+  `server/security/approval_gate.test.ts :: approval gate: an approval whose message cannot be built sends nothing`;
+  `:: approval gate: a stored workflow that already has the flag stops at its failed approval`.
 
 ### A5. SSRF: making the platform call internal services or cloud metadata
 - A workflow author, a pack, a templated URL built from event data, or a redirect points egress at `169.254.169.254`, `127.0.0.1`,
