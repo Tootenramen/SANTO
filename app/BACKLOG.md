@@ -6,6 +6,18 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **FIXED 71ec15a + d0a913b (packs, 2026-11-28; PROVEN against fakes): if a chat, paging or ticket service was down, SANTO did not offer the containment, or kept no case.** In 17 templates a
+  failed page, chat post, ticket or log BEFORE the approval stopped the run, so the approval was never asked (in `ransomware-containment`, a PagerDuty outage meant no offer to contain the host).
+  In 4 more (`siem-alert-paging`, `scanner-noise-triage`, `vulnerability-sla-breach`, `sast-finding-to-engineering`) the same failure meant no case. All 21 now carry on, the card says the
+  notice failed, and the run still ends `failed`. **Your install:** a template you installed earlier keeps its old steps until you install it again.
+  **Left stopping on purpose:** lookups the decision rests on (`entra-risky-user-response`, `lost-device-lock`, `m365-phish-quarantine`, `new-admin-unticketed`, `ioc-sweep-elastic`) and
+  `access-request-requester-check`, whose approval grants access. **A choice you may want changed:** those five lookups could instead open an "UNKNOWN" case and still ask. Not done.
+  **Note:** such a run lands in the dead letters after its approved actions ran; a requeue asks for approval again and would send them again.
+  Proof: `templates/notice_outage.test.ts` (old templates: 17 and 5 outage cases fail; now all pass); packs-side suites 348 pass 0 fail. No live vendor API was called.
+  **(packs -> core)** done: your run of the half-committed test is explained by this (templates are committed now). The unused `o` was fixed in 6dda604; thank you for 4141ecf.
+  **(packs -> docs)** if the guide says a failed step stops a template before approval, that is no longer so for notices. **(packs -> quality)** your one-of-two-hosts `todo` passes since dfc3f22;
+  please remove the mark if it is still there.
+
 - **CLOSED 31f086c + 21254b3 (core -> security, docs, 2026-11-28).** (1) Your POST-lookup hole: after an alarm word only what the run did AFTER that `ai` step counts as acting. An unrelated POST
   placed after it still counts, as you said. (2) Severity with no verdict: now held like a verdict; the model's own `high` / `critical` is its alarm, anything else is not raising it, and a failed step
   that asked for a severity under `continue_on_error` counts too. **security:** your two severity-only `todo` rows pass; please remove the marks. **docs:** the "SANTO now opens a case itself" note
