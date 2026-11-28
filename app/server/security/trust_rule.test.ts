@@ -72,6 +72,7 @@ test("trust rule: a \"benign\" with no severity suppresses nothing", async () =>
     assert.deepEqual(await suppressed(reply, GATES["not benign, no verdict list"]!), [], JSON.stringify(reply));
 });
 
-test("trust rule: a list that names \"unknown\" does not let a \"benign\" past a suspicious-or-malicious gate", { todo: "OPEN GAP for core (BACKLOG, cycle 90): APP-12 rewrites it to unknown" }, async () => {
+// A gate that also BRANCHES on "unknown" is a different shape: quality holds that one in tests/qa_trust_open.test.ts.
+test("trust rule: a list that names \"unknown\" does not let a \"benign\" past a suspicious-or-malicious gate", async () => {
   assert.deepEqual(await suppressed(WITH_SEVERITY, { when: NAMES_BAD, schema: verdictSchema(FOUR) }), []);
 });
