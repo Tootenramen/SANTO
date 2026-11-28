@@ -46,19 +46,19 @@ try {
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
   const text = async (sel) => (await page.locator(sel).first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
-  const axe = async () => { await page.evaluate(AXE); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + String(n.failureSummary).replace(/\s+/g, " ") + "]").join(" ; "))); };
+  const axe = async (on = page) => { await on.evaluate(AXE); return on.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + String(n.failureSummary).replace(/\s+/g, " ") + "]").join(" ; "))); };
   // both themes at phone and desktop width: no axe finding, no sideways scroll
-  const look = async (name) => {
+  const look = async (name, on = page) => {
     for (const theme of ["dark", "light"]) for (const w of [1280, 375]) {
-      await page.setViewportSize({ width: w, height: 860 });
-      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
-      await page.waitForTimeout(700);
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      await page.screenshot({ path: join(OUT, `${name}-${w}-${theme}.png`), fullPage: true });
-      const bad = await axe();
+      await on.setViewportSize({ width: w, height: 860 });
+      await on.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await on.waitForTimeout(700);
+      const over = await on.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await on.screenshot({ path: join(OUT, `${name}-${w}-${theme}.png`), fullPage: true });
+      const bad = await axe(on);
       check(`${name} at ${w} ${theme}: axe 0 and no sideways scroll`, bad.length === 0 && over <= 1, (over > 1 ? "overflow " + over + "px " : "") + bad.join(" | "));
     }
-    await page.setViewportSize({ width: 1280, height: 860 });
+    await on.setViewportSize({ width: 1280, height: 860 });
   };
 
   await page.goto(admin.url + "/");
@@ -231,6 +231,70 @@ try {
   check("saving it says which reference would come out blank, and that it can still be turned on", /would come out blank\. It can still be turned on\./.test(told) && /event\.body\.hostnmae is not a field this source has sent/.test(told), JSON.stringify({ made: made.readiness, told }));
   await look("readiness-warning");
   await page.keyboard.press("Escape");
+  // 10. a new tool arrives. First on this install, with a tool connected: a hook is drafted for before it has sent
+  // anything, and the page has to notice the first event by itself
+  const paging = JSON.parse(readFileSync(join(ROOT, "templates", "siem-alert-paging.json"), "utf8")).fixtures[0].event;
+  check("the paging sample this walk sends is a real fixture", !!paging && Object.keys(paging).length > 0);
+  const quiet = await asPage("POST", "/api/hooks", { name: "Quiet source" });
+  await page.goto(admin.url + "/#/hooks/" + quiet.id); await page.reload();
+  await page.locator(`[data-testid=drafts][data-hook="${quiet.id}"][data-settled]`).waitFor({ timeout: 10000 });
+  const waiting = await text("[data-testid=drafts]");
+  check("with a tool connected and no event yet, it says no event has arrived and reads nothing", /No event has arrived yet/.test(waiting) && (await page.getByTestId("coverage").count()) === 0, waiting.slice(0, 600));
+  await asPage("POST", `/api/hooks/${quiet.id}/test`, { body: paging });
+  await page.getByTestId("coverage").waitFor({ timeout: 15000 }).catch(() => {});
+  const arrivedHere = await text("[data-testid=drafts]");
+  check("the first event, arriving while the page is open, updates the drafts without a reload", !/No event has arrived yet/.test(arrivedHere) && (await page.getByTestId("coverage").count()) === 1, arrivedHere.slice(0, 600));
+
+  // then on an empty install with nothing connected
+  const app2 = makeApp();
+  const admin2 = await startAdmin(app2, BOOT);
+  try {
+    const other = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+    other.on("pageerror", (e) => pageErrors.push(String(e)));
+    await other.goto(admin2.url + "/");
+    await other.getByLabel("API token").fill(BOOT);
+    await other.getByRole("button", { name: "Connect" }).click();
+    await other.locator(".nav").waitFor();
+    const call2 = async (method, path, body) => (await fetch(admin2.url + path, { method, headers: { authorization: "Bearer " + BOOT, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
+    const send2 = async (id, body) => { await call2("POST", `/api/hooks/${id}/test`, { body }); await app2.engine.idle(); };
+    const newHook = async (name, body) => { const x = await call2("POST", "/api/hooks", { name }); if (body) await send2(x.id, body); return x; };
+    const known = await newHook("Paging source", paging), strange = await newHook("Strange source", { zorp: 1, blip: { glark: "x" } }), empty = await newHook("Empty source");
+    const rows = () => JSON.stringify(app2.db.prepare("SELECT (SELECT COUNT(*) FROM workflows) AS w, (SELECT COUNT(*) FROM runs) AS r").get());
+    const was = rows();
+    const cover = other.getByTestId("coverage");
+    const read = async () => (await other.locator("[data-testid=drafts]").first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
+    const openHook = async (id) => {
+      await other.goto(admin2.url + "/#/hooks/" + id); await other.reload();
+      await other.locator(`[data-testid=drafts][data-hook="${id}"][data-settled]`).waitFor({ timeout: 10000 });
+      return read();
+    };
+    const isOpen = () => cover.evaluate((x) => x.open);
+    const fits = await openHook(known.id);
+    check("a source a playbook fits: the draft is offered, names the fields plainly, and what can be read is folded under it", /this source has sent title, severity/.test(fits) && !fits.includes("$.") && (await other.getByTestId("draft-siem-alert-paging").count()) === 1 && (await cover.count()) === 1 && !(await isOpen()), fits.slice(0, 900));
+    await cover.locator("summary").first().click();
+    const unfolded = await read();
+    check("unfolded it says what it was worked out from, and that an unsuggested playbook can still be used", /never their values/.test(unfolded) && /attack rules search the words of every event/.test(unfolded) && /A playbook that is not suggested can still be used/.test(unfolded), unfolded.slice(-900));
+    await cover.locator("details > summary").first().click();
+    await look("coverage-known", other);
+    const none = await openHook(strange.id);
+    check("a source nothing recognises: it says so, open, with nothing drafted", /Nothing was drafted\./.test(none) && /Connecting a tool under Settings can add drafts\./.test(none) && /None of the other rules recognises a field name from this source/.test(none) && (await isOpen()) && (await other.locator("[data-testid^=draft-]").count()) === 0, none.slice(0, 900));
+    await look("coverage-none", other);
+    // the same kind of event again: the page asks, hears nothing new, and leaves what the person folded as it was
+    await openHook(strange.id);
+    await cover.locator("summary").first().click();
+    const heard = other.locator("[data-testid=drafts][data-events='2']");
+    await send2(strange.id, { zorp: 2, blip: { glark: "y" } });
+    await heard.waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
+    await other.waitForTimeout(1500);
+    check("another event that changes nothing leaves the folded reading folded, with no reload", (await heard.count()) === 1 && !(await isOpen()), JSON.stringify({ heard: await heard.count(), open: await isOpen().catch(() => null) }));
+    const nothingYet = await openHook(empty.id);
+    check("a source that has sent nothing claims nothing", /No drafts yet\. Send this hook/.test(nothingYet) && (await cover.count()) === 0, nothingYet);
+    check("looking installed and ran nothing", rows() === was, was + " -> " + rows());
+    await send2(empty.id, paging);
+    const arrived = other.getByTestId("draft-siem-alert-paging");
+    await arrived.waitFor({ timeout: 15000 }).catch(() => {});
+    check("on the empty install the first event brings the draft and the reading, without a reload", (await arrived.count()) === 1 && (await cover.count()) === 1, await read());
+  } finally { await admin2.close(); }
   check("the audit chain verifies", app.audit.verify().ok === true);
   check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {

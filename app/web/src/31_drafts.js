@@ -3,28 +3,44 @@
 // before that press. The approval carries the hash of what was on screen, so anything that changed since is refused.
 function draftsCard(hook) {
   // The page redraws itself when something is recorded, and a dry run is recorded: keep the card that is already on
-  // screen, or the result a person is reading disappears a moment after it arrives.
+  // screen, or the result a person is reading disappears a moment after it arrives. One that is still waiting (nothing
+  // drafted, or drafted before any event arrived) asks again, in place, once the hook has received more: the event it was
+  // waiting for may be the one. Never while a result is on it.
   const standing = document.querySelector(`[data-testid=drafts][data-hook="${CSS.escape(hook.id)}"]`);
-  if (standing) return standing;
+  if (standing) {
+    const reading = [...standing.querySelectorAll("[data-draft-out]")].some((x) => x.childNodes.length);
+    if (standing.dataset.settled !== "yes" && !reading && standing.dataset.events !== String(hook.events)) { standing.dataset.events = String(hook.events); standing.ask(); }
+    return standing;
+  }
   const body = h("div", { class: "stack", role: "status", "aria-live": "polite" }, h("p", { class: "muted", style: "margin:0" }, "Looking for what SANTO can build…"));
+  let drawn = "";
   const load = async () => {
     try {
       const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
+      card.dataset.settled = r.drafts.length && r.coverage && r.coverage.events_seen ? "yes" : "no";
+      // a busy source asks often and mostly hears the same answer: leave the screen, and what is unfolded on it, alone.
+      // How many events were counted is not shown anywhere, so it alone is not a change.
+      const says = JSON.stringify({ ...r, coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
+      if (says === drawn) return;
+      drawn = says;
       add((body.replaceChildren(), body), [
         r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
         // one draft open at a time to start with: the first that is ready, so a phone is not handed every step of every draft at once
         r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)))),
         r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
-        r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings.")]);
-    } catch (e) { body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
+        r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, r.coverage && r.coverage.events_seen ? "Connecting a tool under Settings can add drafts." : "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings."),
+        coverageBlock(r.coverage, !r.drafts.length)]);
+    } catch (e) { drawn = ""; body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
   };
-  load();
-  return h("section", { class: "card flat stack", "data-testid": "drafts", "data-hook": hook.id }, h("h2", null, "SANTO built these for you"),
+  const card = h("section", { class: "card flat stack", "data-testid": "drafts", "data-hook": hook.id, "data-events": String(hook.events) }, h("h2", null, "SANTO built these for you"),
     h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), body);
+  card.ask = load;
+  load();
+  return card;
 }
 
 function draftBlock(hook, d, reload, open) {
-  const out = h("div", { class: "stack", role: "status", "aria-live": "polite" });
+  const out = h("div", { class: "stack", role: "status", "aria-live": "polite", "data-draft-out": "" });
   const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
   const will = consequences(d.steps, -1);
   const WHY = { changed: "It changed since it was shown. The list has been reloaded: read it again.", already_installed: "It is already installed on this hook.", not_ready: "It is not ready yet.", invalid: "It did not pass the workflow checks.", unknown_template: "That playbook is gone." };
@@ -52,13 +68,13 @@ function draftBlock(hook, d, reload, open) {
       add((out.replaceChildren(), out), dryRunView(r));
     } catch (e) { say((e.body && e.body.errors) || [e.message]); }
   } }, icon("run"), "Try on a sample (nothing is sent)");
-  const why = [d.because.connected.length ? "you connected " + d.because.connected.join(", ") : null, d.because.fields.length ? "this source has sent " + d.because.fields.join(", ") : null].filter(Boolean).join(", and ");
+  const why = [d.because.connected.length ? "you connected " + d.because.connected.join(", ") : null, d.because.fields.length ? "this source has sent " + d.because.fields.map(coverageField).join(", ") : null].filter(Boolean).join(", and ");
   return h("article", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "draft-" + d.template_id },
     // everything about a draft, its approve button included, is inside the fold: nobody can approve what is not on screen
     h("details", { open: open ? "" : null }, h("summary", { style: "cursor:pointer" }, h("b", { style: "font-size:15px;margin-right:8px;overflow-wrap:anywhere" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
     h("div", { class: "stack", style: "gap:8px;margin-top:10px" },
     why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
-    d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.join(", ") + ", so it may not start here.")) : null,
+    d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.map(coverageField).join(", ") + ", so it may not start here.")) : null,
     h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
       will.map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block" }, c.t), c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null)))),
     // each pack's own words are always on screen, not folded away: they say whether it was ever tested against the vendor
