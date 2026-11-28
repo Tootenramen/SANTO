@@ -149,15 +149,18 @@ async function runDetail(id) {
         const stIcon = { succeeded: "check", failed: "x", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
         // a loop around an AI step returns the model's replies as its own output
         const isAi = s.type === "ai" || (def.type === "foreach" && isAiStep(def.do));
+        const unsure = unconfirmedActions(inp);
         return h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
           h("span", { class: "ic", "aria-hidden": "true" }, icon(stIcon)),
           h("div", { class: "body" },
             h("div", { class: "row" }, h("b", null, `${i + 1}. ${m.label}`), h("span", { class: "mono muted", style: "font-size:12px" }, s.step_id), statusBadge(s.status),
+              unsure.length ? h("span", { class: "b warn" }, icon("alert"), "not confirmed") : null,
               t && t.self ? h("span", { class: "b warn", title: "Output of this step is untrusted" }, icon("shield"), "untrusted output") : null,
               t && t.src ? h("span", { class: "b " + (t.approved ? "ok" : t.ahead ? "warn" : "bad"), title: "Reads output of AI step(s) " + t.src.join(", ") }, icon("shield"), t.approved ? "AI data · approved" : t.ahead ? "AI data · waits for approval" : "AI data · no approval given") : null,
               s.started_at ? h("span", { class: "muted", style: "font-size:12px;margin-left:auto" }, dur(s.started_at, s.finished_at)) : null),
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
+            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsure.join(", ")} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
             reports[s.step_id] ? investigationCard(reports[s.step_id], s.step_id, run) : null,
@@ -210,12 +213,18 @@ function leftInPlace(run, defs, comps) {
   };
   return run.steps.filter((s) => s.status === "succeeded" && !undoable.has(s.step_id) && acts(s.type, defs[s.idx])).map((s) => s.step_id);
 }
+// Calls whose reply did not pass the pack's own acceptance rule: the engine marks the call record confirmed:false and the
+// step still succeeds. Only the engine's records are read (the step's, or an agent's list of them), never what was sent.
+function unconfirmedActions(rec) {
+  const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
+  return records.filter((r) => r && r.confirmed === false && typeof r.pack_sha256 === "string").map((r) => String(r.action));
+}
 // What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
 function noUndoLine(list) {
   if (!list || !list.length) return "";
   return `SANTO has no undo for what these steps changed: ${list.map((x) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""})`).join(", ")}. That stays until you reverse it in the other system.`;
 }
-// Other runs still holding something this rollback would release (the server matches identical undo requests).
+// Other runs still holding something this rollback would release (the server matches the undo and its targets).
 const sharedRuns = (comps) => [...new Set(comps.filter((c) => c.status === "pending" || c.status === "failed").flatMap((c) => c.shared_with || []))];
 function leftWarning(run, defs, comps) {
   const known = new Set((run.not_undone || []).map((x) => x.step_id));
@@ -248,8 +257,8 @@ function compensationsCard(run, comps, defs) {
       shared.length ? h("div", { class: "stack", style: "gap:6px", "data-testid": "rollback-shared" },
         h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `${plural(shared.length, "other run")} did the same thing to the same target and ${shared.length === 1 ? "has" : "have"} not been rolled back: ${shared.slice(0, 5).join(", ")}${shared.length > 5 ? ` and ${shared.length - 5} more` : ""}. Undoing it here undoes it for ${shared.length === 1 ? "that run" : "those runs"} too.`)),
         h("label", { for: "rb-shared", style: "display:flex;gap:8px;align-items:flex-start" }, sharedOk, h("span", null, "Roll back anyway, and undo it for those runs too"))) : null,
-      // the server matches identical undo requests only, so "none listed" is not "no other run"
-      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "SANTO compares undo requests across runs and finds only identical ones. If another run may have acted on the same target some other way, check it yourself."),
+      // the server's match has limits, so "none listed" is not "no other run"
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "SANTO compares what each run's undo would release, whatever the order of a list and even if only part of it is shared. It cannot match a target named another way, or an undo keyed on an id the service gave each call: check those yourself."),
       h("div", { class: "field" }, h("label", { for: "rb-note" }, "Why? (required)"), note), err,
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), h("button", { class: "btn danger", type: "submit" }, "Roll back"))));
   };
