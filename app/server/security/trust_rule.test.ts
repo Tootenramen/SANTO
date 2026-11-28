@@ -119,6 +119,14 @@ for (const [name, said, when, words] of [["\"medium\" behind a high-or-critical 
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
+// A step that declares NOTHING about its reply, in front of a gate that reads its verdict. A reply of another shape makes
+// the gate false, the run ends green, and nothing marks the step as a triage.
+for (const [name, reply] of [["plain text", "This is benign, no action needed."], ["a verdict nested one level down", { analysis: { verdict: "benign" } }], ["an object under another key", { result: "benign" }]] as const)
+  test(`trust rule: a reply of ${name} to a step that declared no keys does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, undeclared replies" }, async () => {
+    const lost = await suppressed(reply as object, { when: "steps.triage.output.json.verdict == 'malicious'", keys: [] });
+    assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
+  });
+
 // A gate that also BRANCHES on "unknown" is a different shape: quality holds that one in tests/qa_trust_open.test.ts.
 test("trust rule: a list that names \"unknown\" does not let a \"benign\" past a suspicious-or-malicious gate", async () => {
   assert.deepEqual(await suppressed(WITH_SEVERITY, { when: NAMES_BAD, schema: verdictSchema(FOUR) }), []);
