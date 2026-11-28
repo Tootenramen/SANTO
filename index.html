@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=69">
+<link rel="stylesheet" href="base.css?v=1337">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -503,7 +503,7 @@
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
 
 <nav><div class="logo">SANTO</div>
-  <div class="links"><a href="#what">THE JEWEL</a><a href="#system">INSIDE</a><a href="#demo">SEE IT</a><a href="#team">THE TEAM</a></div>
+  <div class="links"><a href="#what">THE JEWEL</a><a href="#system">INSIDE</a><a href="#team">THE TEAM</a></div>
   <div class="nav-r"><a class="btn" href="#access">REQUEST ACCESS</a></div></nav>
 
 <main>
@@ -561,15 +561,7 @@
 
 <section id="demo">
   <div class="deck">
-  <div class="dhead"><div class="gkick">SEE IT</div><h2>WATCH IT <em class="rgb">SHINE.</em></h2></div>
-  <div class="tabs" role="group" aria-label="Pick a demo">
-    <button type="button" style="--c:#6ea8ff" aria-pressed="false"><span>ALERT</span><b>ANSWERS</b><i></i></button>
-    <button type="button" style="--c:#ff3fb5" aria-pressed="false"><span>CHAOS</span><b>ORDER</b><i></i></button>
-    <button type="button" style="--c:#ffd400" aria-pressed="false"><span>A DRAFT</span><b>A DECISION</b><i></i></button>
-    <button type="button" style="--c:#38e08a" aria-pressed="false"><span>ACTIONS</span><b>PROOF</b><i></i></button>
-    <button type="button" style="--c:#c9a0ff" aria-pressed="false"><span>LOST</span><b>READY</b><i></i></button>
-  </div>
-  <div class="tlabel" id="team">MEET THE TEAM</div>
+  <div class="dhead"><div class="gkick" id="team">MEET THE TEAM</div><h2>WATCH THEM <em class="rgb">SHINE.</em></h2></div>
   <div class="tabs team" role="group" aria-label="Meet the team">
     <button type="button" style="--c:#8fb4ff" aria-pressed="false"><b>CELIA</b><i></i></button>
     <button type="button" style="--c:#ff3fb5" aria-pressed="false"><b>ANA</b><i></i></button>
@@ -577,15 +569,10 @@
     <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
   </div>
   <div class="slot">
-  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-light.jpg?v=69" src="assets/demo/santo-light.mp4?v=69" aria-label="A sample alert goes in and a verdict, case and briefing come out"></video></figure></div>
-  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-alerts.jpg?v=69" src="assets/demo/santo-alerts.mp4?v=69" aria-label="Alerts arrive, are ranked, briefed and opened as cases"></video></figure></div>
-  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-drafts.jpg?v=69" src="assets/demo/santo-drafts.mp4?v=69" aria-label="A drafted automation is explained, tried on a sample and approved"></video></figure></div>
-  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-audit.jpg?v=69" src="assets/demo/santo-audit.mp4?v=69" aria-label="The audit chain is verified with one click"></video></figure></div>
-  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-walkthrough.jpg?v=69" src="assets/demo/santo-walkthrough.mp4?v=69" aria-label="First-time setup, then a walkthrough of the app"></video></figure></div>
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=69" src="assets/demo/santo-celia-star.mp4?v=69" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=69" src="assets/demo/santo-ana-star.mp4?v=69" aria-label="ANA explains what is waiting on you"></video></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=69" src="assets/demo/santo-power-star.mp4?v=69" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=69" src="assets/demo/santo-otto-star.mp4?v=69" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
+  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=1337" src="assets/demo/santo-celia-star.mp4?v=1337" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
+  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=1337" src="assets/demo/santo-ana-star.mp4?v=1337" aria-label="ANA explains what is waiting on you"></video></figure></div>
+  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=1337" src="assets/demo/santo-power-star.mp4?v=1337" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
+  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=1337" src="assets/demo/santo-otto-star.mp4?v=1337" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
   </div>
   <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
   </div></section>
@@ -615,7 +602,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=69"></script>
+<script src="mock.js?v=1337"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
