@@ -5,7 +5,7 @@
 // (stopping is the safe side there).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp } from "../tests/helpers.ts";
 import type { FetchResult } from "../server/security/ssrf.ts";
@@ -168,3 +168,32 @@ for (const [id, fixture, change, notices, caseStep] of BEFORE_CASE) {
     }
   });
 }
+
+// So that a new template cannot bring the fault back: a call that runs before an approval, or before the first case, must
+// survive its own failure. The exceptions are listed with the reason stopping is right (or, for now, accepted).
+const LOOKUP = "the decision rests on this lookup";
+const MAY_STOP: Record<string, string> = {
+  "access-request-requester-check:notify": "the approval GRANTS access: stopping is the safe side",
+  "entra-risky-user-response:live": LOOKUP, "lost-device-lock:win_info": LOOKUP, "lost-device-lock:mac_info": LOOKUP,
+  "m365-phish-quarantine:msg": LOOKUP, "new-admin-unticketed:change": LOOKUP, "ioc-sweep-elastic:sweep": LOOKUP,
+  "phishing-url-block:add": "an approved action: the untold case reports a notice, and a failed block fails the run",
+  "phishing-url-block:deploy": "an approved action that depends on the one before it",
+  "phishing-url-block:tell": "last call of the approved path; the case after it is only about this notice",
+};
+
+test("gallery: no unguarded call stands between an alert and its approval or its case", () => {
+  type Any = { id: string; type: string; continue_on_error?: boolean; steps?: Any[] };
+  const isCall = (x: Any): boolean => x.type === "http" || x.type === "action" || (x.steps ?? []).some(isCall);
+  const found: string[] = [];
+  let seen = 0;
+  for (const file of readdirSync(import.meta.dirname).filter((n) => n.endsWith(".json"))) {
+    const steps = (load(file.slice(0, -5)).workflow?.steps ?? []) as Any[];
+    if (!steps.length) continue;
+    seen++;
+    const gate = steps.findIndex((x) => x.type === "approval");
+    const kase = steps.findIndex((x) => x.type === "case");
+    for (const [i, x] of steps.entries()) if (isCall(x) && !x.continue_on_error && (i < gate || i < kase)) found.push(`${file.slice(0, -5)}:${x.id}`);
+  }
+  assert.ok(seen >= 80, `templates read: ${seen}`);
+  assert.deepEqual(found.sort(), Object.keys(MAY_STOP).sort(), "add continue_on_error + fail_at_end, or list the step here with why stopping is right");
+});
