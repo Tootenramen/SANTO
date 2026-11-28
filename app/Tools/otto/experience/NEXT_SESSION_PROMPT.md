@@ -70,8 +70,11 @@ the floor wording, the "not confirmed" mark and ANA's floor-case sentence (unit 
 CrowdStrike (fake only, built from public docs); pack settings against a real pack host; the queue warning against a really full queue
 (SIMULATED status only); tripping a decoy from the console; a schedule actually firing; password sign-in inside a tenant console.
 Known limits: Home's draft counts can lag up to 30 s after a change made elsewhere (a change made in this browser shows at once). The server
-matches an undo's targets across runs (any order, any overlap) but not a target named another way, and the dialog says so. "Not confirmed"
-cannot show inside loop or parallel steps (filed for core).
+matches an undo's targets across runs (any order, any overlap) but not a target named another way, and the dialog says so.
+Since core's ba9585e, loop and parallel steps carry unconfirmed calls in the outer record's `requests` (first 20; every one is in the audit),
+which is where the console already reads them. No console change needed: checked by reading the diff, NOT run against a loop in a browser or
+a test. The same commit stops quoting a model severity when there is no rating the rules know; floorLines already handles that. Core's
+a905e49 note says nothing is required from experience.
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
@@ -95,7 +98,7 @@ Traps:
   earlier call; commit with `-- <paths>`. Other lanes leave uncommitted files in the tree (otto/claude/ui.js had one this cycle; not ours).
 
 === WAITS ON OTHERS ===
-- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449); confirmed:false is lost inside loop and parallel steps.
+- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449).
 - ai: the unknown-field readiness warning ends with words meant for a drafting model.
 - packs + ai: APP-15.
 - DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
