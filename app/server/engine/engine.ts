@@ -483,6 +483,7 @@ export class Engine {
         this.d.db.prepare("UPDATE run_steps SET status='interrupted', error=?, finished_at=? WHERE run_id=? AND idx=?").run(msg, this.now(), r.id, r.cursor);
         this.d.db.prepare("UPDATE runs SET status='failed', error=?, finished_at=? WHERE id=?").run(`${st.step_id}: ${msg}`, this.now(), r.id);
         this.d.audit.append("engine", "run.interrupted", { run: r.id, cursor: r.cursor, step: st.step_id, type: st.type });
+        this.lastCheckStored(r.id);
         this.deadLetter(r.id, msg);
         out.interrupted.push(r.id);
         continue;
@@ -568,7 +569,8 @@ export class Engine {
       this.queued.delete(runId);
       this.active++;
       const p: Promise<void> = new Promise<void>((res) => setImmediate(res)).then(() => auditScope.run({ elevated: this.isElevated(runId) }, () => runScope.run({ run: runId }, () => this.execute(runId)))).catch((e) => {
-        this.d.db.prepare("UPDATE runs SET status='failed', error=?, finished_at=? WHERE id=? AND status NOT IN ('succeeded','rejected')").run(`internal: ${(e as Error).message}`, this.now(), runId);
+        const ended = this.d.db.prepare("UPDATE runs SET status='failed', error=?, finished_at=? WHERE id=? AND status NOT IN ('succeeded','rejected')").run(`internal: ${(e as Error).message}`, this.now(), runId);
+        if (ended.changes) this.lastCheckStored(runId);
         this.deadLetter(runId, `internal: ${(e as Error).message}`);
       }).finally(() => { this.active--; this.pending.delete(p); this.pump(); });
       this.pending.add(p);
@@ -757,6 +759,15 @@ export class Engine {
   private lastCheck(wf: Workflow, runId: string, ctx: RunCtx): void {
     const triage = ctx.unseen ?? ctx.alarmed?.step;
     if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined ? ctx.alarmed : undefined);
+  }
+
+  /** The last check for a run ended from outside its own loop, from what was last saved of it. Never throws: it runs
+   *  while a failure is already being recorded. */
+  private lastCheckStored(runId: string): void {
+    try {
+      const run = this.d.db.prepare("SELECT * FROM runs WHERE id=?").get(runId) as Row;
+      this.lastCheck(this.workflowOf(run), runId, JSON.parse(run.ctx_json as string) as RunCtx);
+    } catch (e) { this.d.audit.append("engine", "ai.last_check_failed", { run: runId, error: (e as Error).message.slice(0, 200) }); }
   }
 
   private lastChange(): { irreversible: number; compensations: number } {

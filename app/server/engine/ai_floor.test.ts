@@ -208,6 +208,29 @@ test("a run that ends failed gets the same last check, and its case says the run
     }
 });
 
+test("a run ended by boot recovery or by an internal error gets the last check too", async () => {
+  const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", expect_keys: ["verdict"] };
+  for (const ending of ["recovery", "internal"] as const)
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      let reached!: () => void;
+      const hung = new Promise<void>((res) => { reached = res; });
+      const app = makeApp({ ai: says({ verdict: "benign" }), fetcher: (() => { reached(); return new Promise(() => {}); }) as never });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: ["api.example.test"] }, steps: [
+        triage, ending === "recovery" ? { id: "next", type: "http", method: "POST", url: "https://api.example.test/x" } : { id: "next", type: "log", message: "x" },
+      ] }).errors, []);
+      // A store that refuses to write the second step stands for any error the step's own handling does not catch.
+      if (ending === "internal") app.db.exec("CREATE TEMP TRIGGER boom BEFORE INSERT ON run_steps WHEN NEW.step_id='next' BEGIN SELECT RAISE(ABORT,'disk'); END");
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+      if (ending === "recovery") { await hung; assert.equal(app.engine.recover().interrupted.length, 1); }
+      else await app.engine.idle();
+      const label = `${ending} ${JSON.stringify(body).slice(0, 40)}`;
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "failed", label);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, label);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM case_timeline WHERE kind='run_failed'").get()!.n, cases, label);
+    }
+});
+
 test("a triage that fails inside foreach or parallel cannot leave a recognised attack unseen", async () => {
   const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] };
   const on = { continue_on_error: true };
