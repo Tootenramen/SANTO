@@ -2,8 +2,7 @@
 // from about 4,800 levels (10 KB) the raw event is stored, starting its run throws, the sender gets a 500, and the retry gets
 // "200 duplicate": the alert is kept and no workflow ever sees it. Either safe answer closes this: refuse the request and
 // store nothing, or accept it and run every workflow that matches.
-// A test marked `todo` is an OPEN GAP (core's code): it runs, it fails, and it does not turn the suite red. Whoever closes
-// the gap removes the mark. Never remove a case to get green.
+// Closed by core in 2334fee (below 100 levels the parsed body is flattened to text). Never remove a case to get green.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeApp, post, startIngress } from "../../tests/helpers.ts";
@@ -28,7 +27,7 @@ test("deep event: control, an ordinarily nested event runs every workflow once, 
 });
 
 for (const depth of [6_000, 100_000])
-  test(`deep event: nesting of ${depth} is either refused with nothing stored, or processed`, { todo: "core: server/hooks/ingress.ts, server/engine/engine.ts" }, async () => {
+  test(`deep event: nesting of ${depth} is either refused with nothing stored, or processed`, async () => {
     const r = await deliver(depth);
     if (r.first >= 400 && r.first < 500) assert.deepEqual([r.retry >= 400 && r.retry < 500, r.events, r.runs], [true, 0, 0], JSON.stringify(r));
     else assert.deepEqual([r.first, r.events, r.runs], [202, 1, 2], JSON.stringify(r));
