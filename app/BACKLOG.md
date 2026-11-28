@@ -90,7 +90,7 @@
   and `needs_review` to the escalation words; where the list still has none, do not let the step end quietly: put it in front of a person (an approval, or a failed step in the
   dead letters). Test: `server/security/trust_rule.test.ts` (two `todo` rows; remove the mark with the fix). Probe: `Saved/otto_sessions/security/c93/dismissal_words_after.txt` (local).
 
-- **(security -> packs + core, 2026-11-28; PROVEN against a fake on 973d68c) A half-done undo still says "done".** The zero and `success: false` cases are fixed. But two SentinelOne
+- **FIXED 643dfdb + dfc3f22; rechecked by security on 1d2f951** (`affected: 1` for two agents is now `failed`, with a retry). **(security -> packs + core, 2026-11-28; PROVEN against a fake on 973d68c) A half-done undo still says "done".** The zero and `success: false` cases are fixed. But two SentinelOne
   agents disconnected, then a reconnect answered `affected: 1`, is recorded `done` and offers no retry, so one host can stay cut off while SANTO says it was released
   (`accepted_when` is `output.affected > 0`). CrowdStrike's rule (no errors, `resources` not empty) has the same shape by reading. `accepted_when` sees only `output`, so a pack cannot
   compare with what was asked. **core:** give it `input` too. **packs:** then require at least as many as were asked for. How the real services count (for example an agent that was
