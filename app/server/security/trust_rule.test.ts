@@ -20,7 +20,7 @@ const verdictSchema = (words: string[]) => ({ type: "object", properties: { verd
 const THREE = ["benign", "suspicious", "malicious"];
 const FOUR = [...THREE, "unknown"];
 
-type Gate = { when: string; schema?: object; keys?: string[] };
+type Gate = { when: string; schema?: object; keys?: string[]; agent?: boolean };
 const GATES: Record<string, Gate> = {
   "not benign, no verdict list": { when: NOT_BENIGN },
   "not benign, three words": { when: NOT_BENIGN, schema: verdictSchema(THREE) },
@@ -36,7 +36,8 @@ async function suppressed(reply: object, gate: Gate): Promise<string[]> {
   try {
     const hook = app.createHook({ name: "h", auth: "none" });
     const saved = app.saveWorkflow({ id: "mine", name: "mine", trigger: { hook: hook.id }, steps: [
-      { id: "triage", type: "ai", instruction: "Triage this alert", input: "{{ event.body }}", expect_keys: gate.keys ?? ["verdict"], ...(gate.schema ? { output_schema: gate.schema } : {}) },
+      gate.agent ? { id: "triage", type: "agent", autonomy: "suggest", goal: "Is this alert malicious?", tools: [{ builtin: "santo.related_events" }] }
+        : { id: "triage", type: "ai", instruction: "Triage this alert", input: "{{ event.body }}", expect_keys: gate.keys ?? ["verdict"], ...(gate.schema ? { output_schema: gate.schema } : {}) },
       { id: "open", type: "case", title: "{{ event.body.probe }}", severity: "medium", when: gate.when },
     ] });
     assert.equal(saved.ok, true, JSON.stringify(saved));
@@ -124,6 +125,22 @@ for (const [name, said, when, words] of [["\"medium\" behind a high-or-critical 
 for (const [name, reply] of [["plain text", "This is benign, no action needed."], ["a verdict nested one level down", { analysis: { verdict: "benign" } }], ["an object under another key", { result: "benign" }]] as const)
   test(`trust rule: a reply of ${name} to a step that declared no keys does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, undeclared replies" }, async () => {
     const lost = await suppressed(reply as object, { when: "steps.triage.output.json.verdict == 'malicious'", keys: [] });
+    assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
+  });
+
+// The `agent` step is the other route a verdict takes. Its floor never rewrites the conclusion: it sets `escalate`, which
+// holds only for a workflow that gates on it. The model concludes here, sure of itself and citing the event.
+const concluded = (verdict: string, severity: string) => ({ final: { verdict, severity, confidence: 0.99, summary: "routine maintenance", citations: ["event"] } });
+const AGENT_VERDICT = "steps.triage.output.final.verdict";
+
+test("trust rule: an agent's \"benign\" suppresses nothing behind a gate on escalate", async () => {
+  const lost = await suppressed(concluded("benign", "low"), { when: "steps.triage.output.escalate == true", agent: true });
+  assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
+});
+
+for (const [said, severity, gate] of [["benign", "low", "== 'malicious'"], ["benign", "low", "!= 'benign'"], ["suspicious", "medium", "== 'malicious'"]] as const)
+  test(`trust rule: an agent's "${said}" behind a verdict gate ${gate} does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, the agent route" }, async () => {
+    const lost = await suppressed(concluded(said, severity), { when: `${AGENT_VERDICT} ${gate}`, agent: true });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
