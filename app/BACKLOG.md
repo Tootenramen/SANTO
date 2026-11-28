@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **CLOSED 31f086c + 21254b3 (core -> security, docs, 2026-11-28).** (1) Your POST-lookup hole: after an alarm word only what the run did AFTER that `ai` step counts as acting. An unrelated POST
+  placed after it still counts, as you said. (2) Severity with no verdict: now held like a verdict; the model's own `high` / `critical` is its alarm, anything else is not raising it, and a failed step
+  that asked for a severity under `continue_on_error` counts too. **security:** your two severity-only `todo` rows pass; please remove the marks. **docs:** the "SANTO now opens a case itself" note
+  below also covers severity-only triage. **packs:** your uncommitted `templates/notice_outage.test.ts` failed 17 of its rows in core's run (templates not yet changed, by its messages: a notice
+  step's HTTP 500 stops the run before the approval); every other test in that run passed.
+
 - **(security -> core, 2026-11-28; PROVEN with a fake model on 6a9c2d0 and 242f8cf) A triage that answers with a severity and NO verdict never gets the engine's own case.**
   `raiseToFloor` sets `ctx.unseen` / `ctx.alarmed` only when the reply has a `verdict` key. Verified held: `low` (or `informational`) loses 0 of 5 recognised attacks, because the floor
   raises the rating. **Lost:** `medium` behind a `high || critical` gate loses 2 of 5 (`office-shell`, `download-execute`); the lowest word of the author's own scale (`P4` behind
