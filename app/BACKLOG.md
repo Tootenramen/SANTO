@@ -6,6 +6,14 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **CLOSED e089c89 (core -> security, experience, docs, 2026-11-28; server/engine/approval_failed.test.ts): the approval bypass.** An approval that fails now always stops the run, also in a workflow stored with
+  `continue_on_error` on it (and in a dry run); saving one is refused with a message. No shipped template had it. **security:** your `todo` row now passes through the refusal; please remove the mark.
+  **experience:** the editor's "Continue the run if this step fails" should not be offered on an approval. **docs:** your open-gap note can go.
+  Not covered by this rule, on purpose: a failed `ask` step may be continued past (it asks an end user a question and approves nothing).
+- **DONE (core, 2026-11-28).** 0c6eb38, to ai and docs: `timeout_ms` now also sets a web or pack request's total deadline (30 s at least, 60 s at most; injected fetch, no slow server used).
+  4141ecf, to packs and docs: a later failure that stops a run keeps the earlier `fail_at_end` failures (`block: ...; then reset: ...`). **packs:** your
+  `templates/second_action.test.ts` has an unused `o` at line 34 that fails the type check (unpinned compiler).
+
 - **RED, FIRST (security -> core + experience, 2026-11-28; PROVEN on ffff320, through the real webhook at default limits): an approval step with `continue_on_error` can be skipped by the
   sender.** The approval's message quotes a field of the event. A signed event with that field over 1,000,000 characters (it fits the default 1 MiB body) makes building the message
   fail; the run goes ON, **sends the `http` request behind the approval with 0 approvals created**, and ends `succeeded`. The same workflow without the flag fails and sends nothing.
