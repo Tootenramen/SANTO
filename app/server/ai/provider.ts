@@ -40,7 +40,7 @@ export class AnthropicProvider implements AIProvider {
   }
   async complete(req: { system: string; prompt: string }): Promise<Completion> {
     const r = await safeFetch(`${this.baseUrl}/v1/messages`, {
-      method: "POST", timeoutMs: this.timeoutMs, maxBytes: 2_000_000, allowPrivate: this.allowPrivate,
+      method: "POST", timeoutMs: this.timeoutMs, totalTimeoutMs: this.timeoutMs, maxBytes: 2_000_000, allowPrivate: this.allowPrivate,
       headers: { "content-type": "application/json", "x-api-key": this.apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({ model: this.model, max_tokens: this.maxTokens, system: req.system, messages: [{ role: "user", content: hardenPrompt(req.prompt).prompt }] }),
     });
@@ -74,7 +74,7 @@ export class OpenAICompatProvider implements AIProvider {
   }
   async complete(req: { system: string; prompt: string }): Promise<Completion> {
     const r = await safeFetch(`${this.baseUrl}/chat/completions`, {
-      method: "POST", timeoutMs: this.timeoutMs, maxBytes: 2_000_000, allowPrivate: true, maxRedirects: this.maxRedirects,
+      method: "POST", timeoutMs: this.timeoutMs, totalTimeoutMs: this.timeoutMs, maxBytes: 2_000_000, allowPrivate: true, maxRedirects: this.maxRedirects,
       headers: { "content-type": "application/json", ...(this.#apiKey ? { authorization: `Bearer ${this.#apiKey}` } : {}) },
       body: JSON.stringify({ model: this.model, max_tokens: this.maxTokens, temperature: 0, messages: [{ role: "system", content: req.system }, { role: "user", content: hardenPrompt(req.prompt).prompt }] }),
     });
