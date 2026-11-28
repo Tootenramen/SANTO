@@ -530,7 +530,7 @@ export function createApp(o: AppOpts) {
   }
 
   // ANA's chat talks to the local models only, with a chat-sized answer so one question cannot hold a model for long.
-  const anaChat = makeAnaChat({ db, models: (local?.enabled ?? []).map((n) => ({ label: LOCAL_SPECS[n].label, provider: createLocalProvider(n, { ...local!.loads[n].config!, max_tokens: 900, timeout_ms: 90_000 }, process.env) })) });
+  const anaChat = makeAnaChat({ db, drafts: (hid) => drafted.list(hid)?.drafts.map((x) => ({ title: x.title, ready: x.readiness.ready })), models: (local?.enabled ?? []).map((n) => ({ label: LOCAL_SPECS[n].label, provider: createLocalProvider(n, { ...local!.loads[n].config!, max_tokens: 900, timeout_ms: 90_000 }, process.env) })) });
   return { anaChat, drafted, tryDraft, localModels, generatePackFromExamples, installGeneratedPack, setHookAuthservId, setHookForm, tasks, setPublicUrl, repinPack, auditExport, workflowVersions, rollbackWorkflow, receipt, saveWorkflowGated, setHookRedaction, draftWorkflowFromText, simulate, tables, templates, workflowReadiness, setWorkflowEnabled, installTemplate, tryTemplate, db, audit, secrets, engine, ingress, key, createHook, rotateHookSecret, saveWorkflow, ai, packs, configurePack, packConfig, scheduler, tick, dryRun, cases, auth, sources };
 }
 export type App = ReturnType<typeof createApp>;
