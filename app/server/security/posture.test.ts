@@ -198,3 +198,29 @@ test("posture: a local model over plain HTTP on the network, and a hosted fallba
   assert.deepEqual(both.map((f) => [f.id, f.severity, f.subjects]), [["models.hosted_fallback", "medium", ["VERDE"]]]);
   assert.doesNotMatch(JSON.stringify([lan, both]), /must-not-appear/, "no key or token reaches a finding");
 });
+
+test("posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source", () => {
+  const app = hardened();
+  const hook = app.createHook({ name: "x" });
+  const header = { authorization: "Bearer {{ secrets.SLACK_TOKEN }}" };
+  const save = (id: string, url: string, more: Record<string, unknown> = { headers: header }) => assert.deepEqual(app.saveWorkflow({ id, name: id, trigger: { hook: hook.id },
+    egress: { allow: ["api.example.com", "127.0.0.1:9000"] }, separation_of_duties: true, steps: [{ id: "each", type: "foreach", items: "event.body.list", do: { id: "a", type: "http", method: "POST", url, ...more } }] }).errors, []);
+  save("w-tls", "https://api.example.com/x");
+  save("w-local", "http://127.0.0.1:9000/x");
+  save("w-nosecret", "http://api.example.com/x", {});
+  save("w-whole", "{{ secrets.CHAT_URL }}/x", {});
+  const found = () => posture({ db: app.db, env: {} }).findings.filter((f) => f.id === "egress.secret_cleartext");
+  assert.deepEqual(found(), [], "TLS, loopback, no secret, and an address posture cannot read");
+
+  save("w-header", "http://api.example.com/x");
+  save("w-query", "HTTP://api.example.com/x?key={{ urlencode(secrets.SLACK_TOKEN) }}", {});
+  save("w-body", "http://{{ event.body.host }}/x", { body: { token: "{{ secrets.SLACK_TOKEN }}" } });
+  const poll = app.sources.create({ name: "p", url: "http://api.example.com/alerts", interval_s: 60, headers: header, egress_allow: ["api.example.com"] });
+  assert.deepEqual(poll.errors, []);
+  assert.deepEqual(app.sources.create({ name: "q", url: "https://api.example.com/alerts", interval_s: 60, headers: header, egress_allow: ["api.example.com"] }).errors, []);
+  assert.deepEqual(found().map((f) => [f.severity, [...f.subjects!].sort()]), [["high", ["w-body", "w-header", "w-query", poll.id!].sort()]]);
+
+  app.db.prepare("UPDATE sources SET enabled=0").run();
+  app.db.prepare("UPDATE workflows SET enabled=0").run();
+  assert.deepEqual(found(), [], "what is off sends nothing");
+});

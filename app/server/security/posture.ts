@@ -36,6 +36,18 @@ function hasRawHttp(steps: Step[] | undefined): boolean {
   return (steps ?? []).some((s) => s?.type === "http" || (s?.do ? hasRawHttp([s.do]) : false) || hasRawHttp(s?.branches));
 }
 
+type Sent = Step & { url?: unknown; headers?: unknown; body?: unknown };
+/** A request written with plain http:// to another machine, whose address, headers or body name a stored secret. Only the
+ *  written scheme can be read: posture opens no secret, so an address that comes whole from one is not judged. */
+function secretInClear(r: { url?: unknown; headers?: unknown; body?: unknown }): boolean {
+  if (typeof r.url !== "string" || !/^\s*http:\/\//i.test(r.url)) return false;
+  if (!/\{\{[^{}]*\bsecrets\b/.test(JSON.stringify([r.url, r.headers ?? null, r.body ?? null]))) return false;
+  try { return !isLoopbackHost(new URL(r.url.replace(/\{\{[^{}]*\}\}/g, "x").trim()).hostname.replace(/^\[|\]$/g, "")); } catch { return true; }
+}
+function stepsSendInClear(steps: Sent[] | undefined): boolean {
+  return (steps ?? []).some((s) => (s?.type === "http" && secretInClear(s)) || (s?.do ? stepsSendInClear([s.do]) : false) || stepsSendInClear(s?.branches));
+}
+
 function tableExists(db: DatabaseSync, name: string): boolean {
   return db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined;
 }
@@ -111,6 +123,17 @@ export function posture(i: PostureInput): Posture {
       fix: "Add egress.allow with the hosts each workflow needs, or set SANTO_EGRESS=allowlist to make an allowlist mandatory." });
   }
 
+  checked.push("egress.cleartext");
+  const sources = tableExists(db, "sources") ? all<{ id: string; def_json: string }>("SELECT id,def_json FROM sources WHERE enabled=1 ORDER BY id") : [];
+  const clearSends = [
+    ...workflows.filter((w) => stepsSendInClear(w.def.steps)).map((w) => w.id),
+    ...sources.filter((r) => { try { return secretInClear(JSON.parse(r.def_json)); } catch { return false; } }).map((r) => r.id),
+  ];
+  if (clearSends.length) findings.push({ id: "egress.secret_cleartext", severity: "high", threat: "A6", subjects: clearSends,
+    title: `${clearSends.length} workflow(s) or poll source(s) send a stored secret over plain HTTP`,
+    detail: "Anyone who can watch the network between this machine and that host can read the secret and use it.",
+    fix: "Change the address to https://. If the other end has no TLS, put it behind a TLS proxy, then replace the secret." });
+
   checked.push("tokens");
   if (tableExists(db, "tokens")) {
     const live = all<{ id: string; name: string; user_id: string; created_at: number; expires_at: number; last_used_at: number | null }>(
@@ -151,7 +174,7 @@ export function posture(i: PostureInput): Posture {
     const unscoped = all<{ name: string }>("SELECT name FROM vault WHERE retired_at IS NULL AND sealed IS NOT NULL AND scopes_json IS NULL GROUP BY name");
     if (unscoped.length) findings.push({ id: "secrets.unscoped", severity: "low", threat: "A12", subjects: unscoped.map((s) => s.name),
       title: `${unscoped.length} secret(s) usable by every workflow and pack`, detail: unscoped.map((s) => s.name).join(", "),
-      fix: "Scope each secret to the workflows or packs that need it (vault scopes {workflows, packs})." });
+      fix: "Limit each secret to what needs it. Stop the service, then: node --disable-warning=ExperimentalWarning server/security/scopesecret.ts <dataDir> <NAME> --workflows <ids> [--packs <ids>] (a poll source is source:<id>)." });
   } else skipped.push({ id: "secrets.scopes", why: "no vault table" });
 
   // Key age (IDEAS round 2 #4): a rotation (server/security/rotatekey.ts) rewrites master.key, so its mtime is the key's age.

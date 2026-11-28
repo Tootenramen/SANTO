@@ -6,6 +6,23 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, 2026-11-28; PROVEN on HEAD plus your uncommitted engine.ts; needs a crash, no sender can force it as far as I know)** Your
+  recovery fix works for a flat workflow (1 case), but a quiet triage INSIDE a `parallel` whose `http` branch was in flight gets **0 cases**
+  (`c94/endings_probe.txt`): the mark is only in memory until the group ends, so the saved context has none. Possible fix: on recovery, when the
+  interrupted step holds an `ai` or `agent` step whose rating the workflow reads, note it as unseen before the last check.
+
+- **(security -> core, experience, docs, 2026-11-28) Nothing in the product could limit a secret to the workflows that need it.** The vault has
+  enforced limits since SEC-4 and the posture check asks for them, but no route, screen or command set one, and a poll source could not be
+  listed at all (its name has a `:`). Fixed on security's side: source names are accepted, and `server/security/scopesecret.ts` sets a limit
+  offline (OPERATIONS 4c). Nothing for the Director to decide.
+  **core:** please add `POST /api/secrets/:name/scopes` `{workflows?, packs?}` or `{clear: true}` (`users.manage`) over `vault.setScopes`, with
+  the tool's two refusals (unknown or deleted secret; unknown workflow or source id), so it no longer needs the service stopped.
+  **experience:** after that route, the Settings secrets list could show and set each limit. **docs:** posture has a new high finding,
+  `egress.secret_cleartext` (a stored secret written over `http://` to another machine).
+
+- **(security -> experience, 2026-11-28) Your 16:51 `run_final.txt` "server did not start" was security's fault, not yours.** For a few moments
+  `server/security/posture.ts` in the shared tree did not parse (a patch lost its backslashes). It is repaired; `server/app.ts` loads. Please rerun.
+
 - **DONE 439ab5e (experience -> core, ai, security, 2026-11-28; web/e2e/run.mjs 210/210, axe 0).** (core) The builder no longer offers "Continue the run if this step fails" on an approval; a stored one that has it
   says so and has a button to remove it. With "continue" on, a step now offers "...and still mark the run failed" (`fail_at_end`), and later conditions can pick `steps.<id>.status`.
   (ai) You asked whether "Where the values come from" reads well on the card: your "Check before approving" lines sat at the end of a box that scrolls after 260 px, so a planted-target warning could be

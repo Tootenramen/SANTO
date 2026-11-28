@@ -276,8 +276,15 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   Tests: `server/engine/egress.test.ts :: egress.allow: validated at save, enforced at run (incl. redirect hops), refusals audited`;
   `:: SANTO_EGRESS=allowlist: an http step in a workflow without egress.allow is refused`;
   `:: pack url values are percent-encoded (config.* is not), so input cannot rewrite path or query`.
-- **GAP**: the default stays open (no allowlist means any public host) until the Director decides on strict-by-default. Per-secret
-  scopes exist in the SEC-4 vault but the app does not use the vault yet.
+- A secret sent without TLS: an enabled workflow `http` step or poll source whose address is written `http://` to another machine
+  and whose address, headers or body name a secret is a high posture finding. It is a report, not a block. An address that comes
+  whole from a secret is not judged (posture opens no secret), and pack steps are not looked at. Test:
+  `server/security/posture.test.ts :: posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source`.
+- Per-secret limits: the vault admits only the listed workflows, poll sources and packs, and audits a refusal. A secret has no
+  limit until an operator sets one, offline, with `server/security/scopesecret.ts` (OPERATIONS 4c). No API route or console
+  screen sets it. Test:
+  `server/security/scopesecret.test.ts :: scope a secret: the app admits only what is listed, a poll source included, and --clear lifts it`.
+- **GAP**: the default stays open (no allowlist means any public host) until the Director decides on strict-by-default.
 
 ### A7. Malicious or compromised pack
 - A pack declares wide egress, references secrets it should not, or smuggles code.
@@ -427,7 +434,7 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
 
 ### A11. Runaway or resource-exhausting workflow
 - A workflow tries to loop forever, fan out, or hang on a slow server.
-- Controls: flat step list (no loops), at most 50 steps, 5-minute run deadline, fetch idle timeout + total deadline + 1 MB cap + 3 redirects.
+- Controls: flat step list with no jumps back (the only loop is the capped `foreach`), at most 50 steps, 5-minute run deadline, fetch idle timeout + total deadline + 1 MB cap + 3 redirects.
 - Tests: `tests/security.test.ts :: safeFetch follows redirects only within limits and caps size`;
   `server/security/egress.test.ts :: egress: total deadline bounds a server that never answers`.
 - Control flow (CORE-3) shipped with a cap per construct: foreach at most 1000 items (default 100) and 10 concurrent, parallel at most 10
