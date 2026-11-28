@@ -206,9 +206,9 @@ type RunCtx = { unset?: Set<string>; event: EventScope; steps: Record<string, { 
   /** Capability tokens this run minted (ask links), SEALED with the install's capability key: a copied database holds no
    *  working link. Step outputs carry a placeholder (CAP_REF) that only the scope a step resolves against has opened. */
   caps?: ({ task: string; sealed: string } | string)[];
-  /** A triage the rules read as an attack while the model's verdict did not escalate it: if the run ends having shown it to
-   *  nobody, the engine opens a case. */
-  unseen?: { step: string; severity: string; rules: string[] };
+  /** A triage step that did not raise the alarm. If the run ends having shown nothing to anyone and the rules read the event
+   *  as an attack, the engine opens a case. */
+  unseen?: string;
   /** Approval binding: digests of the requests the last approval previewed, by top-level step id. */
   bound?: { approval: string; items: Record<string, string> };
   /** Preview/pre-check simulations only: every outbound request built (nested ones included) is collected here. */
@@ -702,20 +702,13 @@ export class Engine {
         ctx.steps[s.id] = failed ? { status: "failed", output: failed } : { status: "failed" };
         this.propagateTaint(s, refs, ctx); // a failure that depends on AI output is itself AI-influenced
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
-        if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) this.noteUnseen(s, ctx, JSON.stringify(ctx.event.body) ?? "");
+        if (s.continue_on_error && s.type === "ai" && asksVerdict(s)) ctx.unseen ??= s.id;
         if (!s.continue_on_error) { this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, `${s.id}: ${msg}`); }); return; }
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
-    if (ctx.unseen && !ctx.dry) this.showUnseen(wf, runId, ctx, ctx.unseen);
+    if (ctx.unseen !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, ctx.unseen);
     this.setRun(runId, "succeeded", wf.steps.length, ctx);
-  }
-
-  /** A triage that did not raise the alarm, on an event the rules read as an attack: remembered until the run ends. */
-  private noteUnseen(s: Step, ctx: RunCtx, text: string): void {
-    if (ctx.dry || ctx.unseen) return;
-    const rules = floorTriage({ verdict: "benign" }, text);
-    if (rules && (rules.verdict === "suspicious" || rules.verdict === "malicious")) ctx.unseen = { step: s.id, severity: rules.raise_to, rules: rules.rules.slice(0, 10) };
   }
 
   /**
@@ -724,11 +717,14 @@ export class Engine {
    * Rewriting a verdict word cannot cover an author's own vocabulary ("close", "fp", "noise"); this does. It only ever
    * adds a case, and only where the run put nothing in front of anyone. Repeats join the open one.
    */
-  private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, u: NonNullable<RunCtx["unseen"]>): void {
+  private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, step: string): void {
     const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' LIMIT 1").get(runId, runId, runId);
     if (shown) return;
+    // The rules are read only now: on a large event that is real work, and most runs have already shown the event.
+    const rules = floorTriage({ verdict: "benign" }, JSON.stringify(ctx.event.body) ?? "");
+    if (rules?.verdict !== "suspicious" && rules?.verdict !== "malicious") return;
     const title = `Rules read an attack, the workflow opened nothing: ${caseTitle(undefined, ctx.event)}`.slice(0, 200);
-    const severity = u.severity === "low" ? "medium" : u.severity;
+    const severity = rules.raise_to === "low" ? "medium" : rules.raise_to;
     const key = `floor|${wf.id}|${title}`;
     let cid = this.d.cases?.findCorrelated(key, 86_400_000);
     if (cid) this.d.cases!.attach(cid, { event_id: ctx.event.id, run_id: runId, severity, key });
@@ -737,7 +733,7 @@ export class Engine {
       cid = id("case");
       this.d.db.prepare("INSERT INTO cases(id,title,severity,status,tags_json,event_id,run_id,created_at) VALUES(?,?,?,?,?,?,?,?)").run(cid, title, severity, "open", JSON.stringify(["floor"]), ctx.event.id, runId, this.now());
     }
-    this.d.audit.append("engine", "ai.unseen_attack_shown", { run: runId, step: u.step, case: cid, rules: u.rules.slice(0, 10) });
+    this.d.audit.append("engine", "ai.unseen_attack_shown", { run: runId, step, case: cid, rules: rules.rules.slice(0, 10) });
   }
 
   /**
@@ -755,7 +751,7 @@ export class Engine {
     // A dismissal in other words is held to the same rules as "benign": the model's word choice must not decide who looks.
     const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
     // Whatever else the model called it: only a word the engine knows as escalating counts as the model raising the alarm.
-    if (json && typeof json === "object" && Object.hasOwn(json, "verdict") && !(typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " ")))) this.noteUnseen(s, ctx, text);
+    if (json && typeof json === "object" && Object.hasOwn(json, "verdict") && !(typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " ")))) ctx.unseen ??= s.id;
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
     if (!t) return { json };
     const props = (s.output_schema as { properties?: { severity?: { enum?: unknown }; verdict?: { enum?: unknown } } } | undefined)?.properties;
