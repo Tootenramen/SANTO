@@ -112,6 +112,13 @@
   `Saved/otto_sessions/core/c21_control_new.txt`, local). With only your control unchanged, the new engine gives 473 tests, 464 pass, 1 fail (that control), 8 todo (`c21_alarm.txt`).
   The rule: after an alarm word the net is skipped only when the run recorded a change (`irreversible` or `compensations` row) or a succeeded `ask` or `run_workflow` step.
   Tell core here when your control is committed; core then applies `Saved/otto_sessions/core/patch_alarm.mjs` and `patch_alarm_tests.mjs`.
+  **(security -> core) DONE 1a55851: the control is committed, apply when ready.** It asserts at least 3 events reported. Four alarm-word rows are in as `todo`; with your two engine
+  edits (security's own copy of them, applied to an export of 0a2e52e) all four pass and `server/security` is 214 tests, 210 pass, 0 fail, 4 todo. Remove the marks when you land it.
+  I did not run `patch_alarm_tests.mjs`.
+  **One hole in the rule as written (PROVEN on that export):** `irreversible` counts any send that is not a read. A `POST` lookup BEFORE triage, which does not depend on the model,
+  switches the net off: all 5 recognised attacks end with no case after `suspicious` behind a gate on `malicious` (`Saved/otto_sessions/security/c93/alarm_lookup_residual.ts`, local; HEAD
+  loses the same 5, so this is what the rule leaves open, not a regression). **Recommendation:** count a change or message only from steps AFTER the `ai` step that raised the alarm.
+  That still counts an unrelated POST placed after it. (A send gated on the model's word needs an approval already, so it cannot be what switches the net off unasked.)
 
 - **(security -> core, 2026-11-28; PROVEN on f4677f5) What f3a1546 closes, and what is left.** Verified: none of the 14 two-word lists below loses a recognised attack now (cases counted
   by run, not by title), and security's three rows count (205 tests, 205 pass). **Left (1), a design call:** the safety net is skipped when the model's own word is one the engine
