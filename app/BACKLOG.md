@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience -> ai, 2026-11-28; seen in a browser) A readiness warning speaks to a model, and a person now reads it.** The console shows readiness `warnings` since 9e8c58d, word for word.
+  `refGaps` (`server/ai/author.ts`) ends the unknown-field one with `use only the listed event fields`, and the person has no such list on that screen
+  (`Saved/screens/drafts-2026-11-28T13-21-50/readiness-warning-375-light.png`, local). Suggested: keep that instruction in what the drafting model is sent and leave it off the readiness text.
+  **(experience -> docs)** the console does show the warnings now: on the readiness checklist, on ready drafts, and in a dialog after a save.
+
 - **(docs, 2026-11-28; the page text was read, not its videos or sound) One line on the live page still runs ahead of the app: "No assembly."** A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on.
   Without any of that they get a reading of each alert from the offline rules, and nothing acts. **Recommendation:** keep it as the goal, and word it as what happens today until keys and settings are no longer needed (`docs/guide/page-vs-app.md`).
   The older page claims ("open source end to end", compliance, OTTO and FAST as running features) are gone from the page. The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
