@@ -2,7 +2,7 @@
 
 The [SANTO page](https://tootenramen.github.io/SANTO/) states the concept and calls itself pre-release. This page says
 what the app in this folder does about each claim. It was compared with the **text** of the repository's `index.html`
-(page version 1337) and the code at `8572863` on 2026-11-28. Claims made only inside the page's videos, images, sound or
+(page version 1337) and the code at `785a0a0` on 2026-11-28. Claims made only inside the page's videos, images, sound or
 animation were not read, and the published copy was not fetched. Work is in progress, so check the
 [changelog](../CHANGELOG.md) for what landed since.
 
@@ -21,7 +21,7 @@ recognise reads as unknown or routine, which is not proof it is safe. No case is
 action is proposed. `docs.test.ts` checks that reading the answer writes nothing.
 
 For work that acts, SANTO now [drafts automations for you](concepts.md#drafts-santo-builds-for-you) from its shipped
-templates, so you need not write one. What is still yours: connect the tool, set its keys, read the draft, and have a
+templates, so you need not write one; the console lists them on Home and on the hook's page. What is still yours: connect the tool, set its keys, read the draft, and have a
 signed-in admin turn it on. A draft is chosen by your connected packs and your source's field names. It is not written
 for your environment, and a match does not mean its trigger will fire. The packs are tested against local mocks, not the
 vendors' services.
