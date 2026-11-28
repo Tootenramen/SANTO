@@ -215,8 +215,9 @@ type RunCtx = { unset?: Set<string>; event: EventScope; steps: Record<string, { 
   /** A triage step that did not raise the alarm. If the run ends having shown nothing to anyone and the rules read the event
    *  as an attack, the engine opens a case. */
   unseen?: string;
-  /** A triage step that did raise the alarm. A word alone puts nothing in front of anyone: see `showUnseen`. */
-  alarmed?: string;
+  /** The first triage step that did raise the alarm, and the last change recorded before it. A word alone puts nothing in
+   *  front of anyone: see `showUnseen`. */
+  alarmed?: { step: string; irreversible: number; compensations: number };
   /** Failures of `fail_at_end` steps: the run goes on, and ends failed. */
   failures?: string[];
   /** Approval binding: digests of the requests the last approval previewed, by top-level step id. */
@@ -728,10 +729,22 @@ export class Engine {
         this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
-    const triage = ctx.unseen ?? ctx.alarmed;
-    if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined);
+    const triage = ctx.unseen ?? ctx.alarmed?.step;
+    if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined ? ctx.alarmed : undefined);
     if (ctx.failures?.length) { this.setRun(runId, "failed", wf.steps.length, ctx, endedFailed(ctx.failures)); return; }
     this.setRun(runId, "succeeded", wf.steps.length, ctx);
+  }
+
+  private lastChange(): { irreversible: number; compensations: number } {
+    return this.d.db.prepare("SELECT (SELECT COALESCE(MAX(seq),0) FROM irreversible) AS irreversible, (SELECT COALESCE(MAX(seq),0) FROM compensations) AS compensations").get() as never;
+  }
+
+  /** The model raised the alarm and the run then acted on it: it made a change, sent a question or ran another playbook.
+   *  Only what came after the alarm counts. A request that is not a read made before it (a POST lookup) answers nothing. */
+  private actedOn(wf: Workflow, runId: string, at: NonNullable<RunCtx["alarmed"]>): boolean {
+    if (this.d.db.prepare("SELECT 1 FROM irreversible WHERE run_id=? AND seq>? UNION ALL SELECT 1 FROM compensations WHERE run_id=? AND seq>? LIMIT 1").get(runId, at.irreversible, runId, at.compensations)) return true;
+    const later = new Set(wf.steps.slice(wf.steps.findIndex((x) => x.id === at.step) + 1).map((x) => x.id));
+    return this.d.db.prepare("SELECT step_id FROM run_steps WHERE run_id=? AND type IN ('ask','run_workflow') AND status='succeeded'").all(runId).some((r) => later.has((r as { step_id: string }).step_id));
   }
 
   /**
@@ -740,11 +753,10 @@ export class Engine {
    * Rewriting a verdict word cannot cover an author's own vocabulary ("close", "fp", "noise"); this does. It only ever
    * adds a case, and only where the run put nothing in front of anyone. Repeats join the open one.
    */
-  private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, step: string, alarmed: boolean): void {
+  private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, step: string, alarmed: RunCtx["alarmed"]): void {
     const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' LIMIT 1").get(runId, runId, runId);
     if (shown) return;
-    // The model raised the alarm and the run acted on it: a change was made, a question was sent or another playbook ran.
-    if (alarmed && this.d.db.prepare("SELECT 1 FROM irreversible WHERE run_id=? UNION ALL SELECT 1 FROM compensations WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type IN ('ask','run_workflow') AND status='succeeded' LIMIT 1").get(runId, runId, runId)) return;
+    if (alarmed && this.actedOn(wf, runId, alarmed)) return;
     // The rules are read only now: on a large event that is real work, and most runs have already shown the event.
     const rules = floorTriage({ verdict: "benign" }, JSON.stringify(ctx.event.body) ?? "");
     if (rules?.verdict !== "suspicious" && rules?.verdict !== "malicious") return;
@@ -777,7 +789,7 @@ export class Engine {
     const dismissal = typeof heard === "string" && DISMISSING.has(plainWord(heard)) ? plainWord(heard) : undefined;
     // Whatever else the model called it: only a word the engine knows as escalating counts as the model raising the alarm.
     if (json && typeof json === "object" && Object.hasOwn(json, "verdict")) {
-      if (typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " "))) ctx.alarmed ??= s.id;
+      if (typeof heard === "string" && ALARMS.has(plainWord(heard).replace(/[_-]+/g, " "))) ctx.alarmed ??= { step: s.id, ...this.lastChange() };
       else ctx.unseen ??= s.id;
     }
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);

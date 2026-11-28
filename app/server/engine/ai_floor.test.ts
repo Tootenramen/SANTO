@@ -122,13 +122,11 @@ test("an attack the rules read reaches a person however the author spelled the a
 test("after an alarm word, a run that did something is left to its author", async () => {
   const mock = await listen((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200); res.end("{}"); }); });
   try {
-    for (const [name, method, verdict, cases] of [["message sent", "POST", "malicious", 0], ["only read", "GET", "malicious", 1], ["message sent after a quiet word", "POST", "close", 1]] as const) {
+    for (const [name, method, verdict, cases, order] of [["message sent", "POST", "malicious", 0], ["only read", "GET", "malicious", 1], ["message sent after a quiet word", "POST", "close", 1], ["POST lookup before the alarm", "POST", "malicious", 1, "before"]] as const) {
       const app = makeApp({ ai: says({ verdict }) });
       const hook = app.createHook({ name: "h", auth: "none" });
-      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: [`127.0.0.1:${mock.port}`] }, steps: [
-        { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] },
-        { id: "tell", type: "http", method, url: `${mock.url}/tell` },
-      ] }).errors, []);
+      const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] }, tell = { id: "tell", type: "http", method, url: `${mock.url}/tell` };
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: [`127.0.0.1:${mock.port}`] }, steps: order === "before" ? [tell, triage] : [triage, tell] }).errors, []);
       app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(ENCODED)), authReason: "test", source: "test" });
       await app.engine.idle();
       assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", name);
