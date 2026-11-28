@@ -28,6 +28,12 @@ No cutting. No polishing. No assembly. **It just shines.**
 
 ## Meet the team
 
+## CELIA · The prioritizer
+
+**First things first.** Ranks what needs you. Shows you why. No more guessing.
+
+<p align="center"><img src="assets/santo-celia-star.gif" alt="CELIA ranks what needs you first and shows why" width="100%"></p>
+
 ## ANA · Autonomous Neural Agent
 
 **Never be lost again.** Knows what’s waiting. Tells you why it matters. Ask her. Get it. Move.
