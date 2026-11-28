@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='51';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='52';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=51">
+<link rel="stylesheet" href="base.css?v=52">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -278,11 +278,11 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=51" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=51" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=51" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=51" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=51" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=52" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=52" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=52" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=52" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=52" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -312,9 +312,10 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=51"></script>
-<div id="gate" role="dialog" aria-label="Enter SANTO"><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>SOUND ON</small></div></div>
+<script src="mock.js?v=52"></script>
+<div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
+<div id="tourbar" role="status" hidden>&#9654; AUTO TOUR PLAYING &middot; SCROLL TO TAKE OVER</div>
 <button id="mute" type="button" aria-pressed="false" hidden>&#128266; MUTE</button>
 <audio id="bgm" src="assets/music.m4a" preload="auto"></audio>
 <style>
@@ -325,13 +326,16 @@
   #enter { margin-top:42px; padding:16px 56px; border:0; border-radius:999px; background:#fff; color:#07080c; font:800 1.05rem "Segoe UI",Arial,sans-serif; letter-spacing:.24em; cursor:pointer; }
   #gate small { display:block; margin-top:16px; font-size:.75rem; letter-spacing:.3em; color:#aab2c5; }
   #mute { position:fixed; left:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
+  .tourtop { position:absolute; left:16px; right:16px; top:calc(22px + env(safe-area-inset-top)); margin:0 auto; max-width:max-content; padding:12px 22px; border-radius:999px; background:#fff; color:#07080c; font:800 clamp(.7rem,calc(.5rem + .6vw),1rem) "Segoe UI",Arial,sans-serif; letter-spacing:.14em; }
+  #tourbar { position:fixed; left:50%; transform:translateX(-50%); top:calc(66px + env(safe-area-inset-top)); z-index:998; white-space:nowrap; padding:9px 18px; border-radius:999px; background:#fff; color:#07080c; font:800 clamp(.6rem,2.7vw,.8rem) "Segoe UI",Arial,sans-serif; letter-spacing:.12em; box-shadow:0 6px 24px rgba(0,0,0,.55); pointer-events:none; }
+  #tourbar[hidden] { display:none; }
   #snd { position:fixed; right:16px; bottom:16px; z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
 </style>
 <noscript><style>#gate { display:none; }</style></noscript>
 <script>
 (function () {
   var resume = false, gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd');
-  var LEN = 135, raf = 0, running = false, bgm = document.getElementById('bgm');
+  var LEN = 85, raf = 0, running = false, bgm = document.getElementById('bgm');
   /* LEN is how long the tour takes, in seconds; the song plays on to its end */
   function play() { var r = bgm.play(); if (r && r.catch) r.catch(function () {}); }
   function pause() { bgm.pause(); }
@@ -352,7 +356,7 @@
     return Math.max(0, Math.min(max, r.top + scrollY - pad));
   }
   function stop() { running = false; cancelAnimationFrame(raf); snd.dataset.on = ''; label(); }
-  function label() { snd.innerHTML = running ? '&#9632; STOP TOUR' : '&#9654; REPLAY TOUR'; }
+  function label() { snd.innerHTML = running ? '&#9632; STOP TOUR' : '&#9654; REPLAY TOUR'; document.getElementById('tourbar').hidden = !running; }
   function start() {
     var list = stops(), total = list.reduce(function (a, x) { return a + x[1]; }, 0);
     var at = -1, from = 0, began = 0, opened = null, acc = 0;
@@ -373,7 +377,7 @@
         if (opened) { opened.open = false; opened = null; }
         if (list[k][0].tagName === 'DETAILS') { opened = list[k][0]; opened.open = true; }
       }
-      var p = Math.min(1, (t - began) / 3.2), e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      var p = Math.min(1, (t - began) / 2), e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       jump(from + (target(list[at][0]) - from) * e);
       raf = requestAnimationFrame(tick);
     })();
