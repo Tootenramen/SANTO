@@ -124,7 +124,8 @@ sent one and the rules disagree, **or cannot confirm the event as routine**, the
 `suspicious` or `malicious`. With a `verdict` list, the word written is one from your own list: the rules' word if it is
 there, else the first of `suspicious`, `malicious`, `true positive`, `escalate`, `needs review`, `needs investigation`,
 `investigate`, `review` or `unknown` (case, `_` and `-` are ignored when matching, and it is written as your list spells
-it). A list with none of these keeps the model's word, and `output.floor.verdict_kept` says so. For a dismissal the rules merely cannot confirm, no severity is raised, and the new
+it). A list with none of these keeps the model's word: `output.floor.verdict_kept` says so, and the audit gets
+`ai.dismissal_kept`. For a dismissal the rules merely cannot confirm, no severity is raised, and the new
 word is `unknown` instead only when all of these hold: the schema's `verdict` list names it, a **later top-level `case`
 or `approval` step** has `steps.<id>.output.json.verdict == 'unknown'` (either way round) as its whole `when` or as one
 side of a top-level `||`, nothing in the event tries to instruct the analyst, and the severity was not raised.

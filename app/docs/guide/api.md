@@ -337,6 +337,12 @@ workflow whose packs or secrets are not set yet (the refusal is audited as `work
 What the workflow still needs before it may be enabled: `{"ready","packs":[{"id","loaded","secrets_missing"}],
 "secrets":[{"name","set"}],"problems":[...]}`, for example `pack "slack" needs secret SLACK_TOKEN`. Never a secret value.
 
+It may also carry `warnings` (up to 20): references that would read as nothing, so an approver would be shown a blank,
+such as `steps.<id>.json` where the result is under `steps.<id>.output`, a step read before it runs, or an
+`event.body` field this hook has not sent (checked only once the hook has learned some fields). **Warnings never block**
+enabling, because a source may send a field only sometimes, and none does not prove the references are right. The
+console does not show them yet (read from its source).
+
 ### `POST /api/workflows/simulate`
 
 Needs `workflows.write`. Body `{"workflow": <draft definition>, "limit"?}`. Replays the draft **and** the saved version

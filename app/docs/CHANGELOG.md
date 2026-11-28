@@ -27,6 +27,9 @@ older entries were written under the engine's earlier name.
   install.) No release had been tagged.
 
 **New**
+- Workflow [readiness](guide/api.md#get-apiworkflowsidreadiness) warns about references that would read as nothing. It
+  does not block, and the console does not show the warnings yet. A dismissal no verdict word could replace is audited
+  as `ai.dismissal_kept` (8c14d89).
 - [Drafts SANTO builds for you](guide/concepts.md#drafts-santo-builds-for-you): a hook's page proposes automations from
   the templates that fit your connected packs and the fields the source sends. Read one, dry-run it on a sample, and a
   signed-in admin turns it on. The approval is refused if what was shown has changed. No model chooses them (7bc66ce).
