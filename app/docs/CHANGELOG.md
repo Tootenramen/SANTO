@@ -60,6 +60,8 @@ older entries were written under the engine's earlier name.
   the run behind it stopped. In the console the case says this first, with a link to the run, and ANA says it too
   (de4f92b; read from the commit, not run by the docs lane).
 - An agent step whose final verdict is `unknown` now escalates, however confident the model says it is.
+- A case's [handover brief](guide/api.md#get-apicasesidbrief) lists runs that did not finish as its first open
+  questions (52de7ca). A readiness warning no longer ends with an instruction meant for the drafting model (5ab5b15).
 - The agent offers the model a read tool only once the data holds something it could be asked about, so a model is not
   invited to invent an address to look up (2aff81c).
 

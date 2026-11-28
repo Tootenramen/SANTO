@@ -526,7 +526,9 @@ One case with its links (events, runs, other cases) and its append-only timeline
 
 A handover brief built from the case record with no model: `{"case_id","headline","state","sla","ai",
 "waiting_on_humans","human_activity","evidence","open_questions","markdown"}`. `ai` repeats what agent steps on linked
-runs concluded, which is still untrusted AI output. `404 not_found` for an unknown case.
+runs concluded, which is still untrusted AI output. When a run on the case did not finish
+([`run_failed`](cases.md)), `open_questions` starts with it: the latest five such runs, and a count of any others.
+`404 not_found` for an unknown case.
 
 ### `PATCH /api/cases/:id`
 
