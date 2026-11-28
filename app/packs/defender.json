@@ -1,7 +1,7 @@
 {
   "id": "defender",
   "name": "Microsoft Defender for Endpoint",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "vendor": "Microsoft",
   "category": "edr",
   "verified": false,
@@ -55,6 +55,7 @@
   },
   "actions": {
     "isolate": {
+      "accepted_when": "output.status == 'Pending' || output.status == 'InProgress' || output.status == 'Succeeded'",
       "title": "Isolate a machine",
       "description": "POST /api/machines/{id}/isolate. A run rollback releases the same machine from isolation, even if it was already isolated before the run.",
       "undo": {"action":"unisolate","input":{"machine_id":"{{ input.machine_id }}","comment":"Rollback of an isolation made by SANTO"}},
@@ -97,10 +98,11 @@
       },
       "output": {
         "action_id": "{{ response.body.id }}",
-        "status": "{{ response.body.status }}"
+        "status": "{{ response.body.status }}", "sent": "{{ response.body.sent }}"
       }
     },
     "unisolate": {
+      "accepted_when": "output.status == 'Pending' || output.status == 'InProgress' || output.status == 'Succeeded'",
       "title": "Release from isolation",
       "description": "POST /api/machines/{id}/unisolate.",
       "requires_approval": true,
@@ -134,7 +136,7 @@
       },
       "output": {
         "action_id": "{{ response.body.id }}",
-        "status": "{{ response.body.status }}"
+        "status": "{{ response.body.status }}", "sent": "{{ response.body.sent }}"
       }
     }
   }

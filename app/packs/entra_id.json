@@ -1,7 +1,7 @@
 {
   "id": "entra_id",
   "name": "Microsoft Entra ID (Graph)",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "vendor": "Microsoft",
   "category": "identity",
   "verified": false,
@@ -54,6 +54,7 @@
   },
   "actions": {
     "revoke_sessions": {
+      "accepted_when": "output.value == true",
       "title": "Revoke sign-in sessions",
       "description": "POST /v1.0/users/{id}/revokeSignInSessions.",
       "requires_approval": true,
@@ -75,7 +76,7 @@
         "url": "{{ config.base_url }}/v1.0/users/{{ input.user }}/revokeSignInSessions"
       },
       "output": {
-        "value": "{{ response.body.value }}"
+        "value": "{{ response.body.value }}", "sent": "{{ response.body.sent }}"
       }
     },
     "set_account_enabled": {

@@ -40,12 +40,18 @@ before rolling back.
 
 **A success status is not proof.** Some services answer 2xx and say "no" inside the reply. Where the reply has an explicit
 answer, the pack declares `accepted_when` (CrowdStrike containment and release, SentinelOne disconnect and reconnect,
-Cloudflare block and unblock, Slack, Linear). For CrowdStrike and SentinelOne the reply must confirm at least as many
+Cloudflare block and unblock, Slack, Linear, Entra ID session revoke, Defender isolate and release). For CrowdStrike and SentinelOne the reply must confirm at least as many
 targets as were asked for. A reverse call that fails its rule is a failed rollback and can be retried. A forward call
 that fails it is recorded `confirmed: false` with an `action.unconfirmed` audit row; the step does **not** fail, because the
 change may have happened, so a template that acts on it still checks the reply and says so (the shipped ones do).
 `packs/accepted.test.ts` judges every rule. How a real service counts a target that was already in the wanted state is
-not verified: such a call may be reported as not confirmed. Defender and Okta have no rule: status code only.
+not verified: such a call may be reported as not confirmed. Okta has no rule: status code only. The Entra ID and Defender
+rules rest on Microsoft's public reference (`revokeSignInSessions` answers `value: true`; a machine action's `status` is one
+of Pending, InProgress, Succeeded, Failed, TimeOut, Cancelled), read as search extracts, not tested against a tenant:
+https://learn.microsoft.com/graph/api/user-revokesigninsessions ,
+https://learn.microsoft.com/en-us/defender-endpoint/api/isolate-machine ,
+https://learn.microsoft.com/en-us/defender-endpoint/api/machineaction .
+Even an accepted reply means the request was taken, not that the machine is already cut off.
 
 **Nothing else is reversed.** A rollback skips every other action without saying so, for example Entra ID or Google
 Workspace account disable, GCP key disable, Duo lockout, session revocation, URL-list changes and sent messages.

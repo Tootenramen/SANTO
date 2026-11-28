@@ -143,6 +143,10 @@ const SAID: Said[] = [
   { id: "exfil-personal-web-storage", fixture: "two gigabytes to a file share", must: /Slack notice not confirmed: false\./ },
   { id: "exfil-personal-web-storage", fixture: "slack refuses the notice", must: /Slack notice not confirmed: true\./ },
   { id: "phishing-url-block", fixture: "slack refuses the notice", must: /was blocked, but the Slack notice was NOT confirmed/ },
+  { id: "entra-risky-user-response", fixture: "graph answers value false", must: /session revocation NOT confirmed/ },
+  { id: "token-replay", fixture: "graph answers value false", must: /session revocation NOT confirmed/ },
+  { id: "mailbox-forwarding-rule", fixture: "graph reply has no value", must: /session revocation NOT confirmed/ },
+  { id: "edr-sensor-tampered", fixture: "defender says the action failed", must: /isolation NOT confirmed/ },
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -402,6 +406,7 @@ for (const { t } of containing) test(`${t.id}: a dry run does not claim a contai
 // The same checks must stay quiet in a dry run, which sends nothing and so has no reply to judge.
 // [template, the step whose reply is judged, the step that reports a refusal (null: it is said in the approval message)]
 const JUDGED: [string, string, string | null][] = [
+  ["token-replay", "revoke", "unaccepted"], ["mailbox-forwarding-rule", "revoke", "unaccepted"], ["edr-sensor-tampered", "isolate", "unaccepted"],
   ["persistence-new-service", "disconnect", "unaccepted"], ["brute-force-login", "block", "unaccepted"], ["waf-block-spike", "block", "unaccepted"],
   ["sast-finding-to-engineering", "issue", "unfiled"], ["phishing-url-block", "tell", "untold"],
   ["browser-credential-theft", "tell", null], ["exfil-personal-web-storage", "tell", null], ["persistence-new-service", "tell", null],
@@ -416,4 +421,18 @@ for (const [id, judged, report] of JUDGED) test(`${id}: a dry run does not claim
   assert.deepEqual([r.outcome, status(judged)], ["succeeded", "succeeded"]);
   if (report) assert.equal(status(report), "skipped");
   else assert.match(JSON.stringify(r.steps.find((x) => x.id === "approve")?.input), /Slack notice not confirmed: false\./);
+});
+
+// A pack that says how to read a reply is only useful if somebody reads it. A forward call whose reply fails the rule does
+// not fail the step, so every shipped template that makes such a call has to look at that step's output itself.
+test("gallery: a template that calls an action with accepted_when reads that step's reply", () => {
+  let checked = 0;
+  const ignored: string[] = [];
+  for (const { t } of templates) for (const s of t.workflow.steps.filter((x) => x.type === "action")) {
+    if (!(packAction(String(s.action)) as { accepted_when?: string } | undefined)?.accepted_when) continue;
+    checked++;
+    if (!JSON.stringify(t.workflow.steps.filter((x) => x.id !== s.id)).includes(`steps.${s.id}.output.`)) ignored.push(`${t.id}:${s.id}`);
+  }
+  assert.ok(checked >= 16, `calls checked: ${checked}`);
+  assert.deepEqual(ignored, []);
 });

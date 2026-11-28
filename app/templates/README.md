@@ -94,7 +94,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | devsecops | [High-severity code finding: file it where engineers work and say so in chat](sast-finding-to-engineering.json) | no | no | 4 |
 | devsecops | [Critical code or dependency issue found by Snyk](snyk-critical-issue.json) | no | no | 3 |
 | endpoint | [Browser credential store read by an unexpected process](browser-credential-theft.json) | no | yes | 3 |
-| endpoint | [EDR sensor stopped outside maintenance](edr-sensor-tampered.json) | no | yes | 2 |
+| endpoint | [EDR sensor stopped outside maintenance](edr-sensor-tampered.json) | no | yes | 4 |
 | endpoint | [Endpoint detection: isolate the host](endpoint-isolation.json) | yes | yes | 4 |
 | endpoint | [One workstation logs on to many hosts](lateral-movement-fanout.json) | no | yes | 5 |
 | endpoint | [Signed system binary used to fetch or run remote code](lolbin-download-execute.json) | no | yes | 2 |
@@ -116,7 +116,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | identity | [Burst of directory enumeration from one host](directory-enumeration.json) | no | yes | 5 |
 | identity | [User reports a Duo push as fraud](duo-push-fraud.json) | no | yes | 2 |
 | identity | [Employee email found in a public credential dump](employee-credential-breach.json) | no | yes | 6 |
-| identity | [Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval](entra-risky-user-response.json) | no | yes | 3 |
+| identity | [Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval](entra-risky-user-response.json) | no | yes | 5 |
 | identity | [New federation trust or admin MFA method](idp-federation-trust-added.json) | no | yes | 2 |
 | identity | [Impossible travel: ask the user first](impossible-travel-ask.json) | no | yes (+ end-user `ask`) | 5 |
 | identity | [Impossible travel sign-in](impossible-travel.json) | yes | yes | 3 |
@@ -124,7 +124,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | identity | [MFA push fatigue](mfa-fatigue.json) | no | yes | 2 |
 | identity | [Admin role granted without a change ticket](new-admin-unticketed.json) | no | yes | 2 |
 | identity | [Repeated failed sign-ins to the team password vault](password-vault-signin-attack.json) | no | yes | 3 |
-| identity | [Stolen session token replayed](token-replay.json) | no | yes | 2 |
+| identity | [Stolen session token replayed](token-replay.json) | no | yes | 4 |
 | identity | [Google Workspace flags a suspicious login](workspace-suspicious-login.json) | no | yes | 2 |
 | intake | [AI incident brief, posted after a human reads it](ai-incident-brief.json) | yes | yes | 3 |
 | intake | [Import one row of another tool's export as a case](case-import-row.json) | no | no | 3 |
@@ -141,7 +141,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | network | [WAF block spike from one source](waf-block-spike.json) | no | yes | 5 |
 | phishing | [Reported phish in Microsoft 365: read it, then move it to Junk after approval](m365-phish-quarantine.json) | no | yes | 3 |
 | phishing | [Email gateway rule weakened or bypassed](mail-gateway-rule-tampered.json) | no | yes | 2 |
-| phishing | [Mailbox rule forwards mail outside the company](mailbox-forwarding-rule.json) | no | yes | 2 |
+| phishing | [Mailbox rule forwards mail outside the company](mailbox-forwarding-rule.json) | no | yes | 4 |
 | phishing | [Close the loop with the employee who reported a phish](phish-reporter-feedback.json) | no | yes | 2 |
 | phishing | [Phishing report triage](phishing-triage.json) | yes | yes | 3 |
 | phishing | [Confirmed phishing URL: block it at the web proxy](phishing-url-block.json) | no | yes | 3 |

@@ -32,6 +32,9 @@ const RULES: Record<string, Row> = {
   "slack.post_message": { input: { channel: "#soc", text: "t" }, yes: { ok: true }, no: SLACK_NO },
   "slack.lookup_user_by_email": { input: { email: "ana@example.com" }, yes: { ok: true, user: { id: "U1" } }, no: SLACK_NO },
   "slack.archive_channel": { input: { channel: "C0OLD" }, yes: { ok: true }, no: SLACK_NO },
+  "entra_id.revoke_sessions": { input: { user: "dana@example.com" }, yes: { value: true }, no: [{ value: false }, {}] },
+  "defender.isolate": { input: { machine_id: "a".repeat(40), comment: "c" }, yes: { id: "a1", status: "Pending" }, no: [{ id: "a1", status: "Failed" }, { id: "a1", status: "Cancelled" }, {}] },
+  "defender.unisolate": { input: { machine_id: "a".repeat(40), comment: "c" }, yes: { id: "a2", status: "Succeeded" }, no: [{ id: "a2", status: "TimeOut" }, {}] },
   "linear.create_issue": { input: { team_id: "t", title: "x" }, yes: { data: { issueCreate: { success: true, issue: { id: "i" } } } }, no: [{ errors: [{ message: "Entity not found" }] }, { data: { issueCreate: { success: false } } }, {}] },
 };
 
@@ -47,7 +50,7 @@ for (const [ref, row] of Object.entries(RULES)) test(`${ref}: a full reply is co
   const pack = load(ref.split(".")[0]!);
   let reply: unknown;
   const fetcher = async (url: string): Promise<FetchResult> => ({ status: 200, headers: {}, truncated: false,
-    body: Buffer.from(JSON.stringify(/\/oauth2\/token$/.test(new URL(url).pathname) ? { access_token: "tok", token_type: "Bearer", expires_in: 3600 } : reply)) });
+    body: Buffer.from(JSON.stringify(/\/oauth2\/(v2\.0\/)?token$/.test(new URL(url).pathname) ? { access_token: "tok", token_type: "Bearer", expires_in: 3600 } : reply)) });
   const app = makeApp({ fetcher: fetcher as never, packsDir: DIR });
   for (const s of pack.secrets ?? []) app.secrets.set(s, `fake-${s.toLowerCase()}-0123456789`);
   const ask = async (body: unknown) => {

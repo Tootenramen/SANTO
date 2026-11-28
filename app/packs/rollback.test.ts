@@ -21,7 +21,7 @@ const PAIRS: Pair[] = [
     undo: { method: "DELETE", url: `/client/v4/accounts/your-account-id/firewall/access_rules/rules/${RULE_ID}`, body: "" } },
   { pack: "crowdstrike", action: "contain_host", input: { device_ids: ["d1", "d2"] }, reply: { resources: [{ id: "d1" }, { id: "d2" }], errors: [] },
     undo: { method: "POST", url: "/devices/entities/devices-actions/v2?action_name=lift_containment", body: { ids: ["d1", "d2"] } } },
-  { pack: "defender", action: "isolate", input: { machine_id: MACHINE, comment: "c" },
+  { pack: "defender", action: "isolate", input: { machine_id: MACHINE, comment: "c" }, reply: { id: "act-1", status: "Pending" },
     undo: { method: "POST", url: `/api/machines/${MACHINE}/unisolate`, body: { Comment: "Rollback of an isolation made by SANTO" } } },
   { pack: "okta", action: "suspend_user", input: { user_id: "00uKIM01" },
     undo: { method: "POST", url: "/api/v1/users/00uKIM01/lifecycle/unsuspend", body: "" } },
@@ -115,6 +115,8 @@ test("cloudflare: a 200 reply without a rule id keeps the run's result and makes
 // A service can answer 200 to the reverse call and still not do it. Where its reply says so, the rollback must not read as
 // done: it is recorded as failed, so a person is told and can try again. [pack, the refusing reply]
 const REFUSALS: [string, unknown][] = [
+  ["defender", { id: "act-2", status: "Failed" }],
+  ["defender", {}],
   ["sentinelone", { data: { affected: 1 } }], // two were asked for
   ["crowdstrike", { resources: [{ id: "d1" }], errors: [] }], // two were asked for
   ["sentinelone", { data: { affected: 0 } }], // the filter matched no agent: nothing was reconnected
