@@ -12,10 +12,10 @@
 <meta name="description" content="SANTO is built to do security automation from start to finish: learn your tools, build the integrations and the response automations, and bring them to you ready to approve. Pre-release.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='44';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='45';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=44">
+<link rel="stylesheet" href="base.css?v=45">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -278,11 +278,11 @@
 <section id="demo"><div class="col block">
   <div class="label mono">/ SEE IT</div>
   <h2>Watch it <em>work.</em></h2>
-  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=44" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
-  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=44" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
-  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=44" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
-  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=44" width="960" height="600" alt="The audit chain is verified with one click"></figure>
-  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=44" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
+  <figure class="glass demo"><figcaption>One alert in. Answers out.</figcaption><img src="assets/santo-light.gif?v=45" width="960" height="600" alt="A sample alert goes in and a verdict, case and briefing come out"></figure>
+  <figure class="glass demo"><figcaption>Sorted. Cased. Briefed.</figcaption><img src="assets/santo-alerts.gif?v=45" width="960" height="600" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure>
+  <figure class="glass demo"><figcaption>Built. Explained. Approved.</figcaption><img src="assets/santo-drafts.gif?v=45" width="960" height="600" alt="A drafted automation is explained, tried on a sample and approved"></figure>
+  <figure class="glass demo"><figcaption>Proof. One click.</figcaption><img src="assets/santo-audit.gif?v=45" width="960" height="600" alt="The audit chain is verified with one click"></figure>
+  <figure class="glass demo"><figcaption>Drop in. Get walked through.</figcaption><img src="assets/santo-walkthrough.gif?v=45" width="960" height="600" alt="First-time setup, then a walkthrough of the app"></figure>
   <p class="demonote">Pre-release app. Made-up data.</p></div></section>
 
 <section id="system"><div class="col block">
@@ -312,10 +312,10 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span></footer>
 </main>
-<script src="mock.js?v=44"></script>
+<script src="mock.js?v=45"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>SOUND ON</small></div></div>
 <button id="snd" type="button" hidden>&#9632; STOP TOUR</button>
-<audio id="bgm" src="assets/tour.m4a" preload="auto"></audio>
+<div id="yt" hidden><div id="ytp"></div></div>
 <style>
   #gate { position:fixed; inset:0; z-index:999; display:flex; align-items:center; justify-content:center; text-align:center; background:#07080c; transition:opacity .8s; }
   #gate.out { opacity:0; pointer-events:none; }
@@ -323,14 +323,26 @@
   #gate span { display:block; margin-top:14px; font-size:clamp(.8rem,calc(.6rem + .6vw),1.2rem); font-weight:700; letter-spacing:.3em; color:#e8ecf6; }
   #enter { margin-top:42px; padding:16px 56px; border:0; border-radius:999px; background:#fff; color:#07080c; font:800 1.05rem "Segoe UI",Arial,sans-serif; letter-spacing:.24em; cursor:pointer; }
   #gate small { display:block; margin-top:16px; font-size:.75rem; letter-spacing:.3em; color:#aab2c5; }
+  #yt { position:fixed; left:16px; bottom:16px; z-index:998; width:240px; height:200px; border-radius:14px; overflow:hidden; background:#000; box-shadow:0 8px 30px rgba(0,0,0,.6); }
+  #yt[hidden] { display:block; visibility:hidden; }
+  #yt iframe { width:100%; height:100%; border:0; }
   #snd { position:fixed; right:16px; bottom:16px; z-index:998; padding:10px 16px; border:1px solid rgba(255,255,255,.35); border-radius:999px; background:rgba(7,8,12,.75); color:#fff; font:700 .75rem "Segoe UI",Arial,sans-serif; letter-spacing:.16em; cursor:pointer; }
 </style>
 <noscript><style>#gate { display:none; }</style></noscript>
 <script>
 (function () {
-  var gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd'), bgm = document.getElementById('bgm');
-  var LEN = 51, raf = 0, running = false;
-  function play() { var r = bgm.play(); if (r && r.catch) r.catch(function () {}); }
+  var gate = document.getElementById('gate'), btn = document.getElementById('enter'), snd = document.getElementById('snd'), box = document.getElementById('yt');
+  var FROM = 30, TO = 81, LEN = TO - FROM, raf = 0, running = false, yt = null, ready = false;
+  /* the song plays in YouTube's own player */
+  window.onYouTubeIframeAPIReady = function () {
+    new YT.Player('ytp', { width: '240', height: '200', videoId: 'yuRRC8K_x6E',
+      playerVars: { start: FROM, end: TO, playsinline: 1, rel: 0 },
+      events: { onReady: function (ev) { yt = ev.target; ready = true; } } });
+  };
+  var api = document.createElement('script'); api.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(api);
+  function play() { if (ready) yt.playVideo(); }
+  function pause() { if (ready) yt.pauseVideo(); }
+  function playing() { return ready && yt.getPlayerState() === 1; }
   function jump(y) { window.scrollTo({ top: y, behavior: 'instant' }); }
   /* each stop: [element, share of the song] */
   function stops() {
@@ -353,11 +365,15 @@
     var at = -1, from = 0, began = 0, opened = null, acc = 0;
     var marks = list.map(function (x) { var m = acc; acc += x[1] / total * LEN; return m; });
     cancelAnimationFrame(raf); running = true; label();
-    jump(0); bgm.currentTime = 0; play();
+    jump(0); if (ready) { yt.loadVideoById({ videoId: 'yuRRC8K_x6E', startSeconds: FROM, endSeconds: TO }); }
+    var t = 0, last = performance.now(), asked = last;
     (function tick() {
       if (!running) return;
-      var t = bgm.currentTime;
-      if (bgm.ended || t >= LEN) { running = false; label(); return; }
+      /* the tour waits for the song to start; if it never does, it goes on without it */
+      var now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+      if (playing()) { var s = yt.getCurrentTime() - FROM; t += dt; if (Math.abs(s - t) > .6 && s >= 0) t = s; }
+      else if (now - asked > 4000) t += dt;
+      if (t >= LEN) { running = false; pause(); label(); return; }
       var k = at; while (k + 1 < list.length && t >= marks[k + 1]) k++;
       if (k !== at) {
         at = k; from = scrollY; began = t;
@@ -369,13 +385,13 @@
       raf = requestAnimationFrame(tick);
     })();
   }
-  btn.onclick = function () { start(); gate.classList.add('out'); setTimeout(function () { gate.remove(); }, 900); snd.hidden = false; };
+  btn.onclick = function () { box.hidden = false; start(); gate.classList.add('out'); setTimeout(function () { gate.remove(); }, 900); snd.hidden = false; };
   btn.focus();
-  snd.onclick = function () { if (running) { stop(); bgm.pause(); } else start(); };
+  snd.onclick = function () { if (running) { stop(); pause(); } else start(); };
   /* the visitor takes over by scrolling: the tour lets go, the song plays out */
   ['wheel', 'touchstart'].forEach(function (n) { addEventListener(n, function () { if (running) stop(); }, { passive: true }); });
   addEventListener('keydown', function (ev) { if (running && /^(Arrow|Page|Home|End|Escape| )/.test(ev.key)) stop(); });
-  document.addEventListener('visibilitychange', function () { if (running) { if (document.hidden) bgm.pause(); else play(); } else if (document.hidden) bgm.pause(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); else if (running) play(); });
 })();
 </script>
 </body></html>
