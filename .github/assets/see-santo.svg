@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="130" viewBox="0 0 900 130" role="img" aria-label="See the SANTO website">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1800" y2="0"><stop offset="0.0000" stop-color="#ff2d55"/><stop offset="0.0714" stop-color="#ff9f0a"/><stop offset="0.1429" stop-color="#fff23d"/><stop offset="0.2143" stop-color="#30ff7a"/><stop offset="0.2857" stop-color="#22e8ff"/><stop offset="0.3571" stop-color="#4d7cff"/><stop offset="0.4286" stop-color="#c44dff"/><stop offset="0.5000" stop-color="#ff2d55"/><stop offset="0.5714" stop-color="#ff9f0a"/><stop offset="0.6429" stop-color="#fff23d"/><stop offset="0.7143" stop-color="#30ff7a"/><stop offset="0.7857" stop-color="#22e8ff"/><stop offset="0.8571" stop-color="#4d7cff"/><stop offset="0.9286" stop-color="#c44dff"/><stop offset="1.0000" stop-color="#ff2d55"/><animateTransform attributeName="gradientTransform" type="translate" from="-900 0" to="0 0" dur="2.4s" repeatCount="indefinite"/></linearGradient>
+<filter id="b" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="8"/></filter></defs>
+<rect x="22" y="22" width="856" height="86" rx="43" fill="url(#g)" filter="url(#b)" opacity=".9"/>
+<rect x="22" y="22" width="856" height="86" rx="43" fill="#07080c" stroke="url(#g)" stroke-width="5"/>
+<text x="450" y="79" text-anchor="middle" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="40" font-weight="900" letter-spacing="3" fill="#fff">&#9654; SEE THE SANTO WEBSITE</text>
+</svg>
