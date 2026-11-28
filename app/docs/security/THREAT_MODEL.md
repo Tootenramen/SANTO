@@ -129,12 +129,14 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   run a "benign" the rules cannot confirm sets `escalate`. Tests:
   `server/ai/cover.test.ts :: end to end: an obedient model's benign always reaches a person, whether or not the rules know the attack`;
   `:: no cover story in a free-text field turns anything into a routine reading`.
-- **GAP, HIGH (BACKLOG, core + ai; proven by security 2026-11-28 with a fake model):** `escalate` is only a field. The floor
-  never rewrites an agent's conclusion and the engine's unseen-attack case does not look at `agent` steps. A case gated on
-  `output.final.verdict` (`== 'malicious'` or `!= 'benign'`) is skipped when the model says so, for attacks the rules
-  recognise, and nothing else brings a person in. A gate on `output.escalate == true` holds for those. Tests:
-  `server/security/trust_rule.test.ts :: trust rule: an agent's "benign" suppresses nothing behind a gate on escalate`;
-  three verdict gates are open, marked todo, in the same file ("the agent route").
+- CLOSED (found by security 2026-11-28, fixed by core 6f8ae1d): on the `agent` route a case gated on `output.final.verdict`
+  was skipped when the model concluded so, for attacks the rules recognise, and nothing else brought a person in. The
+  conclusion now gets the same last check as a plain triage; the agent's words are not changed. Tests:
+  `server/security/trust_rule.test.ts :: trust rule: an agent's "benign" suppresses nothing behind a gate on escalate`; the
+  three verdict-gate rows ("behind a verdict gate") in the same file.
+- Limit: `escalate` is still only a field. An unconfirmed quiet conclusion on an attack the rules do not recognise reaches a
+  person only through a gate on `output.escalate`. Whether every escalating run that shows nothing should open a case is a
+  Director decision (BACKLOG).
 - Tripwire: every place that calls a model is listed with what stops its "benign" from closing an alert; a new call fails the
   suite until someone decides that. It matches call text, so a model reached under another name is not seen. Test:
   `server/security/model_routes.test.ts :: trust rule: every place that calls a model is listed with what stops its benign from closing an alert`.

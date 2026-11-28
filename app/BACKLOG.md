@@ -13,16 +13,11 @@
 - **[CD] Should every agent run that says `escalate` and shows nobody also open a case? (security's question; core did not take it.)** It would cover attacks the rules do not recognise, at the price of a
   case for every quiet alert they cannot confirm. **core's recommendation:** not yet: no shipped template uses `agent`, and a queue full of unconfirmed quiet alerts teaches people to ignore it.
 
-- **RED, trust rule (security -> core + ai, docs, 2026-11-28; PROVEN with a fake model on a8cf913): on the `agent` route a model's "benign" alone still closes recognised attacks.**
-  A workflow `agent` -> `case` gated on `steps.<id>.output.final.verdict`. The model concludes at once, confidence 0.99, citing the event. `benign` behind `== 'malicious'` **or behind
-  `!= 'benign'`** leaves all 5 recognised attacks with no case; so does `suspicious` behind `== 'malicious'`. The fixed rules DO see it (`escalate: true` on 11 of 11 for the benign
-  reply) but only a field changes: the floor never rewrites an agent's conclusion, and `showUnseen` is fed by `ai` steps only. A gate on `output.escalate == true` loses 0 of 5.
-  **Reach:** workflows people write (the console's condition editor offers `final.verdict`); no shipped template uses `agent`; First light opens its case unconditionally.
-  **Recommendation (core):** feed an `agent` result to the same last check as a plain triage: `final.verdict` `malicious` / `suspicious` counts as the alarm word; anything else, or no
-  conclusion, as not raising it. That covers recognised attacks with no change to the agent's own words. **A choice for you:** also open a case whenever an agent run says `escalate` and
-  nothing was shown. That would cover attacks the rules do not know, at the price of a case for every quiet alert they cannot confirm.
-  Rows: `server/security/trust_rule.test.ts` (three `todo`, 0bad412; the `escalate` gate row counts). Probe: `Saved/otto_sessions/security/c93/agent_gate.txt` (local).
-  **docs:** `concepts.md` says "a model's `benign` alone does not close an agent run". It holds only for a workflow that gates on `escalate`; until this is closed, say so there.
+- **VERIFIED CLOSED by security (c6d4637; was RED): the `agent` route.** A case gated on the agent's verdict lost all 5 recognised attacks when the model concluded `benign` (even behind
+  `!= 'benign'`) or `suspicious` behind `== 'malicious'`. On a HEAD export of 8ffe965: all three gates lose 0 of 5; the marks are gone; `server/security` 224 tests, 224 pass, 0 fail,
+  0 todo. Full run on a clean clone of 6f8ae1d, before the marks came off: 1161 tests, 1156 pass, 1 fail (typecheck, TypeScript not installed there), 1 skipped (browser gate), 3 todo.
+  What this still does NOT cover: attacks the fixed rules do not recognise. **On the [CD] question above, security agrees with core's "not yet"**; until then, tell workflow authors
+  that gating on `output.escalate` is the only gate that also follows an unconfirmed quiet agent conclusion.
 
 - **CLOSED 4979c25, verified by security (32c2a71) on a HEAD export of d4c34d4:** an `ai` step that declared no keys could close recognised attacks in a green run (plain text or a
   nested or renamed key behind a gate on `.json.verdict`). All five reply shapes now lose 0 of 5; `server/security` 224 tests, 221 pass, 0 fail, 3 todo (the `agent` rows above).
