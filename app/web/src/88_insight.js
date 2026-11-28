@@ -33,9 +33,13 @@ function approvalWhy(a) {
 // changed the answer. An agent step's is only the rules' own reading beside the agent's: nothing in the answer was changed,
 // so nothing may be said to have been, and with no disagreement there is nothing to say.
 function floorLines(f) {
-  if (typeof f.model_severity !== "string") return (f.disagreements || []).length ? [`The fixed rules read this event as "${f.verdict}", severity "${f.severity}", and disagree with the AI. The AI's answer is shown as it gave it.`] : [];
-  const raised = String(f.severity).toLowerCase() !== String(f.model_severity).toLowerCase();
-  const out = [raised ? `The model said severity "${f.model_severity}". The fixed rules raised it to "${f.severity}": the severity in the answer shown is the raised one, and later steps see it.` : `The model's severity "${f.model_severity}" was left as it said it, but the rules disagree.`];
+  // severity_known false: the model sent no rating the rules know, so a model_severity beside it is only what they compared
+  // against and is never quoted as the model's. `severity` is then the rules' own word if they set one, else what was sent.
+  const unrated = f.severity_known === false;
+  if (!unrated && typeof f.model_severity !== "string") return (f.disagreements || []).length ? [`The fixed rules read this event as "${f.verdict}", severity "${f.severity}", and disagree with the AI. The AI's answer is shown as it gave it.`] : [];
+  const raised = unrated ? ["medium", "high", "critical"].includes(f.severity) : String(f.severity).toLowerCase() !== String(f.model_severity).toLowerCase();
+  const out = [unrated ? (raised ? `The model gave no severity the fixed rules know. They set it to "${f.severity}": the severity in the answer shown is theirs, and later steps see it.` : "The model gave no severity the fixed rules know, and they disagree with its answer. They changed no severity.")
+    : raised ? `The model said severity "${f.model_severity}". The fixed rules raised it to "${f.severity}": the severity in the answer shown is the raised one, and later steps see it.` : `The model's severity "${f.model_severity}" was left as it said it, but the rules disagree.`];
   if (f.model_verdict !== undefined) out.push(f.verdict_kept ? `The model's verdict "${f.model_verdict}" is still in the answer, because this step's allowed verdicts have no word to escalate to. The rules do not accept it.` : `The model called it "${f.model_verdict}". The fixed rules do not accept that: the verdict in the answer shown was changed by the rules, and later steps see the changed one.`);
   return out;
 }

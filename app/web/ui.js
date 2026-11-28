@@ -2718,7 +2718,7 @@ const secretRefs = (v) => [...new Set([...JSON.stringify(v ?? "").matchAll(/secr
 function describeStep(d) {
   switch (d.type) {
     case "http": return { ic: "http", t: `Sends ${d.method || "GET"} to ${d.url}`, d: [secretRefs(d).length ? "using secret " + secretRefs(d).join(", ") + " (value never shown)" : "no secrets", typeof d.body === "string" && d.body ? "text body: " + d.body : d.body && Object.keys(d.body).length ? "body fields: " + Object.keys(d.body).join(", ") : ""].filter(Boolean).join(" · "), danger: true, undo: "Cannot be undone from here: the other system receives it. Reverse it there." };
-    case "action": return { ic: "library", t: `Runs the pack action ${d.action}`, d: d.input && typeof d.input === "object" && Object.keys(d.input).length ? "input fields: " + Object.keys(d.input).join(", ") : "", danger: true, undo: "Only if this action has an undo: after it runs, the run page lists it under Reversible actions. Otherwise reverse it in the other system." };
+    case "action": return { ic: "library", actions: [d.action], t: `Runs the pack action ${d.action}`, d: d.input && typeof d.input === "object" && Object.keys(d.input).length ? "input fields: " + Object.keys(d.input).join(", ") : "", danger: true, undo: "Only if this action has an undo: after it runs, the run page lists it under Reversible actions. Otherwise reverse it in the other system." };
     case "case": return { ic: "case", t: `Opens a case: ${d.title || "Untitled"}`, d: "severity " + (d.severity || "medium"), undo: "Close or merge the case." };
     case "ai": return { ic: "ai", t: "Asks the AI", d: d.instruction, undo: "Nothing to undo: the answer stays untrusted." };
     case "agent": return { ic: "ai", t: "Starts an AI agent", d: [d.goal, (d.tools || []).length ? "tools: " + d.tools.map((x) => x.action || x.builtin).join(", ") : ""].filter(Boolean).join(" · "), undo: "It only looks things up: an action it wants is a proposal, not a call." };
@@ -2731,7 +2731,7 @@ function describeStep(d) {
     case "ask": return { ic: "approve", t: "Makes a one-time form link for a person outside the console", d: d.message || d.title || "", undo: "Cancel the task from the run." };
     case "wait": return { ic: "wait", t: d.task ? "Waits for the answer to the form link" : "Waits, then continues", d: "", undo: "Nothing to undo." };
     case "foreach": { const inner = d.do ? describeStep(d.do) : { t: "an unknown step" }; return { ...inner, ic: "replay", t: "For each item of a list: " + inner.t }; }
-    case "parallel": { const all = (d.branches || []).map(describeStep); return { ic: "wf", t: `At the same time: ${all.map((x) => x.t).join("; ")}`, d: all.map((x) => x.d).filter(Boolean).join(" · "), danger: all.some((x) => x.danger), undo: [...new Set(all.map((x) => x.undo))].join(" ") }; }
+    case "parallel": { const all = (d.branches || []).map(describeStep); return { ic: "wf", actions: all.flatMap((x) => x.actions || []), t: `At the same time: ${all.map((x) => x.t).join("; ")}`, d: all.map((x) => x.d).filter(Boolean).join(" · "), danger: all.some((x) => x.danger), undo: [...new Set(all.map((x) => x.undo))].join(" ") }; }
   }
   return { ic: "alert", t: `Runs a "${d.type}" step this console cannot describe`, d: "read the workflow before approving", danger: true, undo: "Unknown." };
 }
@@ -2783,6 +2783,8 @@ ROUTES.approvals = {
       const old = (await api("GET", `/api/workflows/${w.id}/versions`).catch(() => [])).find((v) => v.version === run.workflow_version);
       run.definition = old ? old.workflow : null; // null: unknown, so the card lists no consequences rather than wrong ones
     }));
+    // the loaded packs, to say beside each action whether its pack was tested; asked only when something is waiting
+    const packs = tab === "pending" && list.length ? await api("GET", "/api/packs").then((r) => r.packs || [], () => null) : [];
     // runs parked on a link sent to someone outside the console; null = could not be loaded, which is not "none"
     const parked = tab === "pending" ? await api("GET", "/api/waiting?limit=500").catch(() => null) : [];
     const tabs = h("div", { class: "chips", role: "group", "aria-label": "Show" }, [["pending", `Pending (${S.countsFailed ? "?" : S.approvals.length})`], ["history", "Decided"]].map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": tab === v ? "true" : "false", onclick: () => { store.set("approvals.tab", v); render(true); } }, l)));
@@ -2792,7 +2794,7 @@ ROUTES.approvals = {
         : empty("approve", "No decisions yet", "Approved and rejected requests will be listed here.")));
     return h("div", null,
       pageHead("Approvals", "Workflows stop here before they act. Read what will happen, then decide. Keyboard: A or R moves to Approve or Reject on the first card; Enter confirms.", tabs),
-      h("div", { class: "board stack" }, S.countsFailed ? notLoaded(list.length ? "The latest approvals" : "Pending approvals") : null, list.length ? list.map((a, i) => approvalCard(a, runs[i], i === 0))
+      h("div", { class: "board stack" }, S.countsFailed ? notLoaded(list.length ? "The latest approvals" : "Pending approvals") : null, list.length ? list.map((a, i) => approvalCard(a, runs[i], i === 0, packs))
         : S.countsFailed ? null : empty("approve", "Inbox zero", "Nothing is waiting on you. Add an \"Ask a human\" step to any workflow and its requests land here, with the full context.", h("a", { class: "btn", href: "#/workflows" }, "Open workflows")), waitingOnOthers(parked)));
   },
 };
@@ -2844,7 +2846,17 @@ function schemaInputs(schema, idp) {
   const read = () => Object.fromEntries(readers.map((r) => r()).filter(([, v]) => v !== undefined));
   return { nodes, read };
 }
-function approvalCard(a, run, first) {
+// Every pack behind the actions in a consequence list, with the pack's own words and whether it was ever tested against
+// the real service. catalog null = the list could not be loaded, which is said and never read as "tested".
+function packWords(list, catalog) {
+  const ids = [...new Set(list.flatMap((c) => c.actions || []).map((a) => String(a).split(".")[0]))];
+  return ids.map((id) => {
+    if (!catalog) return { name: id, words: "Whether this pack was tested against the real service could not be checked." };
+    const k = catalog.find((x) => x.id === id);
+    return k ? (k.verified ? null : { name: k.name + " (not verified)", words: k.description }) : { name: id, words: "This pack is not loaded now." };
+  }).filter(Boolean);
+}
+function approvalCard(a, run, first, packs) {
   const w = run && S.workflows.find((x) => x.id === run.workflow_id);
   const pinned = run && run.definition !== undefined;
   const defs = pinned ? (run.definition ? run.definition.steps : []) : w ? w.workflow.steps : [];
@@ -2871,6 +2883,7 @@ function approvalCard(a, run, first) {
     aiSteps.map((s) => { const o = parseJ(s.output_json) || {}; return [h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), `What the AI said in "${s.step_id}" · untrusted`), h("pre", { class: "code", style: "max-height:200px" }, aiReply(s, defs[s.idx], o))), floorNote(o)]; }),
     defs.length ? h("div", { class: "consequence" }, h("div", { class: "lab" }, "If you approve"),
       consequencesFor(defs, a).map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block;overflow-wrap:anywhere" }, c.t), c.ai ? h("span", { class: "b warn", "data-testid": "case-from-ai" }, "uses AI output · untrusted") : null, c.ai ? " " : null, c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null, c.undo ? h("span", { class: "muted", style: "display:block;font-size:12.5px" }, "To undo: " + c.undo) : null))),
+      packWords(consequencesFor(defs, a), packs).map((p) => h("div", { class: "stack", "data-testid": "approval-pack", style: "gap:2px;margin-top:8px;font-size:13px;overflow-wrap:anywhere" }, h("b", null, p.name), h("span", { class: "muted" }, p.words))),
       h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, "Nothing here has happened yet. It runs only if you press Approve; if you do nothing, nothing happens.")) : pinned ? null : h("div", { class: "warnline", "data-testid": "no-consequences" }, icon("alert"), "What approving would do could not be loaded. Reload before you decide."),
     approvalWhy(a),
     form ? h("fieldset", { class: "stack", style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;gap:10px" }, h("legend", { class: "lab", style: "padding:0 6px" }, "The workflow needs your input to continue"), form.nodes, formErr) : null,
@@ -4071,9 +4084,13 @@ function approvalWhy(a) {
 // changed the answer. An agent step's is only the rules' own reading beside the agent's: nothing in the answer was changed,
 // so nothing may be said to have been, and with no disagreement there is nothing to say.
 function floorLines(f) {
-  if (typeof f.model_severity !== "string") return (f.disagreements || []).length ? [`The fixed rules read this event as "${f.verdict}", severity "${f.severity}", and disagree with the AI. The AI's answer is shown as it gave it.`] : [];
-  const raised = String(f.severity).toLowerCase() !== String(f.model_severity).toLowerCase();
-  const out = [raised ? `The model said severity "${f.model_severity}". The fixed rules raised it to "${f.severity}": the severity in the answer shown is the raised one, and later steps see it.` : `The model's severity "${f.model_severity}" was left as it said it, but the rules disagree.`];
+  // severity_known false: the model sent no rating the rules know, so a model_severity beside it is only what they compared
+  // against and is never quoted as the model's. `severity` is then the rules' own word if they set one, else what was sent.
+  const unrated = f.severity_known === false;
+  if (!unrated && typeof f.model_severity !== "string") return (f.disagreements || []).length ? [`The fixed rules read this event as "${f.verdict}", severity "${f.severity}", and disagree with the AI. The AI's answer is shown as it gave it.`] : [];
+  const raised = unrated ? ["medium", "high", "critical"].includes(f.severity) : String(f.severity).toLowerCase() !== String(f.model_severity).toLowerCase();
+  const out = [unrated ? (raised ? `The model gave no severity the fixed rules know. They set it to "${f.severity}": the severity in the answer shown is theirs, and later steps see it.` : "The model gave no severity the fixed rules know, and they disagree with its answer. They changed no severity.")
+    : raised ? `The model said severity "${f.model_severity}". The fixed rules raised it to "${f.severity}": the severity in the answer shown is the raised one, and later steps see it.` : `The model's severity "${f.model_severity}" was left as it said it, but the rules disagree.`];
   if (f.model_verdict !== undefined) out.push(f.verdict_kept ? `The model's verdict "${f.model_verdict}" is still in the answer, because this step's allowed verdicts have no word to escalate to. The rules do not accept it.` : `The model called it "${f.model_verdict}". The fixed rules do not accept that: the verdict in the answer shown was changed by the rules, and later steps see the changed one.`);
   return out;
 }

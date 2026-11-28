@@ -56,3 +56,14 @@ test("a loop around an AI step says which item was changed, and says how many mo
   assert.equal(floorReport({ items: [{ skipped: true }, { error: "x" }] }).lines.length, 0);
   assert.equal(floorReport(undefined).lines.length, 0);
 });
+
+test("a rating the model never sent is not quoted as its own, and a raise is claimed only when the rules set one", () => {
+  const set = floorLines({ model_severity: "low", severity_known: false, severity: "high" })[0];
+  assert.ok(set.startsWith(`The model gave no severity the fixed rules know. They set it to "high"`), set);
+  for (const severity of ["P1", undefined]) {
+    const kept = floorLines({ model_severity: "low", severity_known: false, severity, model_verdict: "benign" });
+    assert.ok(kept[0].includes("They changed no severity."), kept[0]);
+    assert.ok(!kept.join(" ").includes(`said severity`), kept.join(" "));
+    assert.equal(kept.length, 2);
+  }
+});

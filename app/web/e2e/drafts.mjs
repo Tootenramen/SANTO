@@ -158,6 +158,9 @@ try {
   check("the event starts it, and nothing is sent while it waits for a person", posted.status === 202 && sent() === 0 && count("SELECT COUNT(*) AS n FROM approvals WHERE status='pending'") === 1, JSON.stringify({ status: posted.status, sent: sent() }));
   await page.goto(admin.url + "/#/approvals"); await page.reload();
   await page.locator("[data-approval]").first().waitFor({ timeout: 10000 });
+  const onCard = await text("[data-approval]");
+  check("the approval card itself says the CrowdStrike pack was never tested against CrowdStrike", /CrowdStrike[^(]*\(not verified\) Built from public docs\. Not tested against CrowdStrike\./.test(onCard), onCard.slice(0, 1200));
+  await look("approval-card");
   await page.locator("[data-testid=explain-approval]").first().click();
   await page.getByTestId("ana-walk").waitFor({ timeout: 8000 }).catch(() => {});
   const ana = await text("[data-testid=ana-walk]");
