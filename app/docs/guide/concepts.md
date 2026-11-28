@@ -129,6 +129,11 @@ Otherwise it is `suspicious` where the list allows that word. Listing `unknown` 
 branch, a gate on `== 'suspicious'` no longer matches that case: gate on `verdict != 'benign'` to catch every rewrite.
 No other verdict is changed and none is added where the model sent none.
 
+**Open gap.** The check looks only for that comparison, not at what the step does. A step that merely logs
+`unknown`, or an `unknown` branch that also demands high severity, counts too, and then a case gated on `suspicious` or
+`malicious` does not open for that event. If you test for `unknown` anywhere, make a step that handles every such case,
+or gate your case on `verdict != 'benign'` (`tests/qa_trust_open.test.ts`, marked `todo` while open).
+
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
 with the rules that fired, `output.text` still holds the model's reply, and each raise is audited as

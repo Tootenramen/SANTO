@@ -29,6 +29,9 @@ a stand-in) and which are **not built**. For the threat analysis behind it see
 | Store | The SQLite schema, the hash-chained audit, cases, tables, tasks. | `server/store/` |
 | Packs | Declarative connectors: JSON, never code. | `server/packs/`, `packs/*.json` |
 | Admin | The API and the operator console. Never shares a port with ingress. | `server/http/admin.ts`, `web/` |
+| Drafts | Proposes automations for a hook from the templates, and turns them on only on a signed-in admin's approval of what was shown. No model chooses them. | `server/ai/drafts.ts`, `server/drafted.ts` |
+| ANA chat | Sends a question and a short list of facts to a local model and returns its text. No tools, no hosted fallback. | `server/ana/chat.ts` |
+| Optional Claude Code screen | A **separate process** outside the app that runs the operator's own Claude Code, off unless configured ([why separate](selfhost.md#optional-local-tools)). | `otto/claude/`, in the folder above |
 
 ## Trust boundaries
 
@@ -83,6 +86,8 @@ The counts are a snapshot, not a promise: rerun `npm test` for today's.
 | Pack connectors | **simulated**: validated against local fake servers; none is marked `verified` until run against the real service | every `packs/*.json` has `"verified": false` |
 | The Anthropic adapter | **not run against the real API in this tree**: it is tested against a fake | `server/ai/anthropic.test.ts` |
 | Local model routes (LABASE, VERDE): address rules, token handling, wiring into the app | verified against local fake servers; docs has **not run them against a real model server** | `server/ai/labase.test.ts`, `server/local_wiring.test.ts` |
+| A draft is turned on only by a signed-in person, only as it was shown, and its dry run sends nothing | verified | `server/drafted.test.ts`, `server/ai/drafts.test.ts` |
+| ANA's chat uses local models only and sends no event contents | verified against fake model servers | `server/ana/chat.test.ts` |
 | Every stored event has an offline answer, and there is a watch briefing, with no workflow | verified; offline rules only, which miss what they do not know | `server/answer.test.ts`, `server/briefing.test.ts` |
 | The running app: a signed webhook gets an offline verdict, nothing acts until a person approves, and a local-model config whose dialled address is not private is refused | verified by one end-to-end test of `server/main.ts` | `tests/app_e2e.test.ts` |
 | One command starts the app on a copy without `Tools/` | verified | `server/main.test.ts` |

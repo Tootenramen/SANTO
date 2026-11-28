@@ -9,8 +9,9 @@ matrix.
 
 ## Where SANTO is behind today
 
-Be clear about this first. It is not a released product: the repository is private, there is no license file and no
-certification. Compared on 2026-11-27 on the SANTO side; the vendor side is as of the matrix's access date.
+Be clear about this first. It is not a released product: no release is tagged and there is no certification. (The folder
+above the app holds an Apache 2.0 `LICENSE`.) Compared on 2026-11-28 on the SANTO side; the vendor side is as of the
+matrix's access date.
 
 - **Integrations.** The field ships large catalogs: Torq claims 300+ integrations [T2], Prophet Security 200+ [P1],
   Cortex XSOAR 850+ [X2], Splunk SOAR 300+ tools [K1]. SANTO has a generic SSRF-safe `http` step and 52
@@ -45,6 +46,9 @@ These are properties of the code. The [Security model](security-model.md) names 
   [what each model call sends](models-and-data.md).
 - **An answer with nothing built.** A stored event has an offline verdict, reasons and next checks before any workflow
   exists ([Your first watch](first-watch.md)). It is rules, not a model.
+- **Automations proposed from what you connect.** SANTO [drafts them from its templates](concepts.md#drafts-santo-builds-for-you),
+  and a signed-in admin turns them on after reading and dry-running them. This note makes no claim about whether other
+  products do the same.
 - **One listener for anything, runnable anywhere.** One webhook endpoint per source with five authentication
   schemes, a replay window on the schemes that sign a timestamp, idempotency and learned payload shapes; a single
   self-hosted Node process with no dependencies, ingress and admin on separate ports. Tines [N1] and Splunk SOAR [K5]
