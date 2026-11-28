@@ -22,6 +22,8 @@ type Row = { name: string; version: number; sealed: string | null; scopes_json: 
 
 const NAME_RE = /^[A-Za-z0-9_]{1,64}$/;
 const ID_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+/** A poll source reads its secrets under this name (server/hooks/sources.ts), so a workflow scope must be able to list it. */
+const SOURCE_RE = /^source:src_[a-f0-9]{16}$/;
 export const MAX_GRACE_MS = 7 * 24 * 3600_000;
 
 export class SecretError extends Error {
@@ -35,7 +37,7 @@ function checkScopes(s: Scopes | undefined): void {
   if (s === undefined) return;
   for (const k of ["workflows", "packs"] as const) {
     const v = s[k];
-    if (v !== undefined && (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== "string" || !ID_RE.test(x)))) throw new SecretError("invalid", `scopes.${k} must be an array of ids`);
+    if (v !== undefined && (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== "string" || !(ID_RE.test(x) || (k === "workflows" && SOURCE_RE.test(x)))))) throw new SecretError("invalid", `scopes.${k} must be an array of ids`);
   }
 }
 

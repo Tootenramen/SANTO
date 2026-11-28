@@ -82,6 +82,21 @@ If the machine crashed during step 2 and `master.key.next` exists, run the same 
 the database proves it was re-sealed under it. Proof: `server/security/rotatekey.test.ts` (round trip through a restarted app,
 all-or-nothing on one bad value, interrupted rotation).
 
+## 4c. Limit which workflows may use a secret
+
+A new secret can be used by every workflow, poll source and pack (the posture check reports `secrets.unscoped`). To limit it:
+
+1. Stop the service. An audit row written by a second process while it runs can break the hash chain.
+2. `node --disable-warning=ExperimentalWarning server/security/scopesecret.ts data` lists the secret names and their limits. It
+   reads and prints no value.
+3. `... scopesecret.ts data SLACK_TOKEN --workflows triage,source:src_0123456789abcdef --packs slack` sets the limit, replacing any
+   earlier one. List **everything** that uses the secret: anything left out fails at its next use, with `secret.denied` in the audit.
+   A poll source is `source:<id>`. An unknown workflow or source id is refused; a pack id is not checked, so spell it with care.
+4. `... scopesecret.ts data SLACK_TOKEN --clear` removes the limit. Replacing or rotating the value keeps it.
+5. Start the service. A workflow you add later is not on the list until you add it.
+
+Proof: `server/security/scopesecret.test.ts`.
+
 ## 5. Egress: what a workflow may call
 
 - Private, loopback, link-local and cloud-metadata addresses are always refused, including IPv6 spellings and DNS that rebinds to them.
