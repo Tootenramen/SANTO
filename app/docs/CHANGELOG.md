@@ -39,6 +39,12 @@ older entries were written under the engine's earlier name.
   case for an event the rules read as an attack. A workflow that only logs such an event will now get a case. Only what
   the run did after that triage counts, so an earlier `POST` lookup does not turn the check off (31f086c).
 
+**A notice that fails no longer cancels the approval** (71ec15a)
+- In 17 shipped templates, a page, chat post, ticket or log sent before the approval stopped the run when it failed, so
+  the containment was never offered. Those steps now go on, the approval says the notice failed, and the run still ends
+  failed. Tested against fake services. A workflow you already installed from a template is your own copy and does not
+  change.
+
 **A severity with no verdict is covered too** (21254b3)
 - A triage that sends only a severity now counts: only the model's own `high` or `critical` is an alarm, so a low word on
   your own scale no longer closes a recognised attack with no case. This includes a failed triage that asked for a
