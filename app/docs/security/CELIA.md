@@ -8,6 +8,9 @@ No model is in the decision path. Code: `server/security/celia/`. Tests: `node -
 `decide(request, policy, ctx) -> { decision: "allow" | "deny" | "confirm", rule, reason }`
 
 - **Default deny.** No matching rule = `deny` (`default.deny`). A matching `deny` rule always beats `allow`/`confirm`.
+- **The most restrictive match decides, in any file order.** A matching `confirm` beats a matching `allow`, and the approver must
+  satisfy the `approvers` limit of EVERY matching `confirm` rule. To let something through without a person, narrow the
+  `confirm` rule; an `allow` beside it does not carve an exception (the linter reports a fully covered one as shadowed).
 - **Fail closed.** A missing/invalid policy (`policy.invalid`), a malformed request (`request.invalid`), any thrown error or an
   unavailable/failing audit sink (`fail.closed`) is a `deny`.
 - **Hard rules no policy can lift:** `hard.traversal` (`..`, encoded dots/slashes, NUL, backslash), `hard.ssrf` (localhost, `.internal`/`.local`,

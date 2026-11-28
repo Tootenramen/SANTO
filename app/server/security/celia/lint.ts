@@ -19,9 +19,11 @@ export function lint(policy: unknown): LintFinding[] {
   const out: LintFinding[] = [];
   const held = new Set(Object.values(p.roles ?? {}).flat());
   p.rules.forEach((r: Rule, i) => {
-    // A deny anywhere beats everything, so only allow/confirm rules can be shadowed, by an EARLIER non-deny rule that covers them
-    // (first match wins among non-deny rules) or by a deny rule that covers them (then they can never fire).
-    const by = p.rules.find((e, j) => e.id !== r.id && ((e.effect === "deny") || j < i) && coversAll(e.actions, r.actions) && coversAll(e.resources, r.resources) && (!e.proposers || (r.proposers && r.proposers.every((x) => e.proposers!.includes(x)))));
+    // decide() takes the most restrictive match: deny, then confirm, then allow. So a covering deny shadows anything; a covering
+    // confirm shadows an allow wherever it is listed; among equals the earlier one answers. A confirm that limits approvers
+    // still binds under any other confirm, so only a deny shadows it.
+    const outranks = (e: Rule, j: number) => e.effect === "deny" || (r.effect === "allow" ? e.effect === "confirm" || j < i : e.effect === "confirm" && j < i && !r.approvers);
+    const by = p.rules.find((e, j) => e.id !== r.id && outranks(e, j) && coversAll(e.actions, r.actions) && coversAll(e.resources, r.resources) && (!e.proposers || (r.proposers && r.proposers.every((x) => e.proposers!.includes(x)))));
     if (r.effect !== "deny" && by) out.push({ id: "rule.shadowed", rule: r.id, message: `${r.id} can never decide anything: ${by.id} covers it` });
     if (r.effect === "allow" && (r.actions.includes("*") || r.resources.includes("*"))) out.push({ id: "rule.allow_wide", rule: r.id, message: `${r.id} allows with a wildcard action or resource` });
     for (const role of r.approvers ?? []) if (!held.has(role)) out.push({ id: "role.unheld", rule: r.id, message: `${r.id} needs role ${role} but nobody in policy.roles holds it: it can never be approved` });

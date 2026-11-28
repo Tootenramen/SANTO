@@ -76,7 +76,7 @@ function requestProblem(r: unknown): Decision | null {
   if (typeof q.resource !== "string") return deny("request.invalid", "resource must be a string");
   const m = /^([a-z][a-z0-9+.-]*):\/\/([^\/?#]*)/i.exec(q.resource);
   if (m) {
-    const host = m[2]!.replace(/^[^@]*@/, "").replace(/:\d+$/, "").replace(/\.+$/, "").toLowerCase(); // trailing dot: "localhost." is still localhost
+    const host = m[2]!.replace(/^.*@/, "") /* the LAST @ ends the userinfo, as a URL parser reads it */.replace(/:\d+$/, "").replace(/\.+$/, "").toLowerCase(); // trailing dot: "localhost." is still localhost
     if (!host || host === "localhost" || /\.(localhost|local|internal|localdomain)$/.test(host)) return deny("hard.ssrf", "resource names a local/internal host");
     if (/^0x|^\d+$/i.test(host)) return deny("hard.ssrf", "resource host is a numeric alias");
     if (/^[\d.]+$|^\[?[0-9a-f:]+\]?$/i.test(host) && isPrivateAddress(host)) return deny("hard.ssrf", "resource names a private or metadata address");
@@ -87,7 +87,7 @@ function requestProblem(r: unknown): Decision | null {
   return null;
 }
 
-function checkGrant(q: Request, p: Policy, rule: Rule, g: Grant | undefined, c: Ctx): Decision | null {
+function checkGrant(q: Request, p: Policy, limits: Rule[], g: Grant | undefined, c: Ctx): Decision | null {
   if (!g) return deny("grant.missing", "no such grant");
   if (g.revoked) return deny("grant.revoked", "grant was revoked");
   const now = c.now();
@@ -101,7 +101,7 @@ function checkGrant(q: Request, p: Policy, rule: Rule, g: Grant | undefined, c: 
   if (g.proposer !== q.proposer.id || g.executor !== q.executor.id) return deny("grant.scope", "grant was issued to different parties");
   if (g.action === "*" || !matches(g.action, q.action)) return deny("grant.scope", "grant does not cover this action");
   if (g.resource === "*" || !matches(g.resource, q.resource)) return deny("grant.scope", "grant does not cover this resource");
-  if (rule.approvers) { // F22: who may approve THIS kind of action
+  for (const rule of limits) if (rule.approvers) { // F22: who may approve THIS kind of action; every matching confirm rule binds
     const held = Object.hasOwn(p.roles ?? {}, g.approver.id) ? p.roles![g.approver.id]! : [];
     if (!held.some((x) => rule.approvers!.includes(x))) return deny("role.approver", `${g.approver.id} does not hold a role allowed to approve ${rule.id}`);
   }
@@ -121,7 +121,9 @@ export function decide(request: unknown, policy: unknown, ctx: Ctx): Decision {
       (!r.proposers || r.proposers.includes(q.proposer.id)));
     const d = hits.find((r) => r.effect === "deny");
     if (d) return deny(d.id, "denied by rule");
-    const rule = hits[0];
+    // The most restrictive match decides, so the order of the file never loses a human: any confirm beats any allow.
+    const confirms = hits.filter((r) => r.effect === "confirm");
+    const rule = confirms[0] ?? hits[0];
     if (!rule) return deny("default.deny", "no rule allows this");
     if (rule.effect === "allow") {
       if (q.proposer.id === q.executor.id && q.proposer.kind !== "human") return deny("sod.proposer_executor", "an agent may not execute its own proposal");
@@ -129,7 +131,7 @@ export function decide(request: unknown, policy: unknown, ctx: Ctx): Decision {
     }
     // confirm: a human grant is required, issued by someone who is neither proposer nor executor
     if (q.grantId === undefined) return { decision: "confirm", rule: rule.id, reason: "needs a human grant" };
-    const gb = checkGrant(q, p, rule, ctx.grants(q.grantId), ctx);
+    const gb = checkGrant(q, p, confirms,ctx.grants(q.grantId), ctx);
     if (gb) return gb;
     return { decision: "allow", rule: rule.id, reason: `confirmed by grant ${q.grantId}` };
   } catch (e) {
