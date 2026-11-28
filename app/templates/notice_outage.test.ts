@@ -112,3 +112,59 @@ test("offboarding-manager-handover: an undelivered question is not waited for: t
   assert.equal(r.steps.answer, "skipped");
   assert.equal(r.steps.files_default, "succeeded", "files go to the manager, as when nobody answers");
 });
+
+// The same fault one step earlier: a ticket or page sent BEFORE the case. If it fails, SANTO's own record of the alert must
+// still be written. [template, fixture, event fields changed, notices that run, the case step]
+const BEFORE_CASE: [string, string, object, string[], string][] = [
+  ["siem-alert-paging", "critical alert", {}, ["page"], "kase"],
+  ["siem-alert-paging", "informational alert", { severity: "high" }, ["ticket"], "kase"],
+  ["scanner-noise-triage", "unknown source", {}, ["alert"], "kase"],
+  ["vulnerability-sla-breach", "critical, 12 days open", {}, ["escalate", "tell"], "kase"],
+  ["sast-finding-to-engineering", "sql injection in orders", {}, ["issue"], "unfiled"],
+];
+
+async function replay(id: string, fixture: string, change: object, down: string[]) {
+  const t = load(id);
+  const fx = t.fixtures.find((f) => f.name === fixture)!;
+  assert.ok(fx, `${id}: fixture ${fixture}`);
+  const urls: string[] = [];
+  // The calls are made in step order, so the Nth call that is not a lookup belongs to the Nth notice.
+  const fetcher = async (url: string): Promise<FetchResult> => {
+    if (isToken(url)) return { status: 200, headers: {}, body: Buffer.from('{"access_token":"tok","token_type":"Bearer","expires_in":3600}'), truncated: false };
+    const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
+    const lookup = url.includes("api.greynoise.io");
+    const failing = !lookup && down.length > 0;
+    urls.push(url);
+    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
+  };
+  const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test" });
+  const secrets = [...t.secrets, ...(t.packs ?? []).flatMap((p) => (JSON.parse(readFileSync(join(PACKS, `${p}.json`), "utf8")) as { secrets?: string[] }).secrets ?? [])];
+  for (const n of secrets) app.secrets.set(n, n.endsWith("_URL") ? `https://${n.toLowerCase().replace(/_/g, "-")}.example.test` : `fake-${n.toLowerCase()}-0123456789`);
+  const hook = app.createHook({ name: t.id, auth: "none" });
+  assert.equal(app.saveWorkflow(JSON.parse(JSON.stringify(t.workflow).replace('"$HOOK"', JSON.stringify(hook.id)))).ok, true);
+  const event = { ...(fx.event as { body?: object }) } as object;
+  const body = Buffer.from(JSON.stringify({ ...event, ...change }));
+  const runId = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body, authReason: "t", source: "t" }).runs[0]!;
+  await app.engine.idle();
+  const r = app.db.prepare("SELECT status, error FROM runs WHERE id=?").get(runId) as { status: string; error: string | null };
+  const steps = Object.fromEntries((app.db.prepare("SELECT step_id, status FROM run_steps WHERE run_id=? ORDER BY idx").all(runId) as { step_id: string; status: string }[]).map((s) => [s.step_id, s.status]));
+  const cases = (app.db.prepare("SELECT COUNT(*) AS n FROM cases").get() as { n: number }).n;
+  return { urls, status: r.status, error: r.error ?? "", steps, cases };
+}
+
+for (const [id, fixture, change, notices, caseStep] of BEFORE_CASE) {
+  test(`${id} (${fixture}): with ${notices.join(" and ")} down, the case is still opened and the run ends failed`, async () => {
+    const ok = await replay(id, fixture, change, []);
+    assert.equal(ok.status, "succeeded", ok.error);
+    for (const n of notices) assert.equal(ok.steps[n], "succeeded", `control: ${n} runs`);
+    const r = await replay(id, fixture, change, notices);
+    assert.equal(r.steps[caseStep], "succeeded", `${caseStep}: ${r.error}`);
+    assert.ok(r.cases >= 1, "a case exists");
+    assert.deepEqual(r.urls, ok.urls, "every call the healthy run makes is still tried");
+    assert.equal(r.status, "failed");
+    for (const n of notices) {
+      assert.equal(r.steps[n], "failed");
+      assert.match(r.error, new RegExp(`(^|\\b)${n}: `), `${n} named in: ${r.error}`);
+    }
+  });
+}

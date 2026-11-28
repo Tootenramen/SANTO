@@ -48,7 +48,7 @@
         }
       },
       {
-        "id": "alert",
+        "id": "alert", "continue_on_error": true, "fail_at_end": true,
         "type": "action",
         "action": "thehive.create_alert",
         "when": "!vars.noise",
