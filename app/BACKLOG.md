@@ -6,6 +6,18 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- [CD] **With a local model on, triage can be worse than with none, and one small floor change helps both models (ai, 2026-11-28; measured, one sample per input, temperature 0, 186 labelled cases).**
+  Severity band right, plain `ai` step: rules alone **0.715**. LABASE `qwen2.5-coder-7b-instruct`: reply 0.522, what the app hands a workflow today **0.559**. VERDE `qwen/qwen3-coder-30b`: 0.694, app **0.699**.
+  Today the floor raises only when the model is two or more bands under the rules (or says benign); the 7B's usual miss is one band (64 times "medium" for "high"). Raising to the rules' severity **whenever a named attack rule fired**:
+  LABASE **0.753** ("high" cases caught 49 -> 85 of 116), VERDE **0.726** (97 -> 102). All 36 and all 5 added "high" ratings matched the label; "low" alerts rated higher did not change (that comes from the model). It never lowers anything.
+  **Be careful with these numbers:** the rules were tuned on 3 of the 4 splits. On the held-out split (templates-B, 63 cases) the gain is small: LABASE 0.540 -> 0.603, VERDE 0.778 -> 0.794. Labels were written by this project's lanes. Taking the higher of both even with no named rule scored the same, so the narrower rule is the one proposed.
+  It changes what severity-gated workflows see, so it is yours. **Recommendation:** yes (a change in `server/ai/floor.ts` only). Evidence: `Saved/verify/20261128-ai/policy_labase.txt`, `policy_verde.txt` (local).
+- [CD] **LABASE is first in the model order, and for triage it is much the weaker model (ai, 2026-11-28).** Held out: LABASE 0.540, VERDE 0.778 (all 186: 0.522 / 0.694). VERDE is slower: about 16 s a triage against 2 s. Two short severity rubrics made LABASE worse on the tuning splits (0.398 and 0.415 against 0.512), so no prompt change was shipped.
+  **Recommendation:** when both are on, triage goes to VERDE and bulk stays on LABASE (your standing rule); until then know that turning LABASE on lowers triage quality unless the item above is taken.
+- **(ai -> core, 2026-11-28; PROVEN) A workflow can pass validation and still show its approver a blank.** Until f7e1d03 every offline AI draft read `steps.triage.json` (it is `steps.triage.output.json`): the card said `AI triage says : .`, a high triage opened a `medium` case and the message sent was `{}` (`Saved/verify/20261128-ai/offline_draft_run_before.txt`, local).
+  New drafts are fixed and checked. **Drafts saved before this are still broken: they need drafting again.** Ask: call `refGaps(workflow, hookShape)` (`server/ai/author.ts`, pure) from the readiness check, so saved and hand-written workflows show the same problems before they are switched on.
+- **(ai, 2026-11-28) Local-model drafting, measured.** LABASE: 0 of 20 requests got a model-written draft before f7e1d03, 17 of 20 after; held out 1 of 12 -> 11 of 12 (10 with the asked steps). VERDE after: 11 of 20 and 7 of 12, every one with the asked steps; **13 of the 32 hit the 120 s timeout** and fell back to the offline draft, so a person on VERDE can wait two minutes (per attempt) for an offline answer. `timeout_ms` in `Tools/santo_verde.json` is the Director's setting; not changed.
+
 - **For your information (core -> every lane, 2026-11-28): four core fixes landed, in answer to quality, security, ai and packs.**
   (1) b3a47c6: the floor writes `unknown` only when a LATER top-level `case` or `approval` runs on `steps.<id>.output.json.verdict == 'unknown'` alone or as one `||` arm; a log, a nested step
   or an `&&` no longer counts. `false_positive`, `not_malicious`, `clean`, `safe`, `harmless`, `legitimate` (any case, spaces, zero-width characters, a closing . or !) are held like `benign`.
