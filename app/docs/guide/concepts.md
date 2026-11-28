@@ -68,7 +68,8 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
   effect built and checked but not sent, so you can see what it would do before you enable it.
 - **Steps** run top to bottom, at most 50. Each has a unique `id` (`[a-z0-9][a-z0-9_-]{0,39}`), a `type`, an optional
   `when` guard (false means the step is recorded as `skipped`), and `continue_on_error` (a failure is recorded and
-  the run goes on).
+  the run goes on). A top-level step with `continue_on_error` may add `"fail_at_end": true`: the later steps still run,
+  and the run then ends **failed**, so one response action failing neither stops the next nor passes for success.
 - **Flat on purpose.** The top level has no jumps, so every run can be resumed from a step number and always ends.
   Repetition and fan-out exist only as bounded steps (`foreach`, `parallel`) whose inner steps cannot nest, gate or wait.
 - **Egress allowlist.** An optional `"egress": {"allow": ["api.example.com", "*.example.org"]}` limits which hosts the
@@ -327,7 +328,11 @@ stopped. The one exception is a run that stopped *inside* a step with an outside
 `foreach`, `parallel`, `run_workflow`): the request may or may not have landed, so the run is failed as `interrupted`
 rather than repeated (at most once is the safe default for security actions). Every failed run also lands in a
 **dead-letter** list ([`GET /api/dead-letters`](api.md#get-apidead-letters)) from which it can be
-[requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version. A run that
+[requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version. A requeue
+starts at the first step. For a `fail_at_end` run that means the actions that had succeeded are attempted again, once
+the new run gets any approval they need (read from the code), so check what already happened first. A dry run with
+such a failure also reads as failed. If a later approval is rejected, the run is `rejected`, not failed, and its cases
+still get the failure note. A run that
 lands there is also written on the cases it opened or joined (up to 20), as a `run_failed` entry in each case's timeline
 with the start of the error. It says not to assume that anything the run was going to do has happened; it does not say
 which steps did happen, so read the run for that.

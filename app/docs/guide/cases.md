@@ -143,6 +143,10 @@ bootstrap status
 bootstrap status
 ```
 
+If a run that opened or joined a case later fails, the case's timeline gets a `run_failed` entry (actor `engine`) with
+the run, the start of the error and a note not to assume that what the run was going to do has happened. With
+[`fail_at_end`](concepts.md#workflows) the later steps did run despite that wording, so read the run's steps.
+
 The timeline is append-only, and every row is also an audit entry (`case.created`, `case.status`, ...), so the hash
 chain covers it:
 

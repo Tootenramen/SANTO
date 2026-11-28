@@ -20,6 +20,11 @@ older entries were written under the engine's earlier name.
 - The Claude Code screen's approval card can show a command in a different order from what will run
   ([optional local tools](guide/selfhost.md#optional-local-tools)).
 
+**One failed action need not stop the next** (e7208d7)
+- A top-level step can set [`fail_at_end`](guide/concepts.md#workflows) with `continue_on_error`: the steps after it
+  still run, and the run ends `failed`, goes to the dead letters and is written on its cases. Requeuing it starts over,
+  so successful actions would be attempted again.
+
 **A partly done change is not accepted** (dfc3f22)
 - Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and
   release must confirm at least as many targets as were asked for. A two-host undo that confirms one is now `failed`

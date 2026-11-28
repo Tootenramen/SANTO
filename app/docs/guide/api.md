@@ -376,6 +376,9 @@ from the text and the hook's learned event shape, validates it and repairs it. A
 repair when it would act (including from inside a loop or branch, or by starting another workflow) after AI output with
 no approval between, when it reads a step that has not run, a model reply from the wrong place or an event field the hook
 has never sent, when it lacks a step the request asked for or adds one it gave no reason for, or when it uses a secret.
+In a model's draft, an `http` step keeps its web address only if you typed exactly that address in the text; any other
+is replaced with a placeholder, and `notes` says to fill it in. When the text has none of the request words the check for
+unasked steps knows (another language, say), it calls no step unasked.
 These checks are rules about wording and references; they do not prove the draft does what you meant. If the model
 cannot be reached or its draft still fails, the offline drafter writes a simpler one; `source` says which (`model` or
 `offline`) and `notes` says why. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",

@@ -36,21 +36,23 @@ the names of its fixtures: synthetic events that exercise each branch of the pla
 not executed, and an approval is assumed granted so you can see what comes after it.
 
 ```sh
-try() { curl -s -X POST "$ADMIN/api/templates/brute-force-login/try" -H "$AUTH" -H "$JSON" -d "{\"fixture\":\"$1\"}" | node -p "const r = JSON.parse(require('fs').readFileSync(0,'utf8')); r.outcome + ': ' + r.steps.map(s => s.id + '=' + s.status).join(' ') + (r.error ? '\n   ' + r.error : '')"; }
+try() { curl -s -X POST "$ADMIN/api/templates/brute-force-login/try" -H "$AUTH" -H "$JSON" -d "{\"fixture\":\"$1\"}" | node -p "const r = JSON.parse(require('fs').readFileSync(0,'utf8')); r.outcome + ': ' + r.steps.map(s => s.id + '=' + s.status).join(' ') + r.steps.filter(s => s.error).map(s => '\n   ' + s.id + ': ' + s.error).join('')"; }
 try "spray then success"
 try "a few typos"
 ```
 
 ```text
-failed: noisy=skipped breached=succeeded approve=would_wait block=failed
+failed: noisy=skipped breached=succeeded approve=would_wait block=failed unaccepted=skipped reset=failed
    block: expression: unknown secret CF_API_TOKEN (set it for pack cloudflare)
+   reset: expression: unknown secret IDP_ADMIN_URL
 succeeded: noisy=skipped breached=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
 ```
 
 Read it step by step. For the first fixture (140 failures, then a successful sign-in) the playbook opened a high
 severity case (`breached`), reached the approval that guards the block and the password reset (`approve`, which a
-real run would pause at), and then **failed at `block`**: the Cloudflare pack has no API token yet. A dry run finds
-what is missing before an incident does. The second fixture (3 typos) is under the threshold, so every step is
+real run would pause at), and then **failed at `block`**: the Cloudflare pack has no API token yet. `block` has
+[`fail_at_end`](concepts.md#workflows), so the password reset (`reset`) is still tried. It fails for want of its own
+setting, and the run ends failed. A dry run finds what is missing before an incident does. The second fixture (3 typos) is under the threshold, so every step is
 skipped.
 
 Neither run wrote an event, a run or a case:
