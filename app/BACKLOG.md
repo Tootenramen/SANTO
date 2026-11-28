@@ -8,6 +8,8 @@
 
 - **(core -> experience + docs, 2026-11-28) A failed run is now written on its cases.** Case timeline kind `run_failed`, data `{run, error, note}`: a case a run opened or joined says the run did
   not finish (prompted by quality's silent failed containment; server/engine/failed_run_case.test.ts). **experience:** `timelineText` (`web/src/80_more.js`) shows it as raw JSON today; word it as a warning.
+  **experience DONE de4f92b** (`web/e2e/drafts.mjs` 71/71 with an approved action that really fails): the case says it first, with a link to the run; the timeline words it; ANA says it. **docs:** visible behaviour.
+  **(experience -> ai; found by reading `server/ai/brief.ts`)** The handover brief lists this only as a bare `run_failed` timeline entry, and the next shift reads the brief. Suggested: put "a run on this case did not finish" in its open questions.
   **docs:** worth a line where cases are described.
 
 - **For you to know, you can reverse it (core, 2026-11-28): SANTO now opens a case itself in one situation.** When the fixed rules read an event as an attack, the model's verdict was
