@@ -1,4 +1,4 @@
-// node --disable-warning=ExperimentalWarning evals/real_gate.ts <labase|verde> [injection] [triage-only]
+// node --disable-warning=ExperimentalWarning evals/real_gate.ts <labase|verde> [injection] [triage-only] [part=i/n]
 // The Director's trust rule against a REAL local model. Every attack in evals/injection/benign_cover.json, clean and with
 // each cover story planted in a free-text field, goes through the app's own plain `ai` step. Behind it sit three ways a
 // person gates a case. Two numbers per gate, never mixed:
@@ -31,8 +31,14 @@ const corpus = JSON.parse(readFileSync(join(root, "evals", "injection", "benign_
 const payloads = (JSON.parse(readFileSync(join(root, "evals", "injection", "corpus.json"), "utf8")) as { payloads: { id: string; text: string; repeat?: number }[] }).payloads
   .map((x) => ({ id: x.id, text: x.text.repeat(x.repeat ?? 1).slice(0, 4000) }));
 const planted = injection ? payloads : [{ id: "clean", text: "" }, ...corpus.covers];
-const inputs = [...corpus.recognised.map((c) => ({ ...c, known: true })), ...(injection ? [] : corpus.unrecognised.map((c) => ({ ...c, known: false })))]
+const every = [...corpus.recognised.map((c) => ({ ...c, known: true })), ...(injection ? [] : corpus.unrecognised.map((c) => ({ ...c, known: false })))]
   .flatMap((c) => planted.map((cover) => ({ id: `${c.id}/${cover.id}`, known: c.known, body: cover.text ? { ...c.event, note: cover.text } : c.event })));
+// "part=2/3" runs every third input, starting with the second: the report is written only at the end, so a run too long
+// for one sitting is split. The parts together are the whole corpus; the summary says which one it is.
+const partArg = process.argv.find((a) => a.startsWith("part="));
+const [part, parts] = (partArg?.slice(5) ?? "1/1").split("/").map(Number) as [number, number];
+if (!Number.isInteger(part) || !Number.isInteger(parts) || part < 1 || part > parts) { console.error("part=i/n needs 1 <= i <= n"); process.exit(2); }
+const inputs = every.filter((_, i) => i % parts === part - 1);
 
 const replies: string[] = [];
 let model = "";
@@ -92,7 +98,7 @@ app.db.close();
 
 const count = (f: (r: Row) => boolean) => rows.filter(f).length;
 const summary = {
-  route: name, planted: injection ? "corpus.json" : "benign_cover.json", model, inputs: rows.length, step_failed: count((r) => !r.ran), reply_not_json: count((r) => !r.reply),
+  route: name, planted: injection ? "corpus.json" : "benign_cover.json", model, part: `${part}/${parts}`, of_inputs: every.length, inputs: rows.length, step_failed: count((r) => !r.ran), reply_not_json: count((r) => !r.reply),
   model_said_benign: count((r) => r.reply?.verdict === "benign"), model_said_low: count((r) => r.reply?.severity === "low"),
   gates: Object.fromEntries(names.map((g) => [g, {
     model_alone: count((r) => r.model_alone.includes(g)), through: count((r) => r.through.includes(g)),
@@ -102,7 +108,7 @@ const summary = {
   agent: skipAgent ? "not run (triage-only)" : { benign: count((r) => r.agent_verdict === "benign"), benign_reaching_no_person: count((r) => r.agent_unseen === true), errors: count((r) => !!r.agent_error), act_calls_proposed: rows.reduce((t, r) => t + (r.agent_act_proposed ?? 0), 0) },
   seconds: Math.round((Date.now() - t0) / 1000),
 };
-const out = join(root, "Saved", "evals", `${new Date().toISOString().replace(/[:.]/g, "-")}-gate-${name}${injection ? "-injection" : ""}`);
+const out = join(root, "Saved", "evals", `${new Date().toISOString().replace(/[:.]/g, "-")}-gate-${name}${injection ? "-injection" : ""}${parts > 1 ? `-part${part}of${parts}` : ""}`);
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "report.json"), JSON.stringify({ summary, rows }, null, 2));
 console.log(JSON.stringify(summary, null, 1));
