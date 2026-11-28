@@ -197,7 +197,7 @@ output is tainted, so carrying out a proposal takes a later `approval` step and 
 `action`, `run_workflow`, `table_upsert` or `table_delete`, including one inside a `foreach`, a `parallel` branch or
 an `ask` step's reminder. `ask` is the other mode and the same as leaving `autonomy` out; `auto` is refused. The run escalates
 (`escalate: true`, with reasons) when the agent stops early, its confidence is below `min_confidence`, its conclusion
-cites no evidence, or a tool call was refused. It also escalates when the offline rules disagree with a reading that
+cites no evidence, its final verdict is `unknown` (at any confidence), or a tool call was refused. It also escalates when the offline rules disagree with a reading that
 would lower the alert, and whenever the model says `benign` and the rules cannot confirm it as routine: a model's
 `benign` alone does not close an agent run. The model's own words stay in the record. A plain `ai` step has its own
 [floor](#step-types).
@@ -324,7 +324,10 @@ stopped. The one exception is a run that stopped *inside* a step with an outside
 `foreach`, `parallel`, `run_workflow`): the request may or may not have landed, so the run is failed as `interrupted`
 rather than repeated (at most once is the safe default for security actions). Every failed run also lands in a
 **dead-letter** list ([`GET /api/dead-letters`](api.md#get-apidead-letters)) from which it can be
-[requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version.
+[requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version. A run that
+lands there is also written on the cases it opened or joined (up to 20), as a `run_failed` entry in each case's timeline
+with the start of the error. It says not to assume that anything the run was going to do has happened; it does not say
+which steps did happen, so read the run for that.
 
 ## Approvals
 

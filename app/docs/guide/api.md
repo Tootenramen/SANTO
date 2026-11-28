@@ -188,13 +188,30 @@ These are field names only, so a match does not predict that the trigger will fi
 configured it or set every secret it declares. `?pack=a,b` (up to 20) also counts packs you say you are connecting,
 before any key is set. `?limit=` is 1 to 20 (default 5).
 
-`200 {"hook","connected","drafts","not_shown","summary"}`; `404 no_such_hook`. Each draft has `template_id`,
+`200 {"hook","connected","drafts","not_shown","summary","coverage"}`; `404 no_such_hook`. Each draft has `template_id`,
 `template_sha256`, `title`, `because`, `trigger_never_seen` (trigger fields this hook has not sent), `also_needs` (packs
 it uses that are not connected), `settings` (secrets of its own), `calls` (`{action, known, requires_approval}`),
 `web_requests`, `runs_workflows`, `has_approval_step` (it holds one; this does not say which calls come after it),
 `samples`, and what approving would turn on: `workflow_id`, `trigger`, `steps`, `egress` (per pack: `pack, name,
 verified, description, hosts`), `readiness`, and `hash`. `not_shown` counts matches left out by the limit. A template
 that already has a workflow on this hook is not drafted again.
+
+`coverage` says what can be read from this source, worked out from the field names and types it has sent. No event is
+opened, and nothing is installed or turned on.
+
+- `events_seen`: stored events for this hook, counted up to 1000.
+- `readable`: what the offline rules have to work with. `ready` lists the field rules that have every field they need,
+  `partial` those that have some (`missing` lists, for each unmet need, names that would meet it), out of
+  `field_rules_total`. Also `fields` (a count), `severity_fields`, `event_name_fields`, `headline_fields`,
+  `can_read_routine`, `text_rules_total`, `vendor_names_known`, `nothing` and plain sentences in `summary`. A ready rule
+  may never fire: that depends on values, which are not looked at. `nothing` means no field name helps, not that no rule
+  can fire: the word-search rules still apply. A flat key containing a dot, such as `event.action`, looks like nesting
+  here, so the lists can name more than the rules read. Field paths come from the sender: show them as text. The lists of
+  paths are cut to 8, each to 120 characters.
+- `loose_templates`: how many templates have every trigger field seen but under half of all the event fields they read.
+
+There is no separate list of every template whose fields fit. A draft with a non-empty `because.fields` is one, but
+`drafts` stops at `limit` and leaves out templates that already have a workflow on this hook.
 
 ### `POST /api/hooks/:id/drafts/:id/try`
 

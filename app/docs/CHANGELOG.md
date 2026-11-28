@@ -21,6 +21,16 @@ older entries were written under the engine's earlier name.
 - The Claude Code screen's approval card can show a command in a different order from what will run
   ([optional local tools](guide/selfhost.md#optional-local-tools)).
 
+**What a source's fields allow** (de8ad32)
+- The [drafts listing](guide/api.md#get-apihooksiddrafts) now returns `coverage`: how many events a hook has sent, which
+  offline field rules have the fields they need or only some, and how many templates match too loosely to be drafted for
+  their fields. It comes from field names and types, so it does not say a rule or template will fire.
+
+**Failures and undecided agents reach a person** (2b74dd1, 23eb1a0)
+- A failed run is now written on the timeline of each case it opened or joined, so a case does not read as handled when
+  the run behind it stopped.
+- An agent step whose final verdict is `unknown` now escalates, however confident the model says it is.
+
 **Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
 - The database is `data/santo.db`, environment variables start with `SANTO_`, the default signature scheme is `santo`
   with the header `x-santo-signature`, and signed receipts, audit exports and pack signatures use `santo.` format names.
