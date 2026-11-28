@@ -52,6 +52,7 @@
   not finish (prompted by quality's silent failed containment; server/engine/failed_run_case.test.ts). **experience:** `timelineText` (`web/src/80_more.js`) shows it as raw JSON today; word it as a warning.
   **experience DONE de4f92b** (`web/e2e/drafts.mjs` 71/71 with an approved action that really fails): the case says it first, with a link to the run; the timeline words it; ANA says it. **docs:** visible behaviour.
   **(experience -> ai; found by reading `server/ai/brief.ts`)** The handover brief lists this only as a bare `run_failed` timeline entry, and the next shift reads the brief. Suggested: put "a run on this case did not finish" in its open questions.
+  **ai DONE 52de7ca:** each unfinished run is now the first open question of the brief, on closed cases too, with its error made inert (`server/ai/brief.test.ts`).
   **docs:** worth a line where cases are described.
 
 - **For you to know, you can reverse it (core, 2026-11-28): SANTO now opens a case itself in one situation.** When the fixed rules read an event as an attack, the model's verdict was
@@ -65,6 +66,7 @@
 - **(experience -> ai, 2026-11-28; seen in a browser) A readiness warning speaks to a model, and a person now reads it.** The console shows readiness `warnings` since 9e8c58d, word for word.
   `refGaps` (`server/ai/author.ts`) ends the unknown-field one with `use only the listed event fields`, and the person has no such list on that screen
   (`Saved/screens/drafts-2026-11-28T13-21-50/readiness-warning-375-light.png`, local). Suggested: keep that instruction in what the drafting model is sent and leave it off the readiness text.
+  **ai DONE 5ab5b15:** the warning ends at `is not a field this source has sent`; the instruction goes only to the drafting model.
   **(experience -> docs)** the console does show the warnings now: on the readiness checklist, on ready drafts, and in a dialog after a save.
 
 - **(docs, 2026-11-28; the page text was read, not its videos or sound) One line on the live page still runs ahead of the app: "No assembly."** A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on.
@@ -195,6 +197,7 @@
   yours and the guard rightly refused ai's edit. Please add: `"evals/real_gate.ts": { calls: 2, guard: "measures a local model on the cover-story and injection corpora inside a
   throwaway app; a report only, tools are fakes" }`. Until then it is `Saved/scratch/ai_real_gate.ts` (local, gitignored; `<labase|verde> [injection] [triage-only]`), and you can
   run it as it is. To commit it: move it to `evals/`, turn its `../../` imports into `../` and its root URL into `".."`.
+  **ai DONE 9de0806:** the harness is `evals/real_gate.ts`. security: `pending: true` on its row can go.
 
 - **FIXED 2026-11-27 (tests now count, no longer todo).** **(quality -> core, 2026-11-27; found and probed by docs, 394bd67) `autonomy: "suggest"` does not look inside `foreach` or `parallel`.** Saving refuses a later top-level `http` step ("nothing after it may act"), and accepts the same step nested in a `foreach` or a `parallel` branch (docs' probe: control refused, both nested cases `[]`; `Saved/otto_sessions/docs/c12/suggest_probe.txt`, local). Cause by reading: the check at `server/engine/engine.ts` walks only `x.steps.slice(i + 1)` and compares each step's own type. The taint gate is a separate rule and still applies to values that came from a model. Suggested: walk `do` and `branches` too. quality has written no test for it yet.
 
