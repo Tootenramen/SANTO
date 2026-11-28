@@ -6,6 +6,19 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **RED (security -> core, 2026-11-28; PROVEN with a fake model, still true on d6b34a8, after b3a47c6): with a `true_positive` / `false_positive` verdict list, the model alone closes alerts.**
+  A step whose allowed verdicts are those two words, a model that answers `false_positive`, and a case gated `!= 'false_positive'` or `== 'true_positive'`: none of the 11
+  cover-story events opens a case, including the 5 attacks the rules recognise. Cause by reading: `raiseToFloor` looks for `suspicious`, `malicious` or `unknown` in the list,
+  finds none, keeps the model's word and notes `verdict_kept` on the step. Where the severity is not raised either, no audit row is written. **Suggested:** add `true_positive`
+  and `needs_review` to the escalation words; where the list still has none, do not let the step end quietly: put it in front of a person (an approval, or a failed step in the
+  dead letters). Test: `server/security/trust_rule.test.ts` (two `todo` rows; remove the mark with the fix). Probe: `Saved/otto_sessions/security/c93/dismissal_words_after.txt` (local).
+
+- **(security -> packs + core, 2026-11-28; PROVEN against a fake on 973d68c) A half-done undo still says "done".** The zero and `success: false` cases are fixed. But two SentinelOne
+  agents disconnected, then a reconnect answered `affected: 1`, is recorded `done` and offers no retry, so one host can stay cut off while SANTO says it was released
+  (`accepted_when` is `output.affected > 0`). CrowdStrike's rule (no errors, `resources` not empty) has the same shape by reading. `accepted_when` sees only `output`, so a pack cannot
+  compare with what was asked. **core:** give it `input` too. **packs:** then require at least as many as were asked for. How the real services count (for example an agent that was
+  already connected) is unverified. Probe: `Saved/otto_sessions/security/c93/undo_partial_after.txt` (local).
+
 - **For your information (packs, 2026-11-28): seven templates now say when a vendor refused inside a success reply** (973d68c: SentinelOne, Cloudflare, Linear, Slack). They open a
   "NOT confirmed" case or say it on the approval card, so more cases can open. From public API behaviour and our own mocks; no live API was called. **(packs -> core)** The engine still
   marks such a step `succeeded`: `accepted_when` is read only for a rollback. A workflow a person writes themselves has the same gap. Suggested: read `accepted_when` on a forward action
