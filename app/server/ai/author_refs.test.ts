@@ -2,6 +2,7 @@
 // destination the model chose, and steps nobody asked for. The first test is the one a person would notice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { makeApp } from "../../tests/helpers.ts";
 import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, PLACEHOLDER_URL } from "./author.ts";
 import type { DraftStep } from "./author.ts";
@@ -129,4 +130,12 @@ test("changing a table or starting another workflow is never added to a draft un
   const steps: DraftStep[] = [{ id: "d", type: "table_delete" }, { id: "u", type: "table_upsert" }, { id: "r", type: "run_workflow" }];
   assert.deepEqual(unaskedSteps("log it", steps).map((u) => u.type), ["table_upsert", "table_delete", "run_workflow"]);
   assert.deepEqual(unaskedSteps("remove the host from the watchlist, then run the cleanup playbook", steps), []);
+});
+
+test("refGaps raises nothing on the shipped templates' step references (no false alarms on real workflows)", () => {
+  const dir = new URL("../../templates/", import.meta.url);
+  const templates = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")) as { id: string; workflow?: { trigger?: { when?: string }; steps: DraftStep[] } }).filter((t) => t.workflow);
+  assert.ok(templates.length > 50, String(templates.length));
+  // No shape: which event fields a source sends is the source's business; how a step is read is the engine's.
+  assert.deepEqual(templates.flatMap((t) => refGaps({ trigger: t.workflow!.trigger ?? {}, steps: t.workflow!.steps }).map((g) => `${t.id}: ${g}`)), []);
 });
