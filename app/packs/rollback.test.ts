@@ -25,7 +25,7 @@ const PAIRS: Pair[] = [
     undo: { method: "POST", url: `/api/machines/${MACHINE}/unisolate`, body: { Comment: "Rollback of an isolation made by SANTO" } } },
   { pack: "okta", action: "suspend_user", input: { user_id: "00uKIM01" },
     undo: { method: "POST", url: "/api/v1/users/00uKIM01/lifecycle/unsuspend", body: "" } },
-  { pack: "sentinelone", action: "disconnect_agent", input: { agent_ids: ["123", "456"] },
+  { pack: "sentinelone", action: "disconnect_agent", input: { agent_ids: ["123", "456"] }, reply: { data: { affected: 2 } },
     undo: { method: "POST", url: "/web/api/v2.1/agents/actions/connect", body: { filter: { ids: ["123", "456"] } } } },
 ];
 
@@ -44,7 +44,7 @@ test("the pairs tested here are exactly the ones the packs declare, and every re
   assert.deepEqual(declared.sort(), PAIRS.map((p) => `${p.pack}.${p.action}`).sort());
 });
 
-async function runPair(pair: Pair, status: number) {
+async function runPair(pair: Pair, status: number, undoReply?: unknown) {
   const p = load(pair.pack);
   const seen: { method: string; url: string; body: string }[] = [];
   const mock = await listen((req, res) => {
@@ -53,7 +53,7 @@ async function runPair(pair: Pair, status: number) {
       res.setHeader("content-type", "application/json");
       if (/\/oauth2\/(v2\.0\/)?token$/.test(req.url ?? "")) { res.end(JSON.stringify({ access_token: "tok", token_type: "Bearer", expires_in: 3600 })); return; }
       seen.push({ method: req.method ?? "", url: req.url ?? "", body: b });
-      res.statusCode = status; res.end(JSON.stringify(pair.reply ?? {}));
+      res.statusCode = status; res.end(JSON.stringify((seen.length > 1 ? undoReply : undefined) ?? pair.reply ?? {}));
     });
   });
   const app = makeApp({ packsDir: DIR });
@@ -109,5 +109,27 @@ test("cloudflare: a 200 reply without a rule id keeps the run's result and makes
     assert.equal(r.ok, false);
     assert.match(r.results?.[0]?.error ?? "", /input_invalid/);
     assert.equal(seen.length, 1);
+  } finally { await mock.close(); }
+});
+
+// A service can answer 200 to the reverse call and still not do it. Where its reply says so, the rollback must not read as
+// done: it is recorded as failed, so a person is told and can try again. [pack, the refusing reply]
+const REFUSALS: [string, unknown][] = [
+  ["sentinelone", { data: { affected: 0 } }], // the filter matched no agent: nothing was reconnected
+  ["sentinelone", {}],
+  ["cloudflare", { success: false, errors: [{ code: 10000, message: "not removed" }] }],
+  ["cloudflare", {}],
+];
+for (const [id, refusal] of REFUSALS) test(`${id}: a 200 reply of ${JSON.stringify(refusal)} to the reverse call is a failed rollback that can be retried`, async () => {
+  const { app, mock, seen, run, state } = await runPair(PAIRS.find((p) => p.pack === id)!, 200, refusal);
+  try {
+    assert.equal(state, "succeeded");
+    for (const attempt of [1, 2]) {
+      const r = await app.engine.rollbackRun(run, "erin", "check");
+      assert.equal(r.ok, false);
+      assert.equal(r.results?.[0]?.status, "failed");
+      assert.match(r.results?.[0]?.error ?? "", /undo_not_accepted/);
+      assert.equal(seen.length, 1 + attempt, "the retry really sends the reverse call again");
+    }
   } finally { await mock.close(); }
 });

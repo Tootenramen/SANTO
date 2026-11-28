@@ -38,6 +38,13 @@ the vendor accepts a call that changes nothing (a host already contained, for in
 alert), rollback still reverses it. Cloudflare is the exception, because the rule id comes from the reply. Check the target
 before rolling back.
 
+**A success status is not proof.** Some services answer 2xx and say "no" inside the reply. Where the reply has an explicit
+answer, the pack declares `accepted_when` for the reverse call (CrowdStrike, Cloudflare, SentinelOne), so a refused
+rollback is recorded as failed and can be retried. For forward calls the engine marks the step succeeded, so a template
+has to check the reply itself: the shipped ones do for CrowdStrike containment, SentinelOne disconnect, Cloudflare
+block, Linear issue and Slack notice. A workflow you write needs the same check. Defender and Okta reverse calls have
+no such rule: their replies are judged by status code only.
+
 **Nothing else is reversed.** A rollback skips every other action without saying so, for example Entra ID or Google
 Workspace account disable, GCP key disable, Duo lockout, session revocation, URL-list changes and sent messages.
 **AWS access keys are left out on purpose:** a second alert about a leaked key deactivates it again, and rolling back that

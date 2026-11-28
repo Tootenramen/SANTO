@@ -1,7 +1,7 @@
 {
   "id": "cloudflare",
   "name": "Cloudflare IP access rules",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "vendor": "Cloudflare",
   "category": "network",
   "verified": false,
@@ -86,11 +86,13 @@
       },
       "output": {
         "rule_id": "{{ response.body.result.id }}",
-        "success": "{{ response.body.success }}"
+        "success": "{{ response.body.success }}",
+        "sent": "{{ response.body.sent }}"
       }
     },
     "delete_rule": {
       "title": "Remove a rule",
+      "accepted_when": "output.success == true",
       "description": "DELETE /client/v4/accounts/{account}/firewall/access_rules/rules/{id}. Requires an approval: it removes a protective block.",
       "input_schema": {
         "type": "object",

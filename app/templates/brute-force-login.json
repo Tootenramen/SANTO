@@ -69,6 +69,7 @@
           "note": "santo brute-force-login"
         }
       },
+      {"id":"unaccepted","type":"case","when":"exists(steps.block.output) && steps.block.output.sent != false && steps.block.output.success != true","title":"{{ event.body.source_ip }}: block NOT confirmed. Cloudflare's reply did not say the rule was created. Check the account's IP access rules.","severity":"high","tags":["network","containment-failed"]},
       {
         "id": "reset",
         "type": "http",
@@ -92,6 +93,7 @@
       "decisions": [
         "approved"
       ],
+      "mocks": [{"url_contains":"/firewall/access_rules/rules","body":{"success":true,"result":{"id":"92f17202ed8bd63d69a66b86a49a8f6b"}}}],
       "expect": {
         "status": "succeeded",
         "steps": {
@@ -99,6 +101,7 @@
           "breached": "succeeded",
           "approve": "succeeded",
           "block": "succeeded",
+          "unaccepted": "skipped",
           "reset": "succeeded"
         },
         "http": [
@@ -129,6 +132,7 @@
           "breached": "skipped",
           "approve": "skipped",
           "block": "skipped",
+          "unaccepted": "skipped",
           "reset": "skipped"
         },
         "http": [],
@@ -156,12 +160,15 @@
           "breached": "skipped",
           "approve": "skipped",
           "block": "skipped",
+          "unaccepted": "skipped",
           "reset": "skipped"
         },
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"cloudflare answers success false","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}},
+    {"name":"cloudflare reply has no result","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}}
   ],
   "packs": [
     "cloudflare"

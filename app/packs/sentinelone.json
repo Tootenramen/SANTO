@@ -1,7 +1,7 @@
 {
   "id": "sentinelone",
   "name": "SentinelOne",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "vendor": "SentinelOne",
   "category": "edr",
   "verified": false,
@@ -19,15 +19,16 @@
       "requires_approval": true,
       "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
       "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/disconnect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
-      "output": { "affected": "{{ response.body.data.affected }}" }
+      "output": { "affected": "{{ response.body.data.affected }}", "sent": "{{ response.body.sent }}" }
     },
     "connect_agent": {
       "title": "Reconnect to network",
+      "accepted_when": "output.affected > 0",
       "description": "POST /web/api/v2.1/agents/actions/connect filtered by agent ids.",
       "requires_approval": true,
       "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
       "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/connect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
-      "output": { "affected": "{{ response.body.data.affected }}" }
+      "output": { "affected": "{{ response.body.data.affected }}", "sent": "{{ response.body.sent }}" }
     }
   }
 }

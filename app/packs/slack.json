@@ -1,7 +1,7 @@
 {
   "id": "slack",
   "name": "Slack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "Slack",
   "category": "chat",
   "verified": false,
@@ -32,7 +32,7 @@
   "actions": {
     "post_message": {
       "title": "Post a message",
-      "description": "chat.postMessage to a channel id or name.",
+      "description": "chat.postMessage to a channel id or name. Slack can answer HTTP 200 and still refuse the message: read the ok output.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -73,7 +73,8 @@
       "output": {
         "ok": "{{ response.body.ok }}",
         "ts": "{{ response.body.ts }}",
-        "channel": "{{ response.body.channel }}"
+        "channel": "{{ response.body.channel }}",
+        "sent": "{{ response.body.sent }}"
       },
       "ungated_reason": "Notifies your own workspace; informs, changes nothing."
     },

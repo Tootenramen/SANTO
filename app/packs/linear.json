@@ -1,7 +1,7 @@
 {
   "id": "linear",
   "name": "Linear",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "Linear",
   "category": "ticketing",
   "verified": false,
@@ -32,7 +32,7 @@
   "actions": {
     "create_issue": {
       "title": "Create an issue",
-      "description": "issueCreate mutation in a team.",
+      "description": "issueCreate mutation in a team. A GraphQL API can answer HTTP 200 with errors and create nothing: read the success output.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -82,7 +82,8 @@
       },
       "output": {
         "success": "{{ response.body.data.issueCreate.success }}",
-        "identifier": "{{ response.body.data.issueCreate.issue.identifier }}"
+        "identifier": "{{ response.body.data.issueCreate.issue.identifier }}",
+        "sent": "{{ response.body.sent }}"
       },
       "ungated_reason": "Creates or annotates a record in your own ticketing or case system; reversible and informative."
     }

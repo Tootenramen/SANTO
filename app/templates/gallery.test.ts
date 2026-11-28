@@ -131,6 +131,18 @@ const SAID: Said[] = [
   { id: "lateral-movement-fanout", fixture: "crowdstrike reply names no accepted device", must: /containment NOT confirmed.*reply listed 0 error\(s\) and 0 accepted device\(s\)/ },
   { id: "ransomware-containment", fixture: "crowdstrike lists an error in its reply", must: /containment NOT confirmed.*reply listed 1 error\(s\) and 0 accepted device\(s\)/ },
   { id: "ransomware-containment", fixture: "crowdstrike reply names no accepted device", must: /containment NOT confirmed.*reply listed 0 error\(s\) and 0 accepted device\(s\)/ },
+  // A 2xx reply is not proof that it happened: SentinelOne, Cloudflare, Linear and Slack can each say no inside it.
+  { id: "persistence-new-service", fixture: "sentinelone matches no agent", must: /disconnect NOT confirmed\. SentinelOne's reply did not say any agent was disconnected/ },
+  { id: "brute-force-login", fixture: "cloudflare answers success false", must: /block NOT confirmed\. Cloudflare's reply did not say the rule was created/ },
+  { id: "waf-block-spike", fixture: "cloudflare answers success false", must: /block NOT confirmed\. Cloudflare's reply did not say the rule was created/ },
+  { id: "sast-finding-to-engineering", fixture: "linear answers 200 with errors", must: /Linear issue NOT confirmed for sql-injection in shop-api/ },
+  { id: "browser-credential-theft", fixture: "stealer reads login data", must: /Slack notice not confirmed: false\./ },
+  { id: "browser-credential-theft", fixture: "slack refuses the notice", must: /Slack notice not confirmed: true\./ },
+  { id: "persistence-new-service", fixture: "unsigned service from a temp folder", must: /Slack notice not confirmed: false\./ },
+  { id: "persistence-new-service", fixture: "slack refuses the notice", must: /Slack notice not confirmed: true\./ },
+  { id: "exfil-personal-web-storage", fixture: "two gigabytes to a file share", must: /Slack notice not confirmed: false\./ },
+  { id: "exfil-personal-web-storage", fixture: "slack refuses the notice", must: /Slack notice not confirmed: true\./ },
+  { id: "phishing-url-block", fixture: "slack refuses the notice", must: /was blocked, but the Slack notice was NOT confirmed/ },
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -385,4 +397,23 @@ for (const { t } of containing) test(`${t.id}: a dry run does not claim a contai
   assert.ok(r.ok, JSON.stringify(r));
   const status = (id: string) => r.steps.find((s) => s.id === id)?.status;
   assert.deepEqual([r.outcome, status("contain"), status("unaccepted")], ["succeeded", "succeeded", "skipped"]);
+});
+
+// The same checks must stay quiet in a dry run, which sends nothing and so has no reply to judge.
+// [template, the step whose reply is judged, the step that reports a refusal (null: it is said in the approval message)]
+const JUDGED: [string, string, string | null][] = [
+  ["persistence-new-service", "disconnect", "unaccepted"], ["brute-force-login", "block", "unaccepted"], ["waf-block-spike", "block", "unaccepted"],
+  ["sast-finding-to-engineering", "issue", "unfiled"], ["phishing-url-block", "tell", "untold"],
+  ["browser-credential-theft", "tell", null], ["exfil-personal-web-storage", "tell", null], ["persistence-new-service", "tell", null],
+];
+for (const [id, judged, report] of JUDGED) test(`${id}: a dry run does not claim that "${judged}" failed`, async () => {
+  const t = templates.find((x) => x.t.id === id)!.t;
+  const app = makeApp({ packsDir: PACKS_DIR, templatesDir: DIR });
+  for (const n of [...t.secrets, ...(t.packs ?? []).flatMap(packSecrets)]) app.secrets.set(n, n.endsWith("_URL") ? "https://x.example.test" : "fake-0123456789");
+  const r = await app.tryTemplate(t.id, t.fixtures[0]!.name);
+  assert.ok(r.ok, JSON.stringify(r));
+  const status = (step: string) => r.steps.find((x) => x.id === step)?.status;
+  assert.deepEqual([r.outcome, status(judged)], ["succeeded", "succeeded"]);
+  if (report) assert.equal(status(report), "skipped");
+  else assert.match(JSON.stringify(r.steps.find((x) => x.id === "approve")?.input), /Slack notice not confirmed: false\./);
 });

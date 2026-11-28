@@ -87,20 +87,20 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | cloud | [Service account key used from an unknown network](service-account-key-misuse.json) | no | yes | 2 |
 | data-protection | [Mass download by a departing employee](departing-user-download.json) | no | yes | 3 |
 | data-protection | [Large upload to an unsanctioned destination](dlp-large-upload.json) | no | yes | 2 |
-| data-protection | [Bulk transfer to personal web storage](exfil-personal-web-storage.json) | no | yes | 2 |
+| data-protection | [Bulk transfer to personal web storage](exfil-personal-web-storage.json) | no | yes | 3 |
 | data-protection | [Lost or stolen laptop: lock it remotely](lost-device-lock.json) | no | yes | 4 |
 | devsecops | [Vulnerable dependency advisory](dependency-advisory.json) | no | no | 2 |
 | devsecops | [Secret pushed to a repository](github-secret-leak.json) | no | no | 2 |
-| devsecops | [High-severity code finding: file it where engineers work and say so in chat](sast-finding-to-engineering.json) | no | no | 2 |
+| devsecops | [High-severity code finding: file it where engineers work and say so in chat](sast-finding-to-engineering.json) | no | no | 4 |
 | devsecops | [Critical code or dependency issue found by Snyk](snyk-critical-issue.json) | no | no | 3 |
-| endpoint | [Browser credential store read by an unexpected process](browser-credential-theft.json) | no | yes | 2 |
+| endpoint | [Browser credential store read by an unexpected process](browser-credential-theft.json) | no | yes | 3 |
 | endpoint | [EDR sensor stopped outside maintenance](edr-sensor-tampered.json) | no | yes | 2 |
 | endpoint | [Endpoint detection: isolate the host](endpoint-isolation.json) | yes | yes | 4 |
 | endpoint | [One workstation logs on to many hosts](lateral-movement-fanout.json) | no | yes | 5 |
 | endpoint | [Signed system binary used to fetch or run remote code](lolbin-download-execute.json) | no | yes | 2 |
 | endpoint | [LSASS memory access](lsass-memory-access.json) | no | yes | 2 |
 | endpoint | [Office application spawned a shell or script host](office-spawns-shell.json) | no | yes | 2 |
-| endpoint | [Unsigned service or scheduled task created on a server](persistence-new-service.json) | no | yes | 2 |
+| endpoint | [Unsigned service or scheduled task created on a server](persistence-new-service.json) | no | yes | 5 |
 | endpoint | [Ransomware behaviour: contain fast, with a human](ransomware-containment.json) | no | yes | 4 |
 | endpoint | [Unapproved USB storage connected](usb-storage-policy.json) | no | no | 2 |
 | endpoint | [WMI event subscription persistence](wmi-event-subscription.json) | no | yes | 2 |
@@ -111,7 +111,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | governance | [Firewall rule opens a management port to the internet](firewall-change-review.json) | no | yes | 2 |
 | governance | [Dormant account review](stale-account-review.json) | no | yes | 3 |
 | identity | [Sign-in from an anonymizing network](anonymizer-sign-in.json) | no | yes | 3 |
-| identity | [Password spraying and brute force](brute-force-login.json) | no | yes | 3 |
+| identity | [Password spraying and brute force](brute-force-login.json) | no | yes | 5 |
 | identity | [Compromised identity response](compromised-identity.json) | yes | yes | 3 |
 | identity | [Burst of directory enumeration from one host](directory-enumeration.json) | no | yes | 5 |
 | identity | [User reports a Duo push as fraud](duo-push-fraud.json) | no | yes | 2 |
@@ -138,13 +138,13 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | network | [Traffic flood: ticket it, and tell customers only after a human agrees](ddos-status-page.json) | no | yes | 2 |
 | network | [DNS tunnelling suspected](dns-tunnelling.json) | no | yes | 2 |
 | network | [Honeytoken used](honeytoken-tripped.json) | no | yes | 2 |
-| network | [WAF block spike from one source](waf-block-spike.json) | no | yes | 3 |
+| network | [WAF block spike from one source](waf-block-spike.json) | no | yes | 5 |
 | phishing | [Reported phish in Microsoft 365: read it, then move it to Junk after approval](m365-phish-quarantine.json) | no | yes | 3 |
 | phishing | [Email gateway rule weakened or bypassed](mail-gateway-rule-tampered.json) | no | yes | 2 |
 | phishing | [Mailbox rule forwards mail outside the company](mailbox-forwarding-rule.json) | no | yes | 2 |
 | phishing | [Close the loop with the employee who reported a phish](phish-reporter-feedback.json) | no | yes | 2 |
 | phishing | [Phishing report triage](phishing-triage.json) | yes | yes | 3 |
-| phishing | [Confirmed phishing URL: block it at the web proxy](phishing-url-block.json) | no | yes | 2 |
+| phishing | [Confirmed phishing URL: block it at the web proxy](phishing-url-block.json) | no | yes | 3 |
 | threat-intel | [IP indicator enrichment and block](ioc-enrichment.json) | no | yes | 7 |
 | threat-intel | [New indicator: sweep Elastic for past contact, open a case only on a hit](ioc-sweep-elastic.json) | no | no | 3 |
 | threat-intel | [Suspect IP: check OTX and MISP, open a ServiceNow incident on a hit](ioc-two-source-incident.json) | no | no | 7 |

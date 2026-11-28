@@ -66,7 +66,8 @@
           "ip": "{{ event.body.top_source }}",
           "note": "santo waf-block-spike"
         }
-      }
+      },
+      {"id":"unaccepted","type":"case","when":"exists(steps.block.output) && steps.block.output.sent != false && steps.block.output.success != true","title":"{{ event.body.top_source }}: block NOT confirmed. Cloudflare's reply did not say the rule was created. Check the account's IP access rules.","severity":"high","tags":["network","containment-failed"]}
     ]
   },
   "fixtures": [
@@ -82,13 +83,15 @@
       "decisions": [
         "approved"
       ],
+      "mocks": [{"url_contains":"/firewall/access_rules/rules","body":{"success":true,"result":{"id":"92f17202ed8bd63d69a66b86a49a8f6b"}}}],
       "expect": {
         "status": "succeeded",
         "steps": {
           "kase": "succeeded",
           "tell": "succeeded",
           "approve": "succeeded",
-          "block": "succeeded"
+          "block": "succeeded",
+          "unaccepted": "skipped"
         },
         "http": [
           "POST chat-webhook-url.example.test/",
@@ -145,12 +148,15 @@
           "kase": "skipped",
           "tell": "skipped",
           "approve": "skipped",
-          "block": "skipped"
+          "block": "skipped",
+          "unaccepted": "skipped"
         },
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"cloudflare answers success false","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}},
+    {"name":"cloudflare reply has no result","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}}
   ],
   "packs": [
     "cloudflare"

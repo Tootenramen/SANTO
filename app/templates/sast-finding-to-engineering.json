@@ -20,6 +20,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "urgent": "{{ lower(event.body.severity) == 'high' || lower(event.body.severity) == 'critical' }}" } },
       { "id": "issue", "type": "action", "action": "linear.create_issue", "when": "vars.urgent", "input": { "team_id": "{{ event.body.team_id }}", "title": "{{ event.body.rule_id }} in {{ event.body.file }}", "description": "{{ event.body.severity }} finding on line {{ event.body.line }} of {{ event.body.file }} in {{ event.body.repo }}.", "priority": 2 } },
+      {"id":"unfiled","type":"case","when":"vars.urgent && steps.issue.output.sent != false && steps.issue.output.success != true","title":"Linear issue NOT confirmed for {{ event.body.rule_id }} in {{ event.body.repo }}: {{ event.body.file }}:{{ event.body.line }}. File it by hand.","severity":"{{ lower(event.body.severity) }}","tags":["devsecops","not-filed"]},
       { "id": "tell", "type": "action", "action": "discord.send_message", "when": "vars.urgent", "input": { "content": "{{ event.body.severity }} code finding {{ event.body.rule_id }} in {{ event.body.repo }}: {{ event.body.file }}:{{ event.body.line }}" } },
       { "id": "note", "type": "log", "when": "!vars.urgent", "message": "{{ event.body.severity }} finding {{ event.body.rule_id }} in {{ event.body.repo }} logged." }
     ]
@@ -31,7 +32,7 @@
       "mocks": [{ "url_contains": "/graphql", "status": 200, "body": { "data": { "issueCreate": { "success": true, "issue": { "id": "iss1" } } } } }],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "issue": "succeeded", "tell": "succeeded", "note": "skipped" },
+        "steps": { "flag": "succeeded", "issue": "succeeded", "unfiled": "skipped", "tell": "succeeded", "note": "skipped" },
         "http": ["POST api.linear.app/graphql", "POST discord.com/api/webhooks/fake-discord_webhook_id-0123456789/fake-discord_webhook_token-0123456789"],
         "cases": []
       }
@@ -41,10 +42,12 @@
       "event": { "rule_id": "todo-comment", "severity": "info", "repo": "shop-api", "file": "orders/search.ts", "line": 3, "team_id": "team-checkout" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "issue": "skipped", "tell": "skipped", "note": "succeeded" },
+        "steps": { "flag": "succeeded", "issue": "skipped", "unfiled": "skipped", "tell": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"linear answers 200 with errors","event":{"rule_id":"sql-injection","severity":"high","repo":"shop-api","file":"orders/search.ts","line":88,"team_id":"team-checkout"},"mocks":[{"url_contains":"/graphql","status":200,"body":{"errors":[{"message":"Entity not found: Team"}]}}],"expect":{"status":"succeeded","steps":{"flag":"succeeded","issue":"succeeded","unfiled":"succeeded","tell":"succeeded","note":"skipped"},"http":["POST api.linear.app/graphql","POST discord.com/api/webhooks/fake-discord_webhook_id-0123456789/fake-discord_webhook_token-0123456789"],"cases":[{"severity":"high","tags":["devsecops","not-filed"]}]}},
+    {"name":"linear says success false","event":{"rule_id":"sql-injection","severity":"high","repo":"shop-api","file":"orders/search.ts","line":88,"team_id":"team-checkout"},"mocks":[{"url_contains":"/graphql","status":200,"body":{"data":{"issueCreate":{"success":false}}}}],"expect":{"status":"succeeded","steps":{"flag":"succeeded","issue":"succeeded","unfiled":"succeeded","tell":"succeeded","note":"skipped"},"http":["POST api.linear.app/graphql","POST discord.com/api/webhooks/fake-discord_webhook_id-0123456789/fake-discord_webhook_token-0123456789"],"cases":[{"severity":"high","tags":["devsecops","not-filed"]}]}}
   ]
 }
