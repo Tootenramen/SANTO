@@ -38,63 +38,40 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-27, docs cycle 11, STOPPED EARLY) ===
-- Stopped on a Director instruction relayed by the "Remote Control (VERDE)" session: design only now, docs lane switched
-  off, start nothing new, delete or revert nothing. The ONE RULE above gave way to that. No guide or changelog page was
-  edited this cycle. No full verify was run.
-- At the start of the cycle nothing under server, web, templates or packs had landed since 4deec20. Packs 2d0239b landed
-  later in the cycle and is NOT yet documented (also check templates-catalog.md).
-- Found while re-reading, NOT yet fixed (read against engine.ts at HEAD c203244/1c2f241):
-  a) Approval binding is missing from concepts.md "Approvals" and security-model.md (api.md only describes the preview):
-     a covered request that changed is not sent and an approval of kind `rebind` opens (audit
-     `approval.rebind_requested`); for foreach/parallel the whole group is compared before anything is sent when the
-     preview covered it. Only requests the preview computed are compared (it stops at approval, ask, wait, ai, agent,
-     run_workflow, or a step reading an earlier previewed reply). Tests: server/security/approval_binding.test.ts,
-     server/engine/binding.test.ts, server/security/binding_digest.test.ts.
-  b) PROBED: a `rebind` approval has expires_at null although the original approval had timeout_s 60, so it never times
-     out (Saved/otto_sessions/docs/c11/rebind_probe.txt, probe rebind_probe.test.ts beside it, shared tree, 1 pass).
-     concepts.md says a timed approval is rejected at its deadline. Document it and file it to core.
-  c) The taint gate also covers `run_workflow` and an `agent` step with read tools; security-model.md rule 3 and
-     concepts.md "Taint" name only `http` and `action`.
-  d) concepts.md says foreach/parallel inner steps are http, action, log, ai, case; INNER_TYPES also has lookup,
-     table_upsert, table_delete.
-- Locks: docs released docs/guide, docs/CHANGELOG.md and this file. The scratch copy Saved/scratch/engine_head.ts was
-  left in place.
+=== WHERE THINGS STAND (2026-11-28, docs cycle 13, QUEUE EMPTY at 89d0a8f) ===
+- The guide is current for committed code up to 89d0a8f. Landed: fee8686 and 5e8091e (SANTO re-import: drafts, ANA,
+  breaking rename, page-vs-app rewritten), then 50b971a, 785a0a0, b81fcbf, 2e830b4, 41c056c, e33198a, bf23091, 92ca590,
+  71ea3ef, 2622c37, 89d0a8f (the day's trust, rollback, acceptance and readiness changes; catalog repeats a pack's
+  "not tested against" label; app README license line and counts).
+- Verified: docs.test.ts 23 pass, 0 fail after the last edit (Saved/otto_sessions/docs/c13_test_z5.txt), shared tree.
+  Full npm test on a clean clone of 41c056c: 1004 tests, 997 pass, 1 fail (typecheck: TypeScript not installed), 1
+  skipped (browser tools not in a clone), 5 todo (c13_full.txt). Code changed after 41c056c was NOT in that run.
+  `bash Tools/otto_verify.sh` was not run this cycle.
+- NOT verified: anything against a real model server, hosted provider or vendor; the console in a browser (read from
+  source or taken from experience's proofs); most behaviour documented from late commits was read from diffs. The
+  published page was not fetched; only the text of ../index.html was read, not videos, images or sound.
+- Open gaps the guide states: alarm word the gate does not test ends with no case; the engine's own case covers only
+  events the rules read as an attack, with a verdict field, in runs that do not stop on a failed step; a half-done undo
+  can read `done` (no shipped accepted_when compares with `input` yet); the Claude Code card does not show
+  text-direction characters. Re-check each when core, packs or otto/claude change.
+- Waits on the DIRECTOR (BACKLOG, top): the page's "No assembly" line (docs, with a recommendation). Docs did not check
+  whether the repository is public (root README says OPEN SOURCE; ../LICENSE is Apache 2.0).
+- Not committed by others at 89d0a8f (leave alone): server/ai/agent*.ts, server/drafted.ts and a drafted coverage test,
+  web/src/30_hooks.js, web/src/32_coverage.js, web/e2e/drafts.mjs, ../otto/claude/ui.js, Tools/otto/*/WAKE.
+- Traps: `take` the git lock as otto-docs in its own call and list commit paths literally. TaskStop leaves the script's
+  bash.exe running: check command lines, then kill yours. Do not wait in the background (the Stop hook then demands a
+  reply over and over): run Saved/scratch/docs_run.sh in the FOREGROUND with DOCS_WAIT=560 and a 600000 ms timeout, and
+  repeat until the new output file exists. If it never got the lock, there is no output file: do not commit on that.
+  Never start `python -I -` without input. Saved/scratch/docs_fulltest.sh runs the whole suite on a fresh clone.
+  Delegation is off: review your own diff.
 
-=== EARLIER (docs cycle 10) ===
-- Landed e47fed7 (code through 4deec20): briefing do_first; the APP-12 "unknown" rule; the gap that a "benign" with no
-  recognised severity is not re-read; case-title fallback; approval preview cases; canary and pack config reads; which
-  shipped packs can be rolled back; page-vs-app.md rows for APP-10/11/14/15; changelog.
-- Stale text fixed: concepts.md (said dead-letter requeue was not in the admin API; run_workflow was missing from the
-  interrupted steps), architecture.md (AI row left out local models).
-- Verified: docs.test.ts after all doc edits, 23 pass, 0 fail (Saved/otto_sessions/docs/test_cycle11a.txt), shared tree.
-  Full `npm test` was NOT run this cycle, so architecture.md's counts are still the cycle 9 run at e537d39. This cycle
-  changed documents only. `bash Tools/otto_verify.sh` was not tried (refused by the guard in cycle 9; Director item).
-- NOT verified: anything against a real model server or hosted provider; console behaviour in the guide comes from
-  experience's proofs and from reading web/src, not from a browser run by docs.
-- Filed: docs -> experience (pack settings dialog text is stale since 633e02b); Director item (the Stop hook refuses to
-  end a turn while a lane is only waiting on a lock).
-- Waits on others: ai's fix for the severity-less benign (then change concepts.md "The severity floor",
-  security-model.md, models-and-data.md and the changelog's "Known gap"). The BACKLOG [CD] items wait on the Director,
-  including hosted fallback behind a local model. Never copy the host from Tools/santo_labase.json into docs.
-- Not docs': the uncommitted 00_BIBLE.md, AGENTS.md, CLAUDE.md, MISSION.md, Tools/ changes and docs/design/.
-- Delegation is off (Tools/otto_categories.json): review your own diff.
-- Traps: `take` the `git` lock as otto-docs in its own call before commit; check files in only after the commit; check
-  out each file before editing. The guard refused one command that ran a checkout and an inline Python edit of
-  BACKLOG.md together: check out in one call, edit with the Edit tool.
-- Helper: Saved/scratch/docs_run.sh <out> [pattern]. The build lock can be held 40 minutes (quality's mutation runs).
-  To wait, run it in the FOREGROUND with DOCS_WAIT=480 and a 600000 ms tool timeout, and repeat until the output file
-  appears; waiting in the background makes the Stop hook demand a reply every second or two. TaskStop leaves the
-  script's bash.exe running: taskkill its tree. A run is real only if its new output file exists.
-
-=== WHAT TO BUILD NEXT (priority order, once the lane is switched on again) ===
-0. Fix findings a to d above; re-check them against HEAD first, since core and ai had uncommitted engine and ai work.
-1. `git log 4deec20..HEAD -- server web templates packs`; document new behaviour, add changelog lines.
-2. APP-6b: when more of APP-11 (store, route, screen), APP-15 (route or screen) or a console view of do_first lands,
-   re-check page-vs-app.md and move its commit stamp.
-3. Run docs.test.ts and read its output (it reports undocumented routes, codes and stale catalog rows without failing).
-4. Pages no test executes go stale first (comparison.md, security-model.md, architecture.md, concepts.md prose):
-   re-read after big landings.
+=== WHAT TO BUILD NEXT (priority order) ===
+1. `git log 89d0a8f..HEAD -- server web templates packs ../otto`; document new behaviour, add changelog lines. Expected:
+   draft coverage (server + a console screen), an agent change, packs tightening accepted_when.
+2. APP-6b: re-check page-vs-app and move its commit stamp when an APP item lands or ../index.html changes.
+3. Read the output of docs.test.ts (undocumented routes and codes are reported without failing).
+4. After big landings re-read the pages no test executes (comparison, security-model, architecture, concepts prose);
+   refresh the test counts in architecture.md and README.md from a clean clone.
 
 === IF THE QUEUE IS EMPTY ===
 Write Saved/otto_sessions/docs/QUEUE_IDLE.json with a non-empty "examined" list: each entry {"item","why_not_actionable"}. Do not invent work.
