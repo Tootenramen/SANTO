@@ -74,6 +74,8 @@
       {"id":"unaccepted","type":"case","when":"exists(steps.block.output) && steps.block.output.failed != true && steps.block.output.sent != false && steps.block.output.success != true","title":"{{ event.body.source_ip }}: block NOT confirmed. Cloudflare's reply did not say the rule was created. Check the account's IP access rules.","severity":"high","tags":["network","containment-failed"]},
       {
         "id": "reset",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "event.body.failures >= 20 && event.body.succeeded_after",
         "method": "POST",

@@ -77,6 +77,8 @@
       {"id":"unaccepted","type":"case","when":"exists(steps.contain.output) && steps.contain.output.failed != true && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)","title":"{{ event.body.hostname }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.","severity":"critical","tags":["endpoint","containment-failed"]},
       {
         "id": "suspend",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "event.body.confidence >= 80",
         "method": "POST",

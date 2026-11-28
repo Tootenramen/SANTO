@@ -109,6 +109,8 @@
       },
       {
         "id": "files_default",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "when": "lower(event.body.type) == 'employee' && steps.answer.output.answered != true",
         "method": "POST",

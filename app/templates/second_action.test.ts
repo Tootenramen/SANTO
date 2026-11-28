@@ -26,7 +26,7 @@ const CHAINS: [string, [string, string][], [string, string][]][] = [
 const load = (id: string) => JSON.parse(readFileSync(join(import.meta.dirname, `${id}.json`), "utf8")) as Template;
 
 /** Replays the template's first approved fixture (one that needs no typed answer) with the action matching `fail` returning 500. */
-async function run(id: string, fail: string | null) {
+async function run(id: string, fail: string[]) {
   const t = load(id);
   const fx = t.fixtures.find((f) => f.answer === undefined && f.decisions?.length && f.decisions.every((d) => d === "approved"))!;
   const sent: string[] = [];
@@ -35,7 +35,7 @@ async function run(id: string, fail: string | null) {
     if (/\/oauth2\/(v2\.0\/)?token$/.test(new URL(url).pathname)) return { status: 200, headers: {}, body: Buffer.from('{"access_token":"tok","token_type":"Bearer","expires_in":3600}'), truncated: false };
     sent.push(url);
     const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
-    const failing = fail !== null && url.includes(fail);
+    const failing = fail.some((f) => url.includes(f));
     return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
   };
   const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test", now: () => clock });
@@ -59,13 +59,13 @@ async function run(id: string, fail: string | null) {
 
 for (const [id, actions, notices] of CHAINS) {
   test(`${id}: control, nothing fails: every approved action and notice is sent`, async () => {
-    const r = await run(id, null);
+    const r = await run(id, []);
     assert.equal(r.status, "succeeded", r.error);
     for (const [, url] of [...actions, ...notices]) assert.ok(r.sent.some((x) => x.includes(url)), `${url} sent: ${r.sent.join(" | ")}`);
   });
   for (const [i, [step, url]] of actions.entries()) {
     test(`${id}: ${step} fails: the later approved actions are still sent and the run ends failed`, async () => {
-      const r = await run(id, url);
+      const r = await run(id, [url]);
       assert.equal(r.status, "failed", "a failed approved action must never leave the run succeeded");
       assert.match(r.error, new RegExp(`(^|\\b)${step}: `), "the error names the step that failed");
       assert.equal(r.steps[step], "failed");
@@ -79,4 +79,14 @@ for (const [id, actions, notices] of CHAINS) {
       }
     });
   }
+  // The run's one error line is what the case note repeats: a later failure must not push an earlier one out of it.
+  test(`${id}: every approved action fails: all are tried and the run's error names each one`, async () => {
+    const r = await run(id, actions.map(([, url]) => url));
+    assert.equal(r.status, "failed");
+    for (const [step, url] of actions) {
+      assert.ok(r.sent.some((x) => x.includes(url)), `${step} tried`);
+      assert.match(r.error, new RegExp(`(^|\\b)${step}: `), `${step} named in: ${r.error}`);
+    }
+    for (const [, noticeUrl] of notices) assert.ok(!r.sent.some((x) => x.includes(noticeUrl)), "no notice of success");
+  });
 }

@@ -68,6 +68,8 @@
       },
       {
         "id": "hardware",
+        "continue_on_error": true,
+        "fail_at_end": true,
         "type": "http",
         "method": "POST",
         "url": "{{ secrets.TICKETS_URL }}/api/tickets",
