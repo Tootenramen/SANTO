@@ -13,7 +13,8 @@ older entries were written under the engine's earlier name.
 
 **Known gaps today**
 - A model that answers with an alarm word the workflow's gate does not test (`suspicious` against `== 'malicious'`) can
-  still end a run with no case ([the severity floor](guide/concepts.md#step-types)).
+  still end a run with no case when the run also made some other change, a `POST` lookup included
+  ([the severity floor](guide/concepts.md#step-types)).
 - The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
   they read as an attack, when a model's reply has a `verdict` (or a verdict was asked for and the step failed with
   `continue_on_error`), and when the run does not stop on a failed step.
@@ -34,6 +35,10 @@ older entries were written under the engine's earlier name.
 - A top-level step can set [`fail_at_end`](guide/concepts.md#workflows) with `continue_on_error`: the steps after it
   still run, and the run ends `failed`, goes to the dead letters and is written on its cases. Requeuing it starts over,
   so successful actions would be attempted again.
+
+**An alarm word alone no longer hides a recognised attack** (e66b541)
+- When the model raised the alarm but the run opened, asked, changed and started nothing, the engine now opens its own
+  case for an event the rules read as an attack. A workflow that only logs such an event will now get a case.
 
 **A partly done change is not accepted** (dfc3f22)
 - Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and

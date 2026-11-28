@@ -152,10 +152,16 @@ the rules do not read as an attack, a dry run, or (read from the code) a run tha
 `ai` step with `continue_on_error` that asks for a verdict (`expect_keys` or its `output_schema` names `verdict`), an
 event the rules read as an attack gets the same case if the run ends with no case and no approval.
 
-**Open gap.** A model that answers with an escalation word your gate does not test, such as `suspicious` where the case
-is gated on `== 'malicious'`, counts as having raised the alarm, so the engine adds nothing and the run can end with no
-case. Gate on "not the dismissal", or list only the verdict words your gates test. Attacks the rules do not recognise
-get no such case whatever the words (`server/security/trust_rule.test.ts` and security's notes in the backlog).
+**An alarm word alone is not enough either.** If the model's verdict was an escalation word (`suspicious`, `malicious`
+and the others above), the same case opens when the rules read an attack and the run opened no case, asked for no
+approval, made no change, sent no `ask` and started no other workflow. A read (`GET`, `HEAD` or an action its pack
+marks read-only) is not a change. So a workflow that only logs a recognised attack gets a case.
+
+**Open gap.** After an alarm word, **any** successful request in the run that counts as a change turns this last check
+off, including a `POST` used only to look something up, even one made before the `ai` step. With such a request, a
+`suspicious` answer to a case gated on `== 'malicious'` can still end with no case (security's probe, in the backlog).
+Gate on "not the dismissal", or list only the verdict words your gates test. Attacks the rules do not recognise get no
+such case whatever the words (`server/security/trust_rule.test.ts` and security's notes in the backlog).
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`, when it sent one the rules know)
