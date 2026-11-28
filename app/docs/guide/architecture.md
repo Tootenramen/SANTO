@@ -95,6 +95,6 @@ The counts are a snapshot, not a promise: rerun `npm test` for today's.
 | The running app: a signed webhook gets an offline verdict, nothing acts until a person approves, and a local-model config whose dialled address is not private is refused | verified by one end-to-end test of `server/main.ts` | `tests/app_e2e.test.ts` |
 | One command starts the app on a copy without `Tools/` | verified | `server/main.test.ts` |
 | Behaviour outside Windows | **not tested** | threat model, "Open gaps" |
-| Multi-tenancy | **partly built**: `main.ts` serves each tenant under `/t/<id>/`; the residual gaps are listed in the tenancy page | `server/tenant_runtime.test.ts`, `server/security/tenant_isolation.test.ts`, [Tenancy](../security/TENANCY.md) |
+| Multi-tenancy | **partly built**: `main.ts` serves each tenant under `/t/<id>/`, each limited to 2 runs at once unless `SANTO_TENANT_MAX_CONCURRENT` says otherwise; the residual gaps are listed in the tenancy page | `server/tenant_runtime.test.ts`, `server/security/tenant_isolation.test.ts`, [Tenancy](../security/TENANCY.md) |
 
 A claim that is not in the Verified rows above has no proof in this tree, whatever else you have read.

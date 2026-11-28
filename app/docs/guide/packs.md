@@ -92,6 +92,21 @@ After adding or changing a file, `POST /api/packs/reload` (admin) loads it; `GET
 under `errors`, every file that was refused and why. Each loaded pack is identified by the SHA-256 of its file in
 the audit log and in every step that uses it.
 
+## Signed and unsigned packs
+
+A pack may carry a detached Ed25519 signature beside it, `<file>.json.sig`. What loads:
+
+- **No signature:** the pack loads. Set `SANTO_ALLOW_UNSIGNED_PACKS=0` to refuse unsigned packs.
+- **A signature:** it must verify against a publisher key you listed in `pack_trust.json` in the data directory
+  (`{"publishers": {"<name>": ["<public key, base64url>"]}}`, read at start). The first trusted load pins that key to
+  the pack id. An unknown publisher, a signature that does not match the file, or a different key from the pinned one
+  refuses the pack, whatever the setting above says. After a real key rotation an admin
+  [re-pins it](api.md#post-apipacksidrepin).
+
+A signature says which key signed the file, not that the pack is safe or works: read its hosts, secrets and actions.
+The code can create keys and signatures (`server/security/packsign.ts`), but no signing command ships.
+Proof: `server/security/packsign.test.ts`, `server/packs/provenance.test.ts`.
+
 ## Calling it from a workflow
 
 The workflow triages the event with AI, asks a person, then opens the ticket with the AI's severity:
