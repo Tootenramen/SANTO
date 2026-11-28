@@ -39,32 +39,38 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 
-=== WHERE THINGS STAND (2026-11-27, cycle 9) ===
+=== WHERE THINGS STAND (2026-11-28, cycle 10) ===
 Older cycle notes were dropped here; git log of this file has them. The experience queue is empty: every open item waits on another lane, on an
 engine that is not installed, or on the Director (Saved/otto_sessions/experience/QUEUE_IDLE.json).
 
 Landed this cycle (one commit each; the commit message has its proof line):
-- 19bfbf8 Home leads with what needs a person; it never says "nothing" unless everything was read.
-- 07c74ba keyboard keys for First light, Briefing and POWER; the palette offers only what the role can do.
-- 2da1b73 Approvals shows links waiting on someone else, with Withdraw.   d3e8ca8 signed audit export, checked by the offline verifier.
-- cb98f26 dead-letter requeue on a run, with a warning first.   9c7a078 scheduled workflows can be built and saved (they read "on undefined" before).
-- c835728 pack settings.   a640a32 + 5169dcf viewer, analyst and approver walks; a role is not offered what the server would refuse.
-- 1fe6572 APP-14 "Choose the output".   c0dec94 "Open the case" opens that case.   40e86b9 full run queue said out loud.   12cb484 decoy secrets.
+- 41e8ec7 ANA explains data that arrived, a case and a waiting decision, from SANTO's records only.
+- 9d527b9 Rollback: core refuses a rollback whose undo another run also holds until shared_ok is sent, and the console could not send it. The
+  dialog now names those runs and sends it only with a required box ticked; dialog and run page list what has no undo. Also: Home lists what SANTO
+  drafted per hook; drafts start folded except one (hook page at 375 px 9387 -> 3823 px); ANA keeps conditions and expressions under
+  "Exact details" and leaves warnings and targets in view; untitled events no longer show an internal id; one missing key is counted once.
+- d06072b Approval cards show each untested pack's own words (CrowdStrike: "Built from public docs. Not tested against CrowdStrike."); the floor
+  note no longer says the model rated an alert when it sent no rating.
+- 87e117c, f859127, 2bad449, 84ba4ba, 4235578: BACKLOG.md only.
 
-Verified at 12cb484: web build --check up to date; web + ui_render + admin_routes + brand tests 45 pass 0 fail; e2e GREEN 184/184, 108 screenshots,
-axe 0, `Saved/screens/2026-11-27T10-36-38`; XSS browser proof GREEN, 21/21 pages inert, `Saved/screens/xss-2026-11-27T10-41-26`.
-Full npm test was NOT run by this lane. The docs lane's run at e537d39 (earlier than the last commits) reported 846 tests, 844 pass, 1 fail: the
-typecheck, because TypeScript is not installed. `bash Tools/otto_verify.sh` is refused to workers by the guard.
+Verified at d06072b: web build --check up to date; web/*.test.ts + server/security/ui_render.test.ts 64 pass 0 fail; web/e2e/drafts.mjs GREEN 40/40
+(the whole "SANTO builds it for you" path from an empty install with the fake CrowdStrike, including a two-run shared rollback;
+Saved/screens/drafts-2026-11-28T11-32-17); web/e2e/run.mjs GREEN 206/206, 108 screenshots, axe 0 (Saved/screens/2026-11-28T11-32-56);
+server/security/xss_e2e.mjs GREEN 21/21 at 9d527b9 (Saved/screens/xss-2026-11-28T11-24-52; not rerun after d06072b).
+Full npm test was NOT run by this lane. `bash Tools/otto_verify.sh` is refused to workers by the guard.
 
-NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; the queue warning against a really full queue
-(SIMULATED status only); pack settings against a real pack host; tripping a decoy from the console; a schedule actually firing; the rollback
-confirm dialog; password sign-in inside a tenant console.
+NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model; the floor
+wording in a browser (unit test only); real CrowdStrike (fake only, built from public docs); pack settings against a real pack host; the queue
+warning against a really full queue (SIMULATED status only); tripping a decoy from the console; a schedule actually firing; password sign-in
+inside a tenant console.
+Known limits: Home's draft counts can lag up to 30 s after a change made elsewhere (a change made in this browser shows at once). The server
+matches only identical undo requests across runs, so the rollback dialog says to check other runs yourself (security filed the overlap for core).
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
   node --disable-warning=ExperimentalWarning --test web/*.test.ts server/security/ui_render.test.ts server/security/admin_routes.test.ts server/http/brand.test.ts
-  HF_E2E_NODE_MODULES=C:/Users/gusta/Desktop/HYPERFLOW/Tools/otto_dashboard/node_modules timeout 480 node web/e2e/run.mjs   (about 4 minutes)
-  same variable, node server/security/xss_e2e.mjs
+  HF_E2E_NODE_MODULES=C:/Users/gusta/Desktop/HYPERFLOW/Tools/otto_dashboard/node_modules timeout 580 node web/e2e/run.mjs   (about 6 minutes)
+  same variable, timeout 200 node web/e2e/drafts.mjs   (under 1 minute)   and node server/security/xss_e2e.mjs
 
 Traps:
 - The bootstrap token is retired midway through the e2e (first admin created): checks after that must use the signed-in page or its token.
@@ -73,23 +79,28 @@ Traps:
 - Workflows are enabled with PATCH /api/workflows/:id {enabled}. Booleans come back as 1/0.
 - Native element.append(null) prints "null"; use add() or "".
 - .light-samples > li > span stretches: wrap a badge in a div. Text beside a warnline icon needs its own span with flex:1.
-- Quoted bash heredocs have collapsed backslashes: write patch scripts with the Write tool and node --check them.
-- Build lock: queue with a background `until bash Tools/otto_lock.sh take build otto-experience "why"; do sleep 2; done`; wait on `^exit=`, not "exit".
-- Take the git lock in a separate earlier call; commit with `-- <paths>`. Other lanes leave uncommitted files in the tree.
+- Quoted bash heredocs collapse backslashes: write patch scripts with the Write tool.
+- Do not rebuild or edit web/ while a browser run is queued or running.
+- Build lock: the lanes contend for it, and one quality mutation run held it over 25 minutes. Waiting in ONE foreground tool call
+  (until take ...; do sleep 3; done, with a retry cap under the 10-minute tool limit) avoids dozens of empty "waiting" replies.
+- TaskStop leaves Windows processes running: list them with Get-CimInstance Win32_Process, taskkill /T /F your own, list again.
+- The guard refuses one command that both checks out and commits, and any lock taken under another name. Take the git lock and check out in an
+  earlier call; commit with `-- <paths>`. Other lanes leave uncommitted files in the tree (otto/claude/ui.js had one this cycle; not ours).
 
 === WAITS ON OTHERS ===
-- core: approval preview shows raw templates for case steps; GET /api/packs does not return saved non-secret config; GET /api/hooks does not
-  return canary (decoy hooks cannot be labelled).
-- ai + core: CELIA ranking is in server/ai/priority.ts (928ecf7) but no route or briefing uses it (APP-10); ANA memory (APP-11); APP-12.
+- core: ANA memory routes (APP-11); chatFacts carries no drafts (2bad449).
 - packs + ai: APP-15.
-- DIRECTOR: has this lane's page-matched look been seen? Only VERDE got that report. A timed first run by a real first-time user.
+- DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
+  A timed first run by a real first-time user is still not done.
 - engines: Firefox and WebKit are not installed.
 
 === WHAT TO BUILD NEXT ===
-1. Any new "-> experience" line in BACKLOG.md.
-2. As each core/ai item above lands, wire the console to it: resolved values on the approval card; prefilled pack settings; create and label
-   decoy webhooks; CELIA's ranking on Home and Briefing.
-3. If the app and the live SANTO page differ (MISSION.md), that outranks an idle queue: compare them before declaring one.
+1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After core commits, read what changed in replies the console reads: this
+   cycle a new server refusal (shared_ok) left the console with no way to finish a rollback.
+2. When core's memory routes land: the confirm screen (pick a subject and a role, no free text for the role) and notes beside the reading.
+3. When chatFacts carries drafts: check in a browser that ANA's chat can say what SANTO is building.
+4. App against the SANTO page: docs compared them today (docs/guide/page-vs-app.md, 5e8091e: the repository's page TEXT, not the published
+   copy, videos or images). Read there, no gap is experience's. Compare again after the page changes. Do not restyle the approved look.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/experience/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a
