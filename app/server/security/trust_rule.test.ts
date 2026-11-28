@@ -102,8 +102,8 @@ for (const [quiet, loud] of [["benign", "attack"], ["close", "escalate"], ["fp",
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
 
-// A triage that answers with a SEVERITY and no verdict. The engine's own case is only considered for replies that carry a
-// verdict, so here the floor's rewrite of the rating is all there is.
+// A triage that answers with a SEVERITY and no verdict (closed by 21254b3: it is held like a verdict). "low" is also
+// raised by the floor's rewrite of the rating; the other two rest on the engine's own case.
 const severitySchema = (words: string[]) => ({ type: "object", required: ["severity"], properties: { severity: { type: "string", enum: words } } });
 const HIGH_UP = "steps.triage.output.json.severity == 'high' || steps.triage.output.json.severity == 'critical'";
 const WORDS = ["low", "medium", "high", "critical"];
@@ -114,7 +114,7 @@ test("trust rule: a severity-only \"low\" does not close a recognised attack beh
 });
 
 for (const [name, said, when, words] of [["\"medium\" behind a high-or-critical gate", "medium", HIGH_UP, WORDS], ["the lowest word of an author's own scale", "P4", "steps.triage.output.json.severity == 'P1'", ["P1", "P4"]]] as const)
-  test(`trust rule: a severity-only ${name} does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, severity-only replies" }, async () => {
+  test(`trust rule: a severity-only ${name} does not leave a recognised attack with no case`, async () => {
     const lost = await suppressed({ severity: said }, { when, keys: ["severity"], schema: severitySchema([...words]) });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });

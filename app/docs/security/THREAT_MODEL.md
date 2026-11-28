@@ -145,17 +145,19 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `server/security/trust_rule.test.ts :: trust rule: a "benign" with no severity suppresses nothing`.
 - The last control, which does not depend on the words a model or an author uses: when the rules read an attack and a run is
   ending with no case and no approval, the engine opens its own case (f3a1546). After an alarm word (e66b541) that is skipped
-  only if the run changed something, sent an `ask` or ran another playbook. Tests:
+  only if the run changed something, sent an `ask` or ran another playbook after the alarm (31f086c: a `POST` lookup made
+  before triage used to count; security's probe lost 5 recognised attacks before it and none after). Residual: any later send
+  counts, related to the alarm or not. Tests:
   `server/engine/ai_floor.test.ts :: an attack the rules read reaches a person however the author spelled the answers, and no second case is added`;
   `server/security/trust_rule.test.ts :: trust rule: "suspicious" behind a gate on "malicious" does not leave a recognised attack with no case`.
-- **GAP (BACKLOG, core; proven by security 2026-11-28 with a fake model):** that case is only considered when the reply has a
-  `verdict` key. A severity-only triage that answers `medium` behind a high-or-critical gate, or the lowest word of the
-  author's own scale, can leave recognised attacks with no case. Open tests (marked todo):
+- CLOSED (found by security 2026-11-28, fixed by core 21254b3): a triage that sent a severity and no verdict never got
+  that case, so `medium` behind a high-or-critical gate, or the lowest word of an author's own scale, could leave recognised
+  attacks with no case. Tests:
   `server/security/trust_rule.test.ts :: trust rule: a severity-only "medium" behind a high-or-critical gate does not leave a recognised attack with no case`;
   `:: trust rule: a severity-only the lowest word of an author's own scale does not leave a recognised attack with no case`.
-- **GAP (BACKLOG, core; proven the same day):** after an alarm word, ANY send in the run counts as "changed something",
-  including a `POST` lookup made before triage that never reads the model's answer.
-- Both GAPs leave a run on record with no case. Attacks no rule recognises are outside this control (below).
+- Limit, by reading `triageAnswer` in `engine.ts`: a reply is held as a triage only when it has a `verdict` or `severity`
+  key. A step that rates under another name (`priority`, `escalate`) gets no case of the engine's own. Attacks no rule
+  recognises are outside this control too (below).
 - **CLOSED 2026-11-27 (core; found by security, cycle 90):** core 2976929 wrote "unknown" wherever a step's verdict list named
   it, so a case gated only on "suspicious" or "malicious" could be skipped. "unknown" is now written only when the list names it
   AND a `when` of the workflow branches on `verdict == 'unknown'`; otherwise "suspicious". Residual: an author whose "unknown"
