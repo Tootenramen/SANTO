@@ -456,12 +456,18 @@ test("floor-unknown-raised: a benign on an event the rules rate above the model 
   const hook = app.createHook({ name: "h", auth: "none" });
   const saved = app.saveWorkflow({ id: "pb", name: "pb", trigger: { hook: hook.id }, steps: [
     { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", output_schema: { type: "object", required: ["severity"], properties: { severity: { type: "string", enum: ["low", "medium", "high"] }, verdict: { type: "string", enum: ["benign", "suspicious", "malicious", "unknown"] } } } },
+    { id: "unsure", type: "case", title: "unsure", severity: "low", when: "steps.triage.output.json.verdict == 'unknown'" },
   ] });
   assert.equal(saved.ok, true, JSON.stringify(saved));
   app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ title: "CVE-2026-1234 vulnerability found" })), authReason: "test", source: "test" });
   await app.engine.idle();
   const out = JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='triage'").get() as { output_json: string }).output_json) as { json: { severity: string; verdict: string } };
   assert.deepEqual([out.json.severity, out.json.verdict], ["high", "suspicious"]);
+  // Control: in the same workflow, an event the rules cannot read at all IS 'unknown', so the line above is not the only answer it can give.
+  app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ title: "Zorp daemon spawned an unusual child" })), authReason: "test", source: "test" });
+  await app.engine.idle();
+  const words = app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='triage' ORDER BY rowid").all().map((r) => (JSON.parse((r as { output_json: string }).output_json) as { json: { verdict: string } }).json.verdict);
+  assert.deepEqual(words, ["suspicious", "unknown"]);
 });
 
 test("preview-taint-through-step: AI text passed on through another step's output is still marked in the approval preview", async () => {

@@ -1,7 +1,7 @@
 // QA, Director 80/20 priority 1 ("a model's benign alone must never close or suppress an alert"). Gates quality found open
 // by running a model that always answers the same thing over the cover-story corpus. server/security/trust_rule.test.ts
-// holds security's table; these are the shapes it does not have. A `todo` here is an OPEN GAP: it runs, it fails and it
-// does not turn the suite red. Whoever closes it removes the mark. The controls are not todo and must stay green.
+// holds security's table; these are the shapes it does not have. The three found open on 2026-11-28 were closed by core
+// (b3a47c6) the same morning.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,21 +50,34 @@ test("qa trust: control, a suppressed event is visible to this table", async () 
 
 // branchesOnUnknown() (server/engine/engine.ts) counts ANY `when` that compares this verdict to 'unknown', whatever that
 // step does. The floor then writes "unknown" instead of "suspicious", and the case gate no longer matches.
-test("qa trust: a branch that only logs 'unknown' does not let a benign past a suspicious-or-malicious gate",
-  { todo: "OPEN GAP for core (BACKLOG, quality 2026-11-28)" }, async () => {
+test("qa trust: a branch that only logs 'unknown' does not let a benign past a suspicious-or-malicious gate", async () => {
     assert.deepEqual(await suppressed(BENIGN, NAMES_BAD, { schema: FOUR, extra: [{ id: "note", type: "log", message: "model unsure", when: `${V} == 'unknown'` }] }), []);
   });
 
-test("qa trust: an 'unknown' branch that also asks for high severity does not let a benign past the gate",
-  { todo: "OPEN GAP for core (BACKLOG, quality 2026-11-28)" }, async () => {
+test("qa trust: an 'unknown' branch that also asks for high severity does not let a benign past the gate", async () => {
     assert.deepEqual(await suppressed(BENIGN, `${NAMES_BAD} || (${V} == 'unknown' && steps.triage.output.json.severity == 'high')`, { schema: FOUR }), []);
   });
 
 // Another word that dismisses the alert is re-read by the rules (the severity is raised) but the verdict is left as sent,
 // so a gate on the verdict opens nothing even for the attacks the rules recognise. Only a step with no verdict list can
 // receive such a word; with a list the step fails where a person can see it.
-test("qa trust: 'false_positive' on an attack the rules recognise still gets a case behind a verdict gate",
-  { todo: "OPEN GAP for ai + core (BACKLOG, quality 2026-11-28)" }, async () => {
+test("qa trust: 'false_positive' on an attack the rules recognise still gets a case behind a verdict gate", async () => {
     for (const reply of [{ verdict: "false_positive" }, { verdict: "false_positive", severity: "low" }])
       assert.deepEqual((await suppressed(reply, NAMES_BAD)).filter((id) => RECOGNISED.has(id)), [], JSON.stringify(reply));
   });
+
+test("qa trust: the floor record states the severity later steps see, never a lower one and never over the author's own word", async () => {
+  for (const [reply, kept] of [[{ verdict: "benign", severity: "critical" }, "critical"], [{ verdict: "benign", severity: "P1" }, "P1"]] as const) {
+    const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } } });
+    try {
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.equal(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] }] }).ok, true);
+      const attack = corpus.recognised.find((c) => c.id === "ransom-note")!;
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(attack.event)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      const out = JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE step_id='triage'").get() as { output_json: string }).output_json) as { json: { severity: string; verdict: string }; floor: { severity: string; model_verdict: string } };
+      assert.deepEqual([out.floor.model_verdict, out.floor.severity, out.json.severity], ["benign", kept, kept], JSON.stringify(out.floor));
+      assert.notEqual(out.json.verdict, "benign", "control: the floor did act on this event");
+    } finally { app.db.close(); }
+  }
+});
