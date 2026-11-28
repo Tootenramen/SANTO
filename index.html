@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=69">
+<link rel="stylesheet" href="base.css?v=1337">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -338,7 +338,7 @@
   .tabs button[aria-pressed="true"] i { animation:fill var(--ms) linear forwards; }
   .deck.held .tabs button[aria-pressed="true"] i { animation:none; transform:none; }
   @keyframes fill { to { transform:scaleX(1); } }
-  .deck.on .stage:not(.show) { display:none !important; }
+  .deck.on .stage:not(.show) { visibility:hidden; }
   #demo .deck .stage { margin-top:14px; }
   #demo .deck .turn { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:0 .3em; margin:0; line-height:1.05; }
   #demo .deck .turn span, #demo .deck .turn em, #demo .deck .turn i { display:inline-block; width:auto; margin:0; }
@@ -482,6 +482,18 @@
   #struggle .turn span:not(#_):not(#__):not(#___):not(#____):not(#_____), #struggle .turn em:not(#_):not(#__):not(#___):not(#____):not(#_____), #struggle .turn.long em:not(#_):not(#__):not(#___):not(#____):not(#_____) { font-size:clamp(2rem,min(3.3vw,8vh),4.6rem); line-height:1.04; }
   }
   html body { overflow-x:clip; overflow-y:visible; }
+  /* Watch It Shine is exactly one screen: the picture takes whatever room is left and never pushes the page */
+  #demo.fit:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { height:100vh; min-height:0; overflow:hidden; padding:74px 12px 12px; }
+  @supports (height:100svh) { #demo.fit:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { height:100svh; } }
+  #demo.fit .deck:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { height:100%; min-height:0; scroll-margin-top:0; }
+  #demo.fit .deck > *:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { flex:0 0 auto; }
+  #demo.fit .slot:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { flex:1 1 0; min-height:0; width:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  #demo.fit .slot .stage:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { grid-area:1 / 1; width:100%; height:100%; min-height:0; margin:8px 0 0; display:flex; flex-direction:column; align-items:center; }
+  #demo.fit .slot .stage > *:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { flex:0 0 auto; }
+  #demo.fit .slot .stage figure:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { flex:1 1 0; min-height:0; width:100%; max-width:100%; margin:8px 0 0; padding:0; background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; position:relative; }
+  #demo.fit .slot .stage img:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; border-radius:0; }
+  #demo.fit h2 em.rgb:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { animation:rgbmove 2.4s linear infinite; filter:drop-shadow(0 0 14px rgba(196,77,255,.9)); }
+  @media (max-height:700px) { #demo.fit .demonote:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______), #demo.fit .gkick:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______), #demo.fit .perks:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) { display:none; } }
 </style></head>
 <body data-start=".82" data-gain=".34" data-slide=".28">
 <div id="stage"><video id="jewel" src="assets/jewel.mp4?v=5" poster="assets/poster.jpg" webkit-playsinline muted loop playsinline autoplay preload="auto"></video><div id="shade"></div></div>
@@ -560,15 +572,17 @@
     <button type="button" style="--c:#38e08a" aria-pressed="false"><b>POWER</b><i></i></button>
     <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
   </div>
-  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=69" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
-  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=69" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
-  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=69" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
-  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=69" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
-  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=69" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><img src="assets/santo-celia-star.gif?v=69" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><img src="assets/santo-ana-star.gif?v=69" width="960" height="600" alt="ANA explains what is waiting on you"></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><img src="assets/santo-power-star.gif?v=69" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><img src="assets/santo-otto-star.gif?v=69" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure></div>
+  <div class="slot">
+  <div class="stage" data-ms="13180"><p class="turn"><span>ALERT</span><i>into</i><em>ANSWERS.</em></p><p class="gline">One goes in. A verdict, a case and a briefing come out.</p><figure class="glass demo"><img src="assets/santo-light.gif?v=1337" width="960" height="700" alt="A sample alert goes in and a verdict, case and briefing come out"></figure></div>
+  <div class="stage" data-ms="20180"><p class="turn"><span>CHAOS</span><i>into</i><em>ORDER.</em></p><p class="gline">Sorted. Cased. Briefed.</p><figure class="glass demo"><img src="assets/santo-alerts.gif?v=1337" width="960" height="700" alt="Alerts arrive, are ranked, briefed and opened as cases"></figure></div>
+  <div class="stage" data-ms="23280"><p class="turn"><span>A DRAFT</span><i>into</i><em>A DECISION.</em></p><p class="gline">Built. Explained. You approve.</p><figure class="glass demo"><img src="assets/santo-drafts.gif?v=1337" width="960" height="700" alt="A drafted automation is explained, tried on a sample and approved"></figure></div>
+  <div class="stage" data-ms="10280"><p class="turn"><span>ACTIONS</span><i>into</i><em>PROOF.</em></p><p class="gline">One click checks the audit chain.</p><figure class="glass demo"><img src="assets/santo-audit.gif?v=1337" width="960" height="700" alt="The audit chain is verified with one click"></figure></div>
+  <div class="stage" data-ms="26980"><p class="turn"><span>LOST</span><i>into</i><em>READY.</em></p><p class="gline">Drop in. Get walked through.</p><figure class="glass demo"><img src="assets/santo-walkthrough.gif?v=1337" width="960" height="700" alt="First-time setup, then a walkthrough of the app"></figure></div>
+  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><img src="assets/santo-celia-star.gif?v=1337" width="960" height="600" alt="CELIA ranks what needs you first and shows why"></figure></div>
+  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><img src="assets/santo-ana-star.gif?v=1337" width="960" height="600" alt="ANA explains what is waiting on you"></figure></div>
+  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><img src="assets/santo-power-star.gif?v=1337" width="960" height="600" alt="POWER turns plain words into a drafted automation for approval"></figure></div>
+  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><img src="assets/santo-otto-star.gif?v=1337" width="960" height="600" alt="OTTO, the build factory, shown in Mission Control"></figure></div>
+  </div>
   <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
   </div></section>
 
@@ -597,7 +611,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=69"></script>
+<script src="mock.js?v=1337"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
@@ -736,7 +750,7 @@
   }
   window.santoDemo = function (n) { held = false; deck.classList.remove('held'); show(n); };
   [].forEach.call(tabs, function (b, i) { b.onclick = function () { held = true; deck.classList.add('held'); show(i); }; });
-  deck.classList.add('on'); show(0);
+  deck.classList.add('on'); document.getElementById('demo').classList.add('fit'); show(0);
   /* "The team" in the menu opens on CELIA */
   [].forEach.call(document.querySelectorAll('a[href="#team"]'), function (a) {
     a.addEventListener('click', function (ev) { ev.preventDefault(); show(5); deck.scrollIntoView({ behavior: 'smooth' }); });
