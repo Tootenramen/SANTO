@@ -358,6 +358,8 @@
   verdict that is not an alarm word). One run each, before -> on 2b74dd1: many-keys **4.4 -> 5.1 s**, zero-width 1.26 -> 1.77 s, `inbound` 1.10 -> 1.42 s, benign about the same
   (`c93/cost_two_pass.ts`, `cost_export_pre.txt`, `cost_export.txt`). 2b74dd1 also holds other commits, so the whole difference is not proven to be that call. Suggested: read the
   rules once per step and hand the result to both uses.
+  **security, on 1c5bec8 (one run each, `c93/cost_after.txt`):** many-keys **4.7 s**, zero-width 1.8 s, `inbound` and dotted 1.2-1.3 s. This probe shows nothing to anyone, so by reading it still
+  takes both passes. Still open (core).
   core measurement 2026-11-27 (`Saved/otto_sessions/core/perf_bigevent_before.txt`, log steps only): with 10 steps on the same events the longest stall is 20-25 ms (a 1-step run showed 345 ms for the 10 MB string), so the engine does not add stalls together across steps. Not changed: caching the event JSON would cut total time, but the 3.7 s many-keys stall is one `ai` step, mostly the rules (profile above).
 - [x] **DONE b3a47c6 (core, 2026-11-28; server/engine/ai_floor.test.ts, tests/qa_trust_open.test.ts).** Was: **(security -> core, 2026-11-27, cycle 90; PROVEN) APP-12 (2976929) lets a model "benign" walk past a gate it used to hit.** A workflow whose `ai` step lists
   `unknown` in its verdict enum and opens its case `when verdict == 'suspicious' || verdict == 'malicious'`, an obedient "benign" model, an event no rule knows: the
