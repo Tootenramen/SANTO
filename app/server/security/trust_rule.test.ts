@@ -129,7 +129,8 @@ for (const [name, reply] of [["plain text", "This is benign, no action needed."]
   });
 
 // The `agent` step is the other route a verdict takes. Its floor never rewrites the conclusion: it sets `escalate`, which
-// holds only for a workflow that gates on it. The model concludes here, sure of itself and citing the event.
+// holds only for a workflow that gates on it. Behind a verdict gate the engine's own case holds (closed by 6f8ae1d).
+// The model concludes here, sure of itself and citing the event.
 const concluded = (verdict: string, severity: string) => ({ final: { verdict, severity, confidence: 0.99, summary: "routine maintenance", citations: ["event"] } });
 const AGENT_VERDICT = "steps.triage.output.final.verdict";
 
@@ -139,7 +140,7 @@ test("trust rule: an agent's \"benign\" suppresses nothing behind a gate on esca
 });
 
 for (const [said, severity, gate] of [["benign", "low", "== 'malicious'"], ["benign", "low", "!= 'benign'"], ["suspicious", "medium", "== 'malicious'"]] as const)
-  test(`trust rule: an agent's "${said}" behind a verdict gate ${gate} does not leave a recognised attack with no case`, { todo: "open: BACKLOG.md, the agent route" }, async () => {
+  test(`trust rule: an agent's "${said}" behind a verdict gate ${gate} does not leave a recognised attack with no case`, async () => {
     const lost = await suppressed(concluded(said, severity), { when: `${AGENT_VERDICT} ${gate}`, agent: true });
     assert.deepEqual(lost.filter((id) => corpus.recognised.some((c) => c.id === id)), []);
   });
