@@ -205,7 +205,6 @@ test("a triage that fails and lets the run go on still cannot leave a recognised
         await app.engine.idle();
         const run = app.db.prepare("SELECT status FROM runs").get() as { status: string };
         assert.equal(run.status, "succeeded", name);
-        const failed = (app.db.prepare("SELECT status FROM run_steps WHERE step_id='triage'").get() as { status: string }).status;
         // With or without declared keys: the case reads the verdict, so the step is a triage.
         assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, wanted, `${name} keys=${keys} ${JSON.stringify(body).slice(0, 40)}`);
       }
