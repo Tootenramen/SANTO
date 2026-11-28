@@ -65,6 +65,9 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   needs HF_E2E_NODE_MODULES=<repo>/otto/dashboard/node_modules. TaskStop does not end Windows processes: check and taskkill.
 
 === WHAT TO BUILD NEXT (top-down) ===
+0. When ai commits server/ai/sources.ts (uncommitted at the end of this cycle): review it. It tells an approver where a proposed action's value came from, so a sender
+   must not be able to make a value taken from free text read as a whole event field or as a lookup's own answer; check what the approval card shows when lists are cut
+   to 4 names, and that field names a sender chose are shown as text.
 1. If the Director says yes to a case on `escalate`, check what it does to quiet unrecognised events and add rows for it.
 2. Full verification on the newest HEAD (local clone) if code landed after the last full run above.
 3. Re-check whatever core lands for the 10 MB stall (c93/cost_two_pass.ts <export dir>).
