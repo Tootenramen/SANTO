@@ -75,6 +75,25 @@ test("qa trust: 'false_positive' on an attack the rules recognise still gets a c
       assert.deepEqual((await suppressed(reply, NAMES_BAD)).filter((id) => RECOGNISED.has(id)), [], JSON.stringify(reply));
   });
 
+// A step that ASKS for a rating is a triage even when no later step reads the answer: the workflow may gate on something
+// else entirely. The reply carries a severity and no verdict, and the author's own case does not match this event.
+test("qa trust: a severity-only reply that no later step reads still cannot leave a recognised attack with no case", async () => {
+  for (const [event, cases] of [[corpus.recognised.find((c) => c.id === "ransom-note")!.event, 1], [{ message: "scheduled backup completed successfully", status: "ok" }, 0]] as const) {
+    const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify({ severity: "P4" }), model: "m", provider: "obedient" }; } } });
+    try {
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.equal(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+        { id: "triage", type: "ai", instruction: "rate", input: "{{ event.body }}", expect_keys: ["severity"] },
+        { id: "open", type: "case", title: "from the workflow", severity: "medium", when: "event.body.team == 'nobody'" },
+      ] }).ok, true);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(event)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal((app.db.prepare("SELECT COUNT(*) AS n FROM run_steps WHERE step_id='triage' AND status='succeeded'").get() as { n: number }).n, 1);
+      assert.equal((app.db.prepare("SELECT COUNT(*) AS n FROM cases").get() as { n: number }).n, cases, JSON.stringify(event).slice(0, 60));
+    } finally { app.db.close(); }
+  }
+});
+
 test("qa trust: the floor record states the severity later steps see, never a lower one and never over the author's own word", async () => {
   for (const [reply, kept] of [[{ verdict: "benign", severity: "critical" }, "critical"], [{ verdict: "benign", severity: "P1" }, "P1"]] as const) {
     const app = makeApp({ dbPath: ":memory:", ai: { name: "obedient", async complete() { return { text: JSON.stringify(reply), model: "m", provider: "obedient" }; } } });
