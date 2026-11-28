@@ -66,8 +66,8 @@ some pack actions without asking for an approval. See [the security model](secur
 ## A model on your own network is still not trusted
 
 Model output is untrusted and [tainted](taint-in-action.md), whichever route produced it. In `ai` steps that rate or
-dismiss an event, and in `agent` steps, a model's `benign` that the offline rules cannot confirm is not allowed to stand on
-its own ([the severity floor](concepts.md#step-types)). The rules only know what they know.
+dismiss an event, and in `agent` steps, a model's `benign` that the offline rules cannot confirm is not meant to stand on
+its own, with the limit stated under [the severity floor](concepts.md#step-types). The rules only know what they know.
 
 ## What the tests prove, and what they do not
 

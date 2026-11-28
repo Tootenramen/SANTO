@@ -11,6 +11,14 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-28
 
+**Known gaps today**
+- An undo of several targets whose reply accepts only some of them, and lists no error, is still recorded `done`
+  ([guardrails](guide/guardrails.md#which-shipped-pack-actions-can-be-undone)).
+- An `ai` step whose `verdict` list has no word to escalate to (only `true_positive` / `false_positive`, say) keeps a
+  `false_positive` the rules cannot confirm ([the severity floor](guide/concepts.md#step-types)).
+- The Claude Code screen's approval card can show a command in a different order from what will run
+  ([optional local tools](guide/selfhost.md#optional-local-tools)).
+
 **Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
 - The database is `data/santo.db`, environment variables start with `SANTO_`, the default signature scheme is `santo`
   with the header `x-santo-signature`, and signed receipts, audit exports and pack signatures use `santo.` format names.
@@ -30,6 +38,9 @@ older entries were written under the engine's earlier name.
 - A pack can say how to tell that a service accepted an undo ([`accepted_when`](guide/packs.md#undo-and-acceptance)).
   CrowdStrike's `lift_containment` uses it. The CrowdStrike pack is **built from public docs, not tested against
   CrowdStrike** (7bc66ce).
+- The Cloudflare and SentinelOne undos have the same kind of rule, and seven shipped templates no longer report success
+  when a service answers `2xx` and refuses inside the reply: they open a "NOT confirmed" case or say so in the approval.
+  Tested against our own mocks only (973d68c).
 
 **Changed**
 - A run and its rollback now name the changes SANTO has no undo for, as
@@ -37,12 +48,20 @@ older entries were written under the engine's earlier name.
   is back" (8572863).
 - A rollback is refused when [another run did the same thing to the same target](guide/guardrails.md#when-two-runs-did-the-same-thing),
   unless you send `shared_ok` (7bc66ce).
-- A model's `benign` the rules cannot confirm becomes `unknown` only when the workflow has its own test for `unknown`;
-  listing the word in the schema is no longer enough (7bc66ce).
+- A model's `benign` the rules cannot confirm becomes `unknown` only when a later top-level case or approval is sure
+  to run on that word; a `log`, or a test joined to another with `&&`, no longer counts. `false_positive`, `clean`,
+  `safe` and other dismissals are now held to the same rules as `benign` (7bc66ce, b3a47c6).
+- The shared-rollback refusal compares targets, so hosts listed in another order, or one host of a longer list, are
+  refused too (0318da5).
+- The console's rollback dialog names the runs that share a target and asks for a ticked box before sending
+  `shared_ok`; Home lists what SANTO drafted (9d527b9). An approval card shows each untested pack's own words about not
+  being tested (d06072b).
 - A `rebind` approval now has the same time limit as the one it replaces (7bc66ce).
 - The strategist is called CELIA in new text (916f9e9).
 
 **Fixed**
+- The severity floor's record and audit row now say `severity_known: false` when the model sent no severity the rules
+  know, instead of reading as if it had said `low` (f0c2348). The console's wording uses the flag (d06072b).
 - `autonomy: "suggest"` now also refuses acting steps nested in `foreach`, `parallel` or an `ask` reminder (7bc66ce).
 - The offline workflow drafter read the triage result from the wrong place, so the approver saw an empty message and the
   case opened as `medium`. Model drafts are now checked for such references, for unasked-for steps and for acts nested

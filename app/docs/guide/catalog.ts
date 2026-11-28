@@ -17,7 +17,17 @@ export function loadTemplates(root = ROOT): Template[] {
   return readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Template);
 }
 
-export function renderCatalog(templates: Template[]): string {
+/** Packs that say in their own description that they were never tried against the vendor: the catalog must repeat it. */
+export function packLabels(root = ROOT): [string, string][] {
+  const dir = join(root, "packs");
+  return readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
+    const p = JSON.parse(readFileSync(join(dir, f), "utf8")) as { id: string; description?: string };
+    const m = /^Built from public docs\. Not tested against [^.]+\./.exec(p.description ?? "");
+    return m ? [[p.id, m[0]] as [string, string]] : [];
+  });
+}
+
+export function renderCatalog(templates: Template[], labels = packLabels()): string {
   const byCat = new Map<string, Template[]>();
   for (const t of templates) byCat.set(t.category, [...(byCat.get(t.category) ?? []), t]);
   const out: string[] = [
@@ -27,6 +37,9 @@ export function renderCatalog(templates: Template[]): string {
     "",
     `Every playbook template, by category. Each can be tried on a synthetic event, installed disabled and enabled once its checklist is met; see [Start from a playbook template](templates.md). \`Packs\` are the connectors it calls, \`Secrets\` the values you must set.`,
     "",
+    "No pack is marked as verified against the live service: they are tested against local mocks.",
+    "",
+    ...labels.flatMap(([id, label]) => [`**\`${id}\` pack: ${label}**`, ""]),
   ];
   for (const [cat, ts] of [...byCat].sort(([a], [b]) => a.localeCompare(b))) {
     out.push(`## ${cat}`, "", "| Template | What it does | ATT&CK | Packs | Secrets |", "|---|---|---|---|---|");

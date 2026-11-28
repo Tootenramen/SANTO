@@ -23,7 +23,7 @@ curl -s "$ADMIN/api/templates" -H "$AUTH" | node -p "const t = JSON.parse(requir
 ```text
 Password spraying and brute force
 T1110.001,T1110.003
-spray then success | spray, nothing got in | a few typos
+spray then success | spray, nothing got in | a few typos | cloudflare answers success false | cloudflare reply has no result
 installed=false
 ```
 
@@ -44,7 +44,7 @@ try "a few typos"
 ```text
 failed: noisy=skipped breached=succeeded approve=would_wait block=failed
    block: expression: unknown secret CF_API_TOKEN (set it for pack cloudflare)
-succeeded: noisy=skipped breached=skipped approve=skipped block=skipped reset=skipped
+succeeded: noisy=skipped breached=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
 ```
 
 Read it step by step. For the first fixture (140 failures, then a successful sign-in) the playbook opened a high
@@ -109,11 +109,12 @@ enable
 ```text
 {"ok":true}
 {"ok":true}
-succeeded: noisy=skipped breached=succeeded approve=would_wait block=succeeded reset=succeeded
+succeeded: noisy=skipped breached=succeeded approve=would_wait block=succeeded unaccepted=skipped reset=succeeded
 200
 ```
 
-The same dry run now goes all the way through, and the workflow is enabled. From here an event on the hook starts a
+The same dry run now goes all the way through, and the workflow is enabled. (`unaccepted` opens a "NOT confirmed" case
+when a real reply from Cloudflare does not say the rule was created; a dry run gets no reply, so it is skipped.) From here an event on the hook starts a
 real run; the `approve` step still pauses it for a person, and nothing is sent to Cloudflare or your identity
 provider until someone approves. Return to [Troubleshooting](troubleshooting.md) if enabling is refused (`not_ready`
 lists every missing item), or write your own connector with [Writing a pack](packs.md).

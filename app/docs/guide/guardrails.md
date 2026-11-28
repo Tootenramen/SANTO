@@ -123,9 +123,11 @@ you roll back:
   A pack can say how to read that answer with `accepted_when` on the reverse action
   ([writing a pack](packs.md#undo-and-acceptance)); when it is not true, the undo is recorded `failed` with
   `undo_not_accepted` and can be retried. Where the pack has no such rule, an undo is marked `done` when the call does
-  not fail, and the reply body is not read. CrowdStrike's `lift_containment` has the rule (no errors and at least one
-  device listed), based on its public documentation; the [pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed)
-  describe the others. Check the target itself before you treat a rollback as complete.
+  not fail, and the reply body is not read. Three shipped undo actions have the rule: CrowdStrike `lift_containment` (no
+  errors and at least one device listed), Cloudflare `delete_rule` (`success` is true) and SentinelOne `connect_agent`
+  (at least one agent affected). The Defender and Okta undos are judged by the status code only. **Open gap:** none of these rules compares the reply with what was asked, so an undo of two hosts whose reply accepts one and lists no error is recorded `done` and offers no retry (shown against our own fakes only). The
+  [pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed) have the details. Check the target itself
+  before you treat a rollback as complete.
 
 CrowdStrike pack: **built from public docs, not tested against CrowdStrike.** All of these pairs are tested against
 local mocks, not against the vendors' services.
@@ -133,12 +135,18 @@ local mocks, not against the vendors' services.
 ### When two runs did the same thing
 
 Two alerts about one host can each contain it. Rolling back the first would release a host the second still counts on.
-When a run's open undo has the same undo action and the same input as an open undo of another run, the rollback is
-refused with `409`, an `error` that starts `shared_with_other_run:` and names the other runs, and a `shared` list of
-`{"seq","undo","run"}`. Nothing is sent, and the refusal is audited as `rollback.refused`. To go ahead anyway, send
-`{"note": "...", "shared_ok": true}`. `GET /api/runs/<run>/compensations` shows the same thing before you try, as
-`shared_with` on each row. Only identical inputs are matched: an undo keyed on a per-call id from the service never
-matches, so no warning does not prove that no other run depends on the target.
+When a run's open undo shares a target with an open undo of another run, the rollback is refused with `409`, an `error`
+that starts `shared_with_other_run:` and names the other runs, and a `shared` list of `{"seq","undo","run"}`. Nothing is
+sent, and the refusal is audited as `rollback.refused`. To go ahead anyway, send `{"note": "...", "shared_ok": true}`.
+`GET /api/runs/<run>/compensations` shows the same thing before you try, as `shared_with` on each row; the console's
+rollback dialog names those runs and requires a ticked box.
+
+Two undos share a target when they are the same undo action, every input field that is not a list is exactly equal,
+and each list field has at least one member in common. So the same hosts in another order, or one host out of a longer
+list, are refused. The comparison is of the inputs as written (read from the code): the same thing named two ways, such
+as a name in one run and an id in the other, does not match, and neither do two undos that differ in any other field.
+An undo keyed on a per-call id from the service never matches. So no warning does not prove that no other run depends on
+the target: check the other runs yourself.
 
 ## The posture check
 

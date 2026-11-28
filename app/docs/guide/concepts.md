@@ -117,22 +117,24 @@ error message and the response body are not passed on.
 
 **The severity floor.** After an `ai` step that rates or dismisses an event, the offline rules read it again, locally
 (which replies is listed below). Where they read it clearly higher than the model did,
-`output.json.severity`, the value later steps see, is **raised**. It is never lowered. If the model also sent
-`"verdict": "benign"` and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
+`output.json.severity`, the value later steps see, is **raised**. It is never lowered. A **dismissal** is a `verdict` of
+`benign`, or `false_positive`, `false positive`, `false-positive`, `not_malicious`, `not malicious`, `clean`, `safe`,
+`harmless` or `legitimate` (case, outer spaces, invisible characters and a closing `.` or `!` are ignored). If the model
+sent one and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
 `suspicious` or `malicious` (to a word the schema's `verdict` list allows; with no such word it stays, and
-`output.floor.verdict_kept` says so). For a `benign` the rules merely cannot confirm, no severity is raised, and the new
-word is `unknown` instead only when all of these hold: the schema's `verdict` list names it, some `when` in the workflow
-has its own test for it, written `steps.<id>.output.json.verdict == 'unknown'` (either way round, in a condition with no
-`!` negation; `!=` is fine), nothing in the event tries to instruct the analyst, and the severity was not raised.
-Otherwise it is `suspicious` where the list allows that word. Listing `unknown` is not enough, so a gate on
-`suspicious` or `malicious` is not walked past by a word your workflow never tests. Where you do add an `unknown`
-branch, a gate on `== 'suspicious'` no longer matches that case: gate on `verdict != 'benign'` to catch every rewrite.
-No other verdict is changed and none is added where the model sent none.
+`output.floor.verdict_kept` says so). For a dismissal the rules merely cannot confirm, no severity is raised, and the new
+word is `unknown` instead only when all of these hold: the schema's `verdict` list names it, a **later top-level `case`
+or `approval` step** has `steps.<id>.output.json.verdict == 'unknown'` (either way round) as its whole `when` or as one
+side of a top-level `||`, nothing in the event tries to instruct the analyst, and the severity was not raised.
+Otherwise it is `suspicious` where the list allows that word. Listing `unknown` is not enough, and neither is a `log`,
+a nested step, or a test joined to another condition with `&&`: a person must be sure to see the event. Where an
+`unknown` verdict is written, a gate on `== 'suspicious'` does not match it: gate on `verdict != 'benign'` to catch every
+rewrite. No other verdict is changed and none is added where the model sent none.
 
-**Open gap.** The check looks only for that comparison, not at what the step does. A step that merely logs
-`unknown`, or an `unknown` branch that also demands high severity, counts too, and then a case gated on `suspicious` or
-`malicious` does not open for that event. If you test for `unknown` anywhere, make a step that handles every such case,
-or gate your case on `verdict != 'benign'` (`tests/qa_trust_open.test.ts`, marked `todo` while open).
+**Open gap.** A schema whose `verdict` list has no word to escalate to, such as only `true_positive` and
+`false_positive`, keeps the model's `false_positive`. It is only flagged in `output.floor.verdict_kept`, so a case gated
+on the verdict does not open: the model's word alone dismisses the event. Put `suspicious` in the list. (Read from the
+code.)
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
@@ -149,12 +151,12 @@ model's `low` the only thing between an alert and a case.
   (`false_positive`, `false positive`, `false-positive`, `not_malicious`, `not malicious`, `clean`, `safe`, `harmless`,
   `legitimate`). A raise then **adds** `output.json.severity`.
 - Any other value, such as `"P1"` or `1`: read only beside one of those verdicts, and **never overwritten**, because it
-  may be your own top band. A `benign` verdict beside it can still be rewritten.
+  may be your own top band. A dismissing verdict beside it can still be rewritten.
 
-Only the verdict `benign` is ever rewritten. A dismissing word such as `false_positive` stays as the model sent it:
-where the rules disagree, `output.floor` records it, and a gate on the verdict does not see a change. A reply with
-neither a rating nor one of these words is not re-read. In `output.floor`, `model_severity` reads `low` when the model
-sent no severity the rules know; that is the base of the comparison, not something the model said. So ask for a
+Only a dismissing verdict is ever rewritten, as described above. A reply with neither a rating nor one of these words is
+not re-read. When the model sent no severity the rules know, `output.floor`
+and the audit row carry `severity_known: false`; `model_severity` (the row's `from`) then reads `low` only as the base of
+the comparison, not as something the model said. The console's floor note uses that flag too. So ask for a
 `severity` with those four values and a `verdict` with a fixed list, both required, in the step's `output_schema`.
 
 **Sub-workflows.** `run_workflow` starts another (enabled) workflow as its own run, with its own record, approvals and
@@ -229,7 +231,7 @@ chooses them, and a proposal is not saved: it cannot run.
    draft that is not ready (a pack or secret missing) cannot be turned on.
 
 Turning a draft on is not approval for what it later does: its `approval` steps wait for a person on every run. Routes:
-[drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page. A proposal matched by field names
+[drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page, and Home lists them. A proposal matched by field names
 does not mean its trigger will fire on your events.
 
 ## ANA, the guide in the console

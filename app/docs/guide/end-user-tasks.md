@@ -68,6 +68,8 @@ URL fragment, so browsers never send it to a server in a request line, a proxy l
   (`POST /api/tasks/:id/cancel`): the link dies and the waiting run continues with `{"answered": false, "cancelled": true}`.
 - In the console, **Approvals** also lists who else is being waited on. Each of those tasks can be opened there, or its
   link withdrawn after a confirmation. The list shows no link or token.
+- The console's workflow builder offers the `ask` step and `wait` for a task, and a hook's page has a form editor, so
+  neither needs JSON typed by hand. (The console's browser check covers both; the documentation lane has not run it.)
 
 ### Ready-made templates that use `ask`
 

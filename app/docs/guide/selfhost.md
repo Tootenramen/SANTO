@@ -155,7 +155,10 @@ The Claude Code program **can change files and run commands**, so it is not part
 attacker can write. It is a separate process on its own loopback port with its own key, and SANTO does not read your
 Claude sign-in. It runs Claude Code in `manual`, `plan` or `acceptEdits` mode (never bypassing permissions), and shows
 Claude Code's permission questions as Allow / Deny cards; in `acceptEdits` mode Claude Code edits files without
-asking. It keeps the conversation on disk in its own data folder. Claude Code is a hosted model: what you send it, and
+asking. **Open gap (found by reading, not run):** the card does not make invisible text-direction characters visible,
+so text that Claude quotes from a file or web page into a command could reorder what you read before you press Allow.
+Read commands with that in mind, and scroll to the end of long ones. It keeps the conversation on disk in its own data
+folder. Claude Code is a hosted model: what you send it, and
 the files it reads, leave your machine under your own account. This page does not say whether Anthropic's terms allow
 shipping such a frame in a product; treat it as a tool for your own machine.
 

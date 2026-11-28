@@ -4,6 +4,10 @@
 
 Every playbook template, by category. Each can be tried on a synthetic event, installed disabled and enabled once its checklist is met; see [Start from a playbook template](templates.md). `Packs` are the connectors it calls, `Secrets` the values you must set.
 
+No pack is marked as verified against the live service: they are tested against local mocks.
+
+**`crowdstrike` pack: Built from public docs. Not tested against CrowdStrike.**
+
 ## cloud
 
 | Template | What it does | ATT&CK | Packs | Secrets |

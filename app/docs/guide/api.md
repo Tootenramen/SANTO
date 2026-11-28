@@ -424,7 +424,7 @@ Needs `approvals.decide`. Withdraws an open task: its link stops working and the
 
 ### `GET /api/runs/:id/compensations`
 
-The undos a run recorded: `seq, step_id, action, undo_action, input_json, status` (`pending`, `running`, `done`, `failed`), `created_at, done_at, done_by, error`, and `shared_with`: up to 20 other runs that hold the same undo open (same action and input). See [Guardrails](guardrails.md#when-two-runs-did-the-same-thing).
+The undos a run recorded: `seq, step_id, action, undo_action, input_json, status` (`pending`, `running`, `done`, `failed`), `created_at, done_at, done_by, error`, and `shared_with`: up to 20 other runs that hold the same undo open (same undo action and a target in common). See [Guardrails](guardrails.md#when-two-runs-did-the-same-thing).
 
 ### `POST /api/runs/:id/rollback`
 
