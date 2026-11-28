@@ -1,7 +1,7 @@
 // A model that answers "low" to everything must not be able to make an attack skip its case or its approval.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeApp } from "../../tests/helpers.ts";
+import { makeApp, listen } from "../../tests/helpers.ts";
 import type { AIProvider } from "../ai/provider.ts";
 import { OfflineProvider } from "../ai/provider.ts";
 
@@ -113,9 +113,28 @@ test("an attack the rules read reaches a person however the author spelled the a
   }
   const own = await run({ verdict: "close" }, ENCODED, "event.body.title != ''");
   assert.deepEqual([own.titles, own.audit], [["from the workflow", "from the workflow"], 0], "the workflow showed it, so nothing is added");
-  for (const verdict of ["malicious", "True_Positive", "needs-review"]) assert.deepEqual((await run({ verdict }, ENCODED)).titles, [], `${verdict}: the model raised the alarm itself; the gate is the author's`);
+  // An alarm word behind a gate that asks for another word: the model alone would still decide that nobody looks.
+  for (const verdict of ["malicious", "True_Positive", "needs-review"]) assert.equal((await run({ verdict }, ENCODED)).titles.length, 1, `${verdict}: nothing was shown and nothing was done`);
   assert.deepEqual((await run({ verdict: "close" }, ROUTINE)).titles, [], "a routine event stays closed");
   assert.deepEqual((await run({ summary: "no verdict at all" }, ENCODED, "false")).titles, [], "a step that is not a triage adds nothing");
+});
+
+test("after an alarm word, a run that did something is left to its author", async () => {
+  const mock = await listen((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200); res.end("{}"); }); });
+  try {
+    for (const [name, method, verdict, cases] of [["message sent", "POST", "malicious", 0], ["only read", "GET", "malicious", 1], ["message sent after a quiet word", "POST", "close", 1]] as const) {
+      const app = makeApp({ ai: says({ verdict }) });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: [`127.0.0.1:${mock.port}`] }, steps: [
+        { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] },
+        { id: "tell", type: "http", method, url: `${mock.url}/tell` },
+      ] }).errors, []);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(ENCODED)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", name);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, name);
+    }
+  } finally { await mock.close(); }
 });
 
 test("a triage that fails and lets the run go on still cannot leave a recognised attack unseen", async () => {
