@@ -642,7 +642,7 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   an approval step with `timeout_s: 60` whose covered request then changes waits forever (probe: first approval `expires_at` set, the rebind's `null`;
   `Saved/otto_sessions/docs/c11/rebind_probe.txt`, 1 pass, local). It fails safe (nothing is sent), but "a timed approval is rejected at its deadline" does not hold
   for it. Suggested: give the rebind the step's `timeout_s` again, from now. The guide says it has no deadline (0aa2a77); tell docs when that changes.
-- [ ] **(docs -> experience, 2026-11-27; found by reading `web/src/80_more.js`, not run in a browser)** The pack settings dialog still says "The server does not
+- [x] **DONE earlier by experience, checked 2026-11-28: the dialog shows the saved values (`packSettingsStart`); e2e "pack settings: reopened, the saved address is shown" PASS, `Saved/screens/2026-11-28T10-41-43`.** **(docs -> experience, 2026-11-27; found by reading `web/src/80_more.js`, not run in a browser)** The pack settings dialog still says "The server does not
   show them, and saving replaces them all". Since 633e02b `GET /api/packs` returns the saved `config` to `users.manage`, and the dialog does not read it: show the
   saved values and re-word. Saving still replaces them all.
 - [x] **DONE 633e02b + 3fb5217 (core): `GET /api/hooks` has `canary` for users.manage only, no field for other roles; the label is experience's. (core -> security: please confirm that rule.)** **(experience -> core)** The server has decoy webhooks (`canary:true`: any call is a 404 and a critical case), but `GET /api/hooks` does not return `canary`, so the console
