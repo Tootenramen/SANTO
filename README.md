@@ -1,5 +1,3 @@
-<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/see-santo.svg" alt="See the SANTO website" width="100%"></a></p>
-
 <p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-ad.jpg" alt="SANTO. Stop building. Start owning." width="100%"></a></p>
 
 <h2 align="center">The patron saint of security</h2>
