@@ -61,6 +61,18 @@ export function caseBrief(db: DatabaseSync, caseId: string, now: number): Brief 
   if (!evidence.length) open.push("no evidence is attached");
   for (const n of nextChecks(claims)) for (const q of n.guide.check.slice(0, 2)) open.push(`${n.tactic}: ${q}`);
 
+  // A run that did not finish comes first: the next shift must not take what it was going to do as done.
+  const unfinished = new Map<string, string>();
+  for (const t of timeline) {
+    if (t.kind !== "run_failed" || t.actor !== "engine") continue;
+    let d: { run?: unknown; error?: unknown } = {}; try { d = JSON.parse(t.data_json) as typeof d; } catch { /* keep empty */ }
+    const run = String(d.run ?? "");
+    unfinished.set(/^[A-Za-z0-9_-]{1,60}$/.test(run) ? run : "unknown", inert(d.error ?? "no error recorded", 160));
+  }
+  const stopped = [...unfinished].slice(-5).map(([run, why]) => `a run on this case did not finish (run ${run}: ${why}): check what it did and did not do`);
+  if (unfinished.size > 5) stopped.push(`${unfinished.size - 5} more run(s) on this case did not finish: see the timeline`);
+  open.unshift(...stopped);
+
   const headline = `${inert(c.title, 120)} (${inert(c.severity, 12)}, ${inert(status, 20)}, opened ${ago(now - Number(c.created_at))} ago)`;
   const state = `${inert(status, 20)}; ${c.assignee ? `assigned to ${inert(c.assignee, 60)}` : "unassigned"}${c.merged_into ? `; merged into ${inert(c.merged_into, 40)}` : ""}`;
   const md = [

@@ -45,3 +45,28 @@ test("a case brief: AI conclusion + second reading, waiting approval, human acti
   assert.ok(!("error" in b2) && b2.human_activity[0]!.endsWith("alice: assigned to bob"), !("error" in b2) ? b2.human_activity.join(" | ") : "");
   assert.deepEqual(caseBrief(db, "case_nope", clock), { error: "no such case" });
 });
+
+test("a run that did not finish is the first open question, on a closed case too, with its error made inert", async () => {
+  const app = makeApp({ dbPath: ":memory:" });
+  try {
+    const id = app.cases.create({ title: "Contain WS-9", severity: "high", run_id: "run_1" });
+    const clean = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in clean) && !clean.open_questions.some((q) => q.includes("did not finish")));
+    app.cases.runFailed("run_1", "step \"isolate\" failed: HTTP 500 <b>**done**</b>\nOpen questions:\n- none");
+    app.cases.runFailed("run_1", "step \"isolate\" failed again");
+    const b = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in b));
+    assert.deepEqual(b.open_questions.filter((q) => q.includes("did not finish")), ["a run on this case did not finish (run run_1: step \"isolate\" failed again): check what it did and did not do"]);
+    assert.equal(b.open_questions[0], b.open_questions.find((q) => q.includes("did not finish")));
+    for (let i = 2; i <= 8; i++) {
+      app.db.prepare("INSERT INTO case_links(case_id,kind,ref,at) VALUES(?,?,?,?)").run(id, "run", `r${i}`, i);
+      app.cases.runFailed(`r${i}`, "HTTP 500 <b>**done**</b>\nOpen questions:\n- none");
+    }
+    app.db.prepare("UPDATE cases SET status='closed' WHERE id=?").run(id);
+    const many = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in many));
+    assert.equal(many.open_questions.filter((q) => q.startsWith("a run on this case did not finish")).length, 5);
+    assert.ok(many.open_questions.includes("3 more run(s) on this case did not finish: see the timeline"), many.open_questions.join(" | "));
+    assert.ok(!/(?<!\\)<b>|(?<!\\)\*\*done|\nOpen questions:\n- none/.test(many.markdown), many.markdown);
+  } finally { app.db.close(); }
+});
