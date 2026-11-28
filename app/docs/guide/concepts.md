@@ -343,13 +343,10 @@ An `approval` step creates a pending approval with a message and pauses the run.
 `POST /api/approvals/<id>` (`approved` or `rejected`, with a note). Approved: the run resumes at the next step.
 Rejected: the run ends as `rejected` and no later step runs. A decision is final: deciding twice returns `409`.
 
-**Open gap: never set `continue_on_error` on an `approval` step.** With it, an approval that fails to be prepared is
-skipped and the run goes on with nobody asked. The sender can cause that: an event field over 1,000,000 characters,
-quoted in the message, still fits the default body limit. Security showed an `http` request behind such an approval being
-sent with no approval created, in a run that ended `succeeded`. Saving does not refuse the flag, and the console's
-builder offers it on every step. Pack actions marked `requires_approval` are still refused, and (read from the code)
-values that came from a model still need a later approval. No shipped template has the flag on an approval
-(`server/security/approval_gate.test.ts`, a `todo` row).
+**Nothing gets past an approval nobody gave.** `continue_on_error` is not allowed on an `approval` step: saving is
+refused, and in a workflow stored before that rule the engine ignores it, so an approval that fails to be prepared ends
+the run as failed. Remove the flag before saving such a workflow again.
+Proof: `server/engine/approval_failed.test.ts`.
 
 **What you approve is what is sent.** When an approval opens, the engine works out the `http` and `action` requests
 that follow it, without sending anything, and stores them with the approval as its preview, secrets masked. Before one

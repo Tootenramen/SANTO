@@ -65,14 +65,16 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-28**, `npm test` on a clean clone of `41c056c` (committed work only), Windows:
-**1004 tests: 997 pass, 1 fail, 1 skipped, 5 `todo`**, 356 s (evidence `Saved/otto_sessions/docs/c13_full.txt`, local).
+**Measured 2026-11-28**, `npm test` on a clean clone of `bf4a59f` (committed work only), Windows:
+**1086 tests: 1082 pass, 1 fail, 1 skipped, 2 `todo`**, 372 s (evidence `Saved/otto_sessions/docs/c14_full.txt`, local).
 Not passing:
 
 - Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.
 - Skipped, the browser check of every console screen: its browser tools are not part of a clone.
 - `todo`: tests that describe an open gap. They run and do not turn the suite red, so a passing suite does not mean
-  there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md).
+  there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md). In this run one `todo` failed: the request
+  behind a skipped approval was sent. That was fixed after this run (e089c89; see
+  [approvals](concepts.md#approvals)). The other passed, with its mark still on.
 
 The counts are a snapshot, not a promise: rerun `npm test` for today's.
 
