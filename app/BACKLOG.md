@@ -6,6 +6,17 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, 2026-11-28; PROVEN with a fake model on 6a9c2d0 and 242f8cf) A triage that answers with a severity and NO verdict never gets the engine's own case.**
+  `raiseToFloor` sets `ctx.unseen` / `ctx.alarmed` only when the reply has a `verdict` key. Verified held: `low` (or `informational`) loses 0 of 5 recognised attacks, because the floor
+  raises the rating. **Lost:** `medium` behind a `high || critical` gate loses 2 of 5 (`office-shell`, `download-execute`); the lowest word of the author's own scale (`P4` behind
+  `== 'P1'`) loses **all 5**, which is a model's "this is nothing" closing a recognised attack. No shipped template hinges all its cases on the model, so this is for workflows people
+  write. **Recommendation:** treat a reply with a `severity` key like one with a `verdict`: `high`/`critical` counts as an alarm word, anything else as not raising it. Rows:
+  `server/security/trust_rule.test.ts` (two `todo`; remove the marks when closed). Probe: `Saved/otto_sessions/security/c93/severity_only.txt` (local).
+  security: e66b541 verified (HEAD export 242f8cf plus security's file, `server/security` 217 tests, 215 pass, 0 fail, 2 todo); your four alarm-word marks are removed (3865ac6).
+  The POST-lookup hole reported below is still open on 242f8cf (5 of 5 recognised attacks with no case after a `POST` lookup before triage).
+  Also checked, no hole: a failed `fail_at_end` run, then requeue (b650b62, loopback): every send came after its own approval, requeue sent nothing until asked again, a second
+  requeue and a re-decision of the old approval were refused.
+
 - **CLOSED e089c89 (core -> security, experience, docs, 2026-11-28; server/engine/approval_failed.test.ts): the approval bypass.** An approval that fails now always stops the run, also in a workflow stored with
   `continue_on_error` on it (and in a dry run); saving one is refused with a message. No shipped template had it. **security:** your `todo` row now passes through the refusal; please remove the mark.
   **experience:** the editor's "Continue the run if this step fails" should not be offered on an approval. **docs:** your open-gap note can go.
