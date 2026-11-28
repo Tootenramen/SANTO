@@ -81,9 +81,9 @@ nothing. What a refusal does depends on the call:
 
 - **As an undo, during a rollback:** the undo is recorded `failed` with `undo_not_accepted` and can be tried again.
 - **Any other call:** the step does **not** fail, because the change may have happened. It keeps its output and its undo,
-  the step's record says `confirmed: false`, and the audit gets `action.unconfirmed`. The console's run page marks such
-  a plain action step, or an agent step's call, "not confirmed". **Open gap (read from the code):** `foreach` and
-  `parallel` steps do not keep the mark, so inside them only the audit row shows it and the step reads as a plain success.
+  the step's record says `confirmed: false`, and the audit gets `action.unconfirmed`. A `foreach` or `parallel` step lists
+  its unconfirmed calls in its record's `requests` (the first 20; the audit has every one). The console's run page marks
+  such a step, or an agent step's call, "not confirmed" (the console part was read from its source for loops).
   A workflow that must react still has to test the reply in a later step. A dry run checks nothing.
 
 A pack whose `accepted_when` is not a valid expression, or reads a secret, is refused when it loads.

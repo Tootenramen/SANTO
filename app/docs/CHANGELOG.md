@@ -12,6 +12,8 @@ older entries were written under the engine's earlier name.
 ## 2026-11-28
 
 **Known gaps today**
+- A model that answers with an alarm word the workflow's gate does not test (`suspicious` against `== 'malicious'`) can
+  still end a run with no case ([the severity floor](guide/concepts.md#step-types)).
 - An undo of several targets whose reply accepts only some of them, and lists no error, is still recorded `done`
   ([guardrails](guide/guardrails.md#which-shipped-pack-actions-can-be-undone)).
 - The offline rules are a fixed list. The new [last check](guide/concepts.md#step-types) opens a case only for events
@@ -52,7 +54,7 @@ older entries were written under the engine's earlier name.
   reply that fails it does not fail the step, but the record says `confirmed: false` and the audit says
   `action.unconfirmed`. No shipped rule compares with the request yet
   ([undo and acceptance](guide/packs.md#undo-and-acceptance)) (643dfdb). The console's run page marks such a step "not
-  confirmed", except inside `foreach` and `parallel` steps (cd11588).
+  confirmed" (cd11588), `foreach` and `parallel` steps included (ba9585e).
 - A run and its rollback now name the changes SANTO has no undo for, as
   [`not_undone`](guide/guardrails.md#which-shipped-pack-actions-can-be-undone), so a rollback is not read as "everything
   is back" (8572863).
@@ -73,7 +75,8 @@ older entries were written under the engine's earlier name.
 
 **Fixed**
 - The severity floor's record and audit row now say `severity_known: false` when the model sent no severity the rules
-  know, instead of reading as if it had said `low` (f0c2348). The console's wording uses the flag (d06072b).
+  know, and quote no model severity, instead of reading as if it had said `low` (f0c2348, ba9585e). The console's
+  wording uses the flag (d06072b).
 - `autonomy: "suggest"` now also refuses acting steps nested in `foreach`, `parallel` or an `ask` reminder (7bc66ce).
 - Calls to a model were cut off after 30 seconds whatever `timeout_ms` said (local models default to 120000); the
   configured time now applies (19cfbd7).

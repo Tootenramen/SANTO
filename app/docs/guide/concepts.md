@@ -149,8 +149,13 @@ case for 24 hours. It only adds a case; it never acts. It does **not** cover a r
 the rules do not read as an attack, a dry run, or (read from the code) a run that stops because a step failed: watch
 [dead letters](api.md#get-apidead-letters) for those.
 
+**Open gap.** A model that answers with an escalation word your gate does not test, such as `suspicious` where the case
+is gated on `== 'malicious'`, counts as having raised the alarm, so the engine adds nothing and the run can end with no
+case. Gate on "not the dismissal", or list only the verdict words your gates test. Attacks the rules do not recognise
+get no such case whatever the words (`server/security/trust_rule.test.ts` and security's notes in the backlog).
+
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
-`== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`)
+`== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`, when it sent one the rules know)
 with the rules that fired, `output.text` still holds the model's reply, and each raise is audited as
 `ai.floor_raised` (verdict rewrites too). The rules only catch what they know: an attack no rule matches is not raised, so do not make the
 model's `low` the only thing between an alert and a case.
@@ -168,8 +173,8 @@ model's `low` the only thing between an alert and a case.
 
 Only a dismissing verdict is ever rewritten, as described above. A reply with neither a rating nor one of these words is
 not re-read. When the model sent no severity the rules know, `output.floor`
-and the audit row carry `severity_known: false`; `model_severity` (the row's `from`) then reads `low` only as the base of
-the comparison, not as something the model said. The console's floor note uses that flag too. So ask for a
+and the audit row carry `severity_known: false` and quote no model severity: there is no `model_severity` or `from`, and
+the row has a `to` only when the rules raised it. The console's floor note uses that flag too. So ask for a
 `severity` with those four values and a `verdict` with a fixed list, both required, in the step's `output_schema`.
 
 **Sub-workflows.** `run_workflow` starts another (enabled) workflow as its own run, with its own record, approvals and
