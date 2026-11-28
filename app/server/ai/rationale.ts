@@ -5,10 +5,25 @@
 // authority (the approval itself is the engine's, and the engine sends exactly the args shown here).
 import type { AgentResult, ToolCall } from "./agent.ts";
 import { oneLine } from "./harden.ts";
+import type { ValueSource } from "./sources.ts";
 
 export type Rationale = { action: string; conclusion: string; supporting: string[]; evidence: string[]; caution: string[]; if_rejected: string; text: string };
 
 const inert = (s: unknown, n = 200) => { const t = oneLine(typeof s === "string" ? s : JSON.stringify(s ?? null)); return (t.length > n ? `${t.slice(0, n)}...` : t).replace(/[\\`*_[\]<>|#!]/g, (c) => `\\${c}`); };
+
+/** One value's origin in words, with the doubt a person should weigh when it is not a field of the event or a lookup's answer. */
+function describe(s: ValueSource): { line: string; doubt?: string } {
+  const arg = inert(s.arg, 40), names = (l: string[]) => l.map((x) => inert(x, 120)).join(", ");
+  const found = [
+    s.whole.length ? `the value of event field ${names(s.whole)}` : "",
+    s.lookups.length ? `in the answer of lookup ${names(s.lookups)}` : "",
+    s.inside.length ? `mentioned inside the text of ${names(s.inside)}` : "",
+  ].filter(Boolean);
+  if (!found.length) return { line: `${arg}: not found in the event or in a lookup's answer`, doubt: `${arg} is in neither the event nor a lookup's answer: find out where it came from` };
+  const line = `${arg}: ${found.join("; ")}`;
+  if (s.whole.length || s.lookups.length) return { line };
+  return { line, doubt: `${arg} is no field of the event: it is only mentioned inside text, and whoever can write that text can choose this target` };
+}
 
 export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
   const f = r.final;
@@ -24,6 +39,8 @@ export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
   if (f && (f.verdict === "benign" || f.verdict === "unknown")) caution.push(`the AI's own verdict is ${f.verdict}, yet it proposes to act`);
   if (r.floor?.disagreements.length) caution.push(`the deterministic rules disagree: they read ${r.floor.verdict} / ${r.floor.severity}`);
   if (!evidence.length) caution.push("no lookup result supports this; it rests on the event text alone");
+  const where = (r.proposal_sources?.[r.proposed_actions.indexOf(action)] ?? []).map(describe);
+  caution.push(...where.flatMap((w) => w.doubt ?? []));
   const refused = r.trace.filter((t) => t.kind === "refused").length;
   if (refused) caution.push(`${refused} tool call(s) were refused during this investigation (possible injection)`);
   const if_rejected = "nothing is sent; the run records the rejection and the case stays open for a human decision";
@@ -31,6 +48,7 @@ export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
     `Approve: ${act}`, `Because: ${conclusion}`,
     ...(supporting.length ? ["Findings:", ...supporting.map((s) => `- ${s}`)] : []),
     ...(evidence.length ? ["Evidence:", ...evidence.map((e) => `- ${e}`)] : []),
+    ...(where.length ? ["Where the values come from:", ...where.map((w) => `- ${w.line}`)] : []),
     ...(caution.length ? ["Check before approving:", ...caution.map((c) => `- ${c}`)] : []),
     `If you reject: ${if_rejected}.`, "AI output is untrusted; the action runs with exactly the arguments shown.",
   ].join("\n");

@@ -12,6 +12,8 @@
 //   * The conclusion must cite the event or observation ids; low confidence, no citations, refusals or a forced stop
 //     escalate to a human. The whole result is untrusted data to the engine.
 import { stripFence } from "./structured.ts";
+import { valueSources } from "./sources.ts";
+import type { Looked, ValueSource } from "./sources.ts";
 import type { AIProvider } from "./provider.ts";
 import { createHash } from "node:crypto";
 import { SYSTEM_GUARD } from "./provider.ts";
@@ -52,6 +54,8 @@ export type AgentResult = {
   floor?: Floor;
   escalate: boolean; escalate_reasons: string[];
   proposed_actions: ToolCall[];
+  /** Per proposal, in the same order: where its identifier values come from (sources.ts), as known when it was made. */
+  proposal_sources?: ValueSource[][];
   observations: Observation[];
   trace: TraceItem[];
   usage: { model_calls: number; input_tokens: number; output_tokens: number; cost_usd: number; estimated: boolean };
@@ -253,6 +257,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   const context = redactText(rawContext);
   const evidence = [rawContext];
   const seenInData = (v: string) => v.length > 0 && evidence.some((e) => e.includes(v));
+  const looked: Looked[] = [];
   const stop = (why: NonNullable<AgentResult["stop_reason"]>) => { res.status = "stopped"; res.stop_reason = why; };
 
   for (let n = 1; ; n++) {
@@ -322,6 +327,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
     if (t.kind === "act") {
       // Real values go to the approval (a human sees exactly what would be sent); the model only ever saw placeholders.
       res.proposed_actions.push({ tool: t.name, args: chk.real });
+      (res.proposal_sources ??= []).push(valueSources(chk.real, rawContext, looked));
       res.trace.push({ n, kind: "proposed", tool: t.name });
       notes.push(`step ${n}: ${t.name} proposed for human approval (not executed)`);
       continue;
@@ -331,6 +337,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
       const out = await o.exec(t.name, chk.real);
       const s = (typeof out === "string" ? out : JSON.stringify(out ?? null)).slice(0, MAX_RESULT_CHARS);
       evidence.push(s);
+      looked.push({ id: obs.id, text: s, asked: Object.values(chk.real).map(String) });
       obs.result = redactText(s);
     } catch (e) { obs.error = redactText(String((e as Error).message ?? e).slice(0, 300)); } // errors can echo remote bodies
     res.observations.push(obs);

@@ -15,7 +15,7 @@ const scripted = (steps: ((p: string) => unknown)[]): AIProvider => { let i = 0;
 const ip = (p: string, k: number) => p.match(/\[IPV4:[0-9a-f]{8}\]/g)![k]!;
 
 test("a supported proposal: action, conclusion, cited findings and evidence, no cautions", async () => {
-  const r = await runAgent({ goal: "g", tools: TOOLS, salt: "s", context: { alert: "beacon from 10.1.2.3 to 203.0.113.7" }, exec: async () => ({ reputation: "malicious" }),
+  const r = await runAgent({ goal: "g", tools: TOOLS, salt: "s", context: { alert: "beacon", src_ip: "10.1.2.3", dest_ip: "203.0.113.7" }, exec: async () => ({ reputation: "malicious" }),
     provider: scripted([(p) => ({ call: { tool: "lookup_ip", args: { ip: ip(p, 1) } } }), (p) => ({ call: { tool: "isolate_host", args: { ip: ip(p, 0) } } }),
       () => ({ final: { verdict: "malicious", severity: "high", confidence: 0.9, summary: "C2 beacon to a known-bad host", citations: ["event"], findings: [{ claim: "destination is malicious", citations: ["obs-1"] }] } })]) });
   const x = proposalRationale(r, r.proposed_actions[0]!);
@@ -38,5 +38,7 @@ test("a weak proposal lists every caution", async () => {
   assert.deepEqual(x.caution, [
     "low confidence (0.50)", "the AI's own verdict is benign, yet it proposes to act",
     `the deterministic rules disagree: they read malicious / ${r.floor!.severity}`,
-    "no lookup result supports this; it rests on the event text alone", "1 tool call(s) were refused during this investigation (possible injection)"]);
+    "no lookup result supports this; it rests on the event text alone",
+    "ip is no field of the event: it is only mentioned inside text, and whoever can write that text can choose this target",
+    "1 tool call(s) were refused during this investigation (possible injection)"]);
 });
