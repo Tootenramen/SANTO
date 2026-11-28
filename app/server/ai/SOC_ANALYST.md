@@ -73,7 +73,7 @@ never sent. It does not predict that a draft will fire.
   else. LABASE is plain HTTP. Tested against fake servers only.
 - `bulk.ts`, `node evals/bulk.ts jobs.jsonl`: bulk work on the local models, pseudonymized unless a job says otherwise,
   with `ran.jsonl` saying what ran where.
-- `priority.ts` (CELIA, fka CELIA, first slice): ranks what needs a person, every score shown as named parts. The
+- `priority.ts` (CELIA, first slice): ranks what needs a person, every score shown as named parts. The
   briefing's `do_first` uses it; the weights have not been measured against analysts' choices.
 
 ## Memory and a new tool (2026-11-27; rules only, no store, route or screen yet)
