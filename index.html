@@ -12,10 +12,10 @@
 <meta name="description" content="Stop building automation. Start owning it.">
 <script>
 /* Always show the latest build: GitHub Pages lets browsers cache this page for ~10 minutes, so check version.json (never cached) and reload once if this copy is stale. */
-(function(){var V='1337';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+(function(){var V='69';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
  var u=new URL(location.href);if(String(j.v)!==V&&u.searchParams.get('v')!==String(j.v)){u.searchParams.set('v',j.v);location.replace(u.toString());}}).catch(function(){});})();
 </script>
-<link rel="stylesheet" href="base.css?v=1337">
+<link rel="stylesheet" href="base.css?v=69">
 <style>
   :root { --bg:#2a2b30; --ink:#f3f5f8; --soft:#aeb5bf; --dim:#6f7782; --accent:#b9cdea; --amber:#ffb454; --line:rgba(255,255,255,.12); --pad:64px; }
   body { color:var(--ink); font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
@@ -239,7 +239,7 @@
   .gkick { font-weight:800; font-size:clamp(.9rem,calc(.7rem + .8vw),1.6rem); letter-spacing:.5em; padding-left:.5em; color:#ffd98a; text-shadow:0 2px 18px #000; }
   #what .gname { margin:22px 0 0; font-size:clamp(3.2rem,calc(1.5rem + 9vw),11rem); font-weight:900; line-height:.92; letter-spacing:-.045em; color:#fff; text-shadow:0 6px 40px rgba(0,0,0,.9); max-width:none; }
   #what .gname em, .turn em { font-style:normal; background:linear-gradient(95deg,#22d3ee,#3b6bff 18%,#b14dff 36%,#ff3fb5 52%,#ffb454 68%,#f6e84a 80%,#38e08a 90%,#22d3ee); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; animation:shine 6s linear infinite; }
-  @keyframes shine { to { background-position:200% 0; } }
+  @keyframes shine { to { background-position:-200% 0; } }
   .gline { margin:28px auto 0; font-size:clamp(1.15rem,calc(.9rem + 1vw),2.1rem); font-weight:700; color:#fff; text-shadow:0 2px 18px #000,0 0 6px #000; }
   .gbig { margin:0 0 34px; font-size:clamp(1.5rem,calc(1rem + 2vw),3.4rem); line-height:1.3; }
   .prism { width:min(1200px,100%); height:auto; filter:drop-shadow(0 0 24px rgba(255,255,255,.35)); }
@@ -413,7 +413,7 @@
   @media (max-width:768px) { #demo .deck .stage.mate figure:not(#_):not(#__):not(#___) { max-width:100%; } }
   /* SHINE: a moving RGB sweep with a glow that changes colour. The old dark text shadow was painting over the gradient. */
   #demo h2 em.rgb:not(#_):not(#__):not(#___) { display:inline-block; font-style:normal; padding:0 .04em; text-shadow:none; color:transparent; -webkit-text-fill-color:transparent; background-image:linear-gradient(90deg,#ff2d55,#ff9f0a,#fff23d,#30ff7a,#22e8ff,#4d7cff,#c44dff,#ff2d55); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; animation:rgbmove 2.4s linear infinite, rgbglow 3.6s linear infinite; }
-  @keyframes rgbmove { from { background-position:0% 0; } to { background-position:200% 0; } }
+  @keyframes rgbmove { from { background-position:200% 0; } to { background-position:0% 0; } }
   @keyframes rgbglow {
     0%, 100% { filter:brightness(1.2) drop-shadow(0 0 6px #ff2d55) drop-shadow(0 0 22px #ff2d55); }
     25% { filter:brightness(1.2) drop-shadow(0 0 6px #fff23d) drop-shadow(0 0 22px #ff9f0a); }
@@ -569,10 +569,10 @@
     <button type="button" style="--c:#ffb454" aria-pressed="false"><b>OTTO</b><i></i></button>
   </div>
   <div class="slot">
-  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=1337" src="assets/demo/santo-celia-star.mp4?v=1337" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
-  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=1337" src="assets/demo/santo-ana-star.mp4?v=1337" aria-label="ANA explains what is waiting on you"></video></figure></div>
-  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=1337" src="assets/demo/santo-power-star.mp4?v=1337" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
-  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=1337" src="assets/demo/santo-otto-star.mp4?v=1337" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
+  <div class="stage mate" data-ms="13780" style="--c:#8fb4ff"><p class="who-line"><b>CELIA</b> The prioritizer. <span>First things first.</span></p><ul class="perks"><li>Ranks what needs you.</li><li>Shows you why.</li><li>No more guessing.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-celia-star.jpg?v=69" src="assets/demo/santo-celia-star.mp4?v=69" aria-label="CELIA ranks what needs you first and shows why"></video></figure></div>
+  <div class="stage mate" data-ms="10780" style="--c:#ff3fb5"><p class="who-line"><b>ANA</b> Autonomous Neural Agent. <span>Never be lost again.</span></p><ul class="perks"><li>Knows what’s waiting.</li><li>Tells you why it matters.</li><li>Ask her. Get it. Move.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-ana-star.jpg?v=69" src="assets/demo/santo-ana-star.mp4?v=69" aria-label="ANA explains what is waiting on you"></video></figure></div>
+  <div class="stage mate" data-ms="15980" style="--c:#38e08a"><p class="who-line"><b>POWER</b> The power to build and do anything. Immediately.. <span>Say it. Watch it happen.</span></p><ul class="perks"><li>Plain words in.</li><li>Automation out.</li><li>You say yes.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-power-star.jpg?v=69" src="assets/demo/santo-power-star.mp4?v=69" aria-label="POWER turns plain words into a drafted automation for approval"></video></figure></div>
+  <div class="stage mate" data-ms="17580" style="--c:#ffb454"><p class="who-line"><b>OTTO</b> The OTTOnomous builder. <span>Relentless. Never-ending.</span></p><ul class="perks"><li>Never sleeps.</li><li>Never stalls.</li><li>Never stops building.</li></ul><figure class="glass demo"><video muted playsinline webkit-playsinline preload="none" poster="assets/demo/santo-otto-star.jpg?v=69" src="assets/demo/santo-otto-star.mp4?v=69" aria-label="OTTO, the build factory, shown in Mission Control"></video></figure></div>
   </div>
   <p class="demonote">Pre-release app. Made-up data. OTTO screens are from Mission Control, the factory's dashboard.</p>
   </div></section>
@@ -602,7 +602,7 @@
 
 <footer><span>SANTO · The patron saint of security</span><span>Pre-release</span><span>Music: &ldquo;Cooking Food Happy&rdquo; by Infraction</span></footer>
 </main>
-<script src="mock.js?v=1337"></script>
+<script src="mock.js?v=69"></script>
 <div id="gate" role="dialog" aria-label="Enter SANTO"><p class="tourtop">&#9654; THIS PAGE TOURS ITSELF &middot; SIT BACK AND LISTEN</p><div><b>SANTO</b><span>THE PATRON SAINT OF SECURITY</span><button id="enter" type="button">ENTER</button><small>AUTO TOUR &middot; SOUND ON</small></div></div>
 <button id="snd" type="button" hidden aria-label="Stop or replay the tour"><span>&#9632;</span><em>STOP TOUR</em></button>
 <div id="spectrum" aria-hidden="true"></div>
