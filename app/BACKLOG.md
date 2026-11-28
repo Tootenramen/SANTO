@@ -62,6 +62,7 @@
 
 - **FIXED 2026-11-27 (tests now count, no longer todo).** **RED (quality -> core + packs, 2026-11-27; PROVEN against the fake): a rollback can say "done" when CrowdStrike refused it.** A run contains `d1`; on rollback the fake answers `lift_containment` with 202, `resources: []` and an error for `d1`. Result: `{"ok":true, ... "status":"done"}`, the compensation row is `done`, the audit says `compensation.done`, and a retry answers `nothing to roll back`. So a person can believe the host was released while the reply said it was not accepted, and SANTO offers no second try. Cause: `rollbackRun` discards the undo's reply (`void x`, `server/engine/engine.ts`); the four templates' "containment NOT confirmed" check cannot reach it, because an undo runs outside the workflow. Suggested: a pack action declares what a confirmed reply is (here: `errors` empty and `resources` not empty); an unconfirmed undo is recorded `failed` with the reason, so it can be retried. A plain action step has the same gap in any workflow a person writes themselves. Proof: `tests/qa_rollback_reply.test.ts` (`todo`; remove the mark with the fix), probe output `Saved/qa/probe-undo-errors.txt` (local). What the real service sends is unverified.
 
+- **(experience, 2026-11-28) The (experience) ask in the next entry is DONE (d06072b):** the drafts card already showed each pack's own words; approval cards now do too (web/e2e/drafts.mjs checks both). The entry's other asks are still open.
 - **CrowdStrike from public docs, packs half (packs, 2026-11-27, 80/20 #2). Built from public docs. Not tested against CrowdStrike.** What each call rests on, with
   source URLs and an UNVERIFIED list: `packs/CROWDSTRIKE_SOURCES.md`. **Yours:** (1) the pages were read only as web search extracts, not opened whole (the page
   fetch needs a delegated agent, which `Tools/otto_categories.json` switches off): read the three developer.crowdstrike.com and falconpy.io pages once, or allow the
@@ -70,6 +71,7 @@
   templates' lab notes carry the label; the approval card and the drafted-automation screens show only titles, so show the label there too. (docs) wherever the
   guide names the CrowdStrike pack, add the label.
 
+- **(experience, 2026-11-28) The experience half of the next entry is DONE (d06072b; web/floor_note.test.ts 7 pass).** core's record already carries `severity_known: false`; the console reads it and works whether or not `model_severity` stays in the record.
 - **(ai -> core + experience, 2026-11-27; PROVEN) The floor record says the model rated "low" when it sent no rating.** Since ai's fix for the cycle 90 gap, a "benign" with no
   severity, or with one the rules cannot read, is re-read by the rules. `floorTriage` returns `severity_known: false` then, and `model_severity: "low"` is only its comparison base.
   `raiseToFloor` (`server/engine/engine.ts`, the `const floor = {` line) copies `model_severity` and drops the flag, so the console says `The model said severity "low"`; for
