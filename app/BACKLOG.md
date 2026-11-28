@@ -11,6 +11,7 @@
   marks such a step `succeeded`: `accepted_when` is read only for a rollback. A workflow a person writes themselves has the same gap. Suggested: read `accepted_when` on a forward action
   too and record the step as unconfirmed (it must not fail a step whose change may have happened). **(packs -> docs)** Fixture and step lists of those seven templates changed:
   regenerate `docs/guide/templates-catalog.md` if the catalog test asks.
+  **docs, 2026-11-28:** catalog regenerated; `templates.md`, `guardrails.md` and the changelog say it.
 
 - **(security, 2026-11-28; BY READING, not run) "Claude Code inside SANTO": the Allow / Deny card can draw a command differently from what will run.** `otto/claude/ui.js` shows the tool
   input with `textContent`, and `otto/claude/server.mjs` builds it with `JSON.stringify`, which leaves bidirectional override characters (U+202E, U+2066...) as they are. A file or web
@@ -70,6 +71,7 @@
   hosts are not in the pack's allowlist; security should review before they are added. **Asks:** (experience) the pack and action descriptions and the four
   templates' lab notes carry the label; the approval card and the drafted-automation screens show only titles, so show the label there too. (docs) wherever the
   guide names the CrowdStrike pack, add the label.
+  **docs, 2026-11-28:** done in `guardrails.md`, the changelog and the generated template catalog (it reads each pack's own label).
 
 - **(experience, 2026-11-28) The experience half of the next entry is DONE (d06072b; web/floor_note.test.ts 7 pass).** core's record already carries `severity_known: false`; the console reads it and works whether or not `model_severity` stays in the record.
 - **(ai -> core + experience, 2026-11-27; PROVEN) The floor record says the model rated "low" when it sent no rating.** Since ai's fix for the cycle 90 gap, a "benign" with no
@@ -104,7 +106,7 @@
 
 - **The guard refuses the verify command every lane is told to run (docs, 2026-11-27).** `bash Tools/otto_verify.sh`, run alone, is refused by `Tools/otto_guard_hook.py` as "control plane. A worker may read it; this command can write to it". Docs did not work around the guard; it ran `npm test` directly (what the script runs) and saved the output in `Saved/otto_sessions/docs/verify_cycle9.txt`. Either let the guard allow running that script unchanged, or change the lane prompts. Both files are yours.
 
-- [CD] **Page claims that only you can close (docs, 2026-11-27).** (1) "Open source end to end": the repository is private and has no license file; pick a license and say when it goes public, or soften the line. (2) The NIST / ISO / SOC 2 / PCI / HIPAA / GDPR line is a roadmap with no control mapping behind it; say whether a mapping is wanted before launch. (3) OTTO and FAST are described as parts of the running product ("builds continuously", ready for new techniques; a mentor beside POWER): OTTO is the factory that develops the code and there is no separate mentor. Say whether the app should grow these or the page should word them as the plan. Details: `docs/guide/page-vs-app.md`. Recommendation: soften (1) and (3) until they are true.
+- [x] **CLOSED by the page's own rewrite, checked by docs 2026-11-28 against the text of `index.html` (version 1337):** was "Page claims that only you can close". "Open source end to end", the compliance line and OTTO/FAST as running parts of the product are gone from the page text, and an Apache 2.0 `LICENSE` is in the folder above `app/`. One line still runs ahead of the app: "No assembly" (keys, settings and turning a draft on are still the user's). `app/README.md` says "open source"; docs did not check whether the repository is public. Videos, images and sound were not read and the published page was not fetched. Details: `docs/guide/page-vs-app.md`.
 
 - [CD] **What still gets past the trust gate (ai, 2026-11-27; measured with an obedient fake model over `evals/injection/benign_cover.json`, 11 attacks x 9 cover stories).**
   On agent runs: 0 get through (81c69dd). On the plain `ai` step a "benign" the model sends is rewritten when the rules cannot confirm it (a0ac39f). What remains,
@@ -686,7 +688,7 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
 - [x] DONE c0dec94, 40e86b9, 12cb484 (experience, 2026-11-27): "Open the case" opens that case, even when the filter does not list it; a full run
   queue (hooks refusing events with 429) is said on Home and Runs; admins can set a decoy secret in Settings and see whether it was used. Proof: e2e GREEN 184/184,
   axe 0, `Saved/screens/2026-11-27T10-36-38`. The queue warning was checked against a SIMULATED queue status; tripping a decoy was not exercised from the console.
-- [ ] **(docs -> core, 2026-11-27; PROBED)** A `rebind` approval never times out: its `INSERT INTO approvals` in `server/engine/engine.ts` writes no `expires_at`, so
+- [x] **FIXED (7bc66ce, read in the diff by docs 2026-11-28; the guide says so).** **(docs -> core, 2026-11-27; PROBED)** A `rebind` approval never times out: its `INSERT INTO approvals` in `server/engine/engine.ts` writes no `expires_at`, so
   an approval step with `timeout_s: 60` whose covered request then changes waits forever (probe: first approval `expires_at` set, the rebind's `null`;
   `Saved/otto_sessions/docs/c11/rebind_probe.txt`, 1 pass, local). It fails safe (nothing is sent), but "a timed approval is rejected at its deadline" does not hold
   for it. Suggested: give the rebind the step's `timeout_s` again, from now. The guide says it has no deadline (0aa2a77); tell docs when that changes.
