@@ -5,7 +5,7 @@
 
 const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 days"]];
 
-// "Do first": CECELIA's (fka CELIA) pick from the same rows. The score is shown as the parts it is added up from.
+// "Do first": CELIA's pick from the same rows. The score is shown as the parts it is added up from.
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
 function firstList(items) {
   return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
@@ -16,7 +16,7 @@ function firstSection(b) {
   return h("section", { class: "card flat stack", "aria-labelledby": "brief-first-h", "data-testid": "brief-first" },
     h("h2", { id: "brief-first-h" }, "Do first"),
     firstList(items),
-    h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CECELIA (fka CELIA): fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
+    h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CELIA: fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
 }
 
 function briefingRow(i, first = false) {

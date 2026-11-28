@@ -29,7 +29,7 @@ Two purposes, merged (2026-11-24):
 
 ### CELIA: Calculated Energy Level Interactive Agent
 Two purposes, merged (2026-11-24):
-1. **Prioritizer.** 80/20. Grades, scores, lists and prioritizes what to do first for the biggest bang for the buck, like Cecelia and Mission Control.
+1. **Prioritizer.** 80/20. Grades, scores, lists and prioritizes what to do first for the biggest bang for the buck, like Celia and Mission Control.
 2. **Warden.** "What she says goes." She keeps everyone in check, runs the factory that keeps ANA and OTTO running, gates self-improvement (eval-gated, logged, rollbackable), and is the translation engine between the PC and the AI.
 - Her prioritized list is the order of work OTTO and ANA follow.
 

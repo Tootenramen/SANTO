@@ -1,4 +1,4 @@
-// CECELIA (fka CELIA), the first slice: of everything that needs a person, what comes first, and why. A score made of
+// CELIA, the first slice: of everything that needs a person, what comes first, and why. A score made of
 // named parts with fixed weights, so a person can check every position by adding up what is shown. No model, no
 // learning, nothing read from the event's own text: only the reading the offline rules already made and what the store
 // knows (repeats, case, age). It orders a list. It never hides, closes or lowers anything.

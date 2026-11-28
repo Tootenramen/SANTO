@@ -854,7 +854,7 @@ function homeHeadline({ countsFailed, pending, events, brief }) {
     : "No event arrived in the last 24 hours.";
   return decisions ? decisions + " " + need : need;
 }
-// CECELIA's picks lead (one can be a row the briefing's list cut); the briefing's own order fills the places left, so a
+// CELIA's picks lead (one can be a row the briefing's list cut); the briefing's own order fills the places left, so a
 // short pick never hides the other rows, SIMULATED ones included.
 function homeRows(b) {
   const picked = b.do_first || [], ids = new Set(picked.map((i) => i.event_id));
@@ -869,7 +869,7 @@ function homeNeeds(b) {
   return h("section", { class: "group", "aria-labelledby": "home-brief-h", "data-testid": "home-needs" },
     h("div", { class: "group-head" }, h("h2", { id: "home-brief-h" }, "Needs you first"), h("a", { class: "textlink", href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Whole briefing")),
     h("ol", { class: "home-rows" }, rows.map(homeRow)),
-    h("p", { class: "group-note" }, `${more > 0 ? plural(more, "more row") + " in the briefing. " : ""}${b.not_read ? plural(b.not_read, "event") + " not read yet. " : ""}Read by fixed offline rules, not a model.${rows.some((i) => i.score !== undefined) ? " CECELIA (fka CELIA) picked the rows marked Do first, by fixed points." : ""}`));
+    h("p", { class: "group-note" }, `${more > 0 ? plural(more, "more row") + " in the briefing. " : ""}${b.not_read ? plural(b.not_read, "event") + " not read yet. " : ""}Read by fixed offline rules, not a model.${rows.some((i) => i.score !== undefined) ? " CELIA picked the rows marked Do first, by fixed points." : ""}`));
 }
 // Home's short row: the title, how it was read, and the way in. The reasons and the case button are on the answer and the briefing.
 function homeRow(i) {
@@ -1110,7 +1110,7 @@ ROUTES.light = {
 
 const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 days"]];
 
-// "Do first": CECELIA's (fka CELIA) pick from the same rows. The score is shown as the parts it is added up from.
+// "Do first": CELIA's pick from the same rows. The score is shown as the parts it is added up from.
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
 function firstList(items) {
   return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
@@ -1121,7 +1121,7 @@ function firstSection(b) {
   return h("section", { class: "card flat stack", "aria-labelledby": "brief-first-h", "data-testid": "brief-first" },
     h("h2", { id: "brief-first-h" }, "Do first"),
     firstList(items),
-    h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CECELIA (fka CELIA): fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
+    h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CELIA: fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
 }
 
 function briefingRow(i, first = false) {

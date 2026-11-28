@@ -80,7 +80,7 @@ Traps:
 === WAITS ON OTHERS ===
 - core: approval preview shows raw templates for case steps; GET /api/packs does not return saved non-secret config; GET /api/hooks does not
   return canary (decoy hooks cannot be labelled).
-- ai + core: CECELIA ranking is in server/ai/priority.ts (928ecf7) but no route or briefing uses it (APP-10); ANA memory (APP-11); APP-12.
+- ai + core: CELIA ranking is in server/ai/priority.ts (928ecf7) but no route or briefing uses it (APP-10); ANA memory (APP-11); APP-12.
 - packs + ai: APP-15.
 - DIRECTOR: has this lane's page-matched look been seen? Only VERDE got that report. A timed first run by a real first-time user.
 - engines: Firefox and WebKit are not installed.
@@ -88,7 +88,7 @@ Traps:
 === WHAT TO BUILD NEXT ===
 1. Any new "-> experience" line in BACKLOG.md.
 2. As each core/ai item above lands, wire the console to it: resolved values on the approval card; prefilled pack settings; create and label
-   decoy webhooks; CECELIA's ranking on Home and Briefing.
+   decoy webhooks; CELIA's ranking on Home and Briefing.
 3. If the app and the live SANTO page differ (MISSION.md), that outranks an idle queue: compare them before declaring one.
 
 === IF THE QUEUE IS EMPTY ===

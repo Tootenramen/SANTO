@@ -22,10 +22,10 @@ We build SANTO because people matter more than output: the people we can see and
 
 ## 1. What SANTO is
 - Private, built in silence. It contains everything FR33 (hub), POWER (chat-bar builder) and FAST (mentor) have, and goes further.
-- Built with OTTO (factory), Cecelia (supervised operation) and Mission Control (dashboard).
+- Built with OTTO (factory), Celia (supervised operation) and Mission Control (dashboard).
 - Repo: github.com/Tootenramen/SANTO (PRIVATE). Never make it public without the Director saying so in chat.
 - Layout: `app/` engine, `otto/` suite, `mockups/` concept pages + BIBLE, `docs/` this file, handoff prompt, context pack, strategy.
-- Not in the repo on purpose: legal/attorney files, personal documents. Mission Control and Cecelia live in the Unreal project folders and are not imported yet.
+- Not in the repo on purpose: legal/attorney files, personal documents. Mission Control and Celia live in the Unreal project folders and are not imported yet.
 
 ## 2. The two machines
 | Name | Role | Runs |
@@ -66,7 +66,7 @@ We build SANTO because people matter more than output: the people we can see and
 2. LABASE router: send bulk jobs to LABASE's model, keep Claude for direction; log tokens and cost per job.
 3. F12 hardening: OpenAPI input, a 10-real-API run, measured time-to-connector.
 4. F20/F21/F23 onboarding, import, Microsoft packs. Then S2/S3/S5 FAST interview and coach marks. Then F7/F8 signed export and live tamper test.
-5. Import Mission Control and Cecelia into SANTO once the Director confirms.
+5. Import Mission Control and Celia into SANTO once the Director confirms.
 
 ## 6b. Company
 See `docs/COMPANY.md` (promise, revenue options, risks) and `docs/SANTO_LORE.md` (mission, saint, prayer). The promise line is canon: your data stays yours, and nothing acts without you.

@@ -23,7 +23,7 @@ type Reading = { title: string; verdict: Verdict; severity: Severity; why: strin
 type Open = Reading & { event_id: string; hook: string; received_at: number; case_id: string | null; runs: number };
 /** One row: its newest event, plus how many more look the same and some of their ids. */
 export type BriefingItem = Open & { alike: number; alike_ids: string[] };
-/** A row CECELIA puts on top, with why: `score` is the sum of `parts`. */
+/** A row CELIA puts on top, with why: `score` is the sum of `parts`. */
 export type FirstItem = BriefingItem & { score: number; parts: ScorePart[] };
 export type Briefing = {
   since: number; until: number;
@@ -98,7 +98,7 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   }
   const rows = [...groups.values()];
   const needs_you = rows.slice(0, BRIEFING_LISTED);
-  // CECELIA (server/ai/priority.ts) points at what to do first. It adds to the list; it never reorders, drops or lowers it.
+  // CELIA (server/ai/priority.ts) points at what to do first. It adds to the list; it never reorders, drops or lowers it.
   const do_first: FirstItem[] = rankForAttention(rows, o.now).filter((r) => r.focus).slice(0, BRIEFING_DO_FIRST).map((r) => ({ ...r.item, score: r.score, parts: r.parts }));
   const approvals_waiting = count("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'");
   const open_cases = count("SELECT COUNT(*) AS n FROM cases WHERE status NOT IN ('resolved','closed','merged')");

@@ -52,7 +52,7 @@
 
 ## Four minds. One jewel.
 
-| **ANA** | **POWER** | **CECELIA** | **OTTO** |
+| **ANA** | **POWER** | **CELIA** | **OTTO** |
 |:-:|:-:|:-:|:-:|
 | Your guide. | Say it. See it built. | What matters, first. | The factory behind the jewel. |
 

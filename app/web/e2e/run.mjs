@@ -793,7 +793,7 @@ try {
       const ids = await section.locator("[data-first-row]").evaluateAll((n) => n.map((x) => x.dataset.firstRow));
       const scores = await section.locator("[data-testid=first-score]").allTextContents();
       const addsUp = scores.every((s) => { const total = Number(/^Score (\d+):/.exec(s)?.[1]); return total === [...s.matchAll(/\+(\d+)(?=;|$)/g)].reduce((a, m) => a + Number(m[1]), 0); });
-      check("briefing: Do first lists the server's pick in its order, each score adding up from the parts shown", now.do_first.length > 0 && ids.join() === now.do_first.map((i) => i.event_id).join() && scores.length === ids.length && addsUp && /CECELIA \(fka CELIA\)/.test(await section.innerText()), JSON.stringify({ ids: ids.length, want: now.do_first.length, scores: scores.slice(0, 2) }));
+      check("briefing: Do first lists the server's pick in its order, each score adding up from the parts shown", now.do_first.length > 0 && ids.join() === now.do_first.map((i) => i.event_id).join() && scores.length === ids.length && addsUp && /CELIA \(fka CELIA\)/.test(await section.innerText()), JSON.stringify({ ids: ids.length, want: now.do_first.length, scores: scores.slice(0, 2) }));
     }
     check("briefing: a new event with no workflow is listed with its answer, markup as text", rt.includes("<b>second macro</b>") && /no workflow ran/.test(rt) && /severity (high|critical)/.test(rt) && /not a model/.test(await page.locator("main").first().innerText()), rt.slice(0, 200));
     await row.locator("[data-testid=brief-open-case]").click();

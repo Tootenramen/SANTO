@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "20_home.js"), "utf8").replace(/\r\n/g, "\n");
-const from = src.indexOf("function homeHeadline"), to = src.indexOf("// CECELIA's picks lead");
+const from = src.indexOf("function homeHeadline"), to = src.indexOf("// CELIA's picks lead");
 const homeHeadline = vm.runInNewContext(`${src.slice(from, to)}\nhomeHeadline`, { plural: (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}` }) as (o: Record<string, unknown>) => string;
 const quiet = { received: 3, read: 3, not_read: 0, needs_you_total: 0, needs_you_events: 0 };
 const base = { countsFailed: false, pending: 0, events: 3, brief: quiet };
@@ -39,7 +39,7 @@ test("with no event yet it invites a first one; old events outside the range are
   assert.equal(homeHeadline({ ...base, brief: { ...quiet, received: 0, read: 0 } }), "No event arrived in the last 24 hours.");
 });
 
-test("CECELIA's picks lead Home and the briefing's order fills the rest, with no row twice and none hidden", () => {
+test("CELIA's picks lead Home and the briefing's order fills the rest, with no row twice and none hidden", () => {
   const homeRows = vm.runInNewContext(`const HOME_BRIEF_ROWS = 3;\n${src.slice(src.indexOf("function homeRows"), src.indexOf("// The top of the Briefing"))}\nhomeRows`) as (b: unknown) => { event_id: string }[];
   const rows = (...ids: string[]) => ids.map((event_id) => ({ event_id }));
   const ids = (b: unknown) => homeRows(b).map((r) => r.event_id).join();

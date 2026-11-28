@@ -605,7 +605,7 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   runtime files owned by others are listed in the SANTO-SEC-1 line above; limits written into THREAT_MODEL A3c (6472912).
 - [x] **DONE 2026-11-27 (quality).** **APP-5 (quality)** End-to-end test from webhook to verdict to approval, run on a git-archive export; verify c123b84's private-network fix. `tests/app_e2e.test.ts` starts `server/main.ts`: export of d07724c plus the test, 2 pass (`Saved/qa/app-e2e.txt`); with the c123b84 check removed the LABASE test fails (`Saved/qa/app-e2e-redcheck.txt`). Fake or no servers only.
 - [x] DONE f926036 + 23170b2 (README.md, docs/guide/page-vs-app.md; docs.test.ts 22 pass 0 fail on the shared tree, Saved/otto_sessions/docs/test_cycle9e.txt). **APP-6 (docs)** README and quickstart for the actual app as it runs today; list the gaps between the live SANTO page and the app, honestly.
-- [ ] **APP-10 (ai) CECELIA (fka CELIA) ranking.** The live page: she "scores every threat, task and opportunity" and puts the few that matter on top. Today the
+- [ ] **APP-10 (ai) CELIA ranking.** The live page: she "scores every threat, task and opportunity" and puts the few that matter on top. Today the
   briefing orders by verdict, severity and time only. Build a deterministic, explainable score in server/ai (reasons shown with each item; no model needed) that core's
   briefing can call. Proof: ordering tests with the reason for each position.
   ai built the ranking (928ecf7, `server/ai/priority.ts`). core connected it: `GET /api/briefing` has `do_first[]` (the top fifth of real rows, at most 5, each with `score` and

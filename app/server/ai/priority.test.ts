@@ -1,4 +1,4 @@
-// CECELIA ranking proof: positions follow from the shown parts, on real analyst readings; nothing is ever dropped,
+// CELIA ranking proof: positions follow from the shown parts, on real analyst readings; nothing is ever dropped,
 // lowered or hidden; simulated samples never outrank real events.
 import { test } from "node:test";
 import assert from "node:assert/strict";
