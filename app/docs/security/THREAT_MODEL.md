@@ -111,6 +111,12 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   visits every view: no script ran, no dialog, no CSP violation (so layer 1 held on its own), no injected active element, and the
   payload is visible as text where the data is shown. Evidence `Saved/screens/xss-<stamp>/xss.json`.
 
+- GAP (found by security 2026-11-28, high; core's code): **a deeply nested event is kept and never processed.** From about 4,800
+  levels of JSON nesting (a 10 KB body) the raw event is stored, then starting the first matching run throws, so no workflow runs
+  and no case is opened; the sender gets a 500, and a retry with the same idempotency key gets `200 duplicate`. The audit shows
+  `event.received` and nothing about the failure. It matters where a tool forwards structure an attacker wrote (a logged request
+  body). `todo` regression and control: `server/security/deep_event.test.ts :: deep event: control, an ordinarily nested event runs every workflow once, and the retry is a duplicate`.
+
 ### A3b. Forged mail-authentication verdicts (PAR-8 email trigger, core 7d0ffdf)
 - Phishing workflows branch on `event.body.email.auth.{spf,dkim,dmarc}`. Only the receiving server's own Authentication-Results may set
   them, read per RFC 8601: each `;`-separated resinfo starts with `method=result`; property values (`smtp.mailfrom=`, `header.from=`)
@@ -488,7 +494,8 @@ Tests: `server/security/posture.test.ts :: posture: a fresh install is told to c
 1. Unsigned packs load by default: a Director decision; the audited re-pin route landed (A7, 203e3e4).
 2. Egress default: open unless a workflow declares `egress.allow`; strict-by-default is a Director decision (A5, A6).
 3. A hook raised to a 10 MB body limit lets one signed event stall the process for seconds (A3c).
-4. Not tested outside Windows.
+4. A deeply nested event is stored and no workflow ever sees it (A3).
+5. Not tested outside Windows.
 Closed 2026-10-27: correlation scoping + elevated scope (A7c/A8, 5cc11ba); sealed task tokens in ctx_json (A10b, 4de0a00);
 Stripe-style deliveries through the header pre-check (A2); approval binding (A8, 0b9ba97) and keyed binding digests (A8); CORE-12 pre-auth crash (A10, e5d88a5); task tokens in encoded records (A10b, 890745c); tainted `table_delete` (A7b, fcdafcd); span-preserving redaction adopted, query string (fcdafcd) and request
 headers (6f34e19) redactable too (CORE-6); console render proof (A3, SEC-16).
