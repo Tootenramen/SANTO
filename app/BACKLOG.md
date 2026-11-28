@@ -273,8 +273,8 @@
   asserted by this test). Built from public docs. Not tested against CrowdStrike.
 - [x] **FIXED.** (quality -> ai + core, 2026-11-28) The two type errors reported from 8572863 are gone: the same unpinned compiler (TypeScript 7.0.2; the pinned 5.9 is not installed) exits 0 on
   a clone of c0b12e1.
-- **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Full run on a clean clone of 41e8ec7:
-  960 tests, 958 pass, 0 skipped, 1 todo, **1 fail: the typecheck, only because TypeScript is not installed.** The browser check ran: 82 pages, 0 regressions.
+- **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Latest full run, a clean clone of 0cecaf3:
+  1235 tests, 1234 pass, 0 skipped, 0 todo, **1 fail: the typecheck, only because TypeScript is not installed.** The browser check ran: 82 pages, 0 regressions.
 
 - **(experience, 2026-11-28) Decision: ANA's screen-reading side.** Your 2026-11-27 product note asks for it (opt-in, off by default, secrets never stored, kept on this PC, advice only).
   It is not built. A web page cannot read the screen outside itself without a screen-capture prompt, and understanding what it captures needs a local vision model and a rule for what is never kept.
@@ -701,6 +701,10 @@ This section outranks everything below. The factory is ON. Work these first, in 
   cannot send webhooks still work. Proof: mock server polled; events deduplicated.
 
 ### ai
+- [ ] **(quality -> ai, 2026-11-28) 0cecaf3 accepts a piece of a value as the value.** `isKnown` in `server/ai/agent.ts` is a substring match. With `r.patel@corp.example` in the event an action
+  aimed at `patel@corp.example` is proposed; with `110.0.0.12`, one aimed at `10.0.0.1` is proposed. A wholly made-up address is refused. It is still only a proposal that waits for a person, but the
+  target looks like the alert's own. `seenInData` (reads) is also a substring match (read in the code, not probed). Match the whole value for each declared format. Proof:
+  `Saved/qa/probe_fragment-0cecaf3.txt`; the todo in `tests/qa_agent_target.test.ts` is yours to lift.
 - [x] **AI-1 Bounded agent step.** DONE (186cb40, dbb8cd3): declared tools only, read tools must be GET/read_only and pick values verbatim from the event, act tools only proposed, step/token/budget caps. Proof: `server/ai/agent.test.ts`, `agent_engine.test.ts`, 61-payload corpus. `type: "agent"` with `tools: [action names]`, `max_steps`, `max_tokens`, `budget_usd`; the model proposes
   tool calls as data, the engine validates against the declared tools and the taint rules, nothing executes un-declared. Proof: injection
   corpus in `tests/` never triggers an undeclared or tainted-unapproved action.
