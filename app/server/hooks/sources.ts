@@ -4,6 +4,7 @@
 // nobody can POST into a source. Rules: egress is allowlisted per source (every hop); secrets come from the Vault as
 // consumer `source:<id>` and are masked in everything recorded; each item's id (id_path) is its idempotency key, so a
 // re-poll never duplicates; a failing source backs off (doubling, capped at 1 h) and records why.
+import { boundDepth } from "./ingress.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import type { Audit } from "../store/db.ts";
@@ -38,6 +39,12 @@ export function validateSource(d: unknown): string[] {
   if (x.headers !== undefined && (typeof x.headers !== "object" || Array.isArray(x.headers))) errs.push("headers must be an object");
   try { checkTemplates({ url: x.url, headers: x.headers }); } catch (e) { errs.push((e as Error).message); }
   return errs;
+}
+
+/** An item as the bytes of its event. One nested too deeply to be written back would fail the whole poll on every retry,
+ *  so only that item is written with its depth bounded. */
+function itemText(item: unknown): string {
+  try { return JSON.stringify(item); } catch { return JSON.stringify(boundDepth(item)); }
 }
 
 export class Sources {
@@ -84,7 +91,7 @@ export class Sources {
       const hook = this.ingress.hook(s.hook_id)!;
       for (const item of items) {
         const key = def.id_path ? dig(item, def.id_path) : undefined;
-        const out = this.ingress.ingest(hook, { method: "POLL", contentType: "application/json", query: {}, headers: key === undefined ? {} : { "idempotency-key": `${s.id}:${String(key)}` }, body: Buffer.from(JSON.stringify(item)), authReason: "source", source: `source:${s.id}` });
+        const out = this.ingress.ingest(hook, { method: "POLL", contentType: "application/json", query: {}, headers: key === undefined ? {} : { "idempotency-key": `${s.id}:${String(key)}` }, body: Buffer.from(itemText(item)), authReason: "source", source: `source:${s.id}` });
         if (!out.duplicate) fresh++;
       }
       this.db.prepare("UPDATE sources SET next_at=?, fails=0, last_status=? WHERE id=?").run(this.now() + def.interval_s * 1000, `ok: ${items.length} items, ${fresh} new`, s.id);

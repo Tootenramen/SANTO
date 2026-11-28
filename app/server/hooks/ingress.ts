@@ -34,12 +34,48 @@ export function safeHeaders(h: Record<string, string | string[] | undefined>): R
   return out;
 }
 
+/** Levels of nesting the parsed body keeps. Real events use a handful; from a few thousand, writing the run overflows the
+ *  stack, and a sender chooses the depth at two bytes a level. */
+export const MAX_BODY_DEPTH = 100;
+const FLAT_CHARS = 200_000;
+
+/** The keys and values under `v`, in the order written, as one line. No recursion. */
+function flatten(v: unknown): string {
+  const words: string[] = [], todo: unknown[] = [v];
+  let size = 0;
+  while (todo.length && size < FLAT_CHARS) {
+    const x = todo.pop();
+    if (x && typeof x === "object") {
+      const entries = Object.entries(x);
+      for (let i = entries.length - 1; i >= 0; i--) { todo.push(entries[i]![1]); if (!Array.isArray(x)) todo.push(entries[i]![0]); }
+    } else { const word = String(x); words.push(word); size += word.length + 1; }
+  }
+  return `[nested more than ${MAX_BODY_DEPTH} levels, flattened${todo.length ? " and cut" : ""}] ${words.join(" ")}`.slice(0, FLAT_CHARS);
+}
+
+/** Replace every object or list below the depth limit with its text. The event is kept and every workflow still sees it;
+ *  the raw bytes are not touched. Changes `root`, which the caller has just parsed. */
+export function boundDepth(root: unknown): unknown {
+  const todo: [unknown, number][] = [[root, 1]];
+  while (todo.length) {
+    const [v, depth] = todo.pop()!;
+    if (!v || typeof v !== "object") continue;
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      if (!o[k] || typeof o[k] !== "object") continue;
+      if (depth >= MAX_BODY_DEPTH) o[k] = flatten(o[k]);
+      else todo.push([o[k], depth + 1]);
+    }
+  }
+  return root;
+}
+
 export function parseBody(contentType: string, buf: Buffer, opts: { authservId?: string | null } = {}): unknown {
   const ct = contentType.toLowerCase();
   // PAR-8: raw mail (inbound-mail services POST message/rfc822) becomes {from, to, subject, text, html, urls, attachments, auth}.
   if (ct.startsWith("message/rfc822")) return { email: parseEmail(buf, opts) };
   const text = buf.toString("utf8");
-  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return JSON.parse(text); } catch { /* fall through */ } }
+  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return boundDepth(JSON.parse(text)); } catch { /* fall through */ } }
   if (ct.includes("x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(text));
   if (!text.includes("�") && !text.includes("\0")) return { text: text.slice(0, 200_000) };
   return { binary: true, bytes: buf.length };
@@ -154,7 +190,7 @@ export class Ingress {
     if (red) p = { ...p, body: red.body };
     if (rq?.count) p = { ...p, query: rq.value as Record<string, string> };
     const sha = createHash("sha256").update(p.body).digest("hex");
-    const parsed = red ? red.parsed : parseBody(p.contentType, p.body, { authservId: h.authserv_id });
+    const parsed = red ? boundDepth(red.parsed) : parseBody(p.contentType, p.body, { authservId: h.authserv_id });
     let idem: string | null = null;
     for (const n of IDEM_HEADERS) { const v = p.headers[n]; if (typeof v === "string" && v) { idem = v.slice(0, 200); break; } }
     if (!idem && h.idempotency_path) { const v = dig(parsed, h.idempotency_path); if (typeof v === "string" || typeof v === "number") idem = String(v).slice(0, 200); }
