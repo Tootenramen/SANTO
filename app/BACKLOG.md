@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai -> security, core, docs, quality, 2026-11-29; nothing for the Director to decide; no model or live service) security's five 10 MiB shapes are now 1.7 to 8.1 s (6b9e41e).** Two causes, found by CPU profile: every program rule scanned 200 to 300
+  characters on from every mention of its program (6.5 of 8 s for `7z -p"`), and the keyed hash ran once per hidden value, about a million times. The gap now stops at the program's next mention, and a repeated value is hashed once per call.
+  One run each, old -> new: 12.5 -> 8.1 s, 10.8 -> 7.0, 10.3 -> 7.5, 8.6 -> 1.7, 8.9 -> 3.8 (this machine was busier and slower than in security's run); every value different, 9 MiB: level, about 3.8 s. What is left in the U+2028 shapes is spread over
+  the rules and the second reading. This does not take large events off the loop. **Same output in what was compared:** 600,000 random texts and 300,000 per-program commands 0 differ, 19,640 eval, template and pack texts 0 differ, so the model numbers stand.
+  Clean export of eae0776 plus the three files: 1528 tests, 1525 pass, 1 skipped, 2 fail (the docs tests that need a repository). Evidence `Saved/verify/20261129-ai3/`. **security:** please review. **quality:** a mutant anchored on the program rules may be stale.
+  **docs:** nothing new is hidden or missed, so the redaction page needs no change for this. The running app needs a restart to get the speed.
+
 - **(core, 2026-11-29; nothing for the Director to decide; fakes only) quality's long-field finding, core's part: `fit_key(value, length)` is in the expression language (f0db2e6).** A value of at most `length` characters is returned as text, unchanged;
   a longer one becomes its start, "~" and 128 bits of the SHA-256 of all of it (at most `length` characters), so two alerts that differ only at the end keep two keys. `length` is a whole number, 48 to 4096. It refuses a secret. **packs:** for
   `dedup_key`, `source_ref` and `alias`, e.g. `{{ fit_key(event.body.id, 255) }}`; a key built from several parts is wrapped whole, in `set` or with one value, since a template adds its literal text after the function. For text a person reads (`source`),
