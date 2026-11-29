@@ -97,7 +97,7 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
 
 | `type` | Fields | Output (`steps.<id>.output`) |
 |---|---|---|
-| `set` | `vars`: object of values | the resolved `vars`, also merged into `vars.*` |
+| `set` | `vars`: object of values (required) | the resolved `vars`, also merged into `vars.*` |
 | `log` | `message` | `{"message"}` |
 | `ai` | `instruction`, `input`?, `expect_keys`?, `output_schema`? (closed schema; one repair attempt), `redact`? (default true) | `{"text","json","model","provider","untrusted":true,"redactions","attempts"}` |
 | `approval` | `message`, `form`? (an object schema the approver fills in), `timeout_s`? (rejects at the deadline) | `{"approved_by"}` once approved, plus `"input"` (the answers) with a form |
@@ -339,6 +339,13 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   such as `DELETE .../rules/{id}` can reach the list of rules or the level above it. Give such an input field an
   `enum` where you can, or check it with a condition before the action.
 - The request may only reach the pack's declared hosts, on every redirect hop.
+- A pack can mark an input field as a chat message with `"escape": {"content": "slack"}` (formats: `slack`, `any`), so
+  that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
+  that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
+  field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
+  `>` for look-alike characters and adds an invisible space after an `@` that starts a name and inside markdown links.
+  Email addresses and bare URLs stay as they are. A field that is not marked is not escaped, and neither format has
+  been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack
@@ -356,7 +363,7 @@ object stays an object); otherwise results are inserted as text. `when` fields a
 The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
 `event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
 `>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
-`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`. Paths read only an object's own properties;
+`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`, `chat_safe`. Paths read only an object's own properties;
 `__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.

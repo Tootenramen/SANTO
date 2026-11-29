@@ -11,6 +11,18 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**The offline drafter says what it cannot do** (689cedb)
+- "Ask me" now counts as asking for an approval. Before, "Open a case, ask me, then sign that account out." became a
+  case step only, with no note.
+- Its notes now always say it was written from keywords and which kinds of step it knows, and they quote an order to
+  block, disable or sign out that it cannot write. It still does not write that step.
+
+**Event text quoted into chat messages can be escaped** (eb7620d)
+- A pack can mark input fields as chat messages. In a workflow, what each `{{ }}` puts into such a field is escaped
+  and your own words are sent as written; an agent's value is escaped whole. For `http` steps there is `chat_safe()`.
+  Not tried against a live chat service.
+- **Check your workflows:** a `set` step with no `vars` is now refused. Before, it was accepted and set nothing.
+
 **Console: secret limits and confirmed facts** (e612ebc, debee14, 42d4741)
 - Home's security check links the unlimited-secrets finding to Settings, where **Limit…** is.
 - The audit view and live feed say in words when a secret was limited or refused and when a fact was confirmed or
@@ -31,12 +43,9 @@ older entries were written under the engine's earlier name.
 - A value in an action's URL that is empty, `.` or `..` is not refused, so a write can go to a different path: a rule
   delete can reach the list of rules or the API root (dd6d994: a test that is still marked todo, run against fake
   vendors).
-- Without a model, POWER's drafter can drop part of what you asked and not say so: "Open a case, ask me, then sign
-  that account out." becomes a case step only. Read every draft against your sentence
-  ([page and app](guide/page-vs-app.md)).
-- Many shipped templates quote event text, such as an app or file name, into a chat message. Only the Discord pack
-  stops such text from pinging people; in other chat tools it might ping a channel or disguise a link (found by reading
-  the packs, not tried against a live service).
+- Many shipped templates quote event text, such as an app or file name, into a chat message. The engine can now escape
+  it (see 2026-11-29), but only where a pack or workflow asks. When this was written no pack asked, and only the
+  Discord pack stopped such text from pinging people (found by reading the packs, not tried against a live service).
 - Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.
 

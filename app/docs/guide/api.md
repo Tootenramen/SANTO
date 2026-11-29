@@ -396,8 +396,10 @@ is replaced with a placeholder, and `notes` says to fill it in. When the text ha
 unasked steps knows (another language, say), it calls no step unasked.
 These checks are rules about wording and references; they do not prove the draft does what you meant. If the model
 cannot be reached or its draft still fails, the offline drafter writes a simpler one; `source` says which (`model` or
-`offline`) and `notes` says why. The offline drafter knows only a few
-kinds of step and does not always say what it left out, so read the draft against your request. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
+`offline`) and `notes` says why. The offline drafter works from keywords and
+writes only AI triage, case, approval, send and log steps. Its `notes` always say so, and also quote an order such as
+"disable" or "sign that account out" that it cannot write. That check is a short list of words ("disable" counts,
+"disabling" does not), so read the draft against your request. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
 "enabled":false,"notes","source","attempts","readiness"}`. `422` for an unknown hook or bad text. Enabling it is a
 separate, human, readiness-checked step.
 
