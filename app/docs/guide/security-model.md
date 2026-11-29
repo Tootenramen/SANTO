@@ -162,7 +162,7 @@ is failed as `interrupted`, never re-sent. Recorded step data is capped at 200 K
 | Separation of duties is opt-in per workflow | without `"separation_of_duties": true`, an approver may approve a run they triggered | SEC-1 |
 | Egress is open by default | without `egress.allow` (or `SANTO_EGRESS=allowlist`), a raw `http` step may call any public host | SEC-2 |
 | The chain check alone cannot catch a consistent rewrite | someone with database write access could rewrite the whole chain; keep [signed exports](receipts.md) or the chain head somewhere else | SEC-3 |
-| A secret has no limit until an admin sets one, and the console cannot set it; master-key re-seal is not in the admin API | a new secret can be used by every workflow, poll source and pack ([limit it](concepts.md#secrets)) | SEC-4 |
+| A secret has no limit until an admin sets one; master-key re-seal is not in the admin API | a new secret can be used by every workflow, poll source and pack ([limit it](concepts.md#secrets)) | SEC-4 |
 | Admin has no TLS | keep it on loopback (it refuses other hosts); reach it remotely only through an SSH tunnel or similar | SEC-5 |
 | `github` and `bearer` schemes have no replay window | a captured request can be replayed (`x-github-delivery` idempotency stops exact GitHub redeliveries) | not yet filed |
 | Pseudonymization is pattern based | names, hostnames and free-text identifiers reach the model unchanged | not yet filed |

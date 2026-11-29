@@ -224,9 +224,9 @@ offered to the model until the event or a tool result holds something that could
 investigation; act tools are only **proposed** in `proposed_actions`. In a proposal, an argument declared as an IPv4
 address, email address, URL or file hash must appear somewhere in the event, a tool result or the step's `goal`, or the
 proposal is refused; and an act tool with no such value to use is not offered to the model. The value must be there
-**whole**, as a field or as a whole word inside text: `10.0.0.1` is not found in `110.0.0.12`. One effect today: a
-sender's domain that appears only inside an email address is not accepted as an action's target (a domain inside a link
-is). A lookup's argument must
+**whole**, as a field or as a whole word inside text: `10.0.0.1` is not found in `110.0.0.12`. A domain after
+an `@` counts as whole, so an agent can propose blocking a sender's domain, and the approver is told it is only part of
+a field. A lookup's argument must
 be copied from the event or an earlier result, and an email or IPv4 address there must be a whole one too. This does
 not stop a value a sender typed into the event: see [where the values come from](#approvals). The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
@@ -311,8 +311,10 @@ This is the console as read from its source (`web/src/90_ana.js`); the documenta
 
 An admin can tell SANTO what some things in your environment are: "this host is a backup server", "this account is an
 executive's". A fact is a host, account, IP address or domain, plus a role from a fixed list. There is no free text, and
-**only a signed-in person writes one**: no model, workflow or API token can. Each expires, after a year at most. For
-now this is [API only](api.md#get-apimemory); the console has no screen for it.
+**only a signed-in person writes one**: no model, workflow or API token can. Each expires, after a year at most. In the
+console, admins add and remove them in Settings under **What your team confirmed**; the routes are in the
+[API](api.md#get-apimemory). The console parts here are read from the commit (b5aa8aa); the documentation lane has not
+run them in a browser.
 
 A fact does two things. An event that names the value in a field SANTO knows shows a note beside its reading, and in the
 [briefing](api.md#get-apibriefing) a row naming something with an important role can rank higher in "do first". **It
@@ -496,7 +498,9 @@ not in the admin API.
 with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the service runs, or with
 `server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c). List everything that uses the
 secret: anything left out fails at its next use with `out_of_scope`, audited as `secret.denied`. A workflow added later
-is not on the list until you add it.
+is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
+names what a choice would break. The console is not told what a saved limit is, so it cannot show it, and saving
+replaces it with what is ticked.
 
 ## The audit chain
 

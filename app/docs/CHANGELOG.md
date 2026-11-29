@@ -20,10 +20,13 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
+- Without a model, POWER's drafter can drop part of what you asked and not say so: "Open a case, ask me, then sign
+  that account out." becomes a case step only. Read every draft against your sentence
+  ([page and app](guide/page-vs-app.md)).
 - Many shipped templates quote event text, such as an app or file name, into a chat message. Only the Discord pack
   stops such text from pinging people; in other chat tools it might ping a channel or disguise a link (found by reading
   the packs, not tried against a live service).
-- Because an agent's target must now be whole, an agent cannot propose an action on a sender's domain that appears only
+- Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.
 
 **Fixed: values that reached a model unhidden** (36749e3, 2ebdbce, b997940, d61781b)
@@ -54,14 +57,15 @@ older entries were written under the engine's earlier name.
 
 **Confirmed facts about your environment** (bab98a9, f26f9c3)
 - An admin who is signed in can confirm facts such as "this host is a domain controller", through the
-  [API](guide/api.md#post-apimemory); the console has no screen yet. They add a note beside an event's reading and can
+  [API](guide/api.md#post-apimemory) or in Settings (b5aa8aa). They add a note beside an event's reading and can
   raise a row in the briefing's "do first". They change no reading, go into no prompt, and expire
   ([confirmed facts](guide/concepts.md#confirmed-facts)).
 
 **Limit who may use a secret** (d0d4eec, c09b5c4)
 - An admin can now say which workflows, poll sources and packs may use a secret, with
   [`POST /api/secrets/:id/scopes`](guide/api.md#post-apisecretsidscopes), or offline with
-  `server/security/scopesecret.ts`. The console cannot set it yet.
+  `server/security/scopesecret.ts`. In the console it is a button on each secret in Settings (b5aa8aa; the
+  documentation lane has not run it in a browser).
 - The [posture check](guide/api.md#get-apiposture) reports a stored secret that would travel over plain HTTP, from a
   workflow step, a poll source or a pack's settings, as `egress.secret_cleartext` (411c33d, 6168d68).
 
