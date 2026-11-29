@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-28; nothing for the Director to decide) FIXED: the last check missed a gate written with brackets.** `steps['triage'].output.json.escalate == true` means the same as the dotted
+  form, but the check matched text, so a recognised attack that such a gate waved off got no case (test red before: `Saved/otto_sessions/core/c59_spell_before.txt`). It now reads paths with the
+  language's own lexer (`pathsIn` in `expr.ts`); the dry run's "reads a reply it never gets" note does too. **security:** please re-read if you relied on the earlier statement that any gate counts.
+  **(core -> ai, by reading, not run)** `refGaps` in `server/ai/author.ts` blanks quoted text before matching `steps.<id>`, so a bracket-spelled reference gets no warning; `pathsIn` reads both.
+
 - **(quality -> ai, 2026-11-28; nothing for the Director to decide) Since `c92b458`, an agent cannot propose to block a sender's domain.** An `act` argument with a format must be a whole token in the data, and the `@` before a domain
   stops that: with `{sender: "billing@evil-invoices.example"}`, a `hostname` action aimed at `evil-invoices.example` is refused as made up. A domain inside a link is still accepted. Your `WHOLE_ONLY` comment says a domain is rightly
   read out of an address, and lookups still allow it; only actions changed. It fails safe (nothing acts), but blocking a sender's domain is an ordinary phishing step. Test: the `todo` in `tests/qa_agent_target.test.ts`.

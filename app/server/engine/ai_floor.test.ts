@@ -239,8 +239,15 @@ test("a gate on a key of another name is still the model deciding who looks", as
     text: [triage, { ...open, when: "steps.triage.output.text contains 'ESCALATE'" }],
     set: [triage, { id: "keep", type: "set", values: { go: "{{ steps.triage.output.json.escalate }}" } }, { ...open, when: "vars.go == true" }],
     branch: [triage, { id: "both", type: "parallel", branches: [{ ...open, when: "steps.triage.output.json.priority == 'p1'" }] }],
-    // Nothing is decided by this reply: it is only written into a message.
+    // The language has more than one spelling for the same read.
+    bracket: [triage, { ...open, when: "steps['triage'].output.json.escalate == true" }],
+    inner: [triage, { ...open, when: "steps . triage [\"output\"].json.escalate == true" }],
+    whole: [triage, { ...open, when: "str(steps.triage) contains 'ESCALATE'" }],
+    all: [triage, { ...open, when: "str(steps) contains 'ESCALATE'" }],
+    bracketSet: [triage, { id: "keep", type: "set", values: { go: "x {{ steps['triage'].output.text }}" } }, { ...open, when: "vars.go == 'y'" }],
+    // Nothing is decided by this reply: it is only written into a message, or only its status or a string that names it is read.
     told: [triage, { id: "note", type: "log", message: "model said {{ steps.triage.output.text }}" }],
+    status: [triage, { ...open, when: "steps.triage.status == 'failed' || event.body.title == 'steps.triage.output'" }],
   };
   for (const [shape, steps] of Object.entries(shapes))
     for (const [body, attack] of [[ENCODED, true], [ROUTINE, false]] as const) {
@@ -250,7 +257,7 @@ test("a gate on a key of another name is still the model deciding who looks", as
       app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
       await app.engine.idle();
       assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", shape);
-      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, attack && shape !== "told" ? 1 : 0, `${shape} ${attack}`);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, attack && shape !== "told" && shape !== "status" ? 1 : 0, `${shape} ${attack}`);
     }
 });
 

@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { id, Audit, canon, auditScope } from "../store/db.ts";
-import { checkExpr, checkTemplates, evalExpr, resolve, orArms, ExprError } from "./expr.ts";
+import { checkExpr, checkTemplates, evalExpr, resolve, orArms, pathsIn, templatesIn, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { DISMISSALS, floorTriage } from "../ai/floor.ts";
@@ -402,12 +402,18 @@ function noteFailedTriage(s: Step, wf: Workflow, ctx: RunCtx): void {
  *  anything it said, under any name, is read by a condition or copied by a `set` step a later condition can use. A reply
  *  that is only written into a message decides nothing. */
 function readsRating(wf: Workflow, id: string): boolean {
-  const ref = `\\bsteps\\.${id.replace(/[^\w-]/g, "\\$&")}\\.output`;
-  if (new RegExp(`${ref}\\.json\\.(verdict|severity)\\b`).test(JSON.stringify(wf.steps))) return true;
-  const read = new RegExp(`${ref}\\b`);
-  const decides = (s: Step): boolean => (typeof s.when === "string" && read.test(s.when)) || (s.type === "set" && read.test(JSON.stringify(s))) ||
-    (s.type === "parallel" && (s.branches as Step[]).some(decides)) || (s.type === "foreach" && (decides(s.do as Step) || read.test(String(s.items))));
+  /** A read of this step's reply: its output or anything under it, or the whole step or step map, which hold it. */
+  const reply = (p: string[]): boolean => p[0] === "steps" && (p.length === 1 || (p[1] === id && (p.length === 2 || p[2] === "output")));
+  if (someRead(wf.steps, (p) => p.length > 4 && reply(p) && p[3] === "json" && (p[4] === "verdict" || p[4] === "severity"))) return true;
+  const decides = (s: Step): boolean => (typeof s.when === "string" && pathsIn(s.when).some(reply)) || (s.type === "set" && someRead(s, reply)) ||
+    (s.type === "parallel" && (s.branches as Step[]).some(decides)) || (s.type === "foreach" && (decides(s.do as Step) || someRead(s.items, reply)));
   return wf.steps.some(decides);
+}
+/** True when any condition (`when`) or {{ template }} anywhere inside `v` reads a path that passes `hit`. */
+function someRead(v: unknown, hit: (path: string[]) => boolean, key?: string): boolean {
+  if (typeof v === "string") return (key === "when" ? [v] : templatesIn(v)).some((e) => pathsIn(e).some(hit));
+  if (Array.isArray(v)) return v.some((x) => someRead(x, hit));
+  return !!v && typeof v === "object" && Object.entries(v).some(([k, x]) => someRead(x, hit, k));
 }
 /** True when an `ai` step says it wants a verdict or a severity. */
 function asksVerdict(s: Step): boolean {
@@ -897,7 +903,7 @@ export class Engine {
       const refs = new Set<string>();
       const base: Ctx = { scope: { event: ctx.event, steps: ctx.steps, vars: ctx.vars }, refs, secretsOk: false };
       // Said on a skipped step too: "skipped" here must not read as "a real run never does this".
-      const noReply = [...unsent].filter((u) => typeof s.when === "string" && s.when.includes(`steps.${u}.`)); // only ever adds a note
+      const noReply = [...unsent].filter((u) => typeof s.when === "string" && pathsIn(s.when).some((p) => p[0] === "steps" && p[1] === u)); // only ever adds a note
       const replyNote = noReply.length ? `its condition reads the reply of ${noReply.join(", ")}, which a dry run never gets: whether a real run does this depends on that reply` : "";
       try {
         if (s.when && !evalExpr(s.when, base)) { ctx.steps[s.id] = { status: "skipped" }; this.propagateTaint(s, refs, ctx); out.push({ id: s.id, type: s.type, status: "skipped", ...(replyNote ? { note: replyNote } : {}) }); continue; }

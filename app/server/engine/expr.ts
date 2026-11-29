@@ -90,6 +90,28 @@ export function orArms(src: string): { k: string; v: string }[][] {
   return split(lex(src));
 }
 
+/** Every path an expression reads, as its keys, however it is spelled (`a.b`, `a['b']`, `a . b`). Read with the
+ *  language's own lexer, so a path inside a string literal is not one. An expression that cannot be read gives none. */
+export function pathsIn(src: string): string[][] {
+  let t: Tok[];
+  try { t = lex(src); } catch (e) { if (e instanceof ExprError) return []; throw e; }
+  const out: string[][] = [];
+  const p = (i: number, v: string) => t[i]?.k === "p" && t[i]!.v === v;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i]!.k !== "id" || p(i + 1, "(")) continue;
+    const keys = [t[i]!.v];
+    for (;;) {
+      if (p(i + 1, ".") && t[i + 2]?.k === "id") { keys.push(t[i + 2]!.v); i += 2; }
+      else if (p(i + 1, "[") && (t[i + 2]?.k === "str" || t[i + 2]?.k === "num") && p(i + 3, "]")) { keys.push(t[i + 2]!.v); i += 3; }
+      else break;
+    }
+    out.push(keys);
+  }
+  return out;
+}
+/** The expressions in a template string's {{ }}. */
+export const templatesIn = (s: string): string[] => [...s.matchAll(TPL)].map((m) => m[1]!);
+
 export type Scope = Record<string, unknown>;
 export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string };
 
