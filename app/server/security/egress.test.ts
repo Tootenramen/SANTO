@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { isPrivateAddress, safeFetch, SsrfError, hostAllowed, validateHostPatterns, checkUrl } from "./ssrf.ts";
+import { isPrivateAddress, isMetadataAddress, safeFetch, SsrfError, hostAllowed, validateHostPatterns, checkUrl } from "./ssrf.ts";
 import type { Resolver } from "./ssrf.ts";
 
 test("egress: private and reserved address classification, including IPv6 spellings of v4-private space", () => {
@@ -180,4 +180,30 @@ test("egress: allowPrivate (self-hosted model endpoints) still never reaches lin
   // a hostname that RESOLVES to metadata is refused at connect time, allowPrivate or not
   const resolver: Resolver = (_h, cb) => cb(null, [{ address: "169.254.169.254", family: 4 }]);
   await assert.rejects(safeFetch("http://model.internal.example/v1", { allowPrivate: true, resolver }), (e: unknown) => e instanceof SsrfError && e.code === "metadata_address");
+});
+
+// Cloud platform endpoints outside link-local. The pure checks come first, so a missing rule fails before any connect is tried.
+test("egress: the Azure platform address is refused although it is a public-range address", async () => {
+  for (const ip of ["168.63.129.16", "::ffff:168.63.129.16", "::ffff:a83f:8110"]) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+    assert.equal(isMetadataAddress(ip), true, ip);
+  }
+  for (const ip of ["168.63.129.15", "168.63.129.17"]) assert.equal(isPrivateAddress(ip), false, ip);
+  assert.throws(() => checkUrl(new URL("http://168.63.129.16/machine?comp=goalstate")), (e: unknown) => e instanceof SsrfError && e.code === "private_address");
+  const resolver: Resolver = (_h, cb) => cb(null, [{ address: "168.63.129.16", family: 4 }]);
+  await assert.rejects(safeFetch("http://wire.example/", { resolver }), (e: unknown) => e instanceof SsrfError && e.code === "private_address");
+});
+
+test("egress: allowPrivate does not open other clouds' metadata addresses either", async () => {
+  // Azure platform, Alibaba Cloud, Oracle Cloud, and the link-local metadata address written through the NAT64 prefix.
+  const refused = ["168.63.129.16", "100.100.100.200", "192.0.0.192", "64:ff9b::a9fe:a9fe"];
+  for (const ip of refused) assert.equal(isMetadataAddress(ip), true, ip);
+  // The rest of those ranges stays usable for a self-hosted model (100.64/10 is what Tailscale hands out).
+  for (const ip of ["100.100.100.199", "100.100.100.201", "100.101.102.103", "192.0.0.191", "64:ff9b::a00:1"]) assert.equal(isMetadataAddress(ip), false, ip);
+  for (const ip of refused) {
+    const u = ip.includes(":") ? `http://[${ip}]/` : `http://${ip}/`;
+    await assert.rejects(safeFetch(u, { allowPrivate: true }), (e: unknown) => e instanceof SsrfError && e.code === "metadata_address", u);
+    const resolver: Resolver = (_h, cb) => cb(null, [{ address: ip, family: ip.includes(":") ? 6 : 4 }]);
+    await assert.rejects(safeFetch("http://model.internal.example/v1", { allowPrivate: true, resolver }), (e: unknown) => e instanceof SsrfError && e.code === "metadata_address", u);
+  }
 });

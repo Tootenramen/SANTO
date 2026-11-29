@@ -17,6 +17,8 @@ const BLOCKED = new net.BlockList();
 for (const [a, p] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
   ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
   ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const) BLOCKED.addSubnet(a, p, "ipv4");
+// Azure's platform endpoint: inside public address space, but it answers only a cloud VM, from the platform underneath it.
+BLOCKED.addAddress("168.63.129.16", "ipv4");
 // IPv4-mapped (::ffff:a.b.c.d, either spelling) is matched against the IPv4 rules by BlockList itself.
 for (const [a, p] of [["::", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001::", 32], ["2001:db8::", 32],
   ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]] as const) BLOCKED.addSubnet(a, p, "ipv6");
@@ -33,6 +35,9 @@ const METADATA = new net.BlockList();
 METADATA.addSubnet("169.254.0.0", 16, "ipv4"); // link-local: cloud instance metadata (169.254.169.254) lives here
 METADATA.addSubnet("fe80::", 10, "ipv6");
 METADATA.addAddress("fd00:ec2::254", "ipv6"); // AWS IMDS over IPv6
+METADATA.addSubnet("64:ff9b::a9fe:0", 112, "ipv6"); // 169.254/16 written through the NAT64 prefix
+// Platform and metadata addresses outside link-local. Single addresses: their neighbours (100.64/10 holds Tailscale) stay usable.
+for (const a of ["168.63.129.16" /* Azure */, "100.100.100.200" /* Alibaba Cloud */, "192.0.0.192" /* Oracle Cloud */]) METADATA.addAddress(a, "ipv4");
 /** Link-local and cloud-metadata addresses. Refused even when a caller opts into private ranges (allowPrivate): a self-hosted
  *  model on loopback or a LAN is legitimate, a redirect or DNS answer pointing at the instance credentials never is. */
 export function isMetadataAddress(ip: string): boolean {
