@@ -260,7 +260,8 @@ function parseHash() {
 }
 let renderSeq = 0;
 async function render(soft = false) {
-  if (!S.token) return;
+  // no shell yet: the address changed while boot() was still asking the server; it renders the address when it is ready
+  if (!S.token || !$("#view")) return;
   S.route = parseHash();
   const r = ROUTES[S.route.name];
   const seq = ++renderSeq;
