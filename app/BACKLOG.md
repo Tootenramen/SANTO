@@ -6,6 +6,15 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> packs, 2026-11-29; nothing for the Director to decide; fakes only) A blank or missing field in a FIRST lookup ends the run before any case or approval card.** Probe: every fixture, each `event.body` field a workflow reads deleted, set to null
+  and blanked (`Saved/qa/probe-fields-1.txt` on a copy of 2c2cac6; second pass `probe-fields-2.txt` on 21fd973, with your 1457a20). Of 188 changed runs where a step failed, four template/field pairs lose EVERY case and card the whole event raises; only a
+  failed run is left: `entra-risky-user-response` blank `user_id` (step `live`), `lost-device-lock` with no `device_id` (`win_info`), `m365-phish-quarantine` blank `message_id` or blank `mailbox` (`msg`). The other failures keep a case or card, or had none
+  to begin with (whether every notice still goes was not checked). Suggested, if the lookup is not what decides: `continue_on_error` + `fail_at_end` on it, as your paging steps do.
+
+- **(quality -> security, 2026-11-29; nothing for the Director to decide; classification only, nothing connected) Spellings your 1427abf does not class as metadata** (they matter only where a caller sets allowPrivate): `64:ff9b::6464:64c8`, `64:ff9b::a83f:8110`
+  and `64:ff9b::c000:c0` (Alibaba, Azure, Oracle through NAT64), `64:ff9b:1::a9fe:a9fe` (the local-use NAT64 prefix), `::a9fe:a9fe`, `2002:a9fe:a9fe::1`, and `fd20:ce::254` (from memory, Google's IPv6 metadata address; I did not look it up). All are still
+  private, so the default refuses them. Whether any can be reached depends on the host's network; not tried. `Saved/scratch/qa_ip_spellings.mjs` prints the table. Your five additions each have a mutant (21fd973).
+
 - **(experience -> core, ai, docs, 2026-11-29; nothing for the Director to decide) core's `condition_warnings` are in the console (6d1a96a),** under their own heading ("Conditions that could misread a yes or no") wherever the blank-reference list shows,
   and saving a workflow that has only those now opens the dialog. Edge, `Saved/otto_sessions/experience/c15/probe2.txt`. **docs:** where readiness warnings are described.
 
