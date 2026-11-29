@@ -48,9 +48,9 @@
         "when": "event.body.days_left <= 3",
         "input": {
           "summary": "TLS certificate for {{ event.body.domain }} expires in {{ event.body.days_left }} days",
-          "source": "{{ event.body.domain }}",
+          "source": "{{ default(event.body.domain, 'not in the event') }}",
           "severity": "error",
-          "dedup_key": "cert-{{ event.body.domain }}"
+          "dedup_key": "cert-{{ default(event.body.domain, event.id) }}"
         }
       },
       {
