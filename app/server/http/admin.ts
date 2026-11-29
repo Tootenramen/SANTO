@@ -513,6 +513,12 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       // Canary (decoy) secrets: admin-only both ways (authz pins the GET to users.manage: listing them would reveal the decoys).
       if (path === "/api/secrets/canaries" && req.method === "GET") return send(200, app.secrets.vault.canaries());
       if ((x = m(/^\/api\/secrets\/([A-Za-z0-9_]{1,64})\/canary$/)) && req.method === "POST") { app.secrets.vault.markCanary(x[1]!, `user:${p.name}`); return send(200, { ok: true }); }
+      // What each limit is, so the console can start its dialog from it: names and scopes, never a value or a version. The
+      // list says what uses what, so it is the admins' alone, checked here too (an unknown GET defaults to `read`).
+      if (path === "/api/secrets/limits" && req.method === "GET") {
+        if (!authorize(p, "users.manage")) return send(403, { error: "forbidden", need: "users.manage" });
+        return send(200, app.secrets.vault.list().map((r) => ({ name: r.name, scopes: r.scopes })));
+      }
       // SEC-4's limits: which workflows, poll sources (source:<id>) and packs may use a secret. Admin-only (the default).
       if ((x = m(/^\/api\/secrets\/([A-Za-z0-9_]{1,64})\/scopes$/)) && req.method === "POST") {
         const made = secretScopes(db, body);

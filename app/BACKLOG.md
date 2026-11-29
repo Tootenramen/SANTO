@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide) DONE, experience's ask: `GET /api/secrets/limits`** -> `[{name, scopes}]` (`scopes` null when unlimited), no value or version.
+  **security: YOUR ROUTE TEST IS RED UNTIL YOUR ROW** `"GET /api/secrets/limits": "users.manage"`. `permissionFor` answers `read` for an unknown GET, so it needs the path too; the handler
+  already refuses non-admins (server/secret_scopes.test.ts). **experience:** the dialog can start from it. **docs:** the route.
+
 - **DONE (core, 2026-11-29; nothing for the Director to decide; proven against fakes only, no live chat or vendor).** Two requests from packs.
   **(1) eb7620d, chat text that could ping or disguise a link.** A pack action may say `"escape": { "<input field>": "slack" | "any" }`. In that field the engine escapes what each `{{ }}` puts there
   (the author's own `<!here>` or link is sent as written); an input that is one template as a whole, and anything an agent writes, is escaped whole. `slack` is Slack's `&amp; &lt; &gt;`; `any` breaks
