@@ -13,6 +13,7 @@ import { checkExpr, checkTemplates, evalExpr, resolve, orArms, pathsIn, template
 import type { Ctx } from "./expr.ts";
 import { buildUrl } from "./url_path.ts";
 import { escapeFields } from "../packs/escape.ts";
+import { clipText } from "../packs/clip.ts";
 import type { EscapeFormat } from "../packs/escape.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { DISMISSALS, floorTriage } from "../ai/floor.ts";
@@ -1328,11 +1329,12 @@ export class Engine {
         const found = this.d.packs?.action(ref);
         if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
         if (found.action.requires_approval && !ctx.approvals.some((a) => a < idx)) throw new Error(`action_requires_approval: "${ref}" needs a human approval earlier in the run`);
-        const input = s.input === undefined ? {} : actionInput(s.input, base, found.action.escape);
+        // Cut before the approval is asked for, so the card shows what will be sent.
+        const { input, clipped } = clipText(s.input === undefined ? {} : actionInput(s.input, base, found.action.escape), found.action);
         this.requireApprovalForTaint(refs, ctx);
         this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
         if (!ctx.dry) this.spendAction(wf, runId);
-        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined }));
+        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined, clipped }));
         return { output: r.output, input: r.record, masks: r.masks };
       }
     }
@@ -1344,10 +1346,12 @@ export class Engine {
    * The CALLER owns the approval and taint policy; this owns schema validation, secrets, egress and the request itself.
    * `masks` lists the secret values used, so the caller can scrub its own records.
    */
-  async invokeAction(ref: string, input: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
+  async invokeAction(ref: string, given: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string; clipped?: string[] }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
     const found = this.d.packs?.action(ref);
     if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
     const { pack, action } = found;
+    const fit = clipText(given, action), input = fit.input;
+    const clipped = [...new Set([...(where.clipped ?? []), ...fit.clipped])];
     const bad = validate(input, action.input_schema);
     if (bad.length) throw new Error(`input_invalid: ${bad.join("; ")}`);
     const pc = this.d.packConfig?.(pack.id) ?? {};
@@ -1420,7 +1424,7 @@ export class Engine {
     // (and keeps its undo) while the record and the audit say it is not confirmed. A rollback judges its undo itself.
     const unconfirmed = !where.dry && where.compensate !== false && action.accepted_when !== undefined && !acceptedBy(action.accepted_when, output, input);
     if (unconfirmed) this.d.audit.append("engine", "action.unconfirmed", { run: where.run, step: where.step, action: ref });
-    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
+    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, ...(clipped.length ? { clipped } : {}), request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
   }
 
   /**

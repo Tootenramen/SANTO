@@ -18,6 +18,7 @@ import { validateAuth } from "./auth.ts";
 import { checkPack, mayLoad, pin } from "../security/packsign.ts";
 import type { TrustFile, Pins, ProvenanceStatus } from "../security/packsign.ts";
 import type { PackAuth } from "./auth.ts";
+import { checkClip } from "./clip.ts";
 
 export type PackHttp = { method?: string; url: string; headers?: Record<string, string>; body?: unknown; body_encoding?: "json" | "form"; timeout_ms?: number };
 export type PackAction = { title?: string; description?: string; input_schema: Schema; http: PackHttp; output?: unknown; requires_approval?: boolean;
@@ -29,7 +30,9 @@ export type PackAction = { title?: string; description?: string; input_schema: S
   accepted_when?: string;
   /** Input fields that are a chat message, and the format (packs/escape.ts) the engine holds quoted values in them to: in
    *  a workflow, what each {{ }} puts there (the author's own text is sent as written); from an agent, the whole value. */
-  escape?: Record<string, EscapeFormat> };
+  escape?: Record<string, EscapeFormat>;
+  /** Display-text input fields (a title, a summary) the engine may cut to their maxLength (packs/clip.ts). */
+  clip?: string[] };
 export type Pack = {
   id: string; name: string; version: string; description?: string; vendor?: string; category?: string;
   verified?: boolean; docs_url?: string;
@@ -108,6 +111,7 @@ export function validatePack(p: unknown): string[] {
         if (typeof f !== "string" || !Object.hasOwn(ESCAPES, f)) errs.push(`${at}.escape.${k} must be one of ${Object.keys(ESCAPES).join(", ")}`);
       }
     }
+    if (a.clip !== undefined) errs.push(...checkClip(a.clip, a.input_schema, a.http.url, at));
     if (a.undo !== undefined) {
       const u = a.undo as { action?: unknown; input?: unknown };
       if (!u || typeof u !== "object" || typeof u.action !== "string" || !Object.hasOwn(x.actions, u.action) || u.action === n) errs.push(`${at}.undo.action must name another action of this pack`);
