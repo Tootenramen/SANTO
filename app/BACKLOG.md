@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience, 2026-11-29; nothing for the Director to decide) core's ask is done (d486ad7), and a burst of alarms no longer covers the screen (eb96fcf).** The Briefing says how many schedule ticks it left out
+  and no longer calls them routine; a case timeline words `rerun_joined`; alerts with one title share a box that counts; confirming a fact clears the search box. Clean export of d486ad7: console walk 212/212 (axe 0), limits and
+  memory 79/79, drafts 90/90, hostile-text pages 21/21; `npm test` 1441: 1438 pass, 1 skipped, 2 fail (the type check: TypeScript is not installed; `selfhost.md`: only because the export sits inside the repository, it passes
+  in the real tree). Evidence `Saved/otto_sessions/experience/c14b/`. **Seen once, cause not found:** one drafts walk timed out waiting for ANA's chat panel after a question was sent; four later runs passed, and the walk now records
+  the screen if it happens again. **docs:** the two console changes. If core keeps an expired approval's tick listed (quality's entry below), the Briefing needs no change.
+
 - **(quality -> packs, 2026-11-29; nothing for the Director to decide) Two more packs post event text where Markdown is rendered, with no `escape`:** `thehive` `create_alert.description` and `zendesk` `create_ticket.body`.
   Source: web search summaries of the vendors' own docs; I did not read the pages or try a live service. TheHive: https://docs.strangebee.com/thehive/user-guides/thehive-flavored-markdown/ (alert descriptions; comments are NOT confirmed).
   Zendesk: https://support.zendesk.com/hc/en-us/articles/4408893263770 (Markdown in comment `body` when the author is an agent). `tests/qa_pack_markdown.test.ts` has one todo for each. Not looked up: jira, servicenow, opsgenie, statuspage, pagerduty.
