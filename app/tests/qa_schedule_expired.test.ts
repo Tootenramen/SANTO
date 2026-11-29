@@ -33,7 +33,7 @@ test("a schedule tick a person refused is settled", async () => {
   assert.deepEqual([brief().needs_you.length, brief().quiet_ticks], [0, 1]);
 });
 
-test("a schedule tick whose approval ran out with no answer is not 'nothing for a person'", { todo: "core: server/briefing.ts stuckOf does not see a run the approval timeout rejected" }, async () => {
+test("a schedule tick whose approval ran out with no answer is not 'nothing for a person'", async () => {
   const { tick, brief, status, pass } = await asked();
   await pass(61_000);
   assert.deepEqual(status(), ["rejected"]);

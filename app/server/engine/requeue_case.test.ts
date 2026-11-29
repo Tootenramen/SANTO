@@ -15,7 +15,7 @@ function setup(steps: unknown[] = STEPS) {
 }
 const cases = (app: App) => app.db.prepare("SELECT id, status FROM cases ORDER BY created_at, rowid").all() as { id: string; status: string }[];
 const outOf = (app: App, rid: string, step: string) => JSON.parse((app.db.prepare("SELECT output_json FROM run_steps WHERE run_id=? AND step_id=?").get(rid, step) as { output_json: string }).output_json);
-async function again(app: App, rid: string) { const r = app.engine.requeue(rid, "alice"); assert.ok(r.ok, r.error); await app.engine.idle(); return r.run!; }
+async function again(app: App, rid: string) { const r = app.engine.requeue(rid, "alice"); assert.ok(r.ok, r.error ?? "requeue refused"); await app.engine.idle(); return r.run!; }
 
 test("a re-run joins the open case, a second re-run joins it too, and the case says so", async () => {
   const { app, state, ingest } = setup();
