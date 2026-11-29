@@ -50,7 +50,7 @@
           "summary": "TLS certificate for {{ event.body.domain }} expires in {{ event.body.days_left }} days",
           "source": "{{ str(default(event.body.domain, 'not in the event')) }}",
           "severity": "error",
-          "dedup_key": "cert-{{ default(event.body.domain, event.id) }}"
+          "dedup_key": "cert-{{ fit_key(default(event.body.domain, event.id), 250) }}"
         }
       },
       {

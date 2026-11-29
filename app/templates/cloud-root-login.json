@@ -21,7 +21,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "nomfa": "{{ event.body.additionalEventData.MFAUsed != 'Yes' }}" } },
       { "id": "kase_hot", "type": "case", "when": "vars.nomfa", "title": "Root console sign-in WITHOUT MFA to {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}", "severity": "critical", "tags": ["cloud", "root", "valid-accounts"] },
-      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.nomfa", "input": { "summary": "Root sign-in without MFA: account {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}", "source": "{{ str(default(event.body.recipientAccountId, 'not in the event')) }}", "severity": "critical", "dedup_key": "root-login-{{ default(event.body.recipientAccountId, event.id) }}" } },
+      { "id": "page", "type": "action", "action": "pagerduty.trigger", "when": "vars.nomfa", "input": { "summary": "Root sign-in without MFA: account {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}", "source": "{{ str(default(event.body.recipientAccountId, 'not in the event')) }}", "severity": "critical", "dedup_key": "root-login-{{ fit_key(default(event.body.recipientAccountId, event.id), 244) }}" } },
       { "id": "kase_cool", "type": "case", "when": "!vars.nomfa", "title": "Root console sign-in (MFA) to {{ event.body.recipientAccountId }} from {{ event.body.sourceIPAddress }}: confirm with the owner", "severity": "medium", "tags": ["cloud", "root"] }
     ]
   },

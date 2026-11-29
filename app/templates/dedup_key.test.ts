@@ -103,7 +103,8 @@ test("a missing event field never gets a page or an alert refused", async () => 
 // A field may also arrive as another type: SIEMs send numeric alert ids and account numbers, and a resource list is a
 // list. A pack input that is only {{ x }} keeps x's type, and the pack refuses anything but text. Sent as text, a list
 // reads as JSON. A whole number above 2^53 has already been rounded when SANTO reads the body; that is not fixed here.
-const OTHER_TYPES: [string, (text: string) => unknown][] = [["a number", () => 4815162342], ["a list", (text) => [text, "second"]]];
+const LONG = "x".repeat(5000);
+const OTHER_TYPES: [string, (text: string) => unknown][] = [["a number", () => 4815162342], ["a list", (text) => [text, "second"]], ["5,000 characters long", (text) => text + LONG]];
 
 function withValue(event: unknown, path: string[], make: (text: string) => unknown): unknown {
   const copy = structuredClone(event) as Record<string, unknown>;
@@ -136,3 +137,24 @@ for (const [label, make] of OTHER_TYPES) {
     assert.deepEqual(refused, []);
   });
 }
+
+// Cutting a key would merge two alerts that differ only at the end (long resource names share their start), so a long
+// key is shortened with a hash of the whole value (fit_key).
+test("two long values that differ only at the end keep two keys", async () => {
+  const merged: string[] = [];
+  let checked = 0;
+  for (const { t, action, field } of rows) {
+    for (const fx of t.fixtures) {
+      const path = field.split(".");
+      const one = withValue(fx.event, path, (text) => text + LONG + "-one"), two = withValue(fx.event, path, (text) => text + LONG + "-two");
+      if (!one || !two) continue;
+      const [a] = await sentKeys(t, fx, one, action), [b] = await sentKeys(t, fx, two, action);
+      if (a === undefined && b === undefined) continue;
+      checked++;
+      if (a === b) merged.push(`${t.id}: ${field} both sent a key of ${a?.length} characters`);
+      break;
+    }
+  }
+  assert.ok(checked >= 8, `only ${checked} keys compared`);
+  assert.deepEqual(merged, []);
+});

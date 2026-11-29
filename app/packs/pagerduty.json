@@ -34,7 +34,7 @@
     "trigger": {
       "title": "Trigger an incident",
       "description": "event_action trigger with summary, source and severity.",
-      "clip": ["summary"],
+      "clip": ["summary", "source"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
