@@ -11,6 +11,13 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A missing event field no longer stops a page or merges unrelated alerts** (a123bea, c320999)
+- In shipped templates, an event without a source or alert id could get a page refused, and a key such as `deletion-`
+  was shared by every such event, so a vendor would likely fold them into one open alert (from vendors' documented
+  behaviour; no live service). Keys now fall back to the event's own id. Where a template's trigger needs the field, no
+  run starts and nothing is sent, as before. A dependency advisory with no patched version now says the alert names
+  none. **A copy you installed earlier keeps the old version until you replace it.**
+
 **A dry run no longer fails for want of a reply** (6f47ab6)
 - A pack input read from an earlier step's reply made a dry run fail as missing. It now shows
   `NOT-KNOWN-IN-A-DRY-RUN`. The same shows for a variable that would be empty live too, so a passing dry run does not
