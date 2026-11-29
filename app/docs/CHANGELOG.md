@@ -11,10 +11,16 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
-**A pack can have long display text cut instead of refused** (cbaf098)
-- A pack action may list title-like fields in [`clip`](guide/packs.md); the engine cuts those to the pack's length
-  limit before any approval. When this landed no shipped pack declared it, so a long title could still stop the step.
-  Tried against a local mock only.
+**New escape formats for Jira, GitLab and ServiceNow** (1ca92d8)
+- Pack authors can declare `jira`, `gitlab` or `servicenow` on a field ([what each breaks](guide/concepts.md#packs)).
+  **When this landed no shipped pack declared one**, so Jira and ServiceNow text and GitLab quick actions were not
+  covered by it.
+
+**Long titles and notes are cut instead of stopping the step** (cbaf098, 0139835)
+- A long alert title or file path could make a pack refuse the whole call, so nobody was paged and nothing was filed.
+  A pack action may now list text fields in [`clip`](guide/packs.md); the engine cuts those to the pack's length limit,
+  ending in `…`, before any approval. 28 shipped actions do, **including message, email and SMS bodies: the end of a long
+  one is not sent.** The step record lists what was cut. `http` steps have no cut. No live service was tried.
 
 **TheHive and Zendesk text is escaped** (e0d972e)
 - Quoted event text in TheHive's alert description and case comment and in Zendesk's ticket body is now escaped. Not

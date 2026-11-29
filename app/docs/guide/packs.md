@@ -74,7 +74,8 @@ What each part does:
   record lists what was cut in `clipped`. A cut that would leave `@channel`, `@all`, `@here` or `@everyone` at the end
   drops it. The pack does not load if a listed field is not a string with a `maxLength` of 2 or more, has a `format`,
   `enum` or `const`, or is used in the web address. The engine cannot tell that a free-text field holds an id: list only
-  text a person reads. Fields not listed are still refused when too long, and `http` steps have no cut.
+  text a person reads. Shipped packs list their titles, notes and message bodies, including the text of an email or an
+  SMS, so the end of a long one is not sent. Fields not listed are still refused when too long, and `http` steps have no cut.
   Proof: `server/packs/clip.test.ts`.
 - **`output`** shapes what the workflow gets back as `steps.<id>.output`; it sees `response`, `input` and `config`.
 - **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.

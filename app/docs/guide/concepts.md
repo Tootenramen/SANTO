@@ -350,7 +350,8 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   percent-encoded (except `config.*`), so a value with a `/` or `?` in it stays one piece. Encoding leaves dots alone,
   so such values are [refused instead](#url-values).
 - The request may only reach the pack's declared hosts, on every redirect hop.
-- A pack can mark an input field as a chat message with `"escape": {"content": "slack"}` (formats: `slack`, `any`), so
+- A pack can mark an input field as a chat message with `"escape": {"content": "slack"}` (formats: `slack`, `any`, and
+  the ticket formats below), so
   that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
   that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
   field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
@@ -363,9 +364,12 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   `description` of GitLab's and Linear's `create_issue`, TheHive's alert `description` and case comment `message`, and
   Zendesk's `create_ticket` `body`. A field that is not marked is not escaped (the Jira, ServiceNow, PagerDuty and
   Opsgenie packs mark none, and the packs just named do not mark titles), and neither format has been tried against a
-  live service. By the packs lane's reading, `any` also does nothing against Jira wiki markup, ServiceNow `[code]`
-  blocks, or a GitLab quick action (a quoted value that starts a new line with `/`; whether GitLab runs these from its
-  API was not confirmed). In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
+  live service. `any` does nothing against Jira wiki markup, ServiceNow `[code]` blocks or a GitLab quick action (a
+  quoted value that starts a line with `/`). Three more formats break only those: `jira` (links, user mentions, macros
+  and images), `gitlab` (everything `any` does, and a `/command` at the start of a line or of a quoted value) and
+  `servicenow` (`[code]` tags only). Markup split across two quoted values is not caught, and their syntax comes from
+  web search summaries of vendor documents. **A format protects nothing until a pack declares it**, and when they landed
+  no shipped pack did: check the pack file. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack
