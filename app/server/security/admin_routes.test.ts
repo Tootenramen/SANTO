@@ -64,7 +64,7 @@ const EXPECTED: Record<string, string> = {
   "GET /api/audit": "read", "GET /api/audit/verify": "read", "GET /api/audit/export": "audit.export", // admin-only: the whole chain
   "GET /api/secrets": "read", "POST /api/secrets": "secrets.write",
   // Whoever can widen or clear a limit decides what a secret is exposed to: admin-only, not `secrets.write`.
-  "POST /api/secrets/SLACK_TOKEN/scopes": "users.manage",
+  "POST /api/secrets/SLACK_TOKEN/scopes": "users.manage", "GET /api/secrets/limits": "users.manage",
   // APP-11: the facts are a map of the network. Both writes also demand a signed-in person (memory_store.test.ts).
   "GET /api/memory": "users.manage", "POST /api/memory": "users.manage", "DELETE /api/memory/fct_0123456789abcdef": "users.manage",
   // Canaries: which secret is a decoy is the secret. Listing and marking are admin-only (never `read`).

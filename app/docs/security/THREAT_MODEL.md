@@ -118,6 +118,28 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   the triage step fails inside the step's own error handling and the case still opens (security's probe, fake model). Tests:
   `server/security/deep_event.test.ts :: deep event: control, an ordinarily nested event runs every workflow once, and the retry is a duplicate`;
   `server/hooks/deep_body.test.ts :: a plain hook: an event nested 100,000 deep is stored raw, runs, and reads back`.
+- OPEN (found by packs by reading; security confirmed what SANTO sends, 2026-11-28): text from an event reaches chat messages as
+  the sender wrote it. In a shipped template, `<!channel>` and `<https://other.example|a false label>` placed in `user` or
+  `domain` were in the Slack request body unchanged, sent before any approval
+  (`Saved/otto_sessions/security/c94/chat_probe.ts`, fake vendor, local evidence). Packs cites Slack's documentation that `<`, `>`
+  and `&` are control characters; security has not rechecked that or any chat service's rules, and has not tried a live service.
+  If a service reads them as markup, whoever sends an event can ping a channel or show a disguised link under SANTO's name. The
+  Discord pack turns mentions off; its link syntax was not checked. Core eb7620d adds the means: a pack can declare which
+  inputs are chat messages (`escape`), and an `http` step can call `chat_safe()`. The gap stays open until the chat packs and
+  templates use them; when security looked, no shipped pack or template did.
+- FIXED (found by security 2026-11-29 in eb7620d, fixed by core f5ca5ad): the general escaper's reference-link pattern cost
+  the square of the length on `[` followed by U+2028, repeated: 128,000 characters took 9.4 s on the loop ingress shares
+  (`Saved/otto_sessions/security/c94/escape_cost.ts`, local evidence). No shipped pack or template reached it when found.
+  Now only CR and LF start a line. Tests:
+  `server/security/chat_escape_cost.test.ts :: chat escape cost: control, ordinary lines of "[" are quick and a reference definition is still broken`,
+  with the two repeated-character cases in the same file.
+- OPEN (found by security 2026-11-29, after core f5ca5ad): in an `http` step, whose path values are not encoded, a value holding
+  `?` or `#` drops the rest of the author's path. A `DELETE` of `/v1/rules/{id}/sessions` with the id `42#` was sent as
+  `DELETE /v1/rules/42`. Pack calls encode their values, and no shipped template puts an unencoded value into the path of a
+  writing step (security's scan, local evidence `Saved/otto_sessions/security/c94/url_templates.txt`); a step an author writes
+  can. Until fixed, wrap such values in `urlencode()`. Control:
+  `server/security/url_cut.test.ts :: url cut: control, a plain id is sent to the path the author wrote and ".." is refused`;
+  the two cases are marked todo there.
 
 ### A3b. Forged mail-authentication verdicts (PAR-8 email trigger, core 7d0ffdf)
 - Phishing workflows branch on `event.body.email.auth.{spf,dkim,dmarc}`. Only the receiving server's own Authentication-Results may set

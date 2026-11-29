@@ -84,6 +84,8 @@ export function permissionFor(method: string, path: string): Permission {
     if (path === "/api/secrets/canaries" || /^\/api\/secrets\/[^/]+\/canary$/.test(path)) return "users.manage";
     // APP-11: the confirmed facts say which machines and accounts matter most: a map of the network.
     if (path === "/api/memory") return "users.manage";
+    // Which workflows and packs each secret is limited to: names and limits only, but a list of what can reach what.
+    if (path === "/api/secrets/limits") return "users.manage";
     return "read";
   }
   const rules: [string, RegExp, Permission][] = [
