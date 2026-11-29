@@ -69,7 +69,7 @@
         "id": "approve",
         "type": "approval",
         "when": "steps.triage.output.json.severity == 'high'",
-        "message": "Revoke every session of {{ event.body.user }} (last sign-in from {{ event.body.current_ip }}) and force re-authentication? Location lookup failed: {{ !exists(steps.geo.output.country) }}."
+        "message": "Revoke every session of {{ event.body.user }} (last sign-in from {{ event.body.current_ip }}) and force re-authentication? Location lookup failed: {{ !exists(steps.geo.output.country) }}. Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
       },
       {
         "id": "revoke",

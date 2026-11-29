@@ -30,6 +30,10 @@ from any vendor's library.
   ones, and an event value such as `u/../../admin` must not change the path the approver read.
 - Anything that **acts** (suspend, revoke, block, contain, delete, purge, grant) sits behind an `approval` step. Notifying, ticketing, paging and enrichment do not need one.
 - AI output decides nothing that acts without a later approval; the engine enforces it, and `ai-incident-brief` teaches it.
+- The approval card names what will be acted on. Where the card says `{{ event.body.user }}` and the write uses `user_id`, add
+  `Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}.` The person then sees the identifier itself, and sees when
+  there is none. Never print a credential or an unlock code. `card_target.test.ts` checks every event field that fills a
+  later write's URL or pack input; a value that reaches it through a step's output is not checked.
 - Prefer a deterministic expression over AI when the event already carries the answer; it is explainable by reading it.
 - At least one fixture shows the quiet path (a guarded step skipped).
 - `==` is exact, so text from another tool is compared through `lower()` (`WINWORD.EXE`, `Critical`, `Admin`), and a number

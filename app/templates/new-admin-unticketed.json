@@ -52,7 +52,7 @@
         "id": "approve",
         "type": "approval",
         "when": "len(steps.change.output.body.result) == 0",
-        "message": "Remove {{ event.body.role }} from {{ event.body.target }}? No approved change mentions them. Granted by {{ event.body.actor }}."
+        "message": "Remove {{ event.body.role }} from {{ event.body.target }}? No approved change mentions them. Granted by {{ event.body.actor }}. Acts on: target_id {{ default(event.body.target_id, 'MISSING') }}, role_id {{ default(event.body.role_id, 'MISSING') }}."
       },
       {
         "id": "remove",
