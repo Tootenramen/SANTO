@@ -74,6 +74,9 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
+- In an `http` step (not a pack), a quoted value holding `?`, `#` or `/` can still change which address is called: a
+  delete of one item's sessions can become a delete of the item (security's probe, faf8cac). Wrap such values in
+  `urlencode()` ([URL values](guide/concepts.md#url-values)). Shipped templates are checked for it.
 - Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.
 

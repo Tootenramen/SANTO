@@ -341,7 +341,8 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
   that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
   field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
-  `>` for look-alike characters and adds an invisible space after an `@` that starts a name and inside markdown links.
+  `>` for look-alike characters and adds an invisible space after an `@` that starts a name (and in `@all`, `@channel`, `@here` and `@everyone` even when
+  glued to the text before) and inside markdown links.
   Email addresses and bare URLs stay as they are. The shipped Slack, Teams, Mattermost, Google Chat and Discord
   packs mark their message fields. A field that is not marked is not escaped (other packs, such as ticketing, are not),
   and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
@@ -356,12 +357,18 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
 
 ### URL values
 
+**An `http` step does not encode what you quote into its `url`; a pack does** (all but `config.*`). In an `http` step a
+value holding `/`, `?` or `#` changes the address: `.../users/{{ event.body.id }}/sessions` with an ID that ends in `?`
+or `#` loses `/sessions`, so a `DELETE` of one user's sessions becomes a `DELETE` of the user. **Wrap every value after
+the base address in `urlencode()`.** The refusal below does not catch this.
+
 A value you quote into the **path** of a URL, in an `http` step or a pack's `url`, must name something. If it leaves its
 part of the path empty, or makes it `.` or `..` (`%2e` too), the step fails before anything is sent, with an error that
 starts `url:` and names the expression. So does a `..` anywhere inside a value that holds slashes. This stops a missing
 ID from turning `DELETE .../rules/{id}` into a call on the list of rules. **Not checked:** the query, text you or the
 operator wrote (including `config.*` and `secrets.*`), and a value at the very **start** of the URL. A URL built whole
-in a `set` step is therefore held only to the allowed hosts. Proof: `server/engine/url_path.test.ts`.
+in a `set` step is therefore held only to the allowed hosts. In a dry run no reply arrives, so a missing part taken
+from a step or variable shows as `NOT-KNOWN-IN-A-DRY-RUN` and does not fail the step. Proof: `server/engine/url_path.test.ts`.
 
 ### Expressions and templates
 
