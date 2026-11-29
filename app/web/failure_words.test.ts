@@ -12,12 +12,13 @@ const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "6
 const from = src.indexOf("function explainFailure"), to = src.indexOf("function stepWhy");
 const explain = vm.runInNewContext(src.slice(from, to) + "\nexplainFailure", {}) as (e: string) => string;
 
-async function failure(url: string, event: unknown, setup: (app: ReturnType<typeof makeApp>) => void = () => {}): Promise<string> {
+async function failure(url: string, event: unknown, setup: (app: ReturnType<typeof makeApp>) => void = () => {}, allow?: string[]): Promise<string> {
   const app = makeApp({ dbPath: ":memory:" });
   try {
     setup(app);
     const hook = app.createHook({ name: "h", auth: "none" });
     const def = { id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "ask", type: "http" as const, method: "GET", url }] };
+    if (allow) Object.assign(def, { egress: { allow } });
     const saved = app.saveWorkflow(def);
     assert.deepEqual(saved.errors, []);
     const r = await app.engine.dryRun(def, { id: "evt_test", hook: hook.id, received_at: 0, headers: {}, body: event, source: "test" } as never);
@@ -44,4 +45,14 @@ test("a missing secret is named, and any other expression error keeps the field-
   assert.equal(explain("expression: unknown secret EDR_TOKEN"), "The secret EDR_TOKEN that this step uses does not exist. Add it under Settings.");
   assert.equal(explain("expression: unknown secret API_KEY (set it for pack edr)"), "The secret API_KEY that this step uses does not exist. Add it under Settings.");
   assert.match(explain("expression: unknown function nope"), /Check the field names in the builder/);
+});
+
+test("a host that is not allowed is said to be that, with the host; a private address keeps its own words", async () => {
+  const off = await failure("https://{{ event.body.host }}/x", { host: "other.example.net" }, () => {}, ["edr.example.com"]);
+  assert.match(off, /^egress_blocked \(not_allowlisted\): /);
+  assert.match(explain(off), /^Blocked by egress control: egress to other\.example\.net:443 is not on the allowlist\. If that destination is right/);
+  assert.match(explain("egress_blocked (metadata_address): blocked metadata/link-local address 169.254.169.254"), /private or a cloud metadata endpoint/);
+  assert.match(explain("egress_blocked (private_address): blocked address 127.0.0.1 [pack edr]"), /private or a cloud metadata endpoint/);
+  assert.equal(explain("egress_blocked (redirects): too many redirects [pack edr]"), "Blocked by egress control: too many redirects.");
+  assert.equal(explain('input_invalid: private_note is required'), 'input_invalid: private_note is required');
 });
