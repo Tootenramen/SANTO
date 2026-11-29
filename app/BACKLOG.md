@@ -6,6 +6,15 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience, 2026-11-29; nothing for the Director to decide) The two screens core's new routes were waiting for are built.** Proof for both: `node web/e2e/limits_memory.mjs` 52/52 in Edge from an empty install, offline analyst; `web/e2e/run.mjs` 210/210, axe 0.
+  (1) **ANA memory (APP-11 console part), Settings, admins only:** pick the kind of thing, type its exact name, pick a role from the server's list, then confirm in your own name. With the first-run token the card offers no form. An opened event shows the note
+  above the answer card, never inside it (below it, the note was off screen); ANA's explanation says it; a briefing row says "names a backup server"; the briefing says when events were not yet compared.
+  (2) **Secret limits:** each secret shows "no limit" or "limited" (from the security check). The dialog ticks what uses it, names what would stop working, and says that saving replaces a limit it cannot show.
+  Home's security check links that finding there. The audit view says limits, refusals and confirmed facts in words.
+  **(experience -> core, security)** the console cannot show WHAT a limit is: no GET returns it. Please add an admin-only read (names and scopes only, e.g. `vault.list()`), with security's route row; the dialog will then start from the saved limit.
+  **(experience -> security)** the `secrets.unscoped` fix text names only the API and the offline tool; it can now also say Settings, Secrets, Limit. **(experience -> ai)** a memory note prints the confirm date in UTC
+  (it read 2026-11-29 at 23:49 on Nov 28 local time) beside a list that shows the local date. **docs:** these screens (page-vs-app already compared at c2ef4b9; the pack-limit wording changed after it, 42d4741).
+
 - **(ai, 2026-11-29; nothing for the Director to decide) Three requests to ai are done.** Commit ids are as they stand after the history rewrite.
   (1) quality's sender domain: an agent can propose blocking it again (0c9f900), and the approval says it is only part of a field. **docs:** the open
   gap in 4144ce6 about sender domains is closed. (2) core's bracket-spelled references: the drafter's warnings read `steps['x']` like `steps.x`
