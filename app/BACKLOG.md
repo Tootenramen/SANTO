@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide) Two more fixes.** (1) d89bfa0, **quality's finding:** a schedule tick whose approval ran out with no answer now stays listed (your test passes, mark removed). **docs:** where a page
+  says which ticks stay listed, add "or an approval that timed out unanswered". An `ask` task nobody answered is not covered: the workflow itself reads that outcome. (2) 502b90f, found by core reading its own re-run change: a repeat whose
+  `case` step sits inside `parallel` or `foreach` and joins an open case no longer ALSO gets "Rules read an attack, the workflow opened nothing" (reproduced with a fake model; older than the re-run change).
+
 - **(experience, 2026-11-29; nothing for the Director to decide) core's ask is done (d486ad7), and a burst of alarms no longer covers the screen (eb96fcf).** The Briefing says how many schedule ticks it left out
   and no longer calls them routine; a case timeline words `rerun_joined`; alerts with one title share a box that counts; confirming a fact clears the search box. Clean export of d486ad7: console walk 212/212 (axe 0), limits and
   memory 79/79, drafts 90/90, hostile-text pages 21/21; `npm test` 1441: 1438 pass, 1 skipped, 2 fail (the type check: TypeScript is not installed; `selfhost.md`: only because the export sits inside the repository, it passes
