@@ -191,3 +191,11 @@ test("a draft with no condition for a request that names one says it runs on eve
   assert.ok(!said((await of("Log every event", draft())).notes));
   assert.ok(!said(offlineDraft("Log it when source is edr", "h", SHAPE).notes));
 });
+
+test("quoted 'true' or 'false' never equals a real boolean, so that condition would never fire", () => {
+  const shape = inferShape({ blocked: false, name: "false", mixed: true });
+  inferShape({ mixed: "true" }, shape);
+  const found = (when: string) => yesNoGaps({ trigger: { when }, steps: [] }, shape).length;
+  for (const w of ["event.body.blocked == 'false'", 'event.body.blocked != "TRUE"', "'true' == event.body.blocked", "event.body.mixed == 'true'"]) assert.equal(found(w), 1, w);
+  for (const w of ["lower(event.body.blocked) == 'false'", "str(event.body.blocked) == 'false'", "event.body.name == 'false'", "event.body.blocked == false", "bool(event.body.blocked) == false", "event.body.name == 'event.body.blocked == \"true\"'"]) assert.equal(found(w), 0, w);
+});

@@ -194,18 +194,22 @@ export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, s
 
 /** Conditions that misread a yes or no. Sources send "false" as text: it never equals false, and on its own it counts as
  *  yes. Said only where the learned types show it: a comparison with true or false on a field that has arrived as text or
- *  a number, and a field tested on its own that has arrived both as a boolean and as one of those. */
+ *  a number, a comparison with quoted 'true' or 'false' on a field that has arrived as a boolean, and a field tested on
+ *  its own that has arrived both as a boolean and as text or a number. */
 export function yesNoGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, shape: Shape = {}): string[] {
   const gaps = new Set<string>();
   const conditions = [w.trigger.when, ...w.steps.flatMap((s) => within(s)).map((s) => s.when)];
   for (const raw of conditions) {
     if (typeof raw !== "string") continue;
-    const src = raw.replace(/'[^']*'|"[^"]*"/g, "''");
+    // Quoted text is not a reference. A quoted "true" or "false" keeps a mark: comparing with it is its own mistake.
+    const src = raw.replace(/'[^']*'|"[^"]*"/g, (q) => (/^.(?:true|false).$/i.test(q) ? "'?'" : "''"));
     for (const m of src.matchAll(/\bevent\.body((?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d{1,4}\])+)/g)) {
       const key = `$${m[1]!.replace(/\[\d+\]/g, "[]")}`;
       const types = Object.hasOwn(shape, key) ? shape[key]! : [];
-      if (!types.includes("string") && !types.includes("number")) continue;
       const before = src.slice(0, m.index).trimEnd(), after = src.slice(m.index + m[0].length).trimStart();
+      // == is strict: a real boolean never equals text.
+      if (types.includes("boolean") && (/^[=!]=\s*'\?'/.test(after) || /'\?'\s*[=!]=$/.test(before))) gaps.add(`${m[0]} arrives as a boolean, which never equals quoted text: write bool(${m[0]}) == true, == false or != true`);
+      if (!types.includes("string") && !types.includes("number")) continue;
       const compared = /^[=!]=\s*(?:true|false)\b/.test(after) || /\b(?:true|false)\s*[=!]=$/.test(before);
       // On its own: joined or negated on the left (a "(" after a name is a function's), and not compared on the right.
       const alone = /(?:^|&&|\|\||!|(?<![A-Za-z0-9_]\s*)\()$/.test(before) && /^(?:$|&&|\|\||\))/.test(after);
