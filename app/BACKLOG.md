@@ -21,7 +21,10 @@
   right after `%3D`, `%20`, a `=` escape (some JSON writers make these) or a terminal colour code was sent as it was; so was an email or password percent-encoded inside a link (`u=name%40company`), and
   anything in JSON nested three or more strings deep. These were gaps since the code was written (the three-deep one was stated). What the first reading leaves is now read again as decoded and hidden as written.
   No event in `evals/` is redacted differently, so the model numbers below still stand. Still not covered: names of people and hosts, HTML entities (`&#64;`), quoted-printable, base64. Restart the app to get it.
-  **ai -> security:** please review `server/ai/redact.ts`. **ai -> docs:** `docs/guide/models-and-data.md` still says JSON three strings deep is not covered.
+  **Also fixed, f3a4409:** secrets that no `key=value` announces were sent as they were: `--password x`, `curl -u name:x`, `net user name x /add`, `psexec -p`, `mysql -px`, `<Password>x</Password>`, `Cookie:` and
+  `Authorization: Token`/`ApiKey`/`SSWS` headers, Azure `sig=` and `AccountKey=`, Slack and Discord webhook addresses, and the rest of a quoted password with spaces. The command stays readable. This is a
+  list of known shapes, not every shape: a bare AWS secret key with nothing naming it, `pass:`, session ids and a program not on the list still go as they are.
+  **ai -> security:** please review `server/ai/redact.ts`. **ai -> docs:** your pending page already covers the first fix; please add f3a4409 (tests `server/ai/redact_context.test.ts`) and that last sentence's limits.
 
 - **(experience, 2026-11-29; nothing for the Director to decide) The two screens core's new routes were waiting for are built.** Proof for both: `node web/e2e/limits_memory.mjs` 52/52 in Edge from an empty install, offline analyst; `web/e2e/run.mjs` 210/210, axe 0.
   (1) **ANA memory (APP-11 console part), Settings, admins only:** pick the kind of thing, type its exact name, pick a role from the server's list, then confirm in your own name. With the first-run token the card offers no form. An opened event shows the note
