@@ -18,6 +18,8 @@ test("slack: its three control characters, so no mention or labelled link can be
 test("any: every mention and link token is broken, and addresses and bare URLs are left exactly as they were", () => {
   assert.equal(ESCAPES.any(HOSTILE), "\u2039!channel\u203a \u2039https://evil.example|the case\u203a @\u200bhere [the case]\u200b(https://evil.example) a&b");
   assert.equal(ESCAPES.any("[x][r]\n  [r]: https://evil.example\n(@all) <users/all>"), "[x]\u200b[r]\n  [r]\u200b: https://evil.example\n(@\u200ball) \u2039users/all\u203a");
+  for (const [from, to] of [["-@channel", "-@\u200bchannel"], ["fyi.@here.", "fyi.@\u200bhere."], ["x@ALL!", "x@\u200bALL!"], ["_@everyone", "_@\u200beveryone"]]) assert.equal(ESCAPES.any(from!), to, from);
+  for (const same of ["bob@all.example.com", "ops@here-systems.test", "root@allan01", "a@channel9"]) assert.equal(ESCAPES.any(same), same);
   const ioc = "o'brien.x+1@evil.example https://evil.example/a?b=1&c=[2] C:\\Users\\a [ERROR] at x: y";
   assert.equal(ESCAPES.any(ioc), ioc);
   assert.equal(evalExpr("chat_safe(event.t)", { scope: { event: { t: "@channel" } }, refs: new Set(), secretsOk: false }), "@\u200bchannel");

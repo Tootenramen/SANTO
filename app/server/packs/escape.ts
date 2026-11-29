@@ -15,7 +15,9 @@ export const ESCAPES = {
     // [ref]: address. A line starts only at the start or after CR / LF: the m flag's ^ also starts one after U+2028 while
     // the label scan runs past it, which cost the square of the length (security's chat_escape_cost.test.ts).
     .replace(/(?<![^\r\n])([ \t]*\[[^\]\r\n]*\]):/g, `$1${ZWSP}:`)
-    .replace(/(?<![\p{L}\p{N}._%+-])@(?=[\p{L}\p{N}_])/gu, `@${ZWSP}`),
+    .replace(/(?<![\p{L}\p{N}._%+-])@(?=[\p{L}\p{N}_])/gu, `@${ZWSP}`)
+    // The words that ping everyone are broken even when glued to what is before them ("-@channel"), unless a domain.
+    .replace(/@(?=(?:all|channel|here|everyone)(?![\p{L}\p{N}_]|[.-][\p{L}\p{N}]))/giu, `@${ZWSP}`),
 } as const;
 export type EscapeFormat = keyof typeof ESCAPES;
 
