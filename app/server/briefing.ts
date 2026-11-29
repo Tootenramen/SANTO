@@ -37,6 +37,9 @@ export type Briefing = {
   /** Counts over the events that were read. */
   by_verdict: Record<Verdict, number>;
   without_a_workflow: number;
+  /** Schedule ticks left out of needs_you: SANTO's own timer events with no open case, nothing waiting on an approval and
+   *  no failed run left to deal with. They still count in `read`, `by_verdict` and `without_a_workflow`. */
+  quiet_ticks: number;
   /** Malicious, suspicious and cannot-call events with no resolved case, worst first, then newest. Events with the same
    *  hook, title, reading and case state share a row, so a noisy rule cannot push everything else off the list.
    *  needs_you_total counts rows (listed or not); needs_you_events counts the events behind them. */
@@ -93,10 +96,12 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   const bodyOf = db.prepare("SELECT body FROM events WHERE id = ?");
   const caseOf = db.prepare("SELECT id, status FROM cases WHERE event_id = ? AND status != 'merged' ORDER BY created_at DESC LIMIT 1");
   const runsOf = db.prepare("SELECT COUNT(*) AS n FROM runs WHERE event_id = ?");
+  // A failed run that was run again is settled: the new run is judged on its own.
+  const stuckOf = db.prepare("SELECT 1 FROM runs r WHERE r.event_id = ? AND (r.status = 'waiting_approval' OR (r.status = 'failed' AND NOT EXISTS (SELECT 1 FROM dead_letters d WHERE d.run_id = r.id AND d.requeued_run IS NOT NULL))) LIMIT 1");
 
   const by_verdict: Record<Verdict, number> = { malicious: 0, suspicious: 0, unknown: 0, benign: 0 };
   const open: (Open & { bytes: number })[] = [];
-  let read = 0, without = 0, spent = 0, fresh = 0;
+  let read = 0, without = 0, spent = 0, fresh = 0, quiet = 0;
   const allowed = o.newBytes ?? BRIEFING_NEW_BYTES;
   for (const e of newest) {
     let r = cache.get(e.id);
@@ -117,6 +122,9 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     const runs = (runsOf.get(e.id) as { n: number }).n;
     if (!runs) without++;
     const c = caseOf.get(e.id) as { id: string; status: string } | undefined;
+    // A tick of SANTO's own timer is not news: it needs a person only for what came of it. The hook id is the scheduler's
+    // pseudo hook, which no sender can post to.
+    if (e.hook_id === "schedule" && !c && !stuckOf.get(e.id)) { quiet++; continue; }
     if (r.verdict !== "benign" && !(c && (c.status === "resolved" || c.status === "closed"))) open.push({ ...r, event_id: e.id, hook: e.hook ?? e.hook_id, received_at: e.received_at, case_id: c?.id ?? null, runs, bytes: e.bytes ?? 0 });
   }
   open.sort((a, b) => URGENCY[b.verdict] - URGENCY[a.verdict] || BAND[b.severity] - BAND[a.severity] || b.received_at - a.received_at);
@@ -144,6 +152,7 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     `### Watch briefing: last ${hours} h`, "",
     received ? `${received} event(s) came in; the offline rules read ${read}: ${by_verdict.malicious} malicious, ${by_verdict.suspicious} suspicious, ${by_verdict.unknown} they cannot call, ${by_verdict.benign} routine.` : "Nothing came in.",
     ...(not_read ? [`**${not_read} event(s) are not in this briefing yet.** Ask again to read more; only the newest ${BRIEFING_MAX_EVENTS} are ever read.`] : []),
+    ...(quiet ? [`${quiet} schedule tick(s) left nothing for a person and are not listed.`] : []),
     `${approvals_waiting} approval(s) wait on a person. ${open_cases} case(s) are open.`, "",
     ...(do_first.length ? ["Do first:", ...do_first.map((i) => `${line(i)}: score ${i.score} (${i.parts.map((p) => `${p.reason} +${p.points}`).join("; ")})`), ""] : []),
     "Needs a person first:",
@@ -151,5 +160,5 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     ...(rows.length > needs_you.length ? [`- and ${rows.length - needs_you.length} more`] : []), "",
     "Read by offline rules (no model, nothing left this machine, nothing was changed or closed). \"Routine\" is not proof.",
   ].join("\n");
-  return { since, until: o.now, received, read, not_read, memory_not_checked, by_verdict, without_a_workflow: without, needs_you, needs_you_total: rows.length, needs_you_events: open.length, do_first, approvals_waiting, open_cases, markdown, source: "offline-rules" };
+  return { since, until: o.now, received, read, not_read, memory_not_checked, by_verdict, without_a_workflow: without, quiet_ticks: quiet, needs_you, needs_you_total: rows.length, needs_you_events: open.length, do_first, approvals_waiting, open_cases, markdown, source: "offline-rules" };
 }
