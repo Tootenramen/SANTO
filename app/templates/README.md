@@ -91,7 +91,7 @@ answers, which the importer waits out. It retries one row at most 5 times, then 
 
 ## Index
 
-Generated from the template files (regenerate with `node templates/index.mjs`). 81 templates.
+Generated from the template files (regenerate with `node templates/index.mjs`). 82 templates.
 
 | Category | Template | AI step | Approval | Fixtures |
 |---|---|---|---|---|
@@ -116,6 +116,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | devsecops | [High-severity code finding: file it where engineers work and say so in chat](sast-finding-to-engineering.json) | no | no | 4 |
 | devsecops | [Critical code or dependency issue found by Snyk](snyk-critical-issue.json) | no | no | 3 |
 | endpoint | [Browser credential store read by an unexpected process](browser-credential-theft.json) | no | yes | 3 |
+| endpoint | [CrowdStrike alert: contain the host](crowdstrike-alert-containment.json) | no | yes | 3 |
 | endpoint | [EDR sensor stopped outside maintenance](edr-sensor-tampered.json) | no | yes | 4 |
 | endpoint | [Endpoint detection: isolate the host](endpoint-isolation.json) | yes | yes | 4 |
 | endpoint | [One workstation logs on to many hosts](lateral-movement-fanout.json) | no | yes | 5 |

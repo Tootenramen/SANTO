@@ -54,3 +54,15 @@ of error objects and `resources` holds the successful results: https://github.co
 
 `fakes/crowdstrike.ts` follows the rows above, and `crowdstrike.test.ts` runs the pack against it. Where the list above says
 unverified, the fake makes its own choice and says so in a comment.
+
+## Alert reads used by `scripts/crowdstrike_pull.ts`
+
+Read on 2026-11-29 from public pages. These are not pack operations; the puller only reads.
+
+| Call | What the sources say | Sources |
+|---|---|---|
+| List ids | `GET /alerts/queries/alerts/v2`, scope **Alerts: Read**; `filter`, `sort` (`field|direction`), `offset`, `limit` (up to 10000). | https://github.com/CrowdStrike/falconpy/blob/main/src/falconpy/_endpoint/_alerts.py , https://developer.crowdstrike.com/api-reference/collections/alerts/ |
+| Read details | `POST /alerts/entities/alerts/v2`. The body `{"composite_ids": [...]}` and the scope are **UNVERIFIED**. | the same two pages |
+| Alert fields | `composite_id`, `created_timestamp`, `name`, `description`, `severity` (1 to 100; 60 and up is High or Critical), `device.device_id`, `device.hostname`. | https://github.com/CrowdStrike/falcon-mcp , Elastic's public CrowdStrike sample event |
+
+The filter `product:'epp'` (endpoint alerts) and paging by `offset` are also unconfirmed against a real service.

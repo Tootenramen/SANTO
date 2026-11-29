@@ -25,7 +25,7 @@ const REPLIES: [name: string, output: unknown, notConfirmed: boolean][] = [
 ];
 
 test("every template that contains a host through CrowdStrike is covered here", () => {
-  assert.deepEqual(using.map((t) => t.f), ["directory-enumeration.json", "endpoint-isolation.json", "lateral-movement-fanout.json", "ransomware-containment.json"]);
+  assert.deepEqual(using.map((t) => t.f), ["crowdstrike-alert-containment.json", "directory-enumeration.json", "endpoint-isolation.json", "lateral-movement-fanout.json", "ransomware-containment.json"]);
 });
 
 for (const t of using) {

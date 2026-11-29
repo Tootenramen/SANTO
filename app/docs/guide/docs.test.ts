@@ -362,7 +362,7 @@ test("CHANGELOG.md names only commits in this branch's history (entries from bef
   assert.deepEqual(outside, [], "CHANGELOG.md names commits that are not in this branch's history");
 });
 
-const GUIDE = ["README.md", "quickstart.md", "users.md", "cases.md", "receipts.md", "change-safely.md", "selfhost.md", "architecture.md", "templates.md", "templates-catalog.md", "taint-in-action.md", "end-user-tasks.md", "guardrails.md", "packs.md", "troubleshooting.md", "concepts.md", "security-model.md", "api.md", "comparison.md", "page-vs-app.md", "models-and-data.md", "first-watch.md"];
+const GUIDE = ["README.md", "quickstart.md", "users.md", "cases.md", "receipts.md", "change-safely.md", "selfhost.md", "architecture.md", "templates.md", "templates-catalog.md", "taint-in-action.md", "end-user-tasks.md", "guardrails.md", "packs.md", "troubleshooting.md", "concepts.md", "security-model.md", "api.md", "comparison.md", "page-vs-app.md", "models-and-data.md", "first-watch.md", "crowdstrike.md"];
 
 test("concepts.md documents only step types and expression functions the code has (a missing one is reported, not failed)", async (t) => {
   const { STEP_TYPES } = await import("../../server/engine/engine.ts");
