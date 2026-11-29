@@ -1706,6 +1706,24 @@ try {
     check("tenant sign-in is stored apart from the default install's", await tp.evaluate(() => !!sessionStorage.getItem("hf-token/t/acme") && !sessionStorage.getItem("hf-token")));
     await tp.screenshot({ path: join(OUT, "tenant-hook-1280-light.png") });
     await tctx.close();
+    // a tenant's own person signs in by name and password, in a browser that has never held a token
+    const secretWords = "correct horse battery staple";
+    const madeUser = await fetch(base + "/t/acme/api/users", { method: "POST", headers: { authorization: "Bearer " + acmeToken, "content-type": "application/json" }, body: JSON.stringify({ name: "acme-admin", role: "admin", password: secretWords }) });
+    const pctx = await browser.newContext(); const pp = await pctx.newPage();
+    const sentTo = []; pp.on("request", (r) => { const p = new URL(r.url()).pathname; if (p.includes("/api/")) sentTo.push(p); });
+    await pp.goto(base + "/t/acme/");
+    const byPassword = pp.getByRole("button", { name: "Name and password" });
+    await byPassword.click({ timeout: 8000 }).catch(() => {});
+    await pp.locator("#lg-name").fill("acme-admin", { timeout: 8000 }).catch(() => {});
+    await pp.locator("#lg-pass").fill(secretWords, { timeout: 8000 }).catch(() => {});
+    await pp.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 8000 }).catch(() => {});
+    const signedIn = await pp.locator('[title^="acme-admin · admin"]').first().waitFor({ state: "attached", timeout: 10000 }).then(() => true, () => false);
+    const kept = await pp.evaluate(() => ({ tenant: !!sessionStorage.getItem("hf-token/t/acme"), other: !!sessionStorage.getItem("hf-token") }));
+    check("tenant console: its own person signs in with a password, every request under the tenant's prefix", madeUser.status === 201 && signedIn && kept.tenant && !kept.other && sentTo.includes("/t/acme/api/login") && sentTo.every((p) => p.startsWith("/t/acme/api/")),
+      JSON.stringify({ made: madeUser.status, signedIn, kept, outside: [...new Set(sentTo.filter((p) => !p.startsWith("/t/acme/")))].slice(0, 4) }));
+    const elsewhere = await fetch(base + "/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "acme-admin", password: secretWords }) });
+    check("that name and password do not open the default install", elsewhere.status === 401, String(elsewhere.status));
+    await pctx.close();
   }
   // ---------- agent gate: a failed request is not an empty answer ----------
   {
