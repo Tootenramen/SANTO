@@ -497,6 +497,9 @@ export const MUTANTS: Mutant[] = [
   {"id":"ssrf-metadata-v4compat","first":["server/security/egress.test.ts"],"rule":"S4 metadata written IPv4-compatible stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[["for (const prefix of [\"64:ff9b::\", \"64:ff9b:1::\", \"::\"])","for (const prefix of [\"64:ff9b::\", \"64:ff9b:1::\"])"]]},
   {"id":"ssrf-metadata-6to4","first":["server/security/egress.test.ts"],"rule":"S4 metadata written as 6to4 stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[["  METADATA.addSubnet(`2002:${w}${x}:${y}${z}::`, 16 + p, \"ipv6\");\n",""]]},
   {"id":"ssrf-metadata-google6","first":["server/security/egress.test.ts"],"rule":"S4 Google's IPv6 metadata address stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[["METADATA.addAddress(\"fd20:ce::254\", \"ipv6\");",""]]},
+  {"id":"pull-stopped-keeps-progress","first":["packs/crowdstrike_pull.test.ts"],"rule":"a pass stopped by a rate limit keeps the time of what it handed over","file":"scripts/crowdstrike_pull.ts","edits":[["throw Object.assign(e as Error, { progress: progress() });","throw e;"]]},
+  // No mutant for main()'s `if (stopped) report(stopped);`, which saves a stopped pass: main() never allows a local stand-in,
+  // so no test can run it without contacting CrowdStrike. Removing the line leaves every test green (2026-11-29).
 ];
 
 const root = join(import.meta.dirname, "..", "..");
