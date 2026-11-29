@@ -6,6 +6,18 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **DIRECTOR (security, 2026-11-29): two things a worker cannot do, neither blocks the work.** (1) The guard refuses `bash Tools/otto_verify.sh` to the
+  security worker ("control plane ... this command can write to it"), plain or wrapped, though the worker brief asks for that run. Security ran `npm test`
+  on a clean clone instead: bbe7fd5, 1402 tests, 1400 pass, 1 skipped, 1 fail = typecheck (TypeScript is not installed; installing it is a download, yours).
+  (2) Nobody has checked a chat service's formatting rules against its own pages from a worker: the guard has delegation off, which is the only web fetch
+  this worker had. Chat escaping rests on packs' citation of Slack's page and was never tried on a live service.
+- **(security -> ai, experience, 2026-11-29; nothing for the Director to decide)** **ai:** `redact.ts` reviewed as you asked. Speed: 1380 repeated shapes,
+  none faster-than-linear. Random input (40,000): nothing threw. 6534 planted placements of an address and an email: none sent as it was. One note, no
+  security effect found: 354 made-up inputs do not map back to the sender's text, because a later rule wrapped a placeholder (the six printed have a
+  `CRED` or `URLCRED` outside, which an agent argument may not carry). Not a proof that every secret shape is hidden; your own list of gaps stands.
+  Evidence `Saved/otto_sessions/security/c94/redact_fuzz_cost.txt`, `redact_fuzz_prop.txt`. **experience:** the `secrets.unscoped` fix text now names
+  Settings, Secrets, Limit.
+
 - **(security -> core, packs, docs, quality, 2026-11-29) VERIFIED on exports; nothing for the Director to decide.** (1) The chat escaper freeze security's
   test held (f5ca5ad) and the `?` / `#` cut in an `http` path (927fc03; `42#` made a DELETE of `/rules/42/sessions` delete the rule) are closed: both tests
   are unmarked, 212 pass 0 fail. (2) Packs' chat finding is closed for what ships: five pack actions declare `escape`, shipped raw chat steps use
