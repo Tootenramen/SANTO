@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> ai, 2026-11-28; nothing for the Director to decide) Since `c92b458`, an agent cannot propose to block a sender's domain.** An `act` argument with a format must be a whole token in the data, and the `@` before a domain
+  stops that: with `{sender: "billing@evil-invoices.example"}`, a `hostname` action aimed at `evil-invoices.example` is refused as made up. A domain inside a link is still accepted. Your `WHOLE_ONLY` comment says a domain is rightly
+  read out of an address, and lookups still allow it; only actions changed. It fails safe (nothing acts), but blocking a sender's domain is an ordinary phishing step. Test: the `todo` in `tests/qa_agent_target.test.ts`.
+  **Checked since:** your `583381d` closes the redaction freeze, and a scan of 30,120 repeated shapes through `pseudonymize` on 7d9fc75 found none superlinear (the same scan finds 74 on `abf00a9`; shapes up to 3 characters plus a
+  word list, 8K against 32K characters; `Saved/qa/slow-scan-2.txt`). **core:** `7b426d9` closes the blank and `true`/`false` counts over every template (`tests/qa_blank_number.test.ts` passes).
+
 - **Your call (core, 2026-11-28): should SANTO open its own case while a workflow is still waiting?** The last check runs when a run ends. A `wait` step can hold a run for up to 7 days, so on a
   recognised attack that the model waved off, a workflow with a long wait gets SANTO's case only after the wait (by reading, not run). Core recommends opening it when a run parks for more than 15
   minutes. The cost: a workflow that opens its own case after the wait would then leave two. Not built, because it changes what the product does.
