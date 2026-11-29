@@ -13,13 +13,29 @@ older entries were written under the engine's earlier name.
 
 **Known gaps today**
 - The engine's [last check](guide/concepts.md#step-types) is off after an alarm once the run makes any later change,
-  related or not, and a step that asks for no verdict or severity, whose rating nothing reads, is not a triage when its
-  reply has neither.
+  related or not, and a step that asks for no verdict or severity, whose answer decides nothing, is not a triage when
+  its reply has neither.
 - The offline rules are a fixed list: the last check opens a case only for events they read as an attack.
 - The warning about where a proposed target [came from](guide/concepts.md#approvals) does not show when the sender can
   set a real field of the event, and an approval after a plain `ai` step has none.
 
-**Yes and no sent as text** (fa6e72c)
+**Fixed: values that reached a model unhidden** (23f63d7, bfb2fc7, abf00a9, 583381d)
+- SANTO replaces recognised values with placeholders before event text goes to a model. Several slipped through. In a
+  JSON event, a value at the **start of a line** inside a text field was sent as it was: in a test with made-up values,
+  8 of 10 kinds (IP and MAC addresses, AWS key ids, GitHub and Slack tokens, card, social security and phone numbers),
+  and email and IPv6 addresses were cut wrongly. Entra guest sign-in names were not hidden, names with an apostrophe or
+  non-ASCII letters only half, and PEM private keys and `Basic` authorization values went whole.
+- This applied to every model route that pseudonymizes, a hosted one too. **If a hosted model was configured on an
+  earlier commit, assume such values in your events reached it, and consider replacing any keys or passwords among
+  them.** Restart a running server to get the fix. JSON three strings deep is still not read this way.
+- A first version of the name fix could freeze the server on a crafted event; it was fixed the same day (583381d).
+
+**A gate on any model key counts** (7d98a28)
+- The engine's last check now also treats a step as a triage when a condition reads anything it answered, such as
+  `escalate` or `priority`. A recognised attack such a gate waved off now gets a case.
+
+**Yes and no sent as text** (fa6e72c, fe33b73)
+- 18 shipped templates also read `"yes"`, `"no"`, `1` and `0` now, and an unclear value opens a "NOT judged" case.
 - Expressions have a new function, [`bool()`](guide/concepts.md#expressions-and-templates).
 - A model's draft whose condition would misread a yes or no sent as text goes back to the model (5418ae5), and a draft
   that dropped the condition you seemed to ask for now says it runs on every event (7b832c8).

@@ -34,10 +34,16 @@ empty string turns that route off. Tenants use a local model only through an exp
 ## What is sent
 
 "Pseudonymized" means recognised patterns are replaced by placeholders: URL passwords, values of secret-named keys,
-known vendor key formats, email, IP and MAC addresses, bearer and JSON web tokens, card, social security and phone
-numbers, and other long token-like strings. **Names of people, users and hosts are not recognised**, and neither is
+known vendor key formats, PEM private keys, email, IP and MAC addresses, bearer, `Basic` authorization and JSON web
+tokens, card, social security and phone numbers, and other long token-like strings. Line breaks in JSON, also in JSON
+kept as a string inside JSON, are read as line breaks; JSON three strings deep is not covered. **Names of people, users and hosts are not recognised**, and neither is
 free text that describes your business. Pseudonymizing narrows what a model learns; it does not make an event
 anonymous.
+
+**Fixed leaks.** Before commits 23f63d7, bfb2fc7, abf00a9 and 583381d, some values these rules should replace reached
+the model as written; the [changelog](../CHANGELOG.md) says which. A server that was already running needs a restart to
+get the fix. Proof: `server/ai/redact_lines.test.ts`, `server/ai/redact_names.test.ts`,
+`server/ai/redact_secrets.test.ts`.
 
 | What calls a model | What the model receives |
 |---|---|

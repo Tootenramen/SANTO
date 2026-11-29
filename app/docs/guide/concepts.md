@@ -148,8 +148,11 @@ not open. Gate on "not the dismissal" (`verdict != 'false_positive'`) and keep a
 
 **The last word: a case the engine opens itself.** Rewriting words cannot cover every vocabulary, so there is one more
 check that does not depend on your gates. It looks at each **triage** in the run: an `ai` step whose reply holds a
-`verdict` or a `severity`; an `ai` step whose `steps.<id>.output.json.verdict` or `.severity` some step reads, whatever
-shape the reply has (plain text, a nested or renamed key); and an `agent` step. A triage **raised the alarm** only if
+`verdict` or a `severity`; an `ai` step whose answer **decides** something, whatever shape the reply has (plain text, a
+nested or renamed key); and an `agent` step. An answer decides something when any step reads
+`steps.<id>.output.json.verdict` or `.severity`, or when anything under `steps.<id>.output`, such as `escalate`,
+`priority` or the raw text, is read by a `when` condition or copied by a `set` step, or, in a `foreach`, is what it loops
+over. An answer that is only written into a message decides nothing. A triage **raised the alarm** only if
 its verdict is one of the escalation words above (`unknown` does not count as one), or, with no `verdict` key, if its
 own severity is `high` or `critical`; an agent, only if it concluded `malicious` or `suspicious`. When the rules read
 the event as `suspicious` or `malicious`, the run ends having opened **no case and asked for no approval**, and either:
@@ -164,7 +167,7 @@ title in the same workflow joins the open case for 24 hours. It only adds a case
 words are not changed. So a workflow that only logs a recognised attack gets a case.
 
 A triage that **fails** counts as one that raised no alarm: an agent, or an `ai` step that asks for a verdict or a
-severity (`expect_keys` or its `output_schema` names one) or whose rating is read, including one inside `foreach` or
+severity (`expect_keys` or its `output_schema` names one) or whose answer decides something, including one inside `foreach` or
 `parallel`. The check runs however the run ends: succeeded; failed by a step or by the 5-minute deadline; failed by an
 internal error; or failed at startup as `interrupted`. In those last two cases nothing was saved about the step the run
 was cut short in, so a triage in that step, or inside it, counts as unanswered. A case opened for a failed run also gets
@@ -172,9 +175,9 @@ its [`run_failed`](cases.md) note. If the check itself fails while a failure is 
 `ai.last_check_failed`. Proof: `server/engine/ai_floor.test.ts`.
 
 **Where it does not reach.** After an alarm, any **later** change turns the check off, related or not (a `POST` used only
-to look something up counts). A step that asks for neither a verdict nor a severity, whose rating nothing reads, and
-whose reply has neither key, such as `priority` or `escalate`, is not a triage; a gate on its raw `output.text` does not
-make it one (read from the code). Nor does the check cover an event the rules do not read as an attack, whatever the
+to look something up counts). A step that asks for neither a verdict nor a severity, whose answer decides nothing, and
+whose reply has neither key is not a triage. A reply with neither key to a step whose answer does decide counts as
+raising no alarm, even if it says `escalate: true`. Nor does the check cover an event the rules do not read as an attack, whatever the
 model says, or a dry run. Ask for a `verdict` in the step, gate on "not the dismissal", and list only the verdict words
 your gates test (`server/security/trust_rule.test.ts`).
 
