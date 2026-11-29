@@ -11,6 +11,11 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Open: very large whole numbers are rounded** (found by packs and security)
+- An event's JSON whole number above 2^53 loses digits when read, so an action could name the wrong thing, and the
+  approval card shows the same digits. Ids sent as text are not affected
+  ([known gaps](guide/security-model.md#known-gaps-honest-list)).
+
 **One refused alert no longer stops the CrowdStrike puller** (d7bb927)
 - An alert SANTO would not accept, such as one too large for the hook, failed every pass at the same place, so no newer
   alert arrived. It is now skipped and named; once the saved time passes it, that line is the only record. A refusal
