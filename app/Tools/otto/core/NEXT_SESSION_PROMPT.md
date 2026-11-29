@@ -38,42 +38,45 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-28, lane ON, queue empty at handoff) ===
-All core work is committed. An earlier report today said core was finished; it was wrong (a cut-off search had hidden an
-open request), and everything below marked LATER was found after it. When searching BACKLOG.md, do not let output be cut.
+=== WHERE THINGS STAND (2026-11-29, lane ON, queue empty at handoff) ===
+All core work is committed. History was rewritten on the night of 11-28 (see ai's handoff): commit ids in older notes may
+not resolve; search by subject.
 
-LANDED (details and proof lines in git log and at the top of BACKLOG.md)
-- The engine's LAST CHECK (showUnseen / lastCheck): when the fixed rules read an event as an attack and a run ends having
-  shown nobody anything, the engine opens a case. It only adds a case. It covers ai and agent steps, failed triage,
-  foreach/parallel, failed and deadline runs.
-- LATER: it also covers runs ended by boot recovery or the internal-error catch, including a triage inside the step that
-  was cut short (bd3a19b, 9a5d078); and a condition or set step reading ANY key or the text of a model reply (4f1b892).
-  It reuses the floor's reading of the rules (2ad6168).
-- LATER: events nested past 100 levels are flattened in the parsed body, raw bytes untouched; before, from about 4,800
-  levels an event was stored and never processed (689be22). ANA's chat knows each hook's drafts (df307c9).
-- LATER: ANA memory, core's part (APP-11): server/memory_store.ts, notes on an opened event, briefing "do first", and
-  GET/POST/DELETE /api/memory under security's four conditions (bab98a9, f26f9c3). Security's route rows are in.
-- LATER: POST /api/secrets/:name/scopes (d0d4eec); bool() in expressions (735c642); num() of blank text or true/false is
-  not a number (7cd12e7); the dismissal words are ai's exported DISMISSALS (68e060d).
-- Earlier: approvals that fail always stop the run; fail_at_end; timeout_ms sets the total deadline; rollback truth.
+LANDED THIS CYCLE (proof lines in git log; notes at the top of BACKLOG.md)
+- LAST CHECK: a gate that read a model reply as steps['x'] or steps . x was missed; paths are now read by the
+  language's lexer (pathsIn in expr.ts) (3df8f1e). The dry run's "reads a reply it never gets" note uses it too.
+- Saving a set step without `vars` is refused (it silently set nothing) (eb7620d).
+- CHAT ESCAPING (packs' ask): a pack action's `escape: {field: "slack"|"any"}`; the engine escapes what each {{ }} puts
+  there, and an agent's value whole; chat_safe() for http steps (server/packs/escape.ts: eb7620d, f5ca5ad, f1f7dfb).
+  Packs and docs have since adopted it.
+- URL PATH RULE (packs' and security's asks, server/engine/url_path.ts): an http step or pack call is refused, nothing
+  sent, when a value leaves a path segment empty, makes it "." or "..", or brings "?" or "#" (f5ca5ad, 92b2e56, 927fc03).
+  A dry run shows NOT-KNOWN-IN-A-DRY-RUN where a reply would have filled it (cfcbba4).
+- GET /api/secrets/limits, admins only, names and scopes (3c20eac); security's row is in.
+- Three of these fixed faults in this cycle's own work: slow escaping on U+2028 (security found it), control characters
+  after ".." (core's probe), a dry run failing good URLs (core, by reading).
 
-VERIFIED: npm test on d37d83f plus others' uncommitted files: 1359 tests, 1346 pass, 1 skipped, 3 todo, 9 fail
-(Saved/otto_sessions/core/c58_verify.txt). The 9: tests/typecheck.test.ts (pinned TypeScript not installed) and 8
-templates in packs' UNCOMMITTED gallery.test.ts spelling rows. Unpinned tsc 7.0.2 clean (c58_tsc.txt).
-NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it, also on its own); the console in a browser (not core's);
-any live vendor or live model with the last check (fake models only). NOT PUSHED.
+VERIFIED: npm test on 927fc03 plus others' uncommitted docs, qa and security test files: 1401 tests, 1399 pass,
+1 skipped, 1 fail = tests/typecheck.test.ts (pinned TypeScript not installed); unpinned tsc 7.0.2 clean
+(Saved/otto_sessions/core/c73_verify.txt).
+NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it); the console in a browser (not core's); any live chat
+service, vendor or model. Core did not push. origin/main was at 1eba556 at handoff, so eb7620d and later are local only.
 
-OPEN GAPS in the last check (by reading)
-- It cannot see an attack the fixed rules do not recognise.
-- After an alarm word, any later change or message counts, related or not.
-- It runs when a run ends: a long wait delays it (asked of the Director, top of BACKLOG.md).
+KNOWN LIMITS (by reading unless noted)
+- URL rule: a "/" in an unencoded http value still adds segments (kept: owner/repo values need it); a value that OPENS
+  the URL, so also a URL built whole in a set step, is judged only by egress.
+- Escaping can lengthen a message past a pack's maxLength, which fails that step. A raw http chat step is protected only
+  where its author uses chat_safe().
+- Last check: it cannot see an attack the fixed rules do not recognise; after an alarm word any later change counts; it
+  runs when a run ends, so a long wait delays it.
 
 WAITS ON THE DIRECTOR (top of BACKLOG.md): the long-wait question; otto_verify.sh and a leftover scratch folder; the [CD]
-items, including whether an agent run that says escalate and shows nobody should open a case (core recommends not yet).
-To know, reversible: SANTO opens a case itself in more situations than yesterday. TypeScript 5.9 is a download.
+items (including whether an agent run that says escalate and shows nobody should open a case: core says not yet; and
+packs' ask to show events no workflow picked up). TypeScript 5.9 is a download.
 
 === WHAT TO BUILD NEXT (priority order) ===
 1. New "-> core" requests anywhere in BACKLOG.md and in new commits (security files trust gaps; trust fixes come first).
+   Check again after other lanes commit: four arrived DURING this cycle.
 2. The long-wait case, if the Director says yes.
 3. The 10 MB stall: what is left is one reading by ai's rules; core's part only if ai's change shows more in core.
 
@@ -94,6 +97,12 @@ To know, reversible: SANTO opens a case itself in more situations than yesterday
 - A test that starts server/main.ts must set SANTO_LABASE_CONFIG="" and SANTO_VERDE_CONFIG="".
 - A new index can change other queries' plans: run server/store/query_plans.test.ts and EXPLAIN anything that sorts.
 - docs/guide/*.md pages are executed by docs.test.ts: changing output order or wording can turn a docs-owned page red.
+- The Write tool turns backslash-u escapes in source into the literal (sometimes invisible) characters. Check, and patch with a script.
+- The build lock is often held 20-30 minutes (quality's mutation runs). Run the wait as a BACKGROUND command with a long
+  timeout and 12+ waitfast.sh tries, then block on its output file with an until-loop.
+- TaskStop leaves the processes running. Killing them just as a test run starts made child processes fail with exit
+  3221225794 and left the build lock held: list with Get-CimInstance, taskkill /T /F your own, release the lock, rerun.
+- Check BACKLOG.md in only minutes after checking it out: every lane writes there.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/core/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a
