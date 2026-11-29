@@ -334,10 +334,8 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
 - The input is validated against the action's schema before anything is sent.
 - The pack's template sees only its validated input, its configuration and the secrets it declares; never the event,
   other steps or other secrets. Values placed into the URL are
-  percent-encoded (except `config.*`), so a value with a `/` or `?` in it stays one piece. **Dots are not refused:** a
-  value that is `.` or `..` is folded away when the URL is read, and an empty one leaves an empty piece, so a request
-  such as `DELETE .../rules/{id}` can reach the list of rules or the level above it. Give such an input field an
-  `enum` where you can, or check it with a condition before the action.
+  percent-encoded (except `config.*`), so a value with a `/` or `?` in it stays one piece. Encoding leaves dots alone,
+  so such values are [refused instead](#url-values).
 - The request may only reach the pack's declared hosts, on every redirect hop.
 - A pack can mark an input field as a chat message with `"escape": {"content": "slack"}` (formats: `slack`, `any`), so
   that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
@@ -354,6 +352,15 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   cached until it expires), `aws_sigv4` (AWS request signing) or `duo_hmac`, from the pack's declared secrets only;
   derived tokens and signatures are masked like secrets. `"body_encoding": "form"` sends form-urlencoded bodies.
 - Packs are labelled `"verified": false` until tested against the real service with a real credential.
+
+### URL values
+
+A value you quote into the **path** of a URL, in an `http` step or a pack's `url`, must name something. If it leaves its
+part of the path empty, or makes it `.` or `..` (`%2e` too), the step fails before anything is sent, with an error that
+starts `url:` and names the expression. So does a `..` anywhere inside a value that holds slashes. This stops a missing
+ID from turning `DELETE .../rules/{id}` into a call on the list of rules. **Not checked:** the query, text you or the
+operator wrote (including `config.*` and `secrets.*`), and a value at the very **start** of the URL. A URL built whole
+in a `set` step is therefore held only to the allowed hosts. Proof: `server/engine/url_path.test.ts`.
 
 ### Expressions and templates
 

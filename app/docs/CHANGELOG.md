@@ -11,6 +11,23 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Fixed: encoded text let values reach a model unhidden** (7ac5644)
+- A value right after `%3D`, `%20`, a `\u003d` escape or a terminal colour code, an email or password percent-encoded
+  inside a link, and anything in JSON nested three or more strings deep was sent as written (tested with made-up
+  values). This had been so since the redaction code was written. **If a hosted model was configured on an earlier
+  commit, assume such values in your events reached it, and consider replacing any keys or passwords among them.**
+  Restart a running server. HTML entities, quoted-printable and base64 are still not decoded.
+
+**Fixed: a value could move a write to a different address** (f5ca5ad)
+- A value in a URL path that was missing, `.` or `..` could turn, for example, a rule delete into a call on the list of
+  rules or the level above (shown against fake vendors). Such a step or pack call is now refused with nothing sent.
+  **Check your workflows:** one that relied on an empty value in a path now fails. The query and a value at the start of
+  a URL are not checked ([URL values](guide/concepts.md#url-values)).
+
+**Approval cards name the target** (7f759a5)
+- In 26 shipped templates, where the card showed a name but the action used an ID, the card now adds "Acts on:" with the
+  ID, or `MISSING`. A copy you installed earlier keeps its old wording until you replace it.
+
 **The offline drafter says what it cannot do** (689cedb)
 - "Ask me" now counts as asking for an approval. Before, "Open a case, ask me, then sign that account out." became a
   case step only, with no note.
@@ -40,9 +57,6 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
-- A value in an action's URL that is empty, `.` or `..` is not refused, so a write can go to a different path: a rule
-  delete can reach the list of rules or the API root (dd6d994: a test that is still marked todo, run against fake
-  vendors).
 - Many shipped templates quote event text, such as an app or file name, into a chat message. The engine can now escape
   it (see 2026-11-29), but only where a pack or workflow asks. When this was written no pack asked, and only the
   Discord pack stopped such text from pinging people (found by reading the packs, not tried against a live service).

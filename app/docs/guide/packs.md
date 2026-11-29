@@ -63,9 +63,8 @@ What each part does:
   does not match fails the step before anything is sent.
 - **`http`** is the request template. It sees only `input` (already validated), `config` and its declared
   `secrets`: never the event or other steps. Values placed into the URL are percent-encoded (except `config.*`), so
-  input like `../admin` stays one piece of the path. A value that is only `.` or `..` is not refused and **does** change
-  where the request goes, and an empty one leaves an empty piece. Do not rely on encoding for an ID that fills a path
-  segment: constrain it in `input_schema` (an `enum`, or a `minLength` against empty values, which does not stop dots).
+  input like `../admin` stays one piece of the path. A value that would leave a path segment empty, `.` or `..` is
+  refused and nothing is sent ([URL values](concepts.md#url-values)).
 - **`escape`** marks input fields that are a chat message, for example `{"content": "slack"}` or `{"text": "any"}`, so
   quoted event text cannot ping a channel or hide a link ([what is escaped](concepts.md#packs)). A name that is not an
   `input_schema` property, or an unknown format, makes the pack invalid.
