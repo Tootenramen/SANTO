@@ -259,7 +259,7 @@ for (const { file, t } of templates) {
         const link = /\/task\/(tsk_[a-f0-9]{16})#t=([A-Za-z0-9_-]+)/.exec(String(o.body ?? ""));
         if (link) taskLink = { id: link[1]!, token: link[2]! };
         const mock = (fx.mocks ?? []).find((x) => url.includes(x.url_contains));
-        return { status: mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(mock?.body ?? { ok: true })), truncated: false };
+        return { status: mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(mock && "body" in mock ? mock.body : { ok: true })), truncated: false };
       };
       // Only this template's packs, and no database file: with all of both, this file was the long part of every suite run.
       const app = makeApp({ key: KEY, dbPath: ":memory:", fetcher: fetcher as never, packsDir: packsFor(t), publicUrl: "https://hooks.example.test", now: () => clock });
