@@ -14,7 +14,9 @@ const RULES: [string, RegExp][] = [
   ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})/g],
   // AWS access key ids (20 chars: too short for TOKEN).
   ["KEYID", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
-  ["EMAIL", /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g],
+  // The name may hold letters of any alphabet, apostrophes between its parts (o'brien) and Entra's guest mark
+  // (user_gmail.com#EXT#@tenant). A start right after a letter and an apostrophe is inside a name, never a new one.
+  ["EMAIL", /(?<![\p{L}\p{N}._%+-])(?<![\p{L}\p{N}]')[\p{L}\p{N}._%+-]+(?:'[\p{L}\p{N}._%+-]+)*(?:#[Ee][Xx][Tt]#)?@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu],
   ["IPV4", /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g],
   // IPv6: the full 8-group form, or a compressed form with "::" and a group after it (times like 15:04:05 never match).
   ["IPV6", /\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|(?:\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b/gi],

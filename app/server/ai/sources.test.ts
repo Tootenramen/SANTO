@@ -105,6 +105,8 @@ test("an action's target is a whole value, never a piece of one; text is matched
   for (const [format, context, to] of [
     ["email", { reporter: "r.patel@corp.example" }, "patel@corp.example"],
     ["email", { reporter: "r+patel@corp.example" }, "patel@corp.example"],
+    ["email", { reporter: "o'brien@corp.example" }, "brien@corp.example"],
+    ["email", { reporter: "jose.nuñez@corp.example" }, "ez@corp.example"],
     ["email", { reporter: "patel@corp.example.attacker.net" }, "patel@corp.example"],
     ["ipv4", { src_ip: "110.0.0.12" }, "10.0.0.1"],
     ["uri", { link: "https://a.example/login?u=1" }, "https://a.example"],
@@ -116,6 +118,7 @@ test("an action's target is a whole value, never a piece of one; text is matched
     ["ipv4", "src=10.0.0.1, dst=10.0.0.2", "10.0.0.2"],
     ["email", { from: "<mailto:R.Patel@corp.example>" }, "r.patel@corp.example"],
     ["uri", { text: "see (https://a.example/login). Thanks" }, "https://a.example/login"],
+    ["email", { text: "user 'r.patel@corp.example' locked" }, "r.patel@corp.example"],
   ] as const) assert.equal(await proposed(format, context, to), true, `${to} in ${JSON.stringify(context)}`);
 });
 
