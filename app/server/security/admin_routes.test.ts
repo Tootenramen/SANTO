@@ -63,6 +63,10 @@ const EXPECTED: Record<string, string> = {
   "GET /api/runs/run_ab/tasks": "read", "POST /api/tasks/tsk_0123456789abcdef/cancel": "approvals.decide",
   "GET /api/audit": "read", "GET /api/audit/verify": "read", "GET /api/audit/export": "audit.export", // admin-only: the whole chain
   "GET /api/secrets": "read", "POST /api/secrets": "secrets.write",
+  // Whoever can widen or clear a limit decides what a secret is exposed to: admin-only, not `secrets.write`.
+  "POST /api/secrets/SLACK_TOKEN/scopes": "users.manage",
+  // APP-11: the facts are a map of the network. Both writes also demand a signed-in person (memory_store.test.ts).
+  "GET /api/memory": "users.manage", "POST /api/memory": "users.manage", "DELETE /api/memory/fct_0123456789abcdef": "users.manage",
   // Canaries: which secret is a decoy is the secret. Listing and marking are admin-only (never `read`).
   "GET /api/secrets/canaries": "users.manage", "POST /api/secrets/SLACK_TOKEN/canary": "users.manage",
   // AI-11/16/17/18. Hunt and noise sweep the whole store (analyst work); the brief restates the case record (read).
@@ -79,7 +83,7 @@ function routes(): string[] {
   const out = new Set<string>();
   for (const m of src.matchAll(/path === "(\/api\/[^"]*)"(?: && req\.method === "([A-Z]+)")?/g)) out.add(`${m[2] ?? "GET"} ${m[1]}`);
   for (const m of src.matchAll(/m\(\/\^((?:\\\/[^/$]+)+)\$\/\)\)(?: && req\.method === "([A-Z]+)")?/g)) {
-    const sample = m[1]!.replace(/\\\//g, "/").replace(/\((evt|run|apr|case|usr)_\[a-f0-9\]\+\)/g, "$1_ab").replace(/\(tsk_\[a-f0-9\]\{16\}\)/g, "tsk_0123456789abcdef").replace(/\(gr_\[a-f0-9\]\{16\}\)/g, "gr_0123456789abcdef").replace(/\(\[A-Za-z0-9_\]\{1,64\}\)/g, "SLACK_TOKEN").replace(/\(\[a-z0-9\]\{16\}\)/g, "abcdefabcdef0123").replace(/\(\[a-f0-9\]\+\)/g, "ab").replace(/\(\[a-z0-9_-\]\+\)/g, "wf-1")
+    const sample = m[1]!.replace(/\\\//g, "/").replace(/\((evt|run|apr|case|usr)_\[a-f0-9\]\+\)/g, "$1_ab").replace(/\(tsk_\[a-f0-9\]\{16\}\)/g, "tsk_0123456789abcdef").replace(/\(gr_\[a-f0-9\]\{16\}\)/g, "gr_0123456789abcdef").replace(/\(fct_\[a-f0-9\]\{16\}\)/g, "fct_0123456789abcdef").replace(/\(\[A-Za-z0-9_\]\{1,64\}\)/g, "SLACK_TOKEN").replace(/\(\[a-z0-9\]\{16\}\)/g, "abcdefabcdef0123").replace(/\(\[a-f0-9\]\+\)/g, "ab").replace(/\(\[a-z0-9_-\]\+\)/g, "wf-1")
       .replace(/\(\[a-z0-9_\]\+\)/g, (_s, _off: number, str: string) => (str.startsWith("/api/packs") ? "slack" : "hk_1"));
     out.add(`${m[2] ?? "GET"} ${sample}`);
   }

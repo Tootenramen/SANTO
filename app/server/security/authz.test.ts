@@ -56,7 +56,7 @@ test("authz: every admin route maps to a permission; unknown routes need admin (
     ["GET", "/api/templates", "read"], ["POST", "/api/templates/phish/try", "workflows.write"], ["POST", "/api/templates/phish/install", "hooks.write"],
     ["POST", "/api/templates/phish", "users.manage"],
     ["GET", "/api/posture", "users.manage"], ["GET", "/api/secrets/canaries", "users.manage"], ["GET", "/api/secrets/AWS_KEY/canary", "users.manage"],
-    ["POST", "/api/secrets/AWS_KEY/canary", "users.manage"],
+    ["POST", "/api/secrets/AWS_KEY/canary", "users.manage"], ["GET", "/api/memory", "users.manage"], ["POST", "/api/memory", "users.manage"],
     ["POST", "/api/break-glass", "tokens.self"], ["DELETE", "/api/break-glass/abcd", "tokens.self"], ["POST", "/api/break-glass/abcd", "users.manage"],
     // un-doing a finished run's actions is a decision to act: the approver's power; nothing longer matches
     ["POST", "/api/runs/run_ab/rollback", "approvals.decide"], ["POST", "/api/runs/run_ab/rollback/x", "users.manage"], ["GET", "/api/runs/run_ab/compensations", "read"],

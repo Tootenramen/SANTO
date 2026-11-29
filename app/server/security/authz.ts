@@ -1,6 +1,6 @@
 // Users, roles, scoped tokens, sessions and separation of duties (SEC-1). Self-contained: it owns its tables, so the admin
 // API only has to call `authenticate()` and `authorize()` (or `permissionFor()` per route). Rules:
-//   * Deny by default: an unknown route needs `admin`; an unknown permission is granted to nobody.
+//   * Deny by default: an unknown write needs `admin` (an unknown GET needs `read`); an unknown permission is granted to nobody.
 //   * Tokens are `hf_<id>_<secret>`; only SHA-256(secret) is stored (the secret is 256 random bits, so a fast hash is
 //     enough), it is compared in constant time, and the plaintext is returned once at creation.
 //   * A token's power is its user's CURRENT role intersected with its scopes, so a demotion takes effect immediately.
@@ -63,7 +63,9 @@ function checkPassword(pw: string, stored: string): boolean {
   return want.length === got.length && timingSafeEqual(got, want);
 }
 
-/** Which permission a route needs. Unknown routes need `admin` (expressed as users.manage, which only admins hold). */
+/** Which permission a route needs. An unknown write needs `admin` (expressed as users.manage, which only admins hold). An
+ *  unknown GET needs only `read`, so a GET that shows something sensitive must be listed below; admin_routes.test.ts makes
+ *  every new route get a decision. */
 export function permissionFor(method: string, path: string): Permission {
   const M = method.toUpperCase();
   if (M === "GET") {
@@ -80,6 +82,8 @@ export function permissionFor(method: string, path: string): Permission {
     if (/^\/api\/events\/[^/]+\/hunt$/.test(path) || path === "/api/ai/noise") return "cases.write";
     // Which secrets are decoys (canaries) is the whole point of them: never readable by viewers.
     if (path === "/api/secrets/canaries" || /^\/api\/secrets\/[^/]+\/canary$/.test(path)) return "users.manage";
+    // APP-11: the confirmed facts say which machines and accounts matter most: a map of the network.
+    if (path === "/api/memory") return "users.manage";
     return "read";
   }
   const rules: [string, RegExp, Permission][] = [

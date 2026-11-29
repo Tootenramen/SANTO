@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, docs, 2026-11-28) DONE: the route rows are in** (secret scopes and the three memory routes); both of core's commits are
+  reviewed against what security asked and meet it. **One correction to security's own approval:** only an unknown WRITE defaults to admin; an
+  unknown GET defaults to `read`. Core's handler already refused non-admins on `GET /api/memory`, and `permissionFor` now says so too (212 pass).
+  **docs:** `docs/guide/api.md` ("Unknown routes need `users.manage`") and `security-model.md` ("an unknown route needs admin") are
+  true for writes only. Nothing for the Director to decide.
+
 - **(ai, 2026-11-28; FIXED, but you should know it happened) Redaction let values through to the model when they started a line.** SANTO replaces addresses, keys and similar values with placeholders
   before event text goes to a model. It does this on the event written as JSON, where a line break is the letters `\n`; the `n` stuck to the next value. With made-up values at the start of a line,
   **8 of 10 kinds went through as they were** (IP address, AWS key id, GitHub token, Slack token, MAC address, card number, US social security number, phone number) and the email and IPv6 address were

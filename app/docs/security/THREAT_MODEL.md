@@ -184,10 +184,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   with a nested or renamed key left a gate on `.json.verdict` false and the run ended `succeeded` with no case. A step whose
   verdict or severity the workflow reads is now a triage whatever it declares. Tests: the three "declared no keys" rows in
   `server/security/trust_rule.test.ts`.
+- CLOSED (core 7d98a28; a limit security recorded here): a gate on the reply's raw text, or on a rating under another name,
+  got no case of the engine's own. Any part of a step's answer that a `when` or a `set` step reads now counts. Test:
+  `server/engine/ai_floor.test.ts :: a gate on a key of another name is still the model deciding who looks`.
 - Limit, by reading `readsRating` in `engine.ts`: a step counts as a triage when it declares a verdict or severity, when its
-  reply has one, or when a step spells `output.json.verdict` or `.severity`. A workflow that gates on the raw
-  `output.text` of an undeclared step, or rates under another name, gets no case of the engine's own. Attacks no rule
-  recognises are outside this control too (below).
+  reply has one, when `output.json.verdict` or `.severity` is spelled anywhere, or when a `when` or `set` step reads its
+  output. A reply that reaches a later decision only another way (for example written to a data table and looked up) is not
+  followed. Attacks no rule recognises are outside this control too (below).
 - **CLOSED 2026-11-27 (core; found by security, cycle 90):** core 2976929 wrote "unknown" wherever a step's verdict list named
   it, so a case gated only on "suspicious" or "malicious" could be skipped. "unknown" is now written only when the list names it
   AND a `when` of the workflow branches on `verdict == 'unknown'`; otherwise "suspicious". Residual: an author whose "unknown"
@@ -209,9 +212,12 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   The posture check reports this, and a hosted provider standing behind a local model. Test:
   `server/security/posture.test.ts :: posture: a local model over plain HTTP on the network, and a hosted fallback behind a local model, each get a finding`.
 
-- Confirmed facts (ANA memory, APP-11; core 7af63e7, reviewed by security 2026-11-28). The store and the read side exist; no route
-  writes a fact yet. A fact is a strictly formed host, account, address or domain plus a role from a fixed list. It is not an
-  input to the rules, the floor or a prompt: it adds a note beside a reading, and an important role raises a row in "do first".
+- Confirmed facts (ANA memory, APP-11; core 7af63e7 and 6e3d70b, reviewed by security 2026-11-28). Only an admin's own
+  signed-in session writes or removes one, under that person's name; an API token, `api.token` and a break-glass elevation are
+  refused, and only admins list them. Test:
+  `server/memory_store.test.ts :: the routes: admins only, and a fact is written or removed only by a signed-in person, under their own name`.
+  A fact is a strictly formed host, account, address or domain plus a role from a fixed list. It is not an input to the rules,
+  the floor or a prompt: it adds a note beside a reading, and an important role raises a row in "do first".
   Tests: `server/memory_store.test.ts :: an opened event carries the notes beside its reading, which no fact changes`;
   `:: the briefing: an important fact raises its own row, and nothing else about the briefing changes`;
   `:: only the read side imports the store: nothing that runs a workflow, an agent, a pack or a model can write a fact`.
@@ -298,8 +304,10 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `server/security/posture.test.ts :: posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source`;
   `:: posture: a pack with a credential pointed at plain http on another machine is found`.
 - Per-secret limits: the vault admits only the listed workflows, poll sources and packs, and audits a refusal. A secret has no
-  limit until an operator sets one, offline, with `server/security/scopesecret.ts` (OPERATIONS 4c). No API route or console
-  screen sets it. Test:
+  limit until an operator sets one: an admin with `POST /api/secrets/:name/scopes` (core 8a974ca), or offline with
+  `server/security/scopesecret.ts` (OPERATIONS 4c). An admin's API token can widen or clear a limit, as it can other admin
+  settings; each change is audited. Tests:
+  `server/secret_scopes.test.ts :: the admin route sets, replaces and clears a secret's limit, which the vault then enforces`;
   `server/security/scopesecret.test.ts :: scope a secret: the app admits only what is listed, a poll source included, and --clear lifts it`.
 - **GAP**: the default stays open (no allowlist means any public host) until the Director decides on strict-by-default.
 

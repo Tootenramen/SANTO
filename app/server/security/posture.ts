@@ -188,7 +188,7 @@ export function posture(i: PostureInput): Posture {
     const unscoped = all<{ name: string }>("SELECT name FROM vault WHERE retired_at IS NULL AND sealed IS NOT NULL AND scopes_json IS NULL GROUP BY name");
     if (unscoped.length) findings.push({ id: "secrets.unscoped", severity: "low", threat: "A12", subjects: unscoped.map((s) => s.name),
       title: `${unscoped.length} secret(s) usable by every workflow and pack`, detail: unscoped.map((s) => s.name).join(", "),
-      fix: "Limit each secret to what needs it. Stop the service, then: node --disable-warning=ExperimentalWarning server/security/scopesecret.ts <dataDir> <NAME> --workflows <ids> [--packs <ids>] (a poll source is source:<id>)." });
+      fix: "Limit each secret to what needs it. As an admin: POST /api/secrets/<NAME>/scopes with {\"workflows\": [ids], \"packs\": [ids]} (a poll source is source:<id>). With the service stopped, server/security/scopesecret.ts does the same." });
   } else skipped.push({ id: "secrets.scopes", why: "no vault table" });
 
   // Key age (IDEAS round 2 #4): a rotation (server/security/rotatekey.ts) rewrites master.key, so its mtime is the key's age.

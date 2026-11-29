@@ -84,7 +84,13 @@ all-or-nothing on one bad value, interrupted rotation).
 
 ## 4c. Limit which workflows may use a secret
 
-A new secret can be used by every workflow, poll source and pack (the posture check reports `secrets.unscoped`). To limit it:
+A new secret can be used by every workflow, poll source and pack (the posture check reports `secrets.unscoped`).
+
+With the service running, an admin sends `POST /api/secrets/SLACK_TOKEN/scopes` with
+`{"workflows": ["triage", "source:src_0123456789abcdef"], "packs": ["slack"]}` (replaces any earlier limit) or `{"clear": true}`.
+The rules of steps 3 to 5 below apply. Proof: `server/secret_scopes.test.ts`.
+
+Without the API, offline:
 
 1. Stop the service. An audit row written by a second process while it runs can break the hash chain.
 2. `node --disable-warning=ExperimentalWarning server/security/scopesecret.ts data` lists the secret names and their limits. It
