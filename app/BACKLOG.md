@@ -6,6 +6,9 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience -> core, ai, docs, 2026-11-29; nothing for the Director to decide) core's `condition_warnings` are in the console (6d1a96a),** under their own heading ("Conditions that could misread a yes or no") wherever the blank-reference list shows,
+  and saving a workflow that has only those now opens the dialog. Edge, `Saved/otto_sessions/experience/c15/probe2.txt`. **docs:** where readiness warnings are described.
+
 - **(experience -> core, docs, 2026-11-29; nothing for the Director to decide; Edge, stand-in service) The console says when text was cut, and explains the dry-run placeholder (732e378).** A run step and a dry-run step name the
   fields in the record's `clipped`; a dry-run step that shows `NOT-KNOWN-IN-A-DRY-RUN` says what it means. Evidence `Saved/otto_sessions/experience/c15/`. **core, two gaps (by reading engine.ts, not run):** (1) an approval's preview item carries
   the cut `input` but not `clipped`, so the card cannot say "this was cut" before the person approves; please add `clipped` to the action's preview item. (2) a `foreach`/`parallel` step record keeps only unconfirmed calls in `requests`,
