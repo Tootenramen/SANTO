@@ -13,9 +13,52 @@ older entries were written under the engine's earlier name.
 
 **Known gaps today**
 - The engine's [last check](guide/concepts.md#step-types) is off after an alarm once the run makes any later change,
-  related or not, and it never runs for a reply with neither a `verdict` nor a `severity`.
-- The offline rules are a fixed list: the last check opens a case only for events they read as an attack, and not in a
-  run that stops on a failed step.
+  related or not, and a step that asks for no verdict or severity, whose rating nothing reads, is not a triage when its
+  reply has neither.
+- The offline rules are a fixed list: the last check opens a case only for events they read as an attack.
+- The warning about where a proposed target [came from](guide/concepts.md#approvals) does not show when the sender can
+  set a real field of the event, and an approval after a plain `ai` step has none.
+
+**Limit who may use a secret** (8a974ca, cad005e)
+- An admin can now say which workflows, poll sources and packs may use a secret, with
+  [`POST /api/secrets/:id/scopes`](guide/api.md#post-apisecretsidscopes), or offline with
+  `server/security/scopesecret.ts`. The console cannot set it yet.
+- The [posture check](guide/api.md#get-apiposture) reports a stored secret that would travel over plain HTTP, from a
+  workflow step, a poll source or a pack's settings, as `egress.secret_cleartext` (79d40aa, 73758cf).
+
+**Templates and events that differ from the samples** (b5ad593, fe19645, 1b3b080)
+- 18 shipped templates no longer read a boolean sent as text the wrong way round: before, `"false"` could close a real
+  alert.
+- 18 templates now open a "NOT judged" case when the field that decides is missing, where they logged a clean result,
+  and 19 do when a count or score is not a number, such as `"n/a"` (a66af3f).
+- A Have I Been Pwned reply with no breach list now reads as unknown, not as "no breach on record".
+- Workflows you installed earlier are your own copies and do not change. Tested against fake services.
+
+**Approvals show where a proposed target came from** (c20c2ef, 39b65d7)
+- A test of a local model proposed an address planted in an alert's text 15 times of 15. The approval now says where each
+  value came from and warns when it is only mentioned in text or found nowhere. It informs; it does not block.
+- An agent's proposed action may no longer name an IPv4 address, email address, URL or file hash that appears nowhere in
+  the event, a lookup or the goal (0cecaf3). A part of a longer value still passes.
+- In the console, the warnings now stand above the explanation's scrolling box, and the builder no longer offers
+  "continue on error" on an approval (439ab5e; the documentation lane has not run it in a browser).
+
+**The last check covers more** (4979c25, 6f8ae1d, bf663ad)
+- It now covers an `agent` step, and an `ai` step whose rating the workflow reads even when the reply is plain text or
+  uses another shape.
+- It now runs when a run ends failed, including after a restart or an internal error (df02781, 2fbf86d, ebe94a8). Before,
+  a sender who could make a later step fail could leave a recognised attack with no case.
+
+**Deeply nested events** (2334fee, 473bebb)
+- Before, JSON nested a few thousand levels was stored, ran no workflow, and its retry was answered as a duplicate. Now
+  [only 100 levels are kept](guide/concepts.md#events) in the parsed body and the rest becomes text; the stored bytes are
+  unchanged. The console shows very deep values on one line.
+
+**Smaller changes**
+- ANA's chat can say which drafts SANTO proposes for each hook that is on; the shipped titles go to your local model
+  (c53ff10).
+- The CELIA policy gate takes the strictest matching rule in any file order and refuses some path spellings that stepped
+  around a rule (0f61268, 2e14f65; see `security/CELIA.md`).
+- A drafted workflow has every web address the model chose replaced, however large the draft (183ce7d).
 
 **Fixes** (0c6eb38, dd4460c)
 - A web or pack step that asks to wait longer than 30 seconds now does, up to 60 seconds; before, it was cut at 30.

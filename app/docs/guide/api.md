@@ -46,6 +46,7 @@ hook's `idempotency_path` (a dotted path into the parsed body, e.g. `alert.id`).
 Bodies: JSON (by content type or by a leading `{`/`[`), `application/x-www-form-urlencoded` (an object of fields),
 other text (`{"text": ...}`), or binary (`{"binary": true, "bytes": n}`; the raw bytes are still stored).
 Credential headers (`authorization`, `cookie`, signature headers) are dropped before headers are stored.
+JSON nested more than 100 levels is accepted: see [deeply nested events](concepts.md#events).
 
 **TLS.** Set `SANTO_TLS_CERT` and `SANTO_TLS_KEY` (PEM file paths) and ingress serves HTTPS (TLS 1.2 or newer);
 add `SANTO_TLS_CLIENT_CA` to require client certificates (mutual TLS). Setting only one of cert and key refuses to
@@ -460,6 +461,11 @@ Needs `approvals.decide`. Body `{"note": "why", "shared_ok"?: true}` (`note` req
 
 Needs `users.manage` (admin). A ranked report of this install's weak points: `{"ok","findings":[{"id","severity","title","detail","fix","threat"}],"checked":[...],"skipped":[...]}`. Read-only, no network, no model. `ok` is false when any finding is `critical` or `high`.
 
+One `high` finding is `egress.secret_cleartext`: a stored secret would cross the network unencrypted. It names an enabled
+poll source or a workflow whose `http` request is written with `http://` to another machine and uses a secret, or a pack
+that declares a credential and has such an address in its settings (`pack:<id>`). Only the written address is judged: no
+secret is opened, so an address that comes whole from a secret is not seen.
+
 ### `GET /api/queue`
 
 `{"backlog","active","queued","saturated","waiting_timer"}`: runs executing, waiting for a slot, and sleeping.
@@ -650,6 +656,15 @@ Secret names only, e.g. `["CHAT_TOKEN"]`. Values are never returned.
 Needs `secrets.write`. Body `{"name": "[A-Za-z0-9_]{1,64}", "value"}`. Creates or replaces; sealed with AES-256-GCM
 before it is stored.
 
+### `POST /api/secrets/:id/scopes`
+
+Needs `users.manage` (admin). `:id` is the secret's name. Limits which workflows, poll sources and packs may use it.
+Body `{"workflows"?: [ids], "packs"?: [ids]}` **replaces** the limit (a poll source is listed under `workflows` as
+`source:<id>`), or `{"clear": true}` removes it. `200 {"ok":true,"name","scopes"}` (`scopes` is `null` after a clear).
+`422 {"error":"invalid","detail"}` for any other shape, an empty limit, or a workflow or source id that does not exist.
+**Pack ids are not checked**, so spell them with care. `404 not_found` for an unknown or deleted secret. Anything left
+off the list fails at its next use with `out_of_scope`. The change is audited. Proof: `server/secret_scopes.test.ts`.
+
 ### `GET /api/secrets/canaries`
 
 Needs `users.manage` (admin only: knowing which secrets are decoys is the point of a decoy). `[{"name","ref","created_at","trips","last_trip_at"}]`:
@@ -785,7 +800,10 @@ Needs `cases.write`. Ask ANA, the guide, about what SANTO is doing. Body `{"ques
 - The model gets text and returns text. It has no tools, and nothing acts on its answer. Treat the answer as untrusted:
   it can be wrong.
 - What is sent: your question, the turns above, the screen name, and facts from SANTO's records limited to counts, names
-  of hooks and workflows, workflow ids, run statuses, case counts by severity and status, and recent audit action names.
+  of hooks and workflows, workflow ids, run statuses, case counts by severity and status, recent audit action names, and
+  the [drafts](concepts.md#drafts-santo-builds-for-you) of up to the 10 newest hooks that are on: for each, how many there
+  are and how many are ready, with up to 5 shipped template titles. Which titles a hook gets follows from your connected
+  packs and its field names.
   No event bodies, step output, error text or approval messages. **This is not pseudonymized**, so whatever you type,
   and the names you gave things, reach the model as written.
 - A question that opens with an order such as "approve" or "isolate" gets a fixed reply saying ANA cannot do it, without

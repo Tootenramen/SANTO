@@ -30,6 +30,15 @@ installed=false
 `GET /api/templates` lists every template with the ATT&CK techniques it covers, the packs and secrets it needs, and
 the names of its fixtures: synthetic events that exercise each branch of the playbook.
 
+**Your events will not look exactly like the fixtures.** The shipped templates are tested two more ways. A boolean or
+number sent as text (`"false"`) must give the same outcome as the real value, for the fields a fixture decides on
+(`templates/string_booleans.test.ts`). When a deciding field is missing or renamed, or a number cannot be read
+(`"n/a"`), the run must not end green having
+shown nobody: it opens a case saying the event was **NOT judged**, or does something else a person can see; the test
+lists the few fields whose absence is allowed to end quietly, with the reason (`templates/missing_fields.test.ts`).
+Both use fake services and cover only changes to the fixtures. A workflow you installed earlier is your own copy and
+does not change.
+
 ## 2. Try it: nothing is stored, nothing is sent
 
 `try` dry-runs the template's workflow against a fixture. Steps that would act on the outside world are simulated,
@@ -42,10 +51,10 @@ try "a few typos"
 ```
 
 ```text
-failed: noisy=skipped breached=succeeded approve=would_wait block=failed unaccepted=skipped reset=failed
+failed: unjudged=skipped noisy=skipped breached=succeeded approve=would_wait block=failed unaccepted=skipped reset=failed
    block: expression: unknown secret CF_API_TOKEN (set it for pack cloudflare)
    reset: expression: unknown secret IDP_ADMIN_URL
-succeeded: noisy=skipped breached=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
+succeeded: unjudged=skipped noisy=skipped breached=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
 ```
 
 Read it step by step. For the first fixture (140 failures, then a successful sign-in) the playbook opened a high
@@ -53,7 +62,7 @@ severity case (`breached`), reached the approval that guards the block and the p
 real run would pause at), and then **failed at `block`**: the Cloudflare pack has no API token yet. `block` has
 [`fail_at_end`](concepts.md#workflows), so the password reset (`reset`) is still tried. It fails for want of its own
 setting, and the run ends failed. A dry run finds what is missing before an incident does. The second fixture (3 typos) is under the threshold, so every step is
-skipped.
+skipped. (`unjudged` opens a case when the failure count is missing or is not a number, so it is skipped for both.)
 
 Neither run wrote an event, a run or a case:
 
@@ -111,7 +120,7 @@ enable
 ```text
 {"ok":true}
 {"ok":true}
-succeeded: noisy=skipped breached=succeeded approve=would_wait block=succeeded unaccepted=skipped reset=succeeded
+succeeded: unjudged=skipped noisy=skipped breached=succeeded approve=would_wait block=succeeded unaccepted=skipped reset=succeeded
 200
 ```
 

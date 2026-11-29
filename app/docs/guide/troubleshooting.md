@@ -45,7 +45,7 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 | `lookup` | A `lookup` step ran where data tables are not available. | Run it in the server (`npm start`), which always has tables. |
 | `oauth2_token_failed` | A pack with `oauth2_client_credentials` auth could not get a token: the token endpoint refused, or its reply had no bearer `access_token`. Nothing else was sent. | Check the pack's client id and secret, and its `token_url` (it must be in the pack's egress hosts). |
 | `secrets are only available in http steps` | A template outside an `http` step (or a pack's own template) read `secrets.NAME`. | Move the value into the `http` step that needs it, or call a pack that declares the secret. |
-| `out_of_scope` | The secret exists but its scope does not include this workflow or pack. | Widen the secret's scope, or use a secret scoped to this consumer. |
+| `out_of_scope` | The secret exists but its scope does not include this workflow, poll source or pack. | Set the limit again with every user of the secret on it ([`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes); it replaces the old list), or use a secret scoped to this consumer. |
 | `expired` | The secret version was retired and its grace period ended. | Rotate the secret and use the current version. |
 | `undo_not_accepted` | A rollback's request went through, but the reply did not meet the pack's [`accepted_when`](packs.md#undo-and-acceptance). The undo is `failed`, not done. | Check the target in the service itself, fix the cause, then call rollback again. |
 

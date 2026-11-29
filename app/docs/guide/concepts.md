@@ -40,6 +40,12 @@ Workflows see the parsed event as `event`:
 header, or the hook's `idempotency_path` in the body) that this hook has seen before, it is not stored again and starts
 nothing: the listener answers `200` with `"duplicate": true` and the original event id.
 
+**Deeply nested events.** The parsed body keeps 100 levels. Anything below that becomes one line of text holding its
+keys and values (cut at 200,000 characters), so conditions on the fields above still match and the offline rules still
+read the words, while a condition on a field below level 100 does not find it. The stored raw bytes are not changed. A
+deeply nested item from a poll source is handled the same way. Proof: `server/hooks/deep_body.test.ts`,
+`server/security/deep_event.test.ts`.
+
 **Replay.** `POST /api/events/<id>/replay` starts the matching workflows again for a stored event: useful after you
 fix a workflow.
 
@@ -141,28 +147,36 @@ rewrite. No other verdict is changed and none is added where the model sent none
 not open. Gate on "not the dismissal" (`verdict != 'false_positive'`) and keep an escalation word in the list.
 
 **The last word: a case the engine opens itself.** Rewriting words cannot cover every vocabulary, so there is one more
-check that does not depend on your gates. It reads the model's answer to a triage: its `verdict`, or, in a reply with no
-`verdict`, its `severity`. The model **raised the alarm** only if its verdict is one of the escalation words above
-(`unknown` does not count as one), or, with no verdict, if its own severity is `high` or `critical`. When the rules read
+check that does not depend on your gates. It looks at each **triage** in the run: an `ai` step whose reply holds a
+`verdict` or a `severity`; an `ai` step whose `steps.<id>.output.json.verdict` or `.severity` some step reads, whatever
+shape the reply has (plain text, a nested or renamed key); and an `agent` step. A triage **raised the alarm** only if
+its verdict is one of the escalation words above (`unknown` does not count as one), or, with no `verdict` key, if its
+own severity is `high` or `critical`; an agent, only if it concluded `malicious` or `suspicious`. When the rules read
 the event as `suspicious` or `malicious`, the run ends having opened **no case and asked for no approval**, and either:
 
-- the model did not raise the alarm, or
-- it did, but **after that `ai` step** (the first to raise it) the run made no change, sent no `ask` and started no other
+- a triage did not raise the alarm, or
+- each one did, but **after the first step that raised it** the run made no change, sent no `ask` and started no other
   workflow (a `GET`, `HEAD` or an action its pack marks read-only is not a change),
 
 the engine opens a case itself: titled `Rules read an attack, the workflow opened nothing: <event title>`, tagged
 `floor`, at the rules' severity (never below `medium`), and audited as `ai.unseen_attack_shown`. A repeat with the same
-title in the same workflow joins the open case for 24 hours. It only adds a case; it never acts. So a workflow that only
-logs a recognised attack gets a case. A triage that **fails** and lets the run go on is covered too: an `ai` step with
-`continue_on_error` that asks for a verdict or a severity (`expect_keys` or its `output_schema` names one), and the same
-for such a step inside `foreach` or `parallel` when the run goes on.
+title in the same workflow joins the open case for 24 hours. It only adds a case; it never acts, and an agent's own
+words are not changed. So a workflow that only logs a recognised attack gets a case.
+
+A triage that **fails** counts as one that raised no alarm: an agent, or an `ai` step that asks for a verdict or a
+severity (`expect_keys` or its `output_schema` names one) or whose rating is read, including one inside `foreach` or
+`parallel`. The check runs however the run ends: succeeded; failed by a step or by the 5-minute deadline; failed by an
+internal error; or failed at startup as `interrupted`. In those last two cases nothing was saved about the step the run
+was cut short in, so a triage in that step, or inside it, counts as unanswered. A case opened for a failed run also gets
+its [`run_failed`](cases.md) note. If the check itself fails while a failure is being recorded, the audit gets
+`ai.last_check_failed`. Proof: `server/engine/ai_floor.test.ts`.
 
 **Where it does not reach.** After an alarm, any **later** change turns the check off, related or not (a `POST` used only
-to look something up counts). A reply with neither a `verdict` nor a `severity` key, such as `priority` or `escalate`,
-gets no engine case (read from the code). Nor does an event the rules do not read as an attack, whatever the model
-says, a dry run, or (read from the code) a run that stops because a step failed: watch
-[dead letters](api.md#get-apidead-letters) for those. Ask for a `verdict` in the step, gate on "not the dismissal", and
-list only the verdict words your gates test (`server/security/trust_rule.test.ts`).
+to look something up counts). A step that asks for neither a verdict nor a severity, whose rating nothing reads, and
+whose reply has neither key, such as `priority` or `escalate`, is not a triage; a gate on its raw `output.text` does not
+make it one (read from the code). Nor does the check cover an event the rules do not read as an attack, whatever the
+model says, or a dry run. Ask for a `verdict` in the step, gate on "not the dismissal", and list only the verdict words
+your gates test (`server/security/trust_rule.test.ts`).
 
 So expect more events to read `suspicious` or `unknown` than the model said. `output.floor.model_verdict` keeps what the model said. A raise stops at `high` unless the step's `output_schema` lists `critical`, so a condition written as
 `== 'high'` is not walked past by a word it never mentions. `output.floor` keeps the model's severity (`model_severity`, when it sent one the rules know)
@@ -203,7 +217,11 @@ cannot be laundered through a table into an unapproved action. Tables are manage
 and only a literal `GET`/`HEAD` action (or one its pack marks `read_only`) without `requires_approval` may be
 `read`. A read tool whose required argument is declared as an IPv4 address, email address, URL or file hash is not
 offered to the model until the event or a tool result holds something that could be one. Read tools run during the
-investigation; act tools are only **proposed** in `proposed_actions`. The whole
+investigation; act tools are only **proposed** in `proposed_actions`. In a proposal, an argument declared as an IPv4
+address, email address, URL or file hash must appear somewhere in the event, a tool result or the step's `goal`, or the
+proposal is refused; and an act tool with no such value to use is not offered to the model. The match is on text, so a
+**part** of a longer value passes too (`10.0.0.1` inside `110.0.0.12`), and so does any value a sender typed into the
+event: see [where the values come from](#approvals). The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
 `"autonomy": "suggest"` the agent may have read tools only, and saving is refused when any later step is `http`,
 `action`, `run_workflow`, `table_upsert` or `table_delete`, including one inside a `foreach`, a `parallel` branch or
@@ -378,6 +396,17 @@ cites and reasons for doubt, built from the agent's record with no further model
 previewed request is that tool with those arguments. Otherwise the text says so: the previewed requests are what
 approving covers. This text includes AI output, so treat it as untrusted.
 
+**Where the values come from.** Text that anyone can put into an alert, such as "the attacking host is 10.9.9.9", can
+steer a model into proposing that target. So for each argument that is an identifier (3 to 256 characters, no spaces)
+the explanation says where the value was found: the whole value of a named event field, a lookup's answer, only inside
+the text of a field, or neither. The last two are also listed under **Check before approving**. A lookup vouches for a
+value only when the event never mentions it, the lookup was not asked about it, and its answer holds it as a whole
+field. Text is never parsed into fields, so JSON typed into a text input stays text. **No warning does not mean the
+target is right:** whoever can set a real field of the event, or of a record a lookup returns, gets none. This covers
+agent proposals only; an approval that follows a plain `ai` step says nothing about where its target came from. In the
+console the warnings are drawn above the explanation's scrolling box (read from the commit; the documentation lane has
+not run it in a browser). Proof: `server/ai/sources.test.ts`, `server/security/value_sources.test.ts`.
+
 An approval can also ask questions. With `"form": {"type": "object", "required": ["ticket"], "properties": {"ticket":
 {"type": "string", "maxLength": 20}}}` the approver must answer typed fields, validated (closed: no extra fields)
 before the run resumes; later steps read them as `steps.<id>.output.input.ticket`. Those answers are untainted: a
@@ -429,8 +458,15 @@ from a missing field groups nothing, and one workflow's keys never match another
 Named values (`POST /api/secrets`) sealed with AES-256-GCM under the master key (`SANTO_KEY`, or `data/master.key`
 created on first run). Workflows reference them as `{{ secrets.NAME }}` inside `http` steps only; packs inject their
 own declared secrets. The API lists names, never values. Each use is audited (`secret.used`, never the value). The
-vault underneath also supports per-secret scopes (which workflows or packs may use a secret), versioned rotation with
-a grace window and re-sealing under a new master key; those are not yet exposed in the admin API.
+vault underneath also supports versioned rotation with a grace window and re-sealing under a new master key; those are
+not in the admin API.
+
+**Limit who may use a secret.** A new secret can be used by every workflow, poll source and pack, and the
+[posture check](api.md#get-apiposture) reports that as `secrets.unscoped`. An admin can name the ones that may use it,
+with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the service runs, or with
+`server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c). List everything that uses the
+secret: anything left out fails at its next use with `out_of_scope`, audited as `secret.denied`. A workflow added later
+is not on the list until you add it.
 
 ## The audit chain
 
