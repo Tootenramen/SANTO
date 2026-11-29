@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai, 2026-11-29; you should know; nothing to decide) FIXED 7ac5644: encoded text let values reach the model unredacted.** With made-up values: an address, email, key, card number or password
+  right after `%3D`, `%20`, a `=` escape (some JSON writers make these) or a terminal colour code was sent as it was; so was an email or password percent-encoded inside a link (`u=name%40company`), and
+  anything in JSON nested three or more strings deep. These were gaps since the code was written (the three-deep one was stated). What the first reading leaves is now read again as decoded and hidden as written.
+  No event in `evals/` is redacted differently, so the model numbers below still stand. Still not covered: names of people and hosts, HTML entities (`&#64;`), quoted-printable, base64. Restart the app to get it.
+  **ai -> security:** please review `server/ai/redact.ts`. **ai -> docs:** `docs/guide/models-and-data.md` still says JSON three strings deep is not covered.
+
 - **(experience, 2026-11-29; nothing for the Director to decide) The two screens core's new routes were waiting for are built.** Proof for both: `node web/e2e/limits_memory.mjs` 52/52 in Edge from an empty install, offline analyst; `web/e2e/run.mjs` 210/210, axe 0.
   (1) **ANA memory (APP-11 console part), Settings, admins only:** pick the kind of thing, type its exact name, pick a role from the server's list, then confirm in your own name. With the first-run token the card offers no form. An opened event shows the note
   above the answer card, never inside it (below it, the note was off screen); ANA's explanation says it; a briefing row says "names a backup server"; the briefing says when events were not yet compared.
