@@ -137,3 +137,20 @@ test("a lookup of an address is of the whole address too: a piece of one is some
   // A domain is rightly read out of an address or a link.
   assert.equal(await looked("hostname", { sender: "x@mail.attacker.example" }, "mail.attacker.example"), true);
 });
+
+test("the domain of a sender's address can be aimed at, and the approver is told it is only part of a field", async () => {
+  const tools: ToolSpec[] = [{ name: "block_domain", description: "Block a domain", kind: "act", args: { domain: { type: "string", format: "hostname" } }, required: ["domain"] }];
+  const block = (domain: string) => ({ call: { tool: "block_domain", args: { domain } } });
+  const o = { goal: "g", tools, salt: "s", context: { sender: "billing@evil-invoices.example", cc: "ap@mail.corp.example.attacker.test" }, exec: async () => ({}) };
+  // The whole domain after the @; not a piece of it, and not a parent or a start of a longer one.
+  const r = await runAgent({ ...o, redact: false, provider: says(block("evil-invoices.example"), block("invoices.example"), block("corp.example"), block("mail.corp.example"), DONE) });
+  assert.deepEqual(r.proposed_actions.map((a) => a.args.domain), ["evil-invoices.example"]);
+  assert.deepEqual(r.proposal_sources, [[{ arg: "domain", whole: [], inside: ["sender"], lookups: [], quoted_by: [] }]]);
+  assert.ok(proposalRationale(r, r.proposed_actions[0]!).caution.some((c) => c.startsWith("domain is no field of the event")));
+  // A name that is not shaped like a domain is still part of the address it stands in.
+  assert.deepEqual(valueSources({ v: "localhost" }, { sender: "root@localhost" }, [])[0]!.inside, []);
+  // A sender writes the event: many @ signs before near-matches stay quick.
+  const t0 = performance.now();
+  valueSources({ v: "a.aa" }, { x: "@a.a".repeat(65536), y: "@a.aaa".repeat(43690), z: "a'@".repeat(87381) }, []);
+  assert.ok(performance.now() - t0 < 1500);
+});

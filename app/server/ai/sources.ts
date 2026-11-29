@@ -39,10 +39,15 @@ function pathOf(n: Node): string {
 /** An address that carries on past the value is another address: https://a.example is not https://a.example/login. */
 const URL_GOES_ON = "(?![/?#&=%])";
 const IPV4_SHAPE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const DOMAIN_SHAPE = /^(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}$/u;
 /** What may not stand just before a value. For an IPv4 address only what could make it part of a longer one: an @
  *  (root@10.0.0.1) or a letter of another alphabet does not. A name goes on through any alphabet and through an
- *  apostrophe between letters (nuñez@, o'brien@). */
-const before = (value: string) => (IPV4_SHAPE.test(value) ? "(?<![A-Za-z0-9_.+%-])" : "(?<![\\p{L}\\p{N}_.+%@-])(?<![\\p{L}\\p{N}]')");
+ *  apostrophe between letters (nuñez@, o'brien@). After an @, a domain is whole: blocking a sender's domain is aimed
+ *  at what follows it. Anything else after an @ stays part of the address. */
+const before = (value: string) => {
+  if (IPV4_SHAPE.test(value)) return "(?<![A-Za-z0-9_.+%-])";
+  return `(?<![\\p{L}\\p{N}_.+%${DOMAIN_SHAPE.test(value) ? "" : "@"}-])(?<![\\p{L}\\p{N}]')`;
+};
 /** The value as a whole token: 10.9.9.9 is not in 10.9.9.90, nor patel@a.example in r.patel@a.example. */
 const tokenOf = (value: string) => new RegExp(`${before(value)}${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])${/^https?:/i.test(value) ? URL_GOES_ON : ""}`, "iu");
 
