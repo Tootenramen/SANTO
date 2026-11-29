@@ -18,11 +18,20 @@ const UNITS = [
   "curl ", "curl -u ", "curl -u a:", "sshpass -p ", "net user ", "net user a ", "net use ", "net use a ", "psexec -p ", "mysql ", "mysql -p",
   "secret>", "token>a", '"name":"password', '"name":"password","value":"', "cookie:", "cookie: a=", "authorization: token ",
   "?sig=", "hooks.slack.com/services/", "discord.com/api/webhooks/1/",
+  // Many placeholders inside what a wider rule matches, or before text the second reading decodes.
+  "cookie: a=https://u:p@h ", "https://u:p@h cookie: a=", '--password "https://u:p@h ', 'password="https://u:p@h ',
+  "10.0.0.1%20", "https://u:p@h%3B", "cookie%3A%20a%3D10.0.0.1%3B", "10.0.0.1 %41", "cookie%3A a=https://u:p@h ",
+  "token=https://u:p@h", "secret>https://u:p@h ",
+  // A scheme before a secret, and the rescan of what a match took after the placeholder it started in.
+  "token=bearer ", "token: ssws ", "token=bearer abcdefgh ", "bearer ", "bearer abcdefgh", "bearer.", "BEARER   ",
+  "-----BEGIN PRIVATE KEY-----_token=abcd ", "-----BEGIN PRIVATE KEY-----.token=", "-----BEGIN PRIVATE KEY-----_", "-----BEGIN PRIVATE KEY-----", "-----BEGIN PRIVATE KEY-----%3Btoken%3Dabcd%3B",
 ];
 
-test("every shape costs in proportion to its length, as plain text and inside JSON", () => {
+test("every shape costs in proportion to its length, as plain text, inside JSON and when it is read a second time", () => {
   for (const unit of UNITS) {
-    for (const lead of ["=", '{"a":"']) {
+    // The last lead holds something encoded, so every shape is also read as decoded: what the first reading made of it
+    // (a long row of placeholders, say) is what the second one then has to get through.
+    for (const lead of ["=", '{"a":"', "%41 "]) {
       const text = lead + unit.repeat(Math.ceil(262_144 / unit.length));
       const t0 = performance.now();
       pseudonymize(text, "salt");

@@ -70,7 +70,7 @@ test("ordinary commands and text with the same words are left as they were", () 
   }
 });
 
-test("a secret already hidden by an earlier rule is not wrapped again", () => {
-  assert.equal(sent("curl -u admin:https://u:pw12345@h/x"), "curl -u admin:https://[URLCRED]@h/x");
+test("a secret holding one already hidden is hidden whole and maps back; one that is only that is not wrapped again", () => {
+  assert.equal(sent("curl -u admin:https://u:pw12345@h/x"), "curl -u admin:[CRED]"); // sent() proves it maps back
   assert.match(sent('--password "-----BEGIN PRIVATE KEY----- QUJD -----END PRIVATE KEY-----"'), /^--password "\[SECRET\]"$/);
 });

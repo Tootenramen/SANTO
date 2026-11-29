@@ -47,8 +47,9 @@ const RULES: [string, RegExp][] = [
   ["URLCRED", /(?<=:\/\/)[^\s:@/?#]+:[^\s@/?#]+(?=@)/g],
   ...CONTEXT_RULES,
   // The VALUE of a secret-named key, in key=value, key: value and JSON forms ("api_key": "..."), also when the JSON is
-  // itself a string inside the event (\"password\": \"...\").
-  ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token|passcode|account[_-]?key|shared[_-]?access[_-]?key)\\?["']?\s*[:=]\s*\\?["']?)[^\s"'\\,;&}]{4,}/gi],
+  // itself a string inside the event (\"password\": \"...\"). "access_token: Bearer x": the credential is x, and the
+  // scheme before it goes with it, or the scheme alone was hidden and x was sent.
+  ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token|passcode|account[_-]?key|shared[_-]?access[_-]?key)\\?["']?\s*[:=]\s*\\?["']?)(?:(?:bearer|basic|token|api-?key|ssws|oauth)[ \t]{1,8}(?=[^\s"'\\,;&}]{8}))?[^\s"'\\,;&}]{4,}/gi],
   // Vendor credentials recognisable by prefix (Slack, GitHub, GitLab, OpenAI/Anthropic-style, Stripe, Google API keys).
   ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})/g],
   // AWS access key ids (20 chars: too short for TOKEN).
@@ -65,6 +66,8 @@ const RULES: [string, RegExp][] = [
   ["IPV6", /\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|(?:\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b/gi],
   ["MAC", /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi],
   ["BEARER", /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g],
+  // The same written another way (header names and schemes have no case). A digit tells it from "the bearer instruments".
+  ["BEARER", /\b(?:bearer|BEARER)\s+(?=[A-Za-z._~+/=-]{0,200}\d)[A-Za-z0-9._~+/=-]{8,}/g],
   // An Authorization header's Basic value: base64 of name:password (isBasic tells it from the English word).
   ["BEARER", /\b[Bb][Aa][Ss][Ii][Cc]\s+[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])/g],
   ["JWT", /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5})[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g],
@@ -147,52 +150,117 @@ function asWritten(edits: [number, number, number, number][], at: number, isEnd:
   return last ? last[3] + (at - last[1]) : at;
 }
 
-const PLACEHOLDERS = /(\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\])/;
-
 /** False for "basic authentication": what follows the word must decode to printable text with a colon in it. */
 const isBasic = (m: string) => !/^basic/i.test(m) || /^[^\u0000-\u001f\ufffd]*:[^\u0000-\u001f\ufffd]*$/.test(Buffer.from(m.slice(5).trim(), "base64").toString("utf8"));
+
+/** Labels a tool argument may never carry (agent.ts refuses them). Only such a placeholder may stand for text that held
+ *  another one, so that a placeholder an argument may carry never maps back to a credential. */
+const CREDENTIAL = new Set(["URLCRED", "CRED", "SECRET", "BEARER", "JWT", "CARD", "SSN"]);
 
 /** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back. */
 export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
   let count = 0;
-  const made = new Set<string>();
+  const made = new Map<string, string>(); // placeholder -> what it stands for, as the sender wrote it
   // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
   const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
   const hide = (label: string, original: string) => {
     count++;
     const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
-    made.add(ph);
+    made.set(ph, original);
     map?.set(ph, original);
     return ph;
   };
   const skipped = (label: string, m: string, offset: number, whole: string) =>
     (label === "TOKEN" && isNamedHash(m, offset, whole)) || (label === "BEARER" && !isBasic(m));
-  /** The second reading of a piece that holds no placeholder. It only ever hides more. An earlier rule keeps what it
-   *  took: a later match over any of it is left alone. */
-  const readDecoded = (piece: string) => {
-    if (json && !NOT_READ_YET.test(piece)) return piece;
-    const { view, edits } = decodedView(piece);
-    if (!edits.length) return piece;
-    const taken = new Uint8Array(view.length);
-    const found: { from: number; to: number; label: string }[] = [];
-    for (const [label, re] of RULES) {
-      for (const m of view.matchAll(re)) {
-        const start = m.index + (m[1]?.length ?? 0), end = m.index + m[0].length; // group 1 stays readable
-        if (skipped(label, m[0], m.index, view) || taken.subarray(start, end).includes(1)) continue;
-        taken.fill(1, start, end);
-        found.push({ from: asWritten(edits, start, false), to: asWritten(edits, end, true), label });
+  /** A piece of the output as the sender wrote it, and whether it held a placeholder of ours. */
+  const unhide = (piece: string) => {
+    let held = false;
+    const written = piece.replace(PLACEHOLDER, (ph) => {
+      const original = made.get(ph);
+      if (original === undefined) return ph; // the sender's own text
+      held = true;
+      return original;
+    });
+    return { written, held };
+  };
+  const onlyOurs = (piece: string) => !piece.replace(PLACEHOLDER, (ph) => (made.has(ph) ? "" : ph)).trim();
+  /** The second reading, over all the first one left. It only ever hides more: matches that overlap are hidden as one,
+   *  all of both, under a credential's label if either is a credential. A match that takes in a placeholder of ours takes
+   *  all of it; one that starts inside it is dropped, and the rule reads again what came after; one that holds nothing
+   *  else adds nothing. */
+  const readDecoded = (text: string) => {
+    if (json && !NOT_READ_YET.test(text)) return text;
+    const { view, edits } = decodedView(text);
+    if (!edits.length) return text;
+    const ours: [number, number][] = [];
+    for (const m of text.matchAll(PLACEHOLDER)) if (made.has(m[0])) ours.push([m.index, m.index + m[0].length]);
+    /** The first of them that ends after `at`. */
+    const after = (at: number) => {
+      let lo = 0, hi = ours.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (ours[mid][1] <= at) lo = mid + 1;
+        else hi = mid;
       }
+      return lo;
+    };
+    const found: { from: number; to: number; label: string; rank: number }[] = [];
+    let rank = 0;
+    for (const [label, re] of RULES) {
+      rank++;
+      const rankHere = CREDENTIAL.has(label) ? rank : rank + RULES.length;
+      /** A match of this rule over view[start, end]. */
+      const take = (start: number, end: number) => {
+        const from = asWritten(edits, start, false);
+        let to = asWritten(edits, end, true), i = after(from);
+        let touches = false;
+        for (; i < ours.length && ours[i][0] < to; i++) {
+          touches = true;
+          to = Math.max(to, ours[i][1]);
+        }
+        if (!(touches && onlyOurs(text.slice(from, to)))) found.push({ from, to, label, rank: rankHere });
+      };
+      for (const m of view.matchAll(re)) {
+        if (skipped(label, m[0], m.index, view)) continue;
+        const start = m.index + (m[1]?.length ?? 0), end = m.index + m[0].length; // group 1 stays readable
+        const from = asWritten(edits, start, false), i = after(from);
+        if (i >= ours.length || ours[i][0] >= from) { take(start, end); continue; }
+        // It started inside a placeholder (see readAfter). A placeholder holds nothing encoded, so it ends in the view at
+        // the next "]". Split at the placeholders first: no piece can start inside one again, however many there are.
+        let at = view.indexOf("]", start) + 1;
+        if (at <= 0 || at >= end) continue;
+        for (const [n, part] of view.slice(at, end).split(PLACEHOLDER_SPLIT).entries()) {
+          if (n % 2 === 0) for (const again of part.matchAll(re)) take(at + again.index + (again[1]?.length ?? 0), at + again.index + again[0].length);
+          at += part.length;
+        }
+      }
+    }
+    const joined: typeof found = [];
+    for (const f of found.sort((a, b) => a.from - b.from || a.rank - b.rank)) {
+      const last = joined.at(-1);
+      if (!last || f.from >= last.to) { joined.push(f); continue; }
+      last.to = Math.max(last.to, f.to);
+      if (f.rank < last.rank) { last.label = f.label; last.rank = f.rank; }
     }
     const out: string[] = [];
     let done = 0;
-    for (const f of found.sort((a, b) => a.from - b.from)) {
-      if (f.from < done) continue; // two matches inside one decoded piece
-      out.push(piece.slice(done, f.from), hide(f.label, piece.slice(f.from, f.to)));
+    for (const f of joined) {
+      const { written, held } = unhide(text.slice(f.from, f.to));
+      // Only a credential's placeholder may stand for another one (see CREDENTIAL).
+      out.push(text.slice(done, f.from), hide(held && !CREDENTIAL.has(f.label) ? "CRED" : f.label, written));
       done = f.to;
     }
-    out.push(piece.slice(done));
+    out.push(text.slice(done));
     return out.join("");
   };
+  /** "[SECRET:" itself reads as a secret-named field, so a match may start inside a placeholder and take the text after
+   *  it, a "token=x" perhaps, that no other match can then reach. The same rule reads that text again, each piece
+   *  between placeholders by itself: one pass, however many of them there are. */
+  const readAfter = (label: string, re: RegExp, taken: string, show: (s: string) => string) =>
+    taken.split(PLACEHOLDER_SPLIT).map((part, i) => (i % 2 ? part : part.replace(re, (m: string, ...rest: unknown[]) => {
+      const keep = rest.length > 2 ? (rest[0] as string) : "";
+      return skipped(label, m, rest.at(-2) as number, rest.at(-1) as string) ? m : keep + hide(label, show(m.slice(keep.length)));
+    }))).join("");
   /** All the rules over one piece of text. `show` turns a match back into the text as it was: a card or phone pattern
    *  allows spaces, so a match may run over a line end. */
   const apply = (piece: string, show: (s: string) => string) => {
@@ -201,30 +269,37 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
       out = out.replace(re, (m: string, ...rest: unknown[]) => {
         const keep = rest.length > 2 ? (rest[0] as string) : ""; // group 1, in the rules that have one
         if (skipped(label, m, rest.at(-2) as number, rest.at(-1) as string)) return m;
-        // A later rule must not wrap a placeholder made just now, or part of one: "[SECRET:" itself reads as a
-        // secret-named field, and "private_key": "[SECRET:..]" is one. Mapping back would stop half way. Only a few
-        // characters back are searched, so a long text with many matches stays linear.
+        // A match that holds nothing but placeholders made just now ("private_key": "[SECRET:..]") is hidden already.
+        // One that holds more is hidden whole: the rest of a password or a cookie must not stay because a part of it was
+        // hidden first.
         const secret = m.slice(keep.length);
-        if (keep && secret.match(PLACEHOLDER)?.some((ph) => made.has(ph))) return m;
+        const { written, held } = unhide(secret);
+        if (held && onlyOurs(secret)) return m;
         const at = (rest.at(-2) as number) + keep.length, whole = rest.at(-1) as string, from = Math.max(0, at - 10);
         const open = whole.slice(from, at + 1).lastIndexOf("[");
-        if (open >= 0) {
+        if (open >= 0 && from + open < at) {
           // A placeholder is under 20 characters: never search the rest of the text for the "]".
           const tag = whole.slice(from + open, from + open + 24);
-          if (made.has(tag.slice(0, tag.indexOf("]") + 1))) return m;
+          const ph = tag.slice(0, tag.indexOf("]") + 1);
+          if (made.has(ph)) {
+            // The match started inside a placeholder: that stays, and what the match took after it is read again.
+            const cut = from + open + ph.length - at;
+            return keep + secret.slice(0, cut) + readAfter(label, re, secret.slice(cut), show);
+          }
         }
-        return keep + hide(label, show(secret));
+        return keep + hide(label, show(written));
       });
     }
     return show(out);
   };
   let out = json ? apply(hideEscapes(text), showEscapes) : apply(text, (s) => s);
-  // The second reading runs after the first, between the placeholders it made: a typed backslash (CORP\\tsmith) looks
-  // like an escape, and the first reading has already taken such a name whole.
-  out = out.split(PLACEHOLDERS).map((piece, i) => (i % 2 ? piece : readDecoded(piece))).join("");
+  // The second reading runs after the first, over what it left: a typed backslash (CORP\\tsmith) looks like an escape,
+  // and the first reading has already taken such a name whole.
+  out = readDecoded(out);
   return { text: out, count };
 }
 
+const PLACEHOLDER_SPLIT = /(\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\])/;
 export const PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\]/g;
 
 /** Replace known placeholders with their originals. Unknown placeholders stay as they are. */
