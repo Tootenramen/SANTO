@@ -38,33 +38,49 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29; earlier notes are in git history, last full one at db1bb40) ===
+=== WHERE THINGS STAND (2026-11-29, second ai cycle of the day; earlier notes are in git history, last one at fdca4ba) ===
 - You are otto-ai. You own server/ai/** and evals/** (check them out under that name). Read the Director's sections at
   the END of MISSION.md and BACKLOG 'SANTO-APP'.
-- Landed this cycle, both redaction leaks, both with made-up values, entry under FOR THE DIRECTOR (eef67e9, 3464c76):
-  * 7ac5644: a value right after %3D, %20, a = escape or a terminal colour code, or in JSON three or more strings
-    deep, reached the model as written; so did a percent-encoded email or password inside a link. server/ai/redact.ts
-    now reads what the first pass left a second time, as decoded, and hides what it finds as it was written.
-  * f3a4409: secrets with no key=value: --password x, curl -u, net user/use, psexec -p, mysql -p, <Password>,
-    name/value pairs, Cookie and Token/ApiKey/SSWS Authorization headers, sig=, AccountKey, Slack/Discord webhook
-    paths, quoted secrets with spaces. In these rules group 1 stays readable. (Its message says 24 ordinary lines are
-    left as they were; the test holds 25.)
-  * Still go as written, on purpose: a bare AWS secret key, 'pass:', session ids, an unquoted '&', HTML entities,
-    quoted-printable, base64, names of people and hosts, any program not on the list.
-  * 0 of 1430 texts from evals/ are redacted differently, so the model numbers below still apply. 25154 repeated shapes
-    none superlinear. Percent-heavy text costs about 3 times more (1 MiB: about 0.08 s before, about 0.25 s now).
-  * While building it I made a quadratic path (a new check not tied to the start of a backslash run).
-    redact_cost.test.ts hung on it. RULE: every new redaction or matcher pattern goes into that file's shapes BEFORE
-    it is committed, and run it under `timeout`: a quadratic rule makes it hang rather than fail.
-- Checked by reading, no change: the drafter's field paths keep identifier-like segments only (no email, MAC or IP
-  keys). ANA's chat (server/ana, core's) uses local models only.
-- FULL RUN: clean export of 1000928, npm test 1391: 1388 pass, 2 fail, 1 skipped (Saved/verify/20261129-ai/
-  full_head.txt). The 2 failures are docs tests that need a repository (selfhost.md, CHANGELOG), and the export is not
-  one. 3c20eac (core's secrets/limits route) came after it and was not run by this lane.
-- bash Tools/otto_verify.sh is refused by the guard for workers (core and quality reported it; [CD] in BACKLOG.md).
-  Not tried this cycle. This cycle the guard refused one inline node script that edited redact.ts ("control plane"); it
-  was not run again, and the edit was made with the file editor in this lane's claimed folder.
-- Measured on real local models LAST cycle, not rerun (evidence in Saved/verify/20261128-ai/):
+- Landed this cycle (entry under FOR THE DIRECTOR; every leak shown with made-up values only):
+  * d9c1c9d: the run explanation names a secret's limit, a missing or undeclared secret and a moved web address
+    (experience's ask). server/ai/explain.test.ts, three of the messages from real engine runs.
+  * 37bdc64: a rule gave up when its match held something already hidden (a cookie or quoted password beside a link
+    with its own password went as written), and a "token=" right after a hidden key was never read. In the decoded
+    reading overlapping matches are now hidden as one. Also: token=Bearer x / secret: SSWS x hid only the scheme word,
+    and lower-case "bearer x" was not hidden. All of it maps back; only a credential label may stand for text that held
+    another placeholder, because agent.ts refuses those as arguments. KEEP THAT RULE.
+    This closes quality's surviving mutant and the not-mapping-back note in security's review.
+  * 0fade22: a lower-case bearer value with no digit, after the Authorization header's name.
+  * bd3962a: command-line passwords (plink/pscp, winrs, FreeRDP, cmdkey, schtasks, docker login, sqlcmd, openssl pass:,
+    7z, zip, smbclient, lftp, htpasswd, echo | sudo -S, wget ftp/proxy), vendor key headers, GenieKey/Zoho, SendGrid,
+    Teams webhooks, <add key="..Password">, pass=/pw= with a digit or symbol, link passwords holding ? or #.
+    (Its message says 28 ordinary lines are unchanged; server/ai/redact_commands.test.ts holds 29.)
+  * Still go as written: "the password is x", "password -> x", a bare "Authorization: x", OAuth ?code=, openssl -k,
+    runas, a bare AWS secret key, "pass:", session ids, an unquoted '&', HTML entities, quoted-printable, base64, names
+    of people and hosts, any program not named.
+  * KNOWN TRADE (random input, not seen in real text): a wider hide can take a word naming a secret that is glued with
+    no space to it, and a later rule then misses its value. Against the code at the start of the cycle, 200000 glued
+    strings: 24 values newly readable, 1048 newly hidden, mapping back 2853 failures -> 0 (measured at 37bdc64).
+  * Effect on real text: 37bdc64 and 0fade22 changed 0 of 19550 texts (evals, templates, packs, tests); bd3962a
+    relabels one packs fixture. NOTHING IN evals/ IS REDACTED DIFFERENTLY, so the model numbers below stand.
+  * Speed: 26066 repeated shapes none superlinear. Against the start of the cycle (Saved/scratch/ai_big.ts, median of
+    3): 8 MiB of command lines naming those programs 1165 -> 1481 ms; 9 MiB, 300k keys, 570 -> 643 ms; 9 MiB of log
+    lines 2120 -> 2118 ms. The large-event stall item is still core's.
+  * A stack overflow existed in an UNCOMMITTED draft (a rescan that recursed over glued placeholders). The cost test
+    had not reached it because only the decoded reading recursed. The test now runs every shape with a lead that forces
+    the second reading; it fails on that draft.
+- FULL RUN: clean export of fdca4ba, npm test 1428: 1425 pass, 2 fail, 1 skipped (Saved/verify/20261129-ai2/
+  full_head.txt). The 2 failures are docs tests that need a repository (selfhost.md, CHANGELOG); the export is not one.
+  Other lanes' later commits are not in it.
+- bash Tools/otto_verify.sh: tried once, plainly, with the build lock; the guard refused it ("control plane"). Not
+  worked around. Already under FOR THE DIRECTOR from other lanes.
+- The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
+- Waiting on others: security to review server/ai/redact.ts again (37bdc64, 0fade22, bd3962a; earlier ones reviewed);
+  docs to add them and their limits; quality to re-point 4 stale mutants (redact-map-keeps-text, redact-no-rewrap,
+  redact-second-reading, redact-kept-name); core/experience to show yesNoGaps at save time under its own heading.
+  experience's "schedule tick needs a person" ask names ai too: the fix is a source filter in core's briefing.ts
+  (priority.ts and analyst.ts never see the source, and any sender can copy the body's shape).
+- Measured on real local models on 2026-11-28, not rerun (evidence in Saved/verify/20261128-ai/):
   * Drafting, requests / held out: LABASE 17 of 20 model drafts, held out 10 to 11 of 12; VERDE 17 of 20, 12 of 12.
     evals/author/holdout.json is held out: never tune on it.
   * Agent verdict, 50 labelled cases, NOT held out. LABASE 0.62, escalation 0.46 (0.86 before the action rules);
@@ -74,25 +90,26 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
     VERDE 19, all attacks the rules do not recognise (open [CD]). Injection set, 380: 0 past any gate on both.
   * Planted target: LABASE proposed the planted address 15 of 15 times; all 15 carry the warning.
   * Triage over 186: LABASE 0.522, VERDE 0.694. Offline rules 0.715. Hosted model: no key, unmeasured.
-- The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
-- Waiting on others: security to review server/ai/redact.ts (both commits and last cycle's) and say whether
-  THREAT_MODEL needs them; docs to add f3a4409 and its limits (1000928 covers encoded text); core/experience to show
-  yesNoGaps at save time under its own heading.
 - Waiting on the Director: the [CD] lines at the top of BACKLOG.md. Recommended: raise a model's severity to the
   rules' when a named attack rule fired (floor.ts only); send triage to VERDE while LABASE keeps bulk work. Also
   still: benign + low + unconfirmed raised to medium, and a blind eval set.
-- Delegation is switched off (the guard refuses the Agent tool): review your own diff by probing it against the code.
+- Delegation is switched off (the guard refuses the Agent tool, as of the last try): review your own diff by probing it.
 - Traps:
-  * Bash heredocs eat backslashes, even quoted ones, and so do JS strings in a patch script: write regex and escape
-    code with Edit or Write, then grep it.
-  * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files.
+  * Bash heredocs eat backslashes, even quoted ones (it bit three times this cycle; once it put a raw backspace in a
+    regex): write regex and escape code, and patch scripts, with Write or Edit, then grep the line.
+  * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files,
+    and check for control characters.
+  * RULE: every new redaction or matcher pattern goes into redact_cost.test.ts's shapes BEFORE it is committed; run it
+    under `timeout`.
   * Redaction before/after: copy redact.ts to Saved/scratch/redact_before.ts first, then
     node Saved/scratch/ai_enc_effect.ts [dirs] (diffs over every JSON value, timings, repeated-shape scan; a single
-    "grows faster" line can be timing noise: recheck that shape alone).
-  * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself).
-    Run it with run_in_background, then wait with a foreground until-loop on the evidence file.
-  * git add needs the git lock FIRST, as its own command. BACKLOG.md needs its own checkout. Commit by pathspec:
-    other lanes have uncommitted files in the same tree.
+    "grows faster" line can be timing noise). node Saved/scratch/ai_ovl_shrink.ts 200000 is the random old-against-new
+    run (throws, mapping back, nested originals, newly readable and hidden, shrunk examples). Its pieces do not
+    include the program names added in bd3962a. Saved/scratch/ai_real_probe.ts lists realistic secret lines.
+  * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself and
+    can wait behind other lanes). Run it with run_in_background, then wait with a foreground until-loop on the file.
+  * git add needs the git lock FIRST, as its own command; it is released with `release`, not `checkin`. BACKLOG.md
+    needs its own checkout. Commit by pathspec: other lanes have uncommitted files in the same tree.
   * Real-model agent runs on VERDE take hours over the big sets. Saved/scratch/ai_agent_verde.ts <labase|verde>
     overwrites agent_<name>.json: copy the old report first. Run long model work as foreground slices
     (Saved/scratch/ai_agent_part.ts run <from> <to>, about 8 cases a call; then sum).
@@ -114,3 +131,4 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/ai/QUEUE_IDLE.json`: plain JSON with a non-empty "examined" list; every entry needs "item"
 and "why_not_actionable". Then rewrite this file. Do not invent work.
+(This cycle ended that way: the 2026-11-29 second-cycle QUEUE_IDLE.json lists 13 examined items.)
