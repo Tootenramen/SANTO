@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assess } from "../server/ai/analyst.ts";
 import { secretScopes } from "../server/secret_scopes.ts";
+import { ESCAPES } from "../server/packs/escape.ts";
 
 const ENCODED = { title: "Office spawned a shell", process: { parent: "winword.exe", name: "powershell.exe", command_line: "powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA" } };
 const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
@@ -125,4 +126,10 @@ test("qa chat escape: what an agent puts in a chat field of a tool it runs itsel
     await app.engine.idle();
     assert.deepEqual(seen, ["&lt;!channel&gt;"]);
   } finally { await mock.close(); app.db.close(); }
+});
+
+// The room-wide rule now covers every name core's examples use (@all, @here), so one person's mention had no test.
+test("qa chat escape: a mention of one person in event text is broken, and an address is left alone", () => {
+  assert.equal(ESCAPES.any("ask @alice or (@U024BE7LH)"), "ask @​alice or (@​U024BE7LH)");
+  assert.equal(ESCAPES.any("bob@evil.example"), "bob@evil.example");
 });
