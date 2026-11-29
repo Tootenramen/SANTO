@@ -48,7 +48,7 @@
         "when": "bool(event.body.test) != true",
         "input": {
           "summary": "Honeytoken {{ event.body.token_name }} used",
-          "source": "{{ default(event.body.source_ip, 'not in the event') }}",
+          "source": "{{ str(default(event.body.source_ip, 'not in the event')) }}",
           "severity": "critical",
           "dedup_key": "honeytoken-{{ default(event.body.token_name, event.id) }}"
         }

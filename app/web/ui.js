@@ -2443,7 +2443,7 @@ async function builder(arg) {
       // the server keeps a workflow switched off while it is not ready (unconfigured pack, unset secret): say why
       if (r.enabled === false && r.readiness && !r.readiness.ready) modal(`Saved v${r.version}, switched off`, h("div", { class: "stack" },
         h("p", { class: "muted", style: "margin:0" }, "It cannot run until everything below is green. Then switch it on from the Workflows page."), readinessList(r.readiness)));
-      else if (r.readiness && r.readiness.warnings) modal(`Saved v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}`, h("div", { class: "stack" }, readinessWarnings(r.readiness)));
+      else if (hasWarnings(r.readiness)) modal(`Saved v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}`, h("div", { class: "stack" }, readinessWarnings(r.readiness)));
       else toast("Saved", `${wf.name} is v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}.`, "ok", "check");
       S.draft = null; await refreshCounts();
       if (isNew) go("workflows", wf.id); else render();
@@ -2523,6 +2523,7 @@ function dryRunView(r) {
       h("span", { class: "ic", "aria-hidden": "true" }, icon({ succeeded: "check", failed: "x", skipped: "skip", waiting_approval: "wait" }[s.status] || "dot")),
       h("div", { class: "body" }, h("div", { class: "row" }, h("b", null, `${i + 1}. ${(STEP_META[s.type] || { label: s.type }).label}`), h("span", { class: "mono muted", style: "font-size:12px" }, s.id), statusBadge(s.status)),
         s.note ? h("div", { class: "why" }, s.note) : null, s.error ? h("div", { class: "why", style: "color:var(--bad)" }, explainFailure(s.error)) : null,
+        [clippedLine(clippedFields(s.input), true), dryPlaceholderLine(s.input)].filter(Boolean).map((line) => h("div", { class: "why", style: "overflow-wrap:anywhere", "data-testid": "dry-note" }, line)),
         s.input !== undefined ? h("details", { class: "io" }, h("summary", null, "Would send / use"), h("pre", { class: "code" }, pretty(s.input))) : null,
         s.output !== undefined ? h("details", { class: "io" }, h("summary", null, "Would produce"), h("pre", { class: "code" }, pretty(s.output))) : null)))),
   ];
@@ -2777,7 +2778,7 @@ async function runDetail(id) {
         const stIcon = { succeeded: "check", failed: "x", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
         // a loop around an AI step returns the model's replies as its own output
         const isAi = s.type === "ai" || (def.type === "foreach" && isAiStep(def.do));
-        const unsure = unconfirmedActions(inp);
+        const unsure = unconfirmedActions(inp), cut = clippedLine(clippedFields(inp));
         return h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
           h("span", { class: "ic", "aria-hidden": "true" }, icon(stIcon)),
           h("div", { class: "body" },
@@ -2789,6 +2790,7 @@ async function runDetail(id) {
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
             unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsure.join(", ")} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
             reports[s.step_id] ? investigationCard(reports[s.step_id], s.step_id, run) : null,
@@ -2847,6 +2849,21 @@ function unconfirmedActions(rec) {
   const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
   return records.filter((r) => r && r.confirmed === false && typeof r.pack_sha256 === "string").map((r) => String(r.action));
 }
+// Text the engine cut to a service's length limit before sending (the pack's clip list). The same records are read as for
+// unconfirmed calls. A loop keeps only its unconfirmed calls' records, so a cut inside one may not be listed.
+function clippedFields(rec) {
+  const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
+  return records.filter((r) => r && typeof r.pack_sha256 === "string" && Array.isArray(r.clipped) && r.clipped.length).map((r) => `${r.clipped.map(String).join(", ")} (${String(r.action)})`);
+}
+function clippedLine(list, dry) {
+  if (!list.length) return "";
+  return `Cut to fit the service's length limit: ${list.join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
+}
+// What a dry run puts where only a real reply (or a value made from one) could say what goes.
+const DRY_PLACEHOLDER = "NOT-KNOWN-IN-A-DRY-RUN";
+function dryPlaceholderLine(input) {
+  return JSON.stringify(input ?? null).includes(DRY_PLACEHOLDER) ? `${DRY_PLACEHOLDER} marks a value the dry run cannot know: it depends on an earlier step, and a dry run gets no replies. It does not show that a real run will have the value.` : "";
+}
 // What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
 function noUndoLine(list) {
   if (!list || !list.length) return "";
@@ -2892,10 +2909,10 @@ function compensationsCard(run, comps, defs) {
   };
   return h("section", { class: "card flat stack", "data-testid": "run-compensations" },
     h("div", { class: "card-head" }, h("h2", { class: "grow" }, comps.length ? "Reversible actions" : "Changes with no undo"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
-    h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
+    comps.length ? h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
       h("span", { class: "dot", style: "--c:var(--c-orange)" }, icon("run")),
       h("span", null, h("div", { class: "ttl" }, c.action + " → undo with " + c.undo_action), h("div", { class: "sub" }, "step " + c.step_id + (c.error ? " · " + c.error : ""))),
-      statusBadge(c.status)))),
+      statusBadge(c.status)))) : null,
     // said on the page too, so a finished rollback is never read as "everything is back"
     noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
 }
@@ -3850,14 +3867,19 @@ function openItems(r) {
   const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
   return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
 }
-// References the server says would read as nothing, so an approval question or a request could go out with a blank in it.
-// They never block, so they are said wherever readiness is, a ready one included.
+// Two lists the server never blocks on, so they are said wherever readiness is, a ready one included: references that
+// would read as nothing (an approval question or a request could go out with a blank in it), and conditions that would
+// misread a yes or no given what the source has sent. The second leaves nothing blank, so it has its own heading.
+const WARNING_LISTS = [
+  ["warnings", "readiness-warnings", "Parts of this would come out blank. It can still be turned on."],
+  ["condition_warnings", "readiness-condition-warnings", "Conditions that could misread a yes or no. It can still be turned on."],
+];
+const hasWarnings = (r) => WARNING_LISTS.some(([key]) => r && r[key] && r[key].length);
 function readinessWarnings(r) {
-  const w = (r && r.warnings) || [];
-  if (!w.length) return null;
-  return h("div", { class: "warnline", "data-testid": "readiness-warnings", style: "flex-direction:column;align-items:flex-start;gap:4px" },
-    h("b", null, "Parts of this would come out blank. It can still be turned on."),
-    w.map((t) => h("span", { style: "overflow-wrap:anywhere" }, t)));
+  const boxes = WARNING_LISTS.filter(([key]) => r && r[key] && r[key].length).map(([key, id, title]) =>
+    h("div", { class: "warnline", "data-testid": id, style: "flex-direction:column;align-items:flex-start;gap:4px" },
+      h("b", null, title), r[key].map((t) => h("span", { style: "overflow-wrap:anywhere" }, t))));
+  return boxes.length > 1 ? h("div", { class: "stack", style: "gap:8px" }, boxes) : boxes[0] || null;
 }
 // one element either way: callers place it like any other node
 function withWarnings(node, r) {

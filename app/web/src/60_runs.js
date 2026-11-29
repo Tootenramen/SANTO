@@ -157,7 +157,7 @@ async function runDetail(id) {
         const stIcon = { succeeded: "check", failed: "x", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
         // a loop around an AI step returns the model's replies as its own output
         const isAi = s.type === "ai" || (def.type === "foreach" && isAiStep(def.do));
-        const unsure = unconfirmedActions(inp);
+        const unsure = unconfirmedActions(inp), cut = clippedLine(clippedFields(inp));
         return h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
           h("span", { class: "ic", "aria-hidden": "true" }, icon(stIcon)),
           h("div", { class: "body" },
@@ -169,6 +169,7 @@ async function runDetail(id) {
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
             unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsure.join(", ")} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
             reports[s.step_id] ? investigationCard(reports[s.step_id], s.step_id, run) : null,
@@ -227,6 +228,21 @@ function unconfirmedActions(rec) {
   const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
   return records.filter((r) => r && r.confirmed === false && typeof r.pack_sha256 === "string").map((r) => String(r.action));
 }
+// Text the engine cut to a service's length limit before sending (the pack's clip list). The same records are read as for
+// unconfirmed calls. A loop keeps only its unconfirmed calls' records, so a cut inside one may not be listed.
+function clippedFields(rec) {
+  const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
+  return records.filter((r) => r && typeof r.pack_sha256 === "string" && Array.isArray(r.clipped) && r.clipped.length).map((r) => `${r.clipped.map(String).join(", ")} (${String(r.action)})`);
+}
+function clippedLine(list, dry) {
+  if (!list.length) return "";
+  return `Cut to fit the service's length limit: ${list.join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
+}
+// What a dry run puts where only a real reply (or a value made from one) could say what goes.
+const DRY_PLACEHOLDER = "NOT-KNOWN-IN-A-DRY-RUN";
+function dryPlaceholderLine(input) {
+  return JSON.stringify(input ?? null).includes(DRY_PLACEHOLDER) ? `${DRY_PLACEHOLDER} marks a value the dry run cannot know: it depends on an earlier step, and a dry run gets no replies. It does not show that a real run will have the value.` : "";
+}
 // What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
 function noUndoLine(list) {
   if (!list || !list.length) return "";
@@ -272,10 +288,10 @@ function compensationsCard(run, comps, defs) {
   };
   return h("section", { class: "card flat stack", "data-testid": "run-compensations" },
     h("div", { class: "card-head" }, h("h2", { class: "grow" }, comps.length ? "Reversible actions" : "Changes with no undo"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
-    h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
+    comps.length ? h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
       h("span", { class: "dot", style: "--c:var(--c-orange)" }, icon("run")),
       h("span", null, h("div", { class: "ttl" }, c.action + " → undo with " + c.undo_action), h("div", { class: "sub" }, "step " + c.step_id + (c.error ? " · " + c.error : ""))),
-      statusBadge(c.status)))),
+      statusBadge(c.status)))) : null,
     // said on the page too, so a finished rollback is never read as "everything is back"
     noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
 }

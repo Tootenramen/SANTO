@@ -14,14 +14,19 @@ function openItems(r) {
   const inPack = new Set(packs.flatMap((p) => p.secrets_missing));
   return { packs, secrets: r.secrets.filter((s) => !s.set && !inPack.has(s.name)), problems: extraProblems(r) };
 }
-// References the server says would read as nothing, so an approval question or a request could go out with a blank in it.
-// They never block, so they are said wherever readiness is, a ready one included.
+// Two lists the server never blocks on, so they are said wherever readiness is, a ready one included: references that
+// would read as nothing (an approval question or a request could go out with a blank in it), and conditions that would
+// misread a yes or no given what the source has sent. The second leaves nothing blank, so it has its own heading.
+const WARNING_LISTS = [
+  ["warnings", "readiness-warnings", "Parts of this would come out blank. It can still be turned on."],
+  ["condition_warnings", "readiness-condition-warnings", "Conditions that could misread a yes or no. It can still be turned on."],
+];
+const hasWarnings = (r) => WARNING_LISTS.some(([key]) => r && r[key] && r[key].length);
 function readinessWarnings(r) {
-  const w = (r && r.warnings) || [];
-  if (!w.length) return null;
-  return h("div", { class: "warnline", "data-testid": "readiness-warnings", style: "flex-direction:column;align-items:flex-start;gap:4px" },
-    h("b", null, "Parts of this would come out blank. It can still be turned on."),
-    w.map((t) => h("span", { style: "overflow-wrap:anywhere" }, t)));
+  const boxes = WARNING_LISTS.filter(([key]) => r && r[key] && r[key].length).map(([key, id, title]) =>
+    h("div", { class: "warnline", "data-testid": id, style: "flex-direction:column;align-items:flex-start;gap:4px" },
+      h("b", null, title), r[key].map((t) => h("span", { style: "overflow-wrap:anywhere" }, t))));
+  return boxes.length > 1 ? h("div", { class: "stack", style: "gap:8px" }, boxes) : boxes[0] || null;
 }
 // one element either way: callers place it like any other node
 function withWarnings(node, r) {

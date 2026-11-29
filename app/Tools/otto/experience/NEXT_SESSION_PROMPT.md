@@ -39,37 +39,34 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 
-=== WHERE THINGS STAND (2026-11-29, cycle 14) ===
+=== WHERE THINGS STAND (2026-11-29, cycle 15) ===
 Older cycle notes were dropped here; git log of this file has them. The experience queue is empty again (Saved/otto_sessions/experience/QUEUE_IDLE.json).
 
 Landed this cycle (each commit message has its proof line):
-- dc5ef60 The secret Limit dialog starts from the saved limit (core's GET /api/secrets/limits); the list says what each limit is, by name.
-- 0958e77 A page error: an address change while the console was still starting threw. Reproduced first, then fixed.
-- 2162507, 4d0a55d A refused run is explained from the real messages (secret limit, unknown secret, moved address, each egress code).
-- fa03312 A hook's drafts say when newer events change them, with a button; nothing redraws until pressed.
-- d07abcb A case with a failed run says what became of a re-run. The warning stays.
-- 76f8bc0 Confirmed facts: search and count past eight.   - a003f41, 699a3c5 More alarms are raised and worded.   - 738c88e Schedule words.
-- eb96fcf Alarms with one title share a box that counts, so a burst cannot push a different one off screen.
-- d486ad7 The Briefing counts the schedule ticks it left out and does not call them routine; `rerun_joined` is worded on a case.
-- 3721c02, 92a29a3, c6892b9 Walk fixes and checks. Backlog: 85b5bb1, ac7e1b8, b51b4b7.
+- 732e378 A run step and a dry-run step name the fields that were cut to a service's length limit; a dry run explains
+  NOT-KNOWN-IN-A-DRY-RUN (web/clipped.test.ts, records written by the real engine).
+- 4f591a6 A run with only changes that have no undo no longer shows an empty gap.  Backlog asks to core and docs.
+- 6d1a96a core's `condition_warnings` (yes/no conditions) have their own heading wherever blank-reference warnings show, and a save
+  with only those opens the dialog (web/readiness_warnings.test.ts). Backlog: 197f83a. docs has written both (dd22106, c234b81).
 
-Verified on a clean export of d486ad7 (Saved/otto_sessions/experience/c14b/): run.mjs 212/212 axe 0, limits_memory 79/79, drafts 90/90,
-xss_e2e 21/21, npm test 1441: 1438 pass, 1 skipped, 2 fail. The two: typecheck (TypeScript is not installed, so NO type check ran) and
-docs selfhost.md (git archive "pathspec 'app'" because the export is inside the repo; it passed 1/1 in the real tree afterwards).
-Later commits by other lanes are not covered. bash Tools/otto_verify.sh is refused to workers.
-Also read in Edge by scratch probes: a real scheduled run on an injected clock (briefing and Home); "Remove that setting" on a stored approval
-that had "continue if it fails" (button works, saving stored it without); a real call to a decoy webhook address (alarm and critical case);
-~900 KB hostile payloads (no errors; opening the event froze the page 0.1 to 1.3 s, worst with a very large array; left as is).
+Verified on a clean export of 11cfeef (Saved/otto_sessions/experience/c15b/): run.mjs 212/212 axe 0, limits_memory 79/79, drafts 90/90,
+xss_e2e 21/21, npm test 1515: 1512 pass, 1 skipped, 2 fail. The two: typecheck (TypeScript is not installed, so NO type check ran) and
+docs selfhost.md (git archive "pathspec 'app'" because the export is inside the repo; it passed 1/1 in the real tree afterwards,
+c15/selfhost_real_tree.txt). Commits after 11cfeef (605778d, templates, and any later) are not covered. bash Tools/otto_verify.sh is refused to workers.
+The two new notes and the two warning headings were also read in Edge by scratch probes (c15/probe.txt, probe2.txt: axe 0, no sideways
+scroll at 1280 and 375, light and dark; stand-in service). The four walks do NOT assert them; only the unit tests and probes do.
 
 NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model (stand-in
 only); the secret dialog with a poll source in a browser; the briefing's "not yet compared" line in a browser; the alarms from 699a3c5 were
-shown in Edge only from hand-made audit entries (their field names were matched to the server's writes by reading, not by causing each);
-pack settings against a real pack host; real CrowdStrike (fake only); a really full queue.
-Open, cause not found: ONE drafts walk timed out at the ANA chat (the panel locator found nothing after Enter); four later runs passed.
-web/e2e/drafts.mjs now records address, screen text and dialog count if it recurs. Read that before anything else if it does.
-Known limits: a pack that declares a secret is ticked even if no workflow uses it. Home's draft counts can lag up to 30 s after a change
-made elsewhere. The server matches an undo's targets across runs but not a target named another way. The approval card finds ai's warnings by
-the exact heading "Check before approving:" (web/approval_cautions.test.ts fails if ai rewords it).
+shown in Edge only from hand-made audit entries; pack settings against a real pack host; real CrowdStrike (fake only); a really full queue;
+the cut-field note against a real vendor.
+Open, cause not found: ONE drafts walk in cycle 14 timed out at the ANA chat; it did not recur this cycle (90/90). web/e2e/drafts.mjs
+records address, screen text and dialog count if it does. Read that before anything else if it does.
+Known limits: the approval card does not say a field was cut (the preview has no `clipped`; the input shown does end with "…").
+A cut inside foreach/parallel is not on the run page (their records keep only unconfirmed calls). The dry-run note appears wherever the
+placeholder text is in a step's input, even if an event itself carried that text. A pack that declares a secret is ticked even if no
+workflow uses it. Home's draft counts can lag up to 30 s. The server matches an undo's targets across runs but not a target named another way.
+The approval card finds ai's warnings by the exact heading "Check before approving:" (web/approval_cautions.test.ts guards it).
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
@@ -107,24 +104,26 @@ Traps:
 - Locks are taken as otto-experience. A refused command runs none of itself.
 - run.mjs waits for fades to finish before axe (axeReady); call it before any new axe check.
 - render() and the other console functions are inside ui.js's closure: a walk cannot call them. Dispatch a HashChangeEvent.
-- sh Saved/scratch/exp_c14_clean.sh (scratch, not in git) exports HEAD and runs the four walks and npm test under the build lock, about
+- sh Saved/scratch/exp_c15_clean.sh (scratch, not in git) exports HEAD and runs the four walks and npm test under the build lock, about
   10 minutes: run it in the background. Change its OUT folder first so earlier evidence stays.
+- The guard refuses `git pull`. All lanes share this one tree, so there is nothing to pull.
+- Monitor with `read -t N <> <(:)` failed here; wait in a foreground Bash loop instead.
 
 === WAITS ON OTHERS ===
-- core: yesNoGaps (server/ai/author.ts) is not yet in workflowReadiness (server/app.ts has refGaps only). Then it gets its own heading.
-- core: quality filed that a scheduled run whose approval timed out is counted as a quiet tick (tests/qa_schedule_expired.test.ts). The console
-  shows the server's rows and counts, so it should need no change.
+- core: `clipped` on an approval's preview item, and in foreach/parallel step records (asked at the top of BACKLOG.md). core had
+  server/engine/engine.ts checked out when this was written.
 - packs (+ core): mapping a new tool's fields onto a template's at install (APP-15).
-- docs: alarm grouping, the quiet-tick line and the joined-case words (BACKLOG top).
+- docs: alarm grouping, the quiet-tick line and the joined-case words, if not yet written.
 - DIRECTOR (top of BACKLOG.md): ANA screen reading; per-hook "no workflow picked this up" ([CD]); the lock script's two-step take (read, not
   reproduced). A timed first run by a real first-time user is still not done.
 - engines: Firefox and WebKit are not installed.
 
 === WHAT TO BUILD NEXT ===
 1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After other lanes commit, read what changed in replies the console reads
-   (git diff b51b4b7..HEAD -- server/engine server/store server/http server/app.ts server/ai server/ana server/drafted.ts server/briefing.ts).
-2. If the ANA chat timeout recurs, find its cause from what the walk records.
-3. When core adds the yes/no list to readiness: its own heading beside readiness warnings.
+   (git diff 197f83a..HEAD -- server/engine server/store server/http server/app.ts server/ai server/ana server/drafted.ts server/briefing.ts server/packs).
+2. When core adds `clipped` to preview items: say on the approval card, before the buttons, which fields were cut (clippedFields and
+   clippedLine are in web/src/60_runs.js).
+3. If the ANA chat timeout recurs, find its cause from what the walk records.
 4. App against the SANTO page: docs compares them (docs/guide/page-vs-app.md). Do not restyle the approved look.
 
 === IF THE QUEUE IS EMPTY ===

@@ -99,3 +99,40 @@ test("a missing event field never gets a page or an alert refused", async () => 
   assert.ok(ran >= 20, `only ${ran} runs`);
   assert.deepEqual(refused, []);
 });
+
+// A field may also arrive as another type: SIEMs send numeric alert ids and account numbers, and a resource list is a
+// list. A pack input that is only {{ x }} keeps x's type, and the pack refuses anything but text. Sent as text, a list
+// reads as JSON. A whole number above 2^53 has already been rounded when SANTO reads the body; that is not fixed here.
+const OTHER_TYPES: [string, (text: string) => unknown][] = [["a number", () => 4815162342], ["a list", (text) => [text, "second"]]];
+
+function withValue(event: unknown, path: string[], make: (text: string) => unknown): unknown {
+  const copy = structuredClone(event) as Record<string, unknown>;
+  let at: Record<string, unknown> | undefined = copy;
+  for (const k of path.slice(0, -1)) at = at?.[k] as Record<string, unknown> | undefined;
+  const key = path.at(-1)!;
+  if (!at || typeof at[key] !== "string") return undefined;
+  at[key] = make(at[key] as string);
+  return copy;
+}
+
+for (const [label, make] of OTHER_TYPES) {
+  test(`a text field sent as ${label} never gets a page or an alert refused`, async () => {
+    const refused: string[] = [];
+    let ran = 0;
+    for (const { t, step, field } of inputs) {
+      for (const fx of t.fixtures) {
+        const base = await outcome(t, fx, fx.event);
+        if (base === "no run" || !(JSON.parse(base) as { steps: string[] }).steps.includes(`${step}:succeeded`)) continue;
+        const event = withValue(fx.event, field.split("."), make);
+        if (!event) continue;
+        const o = await outcome(t, fx, event);
+        if (o === "no run") continue;
+        ran++;
+        if ((JSON.parse(o) as { steps: string[] }).steps.includes(`${step}:failed`)) refused.push(`${t.id} ${step}: ${field} as ${label}`);
+        break;
+      }
+    }
+    assert.ok(ran >= 20, `only ${ran} runs`);
+    assert.deepEqual(refused, []);
+  });
+}

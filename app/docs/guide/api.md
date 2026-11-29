@@ -375,6 +375,14 @@ such as `steps.<id>.json` where the result is under `steps.<id>.output`, a step 
 enabling, because a source may send a field only sometimes, and none does not prove the references are right. The
 console shows them, on drafts and after a save too.
 
+A separate list, `condition_warnings` (up to 20), names conditions that would misread a yes or no, judged by the types
+this hook has sent: `== true` or `== false` on a field that has arrived as text or a number, a comparison with quoted
+`'true'` or `'false'` on a field that has arrived as a boolean, and a field tested on its own that has arrived both as
+a boolean and as text or a number. Each says to use [`bool()`](concepts.md#expressions-and-templates). It reads only the `when` of
+the trigger and of the steps, and only `event.body` fields named there, so an empty list does not prove the conditions
+are right. It never blocks enabling. The console shows this list under its own heading, apart from the blanks (read
+from the commit, 6d1a96a).
+
 ### `POST /api/workflows/simulate`
 
 Needs `workflows.write`. Body `{"workflow": <draft definition>, "limit"?}`. Replays the draft **and** the saved version
@@ -510,7 +518,8 @@ requested_at, decided_by, decided_at, note, expires_at, kind, preview_json`. `ki
 or `rebind` when a covered request changed after it was approved (no `expires_at`; see
 [Concepts](concepts.md#approvals)). `preview_json` is the masked preview of the
 requests the approval covers; an `http` item with a body shows it as `body_preview`, with that step's secrets and task
-links masked and then cut at 4000 characters (the cut is marked). When an `agent` step ran since the previous approval and proposed actions, its `rationale`
+links masked and then cut at 4000 characters (the cut is marked). A pack action's item lists in `clipped` the fields
+cut to fit the service's length limit ([pack format](packs.md)). When an `agent` step ran since the previous approval and proposed actions, its `rationale`
 list has one entry per proposal (`step`, `tool`, `as_proposed`, `text`); see [Concepts](concepts.md#approvals).
 `cases`, when present, lists the `case` steps that follow, as they resolve now: `step`, `title` (masked), `severity` and
 `ai_derived`. A case step that is not listed is decided later in the run.

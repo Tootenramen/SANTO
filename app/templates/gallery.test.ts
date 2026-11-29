@@ -406,7 +406,7 @@ for (const [id, blocked, answer] of [["offboarding-manager-handover", "files_nam
 // A dry run sends nothing, so there is no CrowdStrike reply to judge. It once reported "containment NOT confirmed" on all
 // four of these, on the very screen where a new user tries the CrowdStrike drafts before turning them on.
 const containing = templates.filter(({ t }) => t.workflow.steps.some((s) => (s as { action?: string }).action === "crowdstrike.contain_host"));
-test("gallery: the dry-run check covers the four CrowdStrike templates", () => assert.equal(containing.length, 4));
+test("gallery: the dry-run check covers the five CrowdStrike templates", () => assert.equal(containing.length, 5));
 for (const { t } of containing) test(`${t.id}: a dry run does not claim a containment failed`, async () => {
   const app = makeApp({ packsDir: PACKS_DIR, templatesDir: DIR });
   for (const n of [...t.secrets, ...(t.packs ?? []).flatMap(packSecrets)]) app.secrets.set(n, n.endsWith("_URL") ? "https://x.example.test" : "fake-0123456789");

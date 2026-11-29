@@ -303,6 +303,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
 - Controls (`server/security/ssrf.ts`): every hop is checked. IP literals are classified directly (Node skips `lookup` for them). Hostnames
   are resolved by a connect-time lookup that classifies every answer, with no pooled sockets. Allowlists are enforced per hop and never
   override the private block. Redirects are capped and refused on https->http.
+- A caller that opts into private ranges (a self-hosted model) still never reaches link-local, AWS's IPv6 metadata address, the
+  link-local range written through the NAT64 prefix, or the Azure platform, Alibaba Cloud and Oracle Cloud addresses. The Azure
+  one (168.63.129.16) sits in public address space and until 2026-11-29 was dialled like any public host; it is now refused for
+  every caller. This is a list of known addresses: a cloud's metadata address that is not on it, or one behind a NAT64 prefix of
+  the network's own, is not recognised (with private ranges off, a private one is still blocked). Tests:
+  `server/security/egress.test.ts :: egress: the Azure platform address is refused although it is a public-range address`;
+  `:: egress: allowPrivate does not open other clouds' metadata addresses either`.
 - Tests: `tests/security.test.ts :: private address classification`;
   `:: safeFetch refuses private targets, bad schemes, credentials`;
   `server/security/egress.test.ts :: egress: private and reserved address classification, including IPv6 spellings of v4-private space`;

@@ -76,6 +76,9 @@ What each part does:
   `enum` or `const`, or is used in the web address. The engine cannot tell that a free-text field holds an id: list only
   text a person reads. Shipped packs list their titles, notes and message bodies, including the text of an email or an
   SMS, so the end of a long one is not sent. Fields not listed are still refused when too long, and `http` steps have no cut.
+  The approval's preview item lists them too. The console's run page and its dry-run results say which fields were cut.
+  A `foreach` or `parallel` step's record lists the first 20 of its calls that were cut.
+  (The console part is read from the commit, 732e378; the documentation lane has not run it in a browser.)
   Proof: `server/packs/clip.test.ts`.
 - **`output`** shapes what the workflow gets back as `steps.<id>.output`; it sees `response`, `input` and `config`.
 - **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.

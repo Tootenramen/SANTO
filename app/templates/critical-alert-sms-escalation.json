@@ -63,7 +63,7 @@
         "id": "approve",
         "type": "approval",
         "when": "vars.critical",
-        "message": "Text on-call {{ event.body.oncall_phone }} about '{{ event.body.title }}'? Source {{ event.body.src_ip }}, CrowdSec reputation {{ default(steps.intel.output.reputation, \"no CrowdSec data\") }}. CrowdSec lookup failed: {{ !exists(steps.intel.output.reputation) && steps.intel.output.status != 404 }}."
+        "message": "Text on-call {{ default(event.body.oncall_phone, 'MISSING') }} about '{{ event.body.title }}'? Source {{ event.body.src_ip }}, CrowdSec reputation {{ default(steps.intel.output.reputation, \"no CrowdSec data\") }}. CrowdSec lookup failed: {{ !exists(steps.intel.output.reputation) && steps.intel.output.status != 404 }}."
       },
       {
         "id": "sms",

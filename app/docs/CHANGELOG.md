@@ -11,6 +11,42 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Cuts are listed before approval, and inside loops** (881484f)
+- An approval's preview now lists which fields of a pack call were cut to a length limit, so a card can say so before
+  anyone approves. A `foreach` or `parallel` step now lists the first 20 of its calls that were cut, counted apart from
+  the calls a service did not confirm. A screen showing this on the approval card is not part of this commit.
+
+**A number or a list where text is wanted no longer gets a page refused** (605778d)
+- In shipped templates, a sender giving a numeric alert id or account number, or a list, could have a page or alert
+  refused because the pack wants text. 13 inputs now convert the value to text. **A copy you installed earlier keeps the
+  old version until you replace it.** Tested with fakes, no live service.
+
+**Egress refuses more cloud platform addresses** (1427abf)
+- The Azure platform address `168.63.129.16` sits in public address space and was reached like any public host. It is
+  now refused to every caller. A caller allowed private addresses, such as a local model's, is also refused it,
+  Alibaba Cloud's and Oracle Cloud's metadata addresses and link-local written through the NAT64 prefix. It is a list
+  of known addresses, and no cloud machine was tried ([egress](guide/security-model.md#5-egress-cannot-reach-inside-and-can-be-narrowed)).
+
+**Approval cards say MISSING instead of showing a gap** (1457a20)
+- In 20 shipped templates, an event lacking the target of an action could show a card such as "Isolate ?". Approving it
+  led to a refusal and nothing was sent, which the approver might not notice. The card now says `MISSING` where the
+  value should be. A Mac lock's card says whether the event has an unlock PIN without printing it, and the
+  customer-data template's ticket opens even when the event has no summary. **A copy you installed earlier keeps the
+  old version until you replace it.** Tested with fakes, no live service.
+
+**The console says when text was cut, or could not be known** (732e378)
+- A run page and a dry run's results name the fields cut to a service's length limit. A dry run that shows
+  `NOT-KNOWN-IN-A-DRY-RUN` now explains it: the value depends on an earlier step, and the note says this does not show
+  that a real run will have it. A cut inside a loop was not listed until 881484f, below. Read from the commit; the documentation lane
+  has not run the console in a browser.
+
+**Readiness lists conditions that would misread a yes or no** (bfd0c67)
+- A source that sends `"false"` as text never equals `false`, and a test of the field on its own reads it as yes. A
+  workflow's readiness now names such conditions in `condition_warnings`, from the field types the hook has sent. It
+  never blocks enabling. The console shows the list under its own heading, and opens that notice after a save even
+  when there is nothing else to warn about (6d1a96a, read from the commit)
+  ([readiness](guide/api.md#get-apiworkflowsidreadiness)).
+
 **A missing event field no longer stops a page or merges unrelated alerts** (a123bea, c320999)
 - In shipped templates, an event without a source or alert id could get a page refused, and a key such as `deletion-`
   was shared by every such event, so a vendor would likely fold them into one open alert (from vendors' documented

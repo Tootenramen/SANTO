@@ -234,7 +234,7 @@ type RunCtx = { unset?: Set<string>;
   /** Preview/pre-check simulations only: every outbound request built (nested ones included) is collected here. */
   collect?: BindItem[] };
 /** One previewed outbound request: what the approver sees (masked) and the digest the execution must match. */
-type BindItem = { step: string; type: string; digest: string; method?: string; url?: string; body_sha256?: string; body_preview?: string; secrets?: string[]; action?: string; input?: unknown };
+type BindItem = { step: string; type: string; digest: string; method?: string; url?: string; body_sha256?: string; body_preview?: string; secrets?: string[]; action?: string; input?: unknown; clipped?: string[] };
 type ProposalNote = { step: string; tool: string; as_proposed: boolean; text: string };
 /** The case a following step would open, as the engine resolves it now. A case step that is not listed is decided later. */
 type CasePreview = { step: string; title: string; severity: string; ai_derived: boolean };
@@ -406,12 +406,26 @@ function escalationWord(allowed: unknown[], target: string): string | undefined 
   return undefined;
 }
 
-/** A loop or a parallel step keeps its inner calls' outputs, not their records: the ones a pack did not confirm are carried
- *  up into the outer step's record (the first 20; every one is in the audit), or the step would read as a plain success. */
-function noteUnconfirmed(into: unknown[], record: unknown): void {
-  const r = record as { confirmed?: unknown; requests?: unknown } | null | undefined;
-  for (const x of [r, ...(Array.isArray(r?.requests) ? r.requests : [])] as ({ confirmed?: unknown } | null | undefined)[])
-    if (x?.confirmed === false && into.length < 20) into.push(x);
+/** A loop or a parallel step keeps its inner calls' outputs, not their records: the ones a pack did not confirm, or whose
+ *  text was cut, are carried up into the outer step's record, or the step would read as a plain success sent as written.
+ *  The first 20 of each kind, counted apart so cuts cannot crowd out an unconfirmed call (the audit names every
+ *  unconfirmed one). A record past MAX_JSON is not kept at all, so a long call is carried without its text: 40 carried calls stay
+ *  under it. */
+type CallNote = { action?: unknown; pack_version?: unknown; pack_sha256?: unknown; confirmed?: unknown; clipped?: unknown };
+const MAX_CARRIED = 4_000;
+/** Which call, and what was marked on it. A cut call needs nothing else; an unconfirmed one keeps what was asked if short. */
+function carried(x: CallNote): CallNote {
+  if (x.confirmed === false && JSON.stringify(x).length <= MAX_CARRIED) return x;
+  const { action, pack_version, pack_sha256, clipped, confirmed } = x;
+  return { action, pack_version, pack_sha256, ...(clipped ? { clipped } : {}), ...(confirmed === false ? { confirmed } : {}) };
+}
+function noteCalls(into: unknown[], record: unknown): void {
+  const r = record as (CallNote & { requests?: unknown }) | null | undefined;
+  const unsure = (x: unknown) => (x as CallNote).confirmed === false;
+  for (const x of [r, ...(Array.isArray(r?.requests) ? r.requests : [])] as (CallNote | null | undefined)[]) {
+    if (!x || (x.confirmed !== false && !(Array.isArray(x.clipped) && x.clipped.length))) continue;
+    if (into.filter((y) => unsure(y) === unsure(x)).length < 20) into.push(carried(x));
+  }
 }
 
 const HIGH_RATINGS = new Set(["high", "critical"]);
@@ -1259,7 +1273,7 @@ export class Engine {
         const conc = Math.min(Math.max(1, Number(s.concurrency ?? 1)), LIMITS.foreachConcurrency);
         const inner = { ...(s.do as Step), id: s.id };
         const out: unknown[] = new Array(items.length);
-        const masks: string[] = [], unsure: unknown[] = [];
+        const masks: string[] = [], noted: unknown[] = [];
         let next = 0;
         const worker = async () => {
           while (next < items.length) {
@@ -1269,7 +1283,7 @@ export class Engine {
             const ib: Ctx = { scope: { ...base.scope, item: items[i], index: i }, refs: iref, secretsOk: false };
             try {
               if (inner.when && !evalExpr(inner.when, ib)) out[i] = { skipped: true };
-              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteUnconfirmed(unsure, r.input); }
+              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteCalls(noted, r.input); }
             } catch (e) {
               if (e instanceof RebindNeeded) throw e;
               noteFailedTriage(inner, wf, ctx);
@@ -1279,11 +1293,11 @@ export class Engine {
           }
         };
         await Promise.all(Array.from({ length: Math.min(conc, items.length) }, worker));
-        return { output: { count: items.length, items: out }, input: { items: items.length, concurrency: conc, max_items: max, ...(unsure.length ? { requests: unsure } : {}) }, masks };
+        return { output: { count: items.length, items: out }, input: { items: items.length, concurrency: conc, max_items: max, ...(noted.length ? { requests: noted } : {}) }, masks };
       }
       case "parallel": {
         const branches = (s.branches as Step[]).slice(0, LIMITS.parallelBranches);
-        const masks: string[] = [], unsure: unknown[] = [];
+        const masks: string[] = [], noted: unknown[] = [];
         const settled = await Promise.allSettled(branches.map(async (b) => {
           const bref = new Set<string>();
           const bb: Ctx = { scope: base.scope, refs: bref, secretsOk: false };
@@ -1292,7 +1306,7 @@ export class Engine {
             const r = await this.runStep(b, idx, ctx, bb, bref, runId, wf);
             ctx.steps[b.id] = { status: "succeeded", output: r.output };
             masks.push(...r.masks);
-            noteUnconfirmed(unsure, r.input);
+            noteCalls(noted, r.input);
             return "succeeded";
           } catch (e) {
             if (e instanceof RebindNeeded) throw e;
@@ -1304,7 +1318,7 @@ export class Engine {
         }));
         const bad = settled.find((x) => x.status === "rejected") as PromiseRejectedResult | undefined;
         if (bad) throw bad.reason;
-        return { output: Object.fromEntries(branches.map((b, i) => [b.id, (settled[i] as PromiseFulfilledResult<string>).value])), input: { branches: branches.map((b) => b.id), ...(unsure.length ? { requests: unsure } : {}) }, masks };
+        return { output: Object.fromEntries(branches.map((b, i) => [b.id, (settled[i] as PromiseFulfilledResult<string>).value])), input: { branches: branches.map((b) => b.id), ...(noted.length ? { requests: noted } : {}) }, masks };
       }
       case "http": {
         const used: string[] = [], names = new Set<string>();
@@ -1340,7 +1354,7 @@ export class Engine {
         // Cut before the approval is asked for, so the card shows what will be sent.
         const { input, clipped } = clipText(s.input === undefined ? {} : actionInput(s.input, base, found.action.escape), found.action);
         this.requireApprovalForTaint(refs, ctx);
-        this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
+        this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input, ...(clipped.length ? { clipped } : {}) }));
         if (!ctx.dry) this.spendAction(wf, runId);
         const unknown = ctx.replyless ? unfilled(s.input, input) : undefined;
         const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { unknown, run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined, clipped }));

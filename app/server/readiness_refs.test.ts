@@ -25,10 +25,28 @@ test("readiness warns about references that read as nothing, and still lets the 
   assert.equal("warnings" in clean, false);
 });
 
+test("readiness lists a condition that would misread a yes or no apart from the blanks, and does not block on it", () => {
+  const app = makeApp();
+  const hook = app.createHook({ name: "h", auth: "none" });
+  app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ blocked: "false", admin: true })), authReason: "t", source: "t" });
+  const wf = (when: string, stepWhen: string) => ({ id: "w", name: "w", trigger: { hook: hook.id, when }, steps: [{ id: "l", type: "log", message: "x", when: stepWhen }] });
+  const bad = wf("event.body.blocked == true", "event.body.admin == 'false'");
+  assert.equal(app.saveWorkflow(bad, "t", { enabled: false }).ok, true);
+  const r = app.workflowReadiness(bad);
+  assert.equal(r.ready, true);
+  assert.equal("warnings" in r, false, "nothing here comes out blank");
+  assert.deepEqual(r.condition_warnings, [
+    "event.body.blocked also arrives as text or a number: write bool(event.body.blocked) == true, == false or != true",
+    "event.body.admin arrives as a boolean, which never equals quoted text: write bool(event.body.admin) == true, == false or != true",
+  ]);
+  assert.equal(app.setWorkflowEnabled("w", true, "t").ok, true);
+  assert.equal("condition_warnings" in app.workflowReadiness(wf("bool(event.body.blocked) == true", "event.body.admin == false")), false);
+});
+
 test("no shipped template carries such a warning", () => {
   const app = makeApp({ packsDir: join(ROOT, "packs"), templatesDir: join(ROOT, "templates") });
   const list = app.templates.list();
   assert.ok(list.length >= 50, `templates loaded: ${list.length}`);
-  const warned = list.flatMap((t) => (app.workflowReadiness(t.workflow, t.packs).warnings ?? []).map((w) => `${t.id}: ${w}`));
+  const warned = list.flatMap((t) => { const r = app.workflowReadiness(t.workflow, t.packs); return [...(r.warnings ?? []), ...(r.condition_warnings ?? [])].map((w) => `${t.id}: ${w}`); });
   assert.deepEqual(warned, []);
 });

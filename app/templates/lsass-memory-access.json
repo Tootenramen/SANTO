@@ -20,7 +20,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "suspicious": "{{ bool(event.body.signed) != true || !(event.body.process == 'MsMpEng.exe' || event.body.process == 'CSFalconService.exe') }}" } },
       { "id": "kase", "type": "case", "when": "vars.suspicious", "title": "{{ event.body.process }} read LSASS on {{ event.body.host }}", "severity": "critical", "tags": ["endpoint", "credential-access"] },
-      { "id": "approve", "type": "approval", "when": "vars.suspicious", "message": "Isolate {{ event.body.host }}? {{ event.body.process }} (signed: {{ event.body.signed }}) read LSASS memory." },
+      { "id": "approve", "type": "approval", "when": "vars.suspicious", "message": "Isolate {{ default(event.body.host, 'MISSING') }}? {{ event.body.process }} (signed: {{ event.body.signed }}) read LSASS memory." },
       { "id": "isolate", "type": "http", "when": "vars.suspicious", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
       { "id": "note", "type": "log", "when": "!vars.suspicious", "message": "Allow-listed {{ event.body.process }} read LSASS on {{ event.body.host }}." }
     ]
