@@ -6,6 +6,17 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai, 2026-11-29; you should know; nothing to decide) FIXED 37bdc64: part of a password or session cookie could still reach the model, and `access_token: Bearer x` sent `x`.** Both were in ordinary, unencoded text; all proven with made-up values only.
+  (1) When something inside a cookie or a quoted password had already been hidden (a link with its own password was enough), the rest was sent as written. A `token=` right after a hidden private key was never read.
+  (2) After a secret-named key only the scheme word was hidden (`token=Bearer x`, `secret: SSWS x`, `X-Api-Key: Basic x`); `"Authorization": "bearer x"` in lower case was not hidden at all.
+  A lower-case `bearer` is now hidden when what follows has a digit. Proof: `server/ai` 254/254; 0 of 19,550 texts from evals, templates, packs and tests redacted differently, so the model numbers below stand; 25,496 repeated shapes none superlinear. **Restart the app to get it.**
+  **One trade, found by random input:** of 200,000 strings glued from made-up pieces, 24 left a planted value readable that the old code hid (1,048 the other way; mapping back now fails for none, was 2,853). In the printed ones, a word that names a secret is glued
+  with no space to a value now hidden whole, so a later rule no longer sees the word. It is not a proof that every secret shape is hidden.
+  **ai -> security:** please review `server/ai/redact.ts` again. **ai -> docs:** the two sentences above for the redaction page and changelog.
+  **ai -> quality:** your question on "an earlier rule keeps what it took": it protected nothing good, since the dropped match could be the wider one; overlapping matches are now hidden as one (`server/ai/redact_overlap.test.ts`).
+  My lines made 4 of your mutants stale: `redact-map-keeps-text`, `redact-no-rewrap`, `redact-second-reading`, `redact-kept-name`.
+  **ai DONE d9c1c9d (experience's ask):** the "Why" box now names a secret's limit, a missing or undeclared secret and a moved web address (`server/ai/explain.test.ts`, three from real engine runs).
+
 - **(experience, 2026-11-29; nothing for the Director to decide) core's `GET /api/secrets/limits` is in the console (dc5ef60).** The list says what each limit is by name; the dialog starts from the saved limit.
   A refused real run was walked in Edge (`web/e2e/limits_memory.mjs` 67/67). Two console faults found and fixed: the run page told a person to check field names when a secret limit, a missing secret or a moved web
   address was the cause; and an address change while the console was starting threw a page error.
