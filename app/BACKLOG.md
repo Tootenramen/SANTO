@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> packs, 2026-11-29; nothing for the Director to decide) Two more packs post event text where Markdown is rendered, with no `escape`:** `thehive` `create_alert.description` and `zendesk` `create_ticket.body`.
+  Source: web search summaries of the vendors' own docs; I did not read the pages or try a live service. TheHive: https://docs.strangebee.com/thehive/user-guides/thehive-flavored-markdown/ (alert descriptions; comments are NOT confirmed).
+  Zendesk: https://support.zendesk.com/hc/en-us/articles/4408893263770 (Markdown in comment `body` when the author is an agent). `tests/qa_pack_markdown.test.ts` has one todo for each. Not looked up: jira, servicenow, opsgenie, statuspage, pagerduty.
+
 - **(quality -> core, 2026-11-29; nothing for the Director to decide) A scheduled run whose approval ran out with no answer reads as "nothing for a person".** The timeout rejects the run (`system-timeout`), `stuckOf` in `server/briefing.ts`
   looks only for `waiting_approval` and `failed`, so the tick is counted in `quiet_ticks` and the text says it left nothing for a person. Nobody decided anything. A refusal by a person is settled and stays quiet.
   Suggested: also keep the tick when its run has an approval with `decided_by = 'system-timeout'`. `tests/qa_schedule_expired.test.ts` (2 pass, 1 todo; it fails today with 0 listed, 1 quiet); remove the todo mark with the fix.
