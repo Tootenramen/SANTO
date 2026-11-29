@@ -60,3 +60,27 @@ test("nothing is sent by an http step or a pack action whose path value is missi
     assert.deepEqual(hits, ["DELETE /rules/r1", "DELETE /rules/r1"]);
   } finally { await mock.close(); }
 });
+
+test("a dry run gets no reply, so a URL built from one is shown with a stand-in, and a bad event value is still refused", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "santo-packs-"));
+  writeFileSync(join(dir, "t.json"), JSON.stringify({ id: "t", name: "t", version: "1", egress_hosts: ["api.example.test"], actions: {
+    note: { input_schema: { type: "object", properties: { id: { type: "string" } } }, http: { method: "POST", url: "https://api.example.test/notes/{{ input.id }}" } },
+  } }));
+  const app = makeApp({ packsDir: dir });
+  const hook = app.createHook({ name: "h", auth: "none" });
+  assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: ["api.example.test"] }, steps: [
+    { id: "make", type: "http", method: "POST", url: "https://api.example.test/tickets" },
+    { id: "comment", type: "http", method: "POST", url: "https://api.example.test/tickets/{{ steps.make.output.body.id }}/comments" },
+    { id: "keep", type: "set", vars: { ticket: "{{ steps.make.output.body.id }}" } },
+    { id: "close", type: "http", method: "POST", url: "https://api.example.test/tickets/{{ vars.ticket }}/close" },
+    { id: "pack", type: "action", action: "t.note", input: { id: "n-{{ steps.make.output.body.id }}" } },
+    { id: "bare", type: "action", action: "t.note", input: { id: "{{ default(steps.make.output.body.id, '') }}" } },
+    { id: "wrong", type: "http", method: "DELETE", url: "https://api.example.test/rules/{{ event.body.rule }}" },
+  ] }).errors, []);
+  const ev = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from("{}"), authReason: "t", source: "t" }).event_id!;
+  await app.engine.idle();
+  const r = await app.dryRun("w", ev) as { steps: { id: string; status: string; error?: string; input?: { url?: string; request?: { url: string } } }[] };
+  assert.deepEqual(r.steps.map((s) => `${s.id}:${s.status}`), ["make:succeeded", "comment:succeeded", "keep:succeeded", "close:succeeded", "pack:succeeded", "bare:succeeded", "wrong:failed"], JSON.stringify(r.steps));
+  assert.match(r.steps[1]!.input!.url!, /\/tickets\/NOT-KNOWN-IN-A-DRY-RUN\/comments$/);
+  assert.match(r.steps.at(-1)!.error!, /event\.body\.rule .* nothing was sent/);
+});

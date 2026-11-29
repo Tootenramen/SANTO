@@ -214,7 +214,9 @@ function withNested(v: unknown, parent?: string, depth = 0): NestedStep[] {
   return [{ ...s, id }, ...inner.flatMap((n) => withNested(n, id, depth + 1))];
 }
 
-type RunCtx = { unset?: Set<string>; event: EventScope; steps: Record<string, { status: string; output?: unknown }>; vars: Record<string, unknown>; taint: Record<string, number>; approvals: number[]; dry?: boolean;
+type RunCtx = { unset?: Set<string>;
+  /** Set by a dry run only (never by an approval's preview): no request gets a reply, see `NO_REPLY`. */
+  replyless?: boolean; event: EventScope; steps: Record<string, { status: string; output?: unknown }>; vars: Record<string, unknown>; taint: Record<string, number>; approvals: number[]; dry?: boolean;
   /** Capability tokens this run minted (ask links), SEALED with the install's capability key: a copied database holds no
    *  working link. Step outputs carry a placeholder (CAP_REF) that only the scope a step resolves against has opened. */
   caps?: ({ task: string; sealed: string } | string)[];
@@ -304,9 +306,9 @@ class HttpStatusError extends Error {
  * so workflow-supplied input like "abc/../admin" or "x?y=z" cannot add segments or a query. Dots are not encoded: a
  * value that would leave a path segment empty, "." or ".." is refused (url_path.ts).
  */
-function packUrl(tpl: string, c: Ctx): string {
+function packUrl(tpl: string, c: Ctx, blank = ""): string {
   return checkedUrl(tpl, (e) => {
-    const s = templateText(evalExpr(e, c));
+    const s = templateText(evalExpr(e, c)) || blank;
     return /^\s*config\.[A-Za-z0-9_]+\s*$/.test(e) ? s : encodeURIComponent(s.toWellFormed());
   });
 }
@@ -368,6 +370,11 @@ function targetsOf(undo: string, inputJson: string): { key: string; lists: Set<s
   const lists = fields.filter(([, v]) => Array.isArray(v)).map(([, v]) => new Set((v as unknown[]).map((m) => canon(m))));
   return { key: canon([undo, fields.map(([k, v]) => (Array.isArray(v) ? [k] : [k, v]))]), lists };
 }
+
+/** In a dry run no reply arrives, so a URL part taken from one is empty for no fault of the workflow: this stands in,
+ *  where the value came from a step or a variable. An empty or dot value taken from the event is refused there too. */
+const NO_REPLY = "NOT-KNOWN-IN-A-DRY-RUN";
+const fromRun = (path: string[]): boolean => path[0] === "steps" || path[0] === "vars";
 
 /** A pack's `accepted_when` over the reply and the input that asked for it. A rule that cannot be evaluated accepts nothing. */
 function acceptedBy(rule: string, output: unknown, input: unknown): boolean {
@@ -912,7 +919,7 @@ export class Engine {
    * Every step reports its would-be input/output, with secrets masked, so an author sees exactly what a real run would do.
    */
   async dryRun(w: Workflow, ev: EventScope, o: { standIns?: boolean } = {}): Promise<{ outcome: string; error?: string; missing_secrets?: string[]; steps: { id: string; type: string; status: string; input?: unknown; output?: unknown; error?: string; note?: string }[] }> {
-    const ctx: RunCtx = { event: ev, steps: {}, vars: {}, taint: {}, approvals: [], dry: true };
+    const ctx: RunCtx = { event: ev, steps: {}, vars: {}, taint: {}, approvals: [], dry: true, replyless: true };
     const missing = new Set<string>();
     const unsent = new Set<string>(); // steps whose request was built and not sent: there is no reply for a later `when` to read
     const out: { id: string; type: string; status: string; input?: unknown; output?: unknown; error?: string; note?: string }[] = [];
@@ -1291,7 +1298,7 @@ export class Engine {
           used.push(v); names.add(n); return v;
         } };
         const req: HttpReq = {
-          url: checkedUrl(String(s.url), (e) => templateText(evalExpr(e, c))),
+          url: checkedUrl(String(s.url), (e) => templateText(evalExpr(e, c)) || (ctx.replyless && pathsIn(e).some(fromRun) ? NO_REPLY : "")),
           headers: Object.fromEntries(Object.entries((resolve(s.headers ?? {}, c) as Record<string, unknown>)).map(([k, v]) => [k, String(v)])),
           method: String(resolve(s.method ?? "GET", c)).toUpperCase(),
           body: s.body === undefined ? undefined : resolve(s.body, c),
@@ -1318,7 +1325,7 @@ export class Engine {
         this.requireApprovalForTaint(refs, ctx);
         this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
         if (!ctx.dry) this.spendAction(wf, runId);
-        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }));
+        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined }));
         return { output: r.output, input: r.record, masks: r.masks };
       }
     }
@@ -1330,7 +1337,7 @@ export class Engine {
    * The CALLER owns the approval and taint policy; this owns schema validation, secrets, egress and the request itself.
    * `masks` lists the secret values used, so the caller can scrub its own records.
    */
-  async invokeAction(ref: string, input: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
+  async invokeAction(ref: string, input: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
     const found = this.d.packs?.action(ref);
     if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
     const { pack, action } = found;
@@ -1353,7 +1360,7 @@ export class Engine {
     } };
     const h = action.http;
     const req: HttpReq = {
-      url: packUrl(h.url, pctx),
+      url: packUrl(h.url, pctx, where.dry ? where.blank : ""),
       headers: Object.fromEntries(Object.entries((resolve(h.headers ?? {}, pctx) as Record<string, unknown>)).map(([k, v]) => [k, String(v)])),
       method: String(resolve(h.method ?? "GET", pctx)).toUpperCase(),
       body: h.body === undefined ? undefined : resolve(h.body, pctx),
