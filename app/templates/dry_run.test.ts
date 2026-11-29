@@ -9,9 +9,9 @@ import { makeApp } from "../tests/helpers.ts";
 import { DIR, packsFor } from "./fixture_run.ts";
 import type { Template, Fixture } from "./fixture_run.ts";
 
-/** The engine fills a URL part that would come from a reply with a placeholder, but not a pack action's input, so a
- *  required input read from a lookup is missing and the dry run fails. The template must keep that refusal for live runs. */
-const NEEDS_ENGINE: Record<string, string> = { "lost-device-lock: MacBook stolen from a car": "lock_mac needs management_id from the Jamf lookup's reply (core)" };
+/** Fixtures a dry run cannot yet complete, with why. Empty since the engine fills a pack input read from a reply with its
+ *  placeholder, in a dry run only. */
+const NEEDS_ENGINE: Record<string, string> = {};
 
 type Tried = Fixture & { expect?: { status?: string } };
 

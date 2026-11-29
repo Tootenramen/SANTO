@@ -376,6 +376,14 @@ function targetsOf(undo: string, inputJson: string): { key: string; lists: Set<s
  *  where the value came from a step or a variable. An empty or dot value taken from the event is refused there too. */
 const NO_REPLY = "NOT-KNOWN-IN-A-DRY-RUN";
 const fromRun = (path: string[]): boolean => path[0] === "steps" || path[0] === "vars";
+/** In a dry run: the input fields that read a step or a variable and came out empty. Each gets `NO_REPLY` in place. */
+function unfilled(raw: unknown, input: unknown): string[] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !input || typeof input !== "object") return [];
+  const got = input as Record<string, unknown>;
+  const empty = Object.entries(raw).filter(([k, v]) => (got[k] === undefined || got[k] === null || got[k] === "") && someRead(v, fromRun)).map(([k]) => k);
+  for (const k of empty) got[k] = NO_REPLY;
+  return empty;
+}
 
 /** A pack's `accepted_when` over the reply and the input that asked for it. A rule that cannot be evaluated accepts nothing. */
 function acceptedBy(rule: string, output: unknown, input: unknown): boolean {
@@ -1334,7 +1342,8 @@ export class Engine {
         this.requireApprovalForTaint(refs, ctx);
         this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
         if (!ctx.dry) this.spendAction(wf, runId);
-        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined, clipped }));
+        const unknown = ctx.replyless ? unfilled(s.input, input) : undefined;
+        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { unknown, run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined, clipped }));
         return { output: r.output, input: r.record, masks: r.masks };
       }
     }
@@ -1346,13 +1355,14 @@ export class Engine {
    * The CALLER owns the approval and taint policy; this owns schema validation, secrets, egress and the request itself.
    * `masks` lists the secret values used, so the caller can scrub its own records.
    */
-  async invokeAction(ref: string, given: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string; clipped?: string[] }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
+  async invokeAction(ref: string, given: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string; clipped?: string[]; unknown?: string[] }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
     const found = this.d.packs?.action(ref);
     if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
     const { pack, action } = found;
     const fit = clipText(given, action), input = fit.input;
     const clipped = [...new Set([...(where.clipped ?? []), ...fit.clipped])];
-    const bad = validate(input, action.input_schema);
+    // A dry run's placeholder is not held to the field's length or format: the real value is not known there.
+    const bad = validate(input, action.input_schema).filter((m) => !(where.dry && where.unknown?.some((k) => m.startsWith(`input.${k}:`))));
     if (bad.length) throw new Error(`input_invalid: ${bad.join("; ")}`);
     const pc = this.d.packConfig?.(pack.id) ?? {};
     const config = { ...(pack.config ?? {}), ...(pc.config ?? {}) };
