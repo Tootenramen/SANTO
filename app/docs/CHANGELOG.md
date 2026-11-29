@@ -11,6 +11,11 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Readiness lists conditions that would misread a yes or no** (bfd0c67)
+- A source that sends `"false"` as text never equals `false`, and a test of the field on its own reads it as yes. A
+  workflow's readiness now names such conditions in `condition_warnings`, from the field types the hook has sent. It
+  never blocks enabling, and the console does not show it yet ([readiness](guide/api.md#get-apiworkflowsidreadiness)).
+
 **A missing event field no longer stops a page or merges unrelated alerts** (a123bea, c320999)
 - In shipped templates, an event without a source or alert id could get a page refused, and a key such as `deletion-`
   was shared by every such event, so a vendor would likely fold them into one open alert (from vendors' documented

@@ -375,6 +375,13 @@ such as `steps.<id>.json` where the result is under `steps.<id>.output`, a step 
 enabling, because a source may send a field only sometimes, and none does not prove the references are right. The
 console shows them, on drafts and after a save too.
 
+A separate list, `condition_warnings` (up to 20), names conditions that would misread a yes or no, judged by the types
+this hook has sent: `== true` or `== false` on a field that has arrived as text or a number, a comparison with quoted
+`'true'` or `'false'` on a field that has arrived as a boolean, and a field tested on its own that has arrived both as
+a boolean and as text or a number. Each says to use [`bool()`](concepts.md#expressions-and-templates). It reads only the `when` of
+the trigger and of the steps, and only `event.body` fields named there, so an empty list does not prove the conditions
+are right. It never blocks enabling. As of bfd0c67 the console does not show this list.
+
 ### `POST /api/workflows/simulate`
 
 Needs `workflows.write`. Body `{"workflow": <draft definition>, "limit"?}`. Replays the draft **and** the saved version
