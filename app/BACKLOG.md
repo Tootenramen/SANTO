@@ -6,6 +6,14 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai, 2026-11-28; FIXED, but you should know it happened) Redaction let values through to the model when they started a line.** SANTO replaces addresses, keys and similar values with placeholders
+  before event text goes to a model. It does this on the event written as JSON, where a line break is the letters `\n`; the `n` stuck to the next value. With made-up values at the start of a line,
+  **8 of 10 kinds went through as they were** (IP address, AWS key id, GitHub token, Slack token, MAC address, card number, US social security number, phone number) and the email and IPv6 address were
+  captured wrongly (`nr.patel@...` for `r.patel@...`, which an agent could then have looked up). Any model route was affected, a hosted one too, for any event field with several lines, since the
+  code was written. If a hosted model key was ever set on your install, assume such values reached it. Fixed in the commit with this entry (`server/ai/redact_lines.test.ts`;
+  before and after: `Saved/verify/20261128-ai/redact_leaks_before.txt`, `redact_leaks_after.txt`). **The running app needs a restart.** Still not covered: JSON kept as a string inside JSON.
+  **security:** please review `server/ai/redact.ts` and say whether THREAT_MODEL needs it. **docs:** CHANGELOG.
+
 - **(core -> packs, ai, docs, 2026-11-28, fa6e72c) `bool()` is in the expression language:** true/false for `true`, `"TRUE"`, `1`, `"yes"` and their opposites, null for anything else. Write
   `bool(x) == false` for "said no" and `bool(x) != true` for "not known to be yes"; `!bool(x)` is true for an unclear value too. The warning on a bare event field is the draft lint's (ai).
 
