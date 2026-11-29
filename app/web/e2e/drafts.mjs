@@ -261,9 +261,21 @@ try {
   check("ANA's explanation of the case says it too", /Watch out.*A run on this case did not finish/i.test(warnedByAna), warnedByAna.slice(0, 900));
   await page.keyboard.press("Escape");
   await page.getByTestId("ana-walk").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  check("nobody has run it again, so nothing says so", (await text("[data-testid=case-rerun]")) === "", await text("[data-testid=case-rerun]"));
   await banner.getByRole("link", { name: "Open that run" }).click();
   await page.waitForURL(new RegExp("#/runs/" + gate.run_id), { timeout: 8000 }).catch(() => {});
   check("its link opens that run", page.url().endsWith("#/runs/" + gate.run_id), page.url());
+  const requeued = await asPage("POST", `/api/dead-letters/${gate.run_id}/requeue`);
+  await app.engine.idle();
+  await page.goto(admin.url + "/#/cases"); await page.reload();
+  await page.getByText("Drill on LT-0042").first().click({ timeout: 10000 });
+  await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).waitFor({ timeout: 8000 }).catch(() => {});
+  const afterRerun = await text("[data-testid=case-run-failed]");
+  check("run again: the case still warns, and says what became of the new run", !!requeued.run && /did not finish\. Do not assume/.test(afterRerun) && /It was started again, and the new run is waiting for approval\./.test(afterRerun), JSON.stringify(requeued).slice(0, 200) + " " + afterRerun);
+  await look("case-run-again");
+  await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).click().catch(() => {});
+  await page.waitForURL(new RegExp("#/runs/" + requeued.run), { timeout: 8000 }).catch(() => {});
+  check("its link opens the new run", page.url().endsWith("#/runs/" + requeued.run), page.url());
 
   // 10. a new tool arrives. First on this install, with a tool connected: a hook is drafted for before it has sent
   // anything, and the page has to notice the first event by itself

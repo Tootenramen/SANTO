@@ -116,13 +116,39 @@ function timelineText(t) {
 // never happened for one that did, so it is said at the top as well as in its place on the timeline.
 const failedRuns = (c) => [...new Set((c.timeline || []).filter((t) => t.kind === "run_failed").map((t) => (t.data || {}).run).filter(Boolean))];
 const failedRunsText = (n) => `${n === 1 ? "A run" : n + " runs"} on this case did not finish. Do not assume anything ${n === 1 ? "it was" : "they were"} going to do has happened.`;
+// Someone may have run it again since. The warning stands (a rerun that is marked succeeded does not show that what this
+// case needed was done), and this adds what became of it. A rerun of a rerun is followed to the newest one.
+function newestRerun(letters, run) {
+  const next = new Map((letters || []).filter((x) => x.requeued_run).map((x) => [x.run_id, x.requeued_run]));
+  let at = run;
+  for (let i = 0; i < 20 && next.has(at); i++) at = next.get(at);
+  return at === run ? null : at;
+}
+function rerunText(status, only) {
+  const how = status === "succeeded" ? "and the new run is marked succeeded. Read it before treating this case as handled."
+    : status === "failed" ? "and the new run failed too."
+    : status === "rejected" ? "and a person rejected the new run."
+    : status === "waiting_approval" ? "and the new run is waiting for approval."
+    : "and the new run has not finished.";
+  return `${only ? "It" : "The latest one"} was started again, ${how}`;
+}
+async function sayRerun(slot, run, only, close) {
+  try {
+    const again = newestRerun(await api("GET", "/api/dead-letters?limit=500"), run);
+    if (!again) return;
+    const now = await api("GET", "/api/runs/" + encodeURIComponent(again));
+    add(slot, [". " + rerunText(now.status, only) + " ", h("a", { href: "#/runs/" + encodeURIComponent(again), onclick: () => close() }, "Open the new run")]);
+  } catch { /* not read: the warning above stands by itself */ }
+}
 function failedRunsBanner(c, close) {
   const runs = failedRuns(c);
   if (!runs.length) return null;
   const last = runs[runs.length - 1];
+  const slot = h("span", { "data-testid": "case-rerun" });
+  sayRerun(slot, last, runs.length === 1, close);
   return h("div", { class: "warnline", role: "note", "data-testid": "case-run-failed" }, icon("alert"),
     h("span", { style: "flex:1" }, failedRunsText(runs.length) + " ",
-      h("a", { href: "#/runs/" + encodeURIComponent(last), onclick: () => close() }, runs.length === 1 ? "Open that run" : "Open the latest one")));
+      h("a", { href: "#/runs/" + encodeURIComponent(last), onclick: () => close() }, runs.length === 1 ? "Open that run" : "Open the latest one"), slot));
 }
 function slaBadge(c) {
   if (!c.sla_due_at || ["resolved", "closed", "merged"].includes(c.status)) return null;

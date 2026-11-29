@@ -26,3 +26,22 @@ test("failed runs are counted once each, and a case without one has none", () =>
   assert.equal(fn.failedRuns({}).length, 0);
   assert.equal(fn.failedRunsText(2), "2 runs on this case did not finish. Do not assume anything they were going to do has happened.");
 });
+
+const rerun = vm.runInNewContext(`${cut("function newestRerun", "async function sayRerun")}\n({ newestRerun, rerunText })`) as {
+  newestRerun: (l: unknown, run: string) => string | null; rerunText: (status: string, only: boolean) => string;
+};
+
+test("a rerun is followed to the newest one, and a run nobody started again has none", () => {
+  const letters = [{ run_id: "run_2", requeued_run: "run_3" }, { run_id: "run_1", requeued_run: "run_2" }, { run_id: "run_9", requeued_run: null }];
+  assert.equal(rerun.newestRerun(letters, "run_1"), "run_3");
+  assert.equal(rerun.newestRerun(letters, "run_9"), null);
+  assert.equal(rerun.newestRerun(null, "run_1"), null);
+});
+
+test("a rerun marked succeeded is not said to have handled the case, and each other ending is named", () => {
+  assert.equal(rerun.rerunText("succeeded", true), "It was started again, and the new run is marked succeeded. Read it before treating this case as handled.");
+  assert.equal(rerun.rerunText("failed", false), "The latest one was started again, and the new run failed too.");
+  assert.match(rerun.rerunText("rejected", true), /a person rejected/);
+  assert.match(rerun.rerunText("waiting_approval", true), /waiting for approval/);
+  for (const s of ["queued", "running", "waiting"]) assert.match(rerun.rerunText(s, true), /has not finished/, s);
+});
