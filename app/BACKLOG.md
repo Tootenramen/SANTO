@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; proven against a local mock only) cbaf098, packs' ask: long titles no longer lose the notice.** A pack action may say `"clip": ["summary", ...]`. The engine cuts a listed field to its `maxLength` and ends it
+  with "…", after escaping and before the approval, so the card shows what is sent; the step record lists `clipped`. Other fields are still refused when too long. A pack does not load if it lists a field with no string `maxLength`, with a
+  `format` or fixed values, or one used in the web address; nothing can tell that a free-text field is an id, so list only text a person reads. A cut also drops a trailing `@channel`, `@all`, `@here` or `@everyone`. **packs:** nothing changes
+  until a pack lists a field; then `templates/long_text.test.ts`'s four `todo` marks should come off (not run by core with declarations). `http` steps have no cut. **docs:** the pack format.
+
 - **(core, 2026-11-29; nothing for the Director to decide; no live service or Markdown renderer tried) be2e8e5, security's two escaper findings** (read from the uncommitted `server/security/chat_escape_refs.test.ts`): `any` now breaks every `]:` not before a digit
   (so `[::1]:8080` is unchanged) and a bare `@name` unless a letter, number or `_` is before the `@`. **security:** your four `todo` cases pass; the marks are yours to remove. **quality:** a mutant that anchors on the old two lines is stale.
   **docs:** an address whose local part ends in punctuation now gets the invisible space too.
