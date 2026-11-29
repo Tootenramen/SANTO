@@ -189,7 +189,21 @@ try {
   await look("settings-secrets");
   await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
   await dialog.waitFor();
-  check("a limited secret says saving replaces a limit the console cannot show", /does not show the console what it is/.test(await text("[data-testid=limit-replaces]")));
+  const reopened = async (id) => dialog.locator("[data-limit=" + id + "]").isChecked();
+  check("a limited secret's dialog opens with the saved limit ticked and no talk of a hidden one", (await reopened("wf-uses")) && !(await reopened("wf-other")) && /The ticks show the saved limit/.test(await dialog.innerText()) && (await dialog.getByTestId("limit-replaces").count()) === 0, await dialog.innerText());
+  // the limit is changed elsewhere, to something that is not what uses the secret: the dialog must follow the server
+  await page.keyboard.press("Escape");
+  await call(alex, "POST", "/api/secrets/EDR_TOKEN/scopes", { workflows: ["wf-other"] });
+  await page.reload();
+  await page.locator("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]").waitFor({ timeout: 8000 });
+  const summary = await text("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]");
+  check("the list says what the limit is, by name", summary === "Only: Writes a log line.", summary);
+  await look("settings-secrets-limited");
+  await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
+  await dialog.waitFor();
+  check("the ticks follow the saved limit, not the use", !(await reopened("wf-uses")) && (await reopened("wf-other")));
+  const refusedNow = await text("[data-testid=limit-breaks]");
+  check("a user the saved limit leaves out is named as not named by it", /saved limit does not name them: Asks the EDR/.test(refusedNow) && !/would stop/.test(refusedNow), refusedNow);
   await dialog.getByTestId("limit-clear").click();
   await dialog.waitFor({ state: "detached", timeout: 8000 });
   await page.locator("li[data-secret=EDR_TOKEN]").getByText("no limit").waitFor({ timeout: 8000 });

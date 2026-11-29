@@ -410,8 +410,9 @@ ROUTES.settings = {
   async render() {
     const names = await api("GET", "/api/secrets");
     const decoys = can("users.manage") ? await api("GET", "/api/secrets/canaries").catch(() => null) : undefined;
-    // admin only, like the routes: which secrets have no limit (from the security check) and what the team confirmed
-    const posture = can("users.manage") ? await api("GET", "/api/posture").catch(() => null) : null;
+    // admin only, like the routes: each secret's limit and what the team confirmed. The names are read only when a limit needs them.
+    const limits = can("users.manage") ? await api("GET", "/api/secrets/limits").catch(() => null) : null;
+    const facts = (limits || []).some((r) => r.scopes) ? await limitFacts().catch(() => null) : null;
     const memory = can("users.manage") ? await api("GET", "/api/memory").catch(() => null) : undefined;
     const ingIn = h("input", { class: "input mono", id: "set-ing", value: ingressBase(), onchange: () => { store.set(INGRESS_KEY, ingIn.value.trim()); toast("Saved", "Hook URLs now use " + ingressBase(), "ok", "check"); } });
     const sn = h("input", { class: "input mono", id: "sec-name", placeholder: "EDR_TOKEN", pattern: "[A-Za-z0-9_]{1,64}", required: true });
@@ -427,7 +428,7 @@ ROUTES.settings = {
             h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, "Dark theme"), enableSwitch(S.theme === "dark", "Dark theme", async (v) => applyTheme(v ? "dark" : "light")))),
           h("section", { class: "card flat stack" }, h("h2", null, "Secrets"),
             h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Sealed with AES-GCM. Values are never shown again, masked in every run record, and usable only inside HTTP steps as {{ secrets.NAME }}."),
-            secretList(names, posture),
+            secretList(names, limits, facts),
             !can("secrets.write") ? null : h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); try { await api("POST", "/api/secrets", { name: sn.value.trim(), value: sv.value }); sv.value = ""; toast("Secret stored", sn.value + " is sealed.", "ok", "key"); render(true); } catch (x) { fail(x); } } },
               h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "sec-name" }, "Name"), sn), h("div", { class: "field" }, h("label", { for: "sec-val" }, "Value"), sv)),
               h("button", { class: "btn", type: "submit", style: "align-self:flex-start" }, icon("plus"), "Store secret")))),
