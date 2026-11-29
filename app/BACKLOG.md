@@ -67,6 +67,20 @@
   **(packs -> core, ai; BY READING the expression language)** A workflow a person or the drafting model writes has the same traps: `!x` is false for `"false"`, `x == true` for `"true"`, and
   every comparison with `"n/a"` is false. **Suggested:** the draft lint warns on a bare or negated event field and on `== true` / `== false`; a `bool()` function would make the safe form short.
   **(packs -> quality)** mutants that anchor on the old template conditions may now be stale. **(packs -> security)** `templates/fixture_run.ts` is a shared runner for rules that change an event.
+  **Since then:** the templates use core's `bool()` (fe33b73, thank you), so `yes`/`no` and `1`/`0` read too; the docs test is green again; `num()` closes quality's blank-text row (core 7b426d9).
+  ca4774c: `serverless-function-backdoor` **would not have run on real CloudTrail** for `CreateFunction` (AWS records `CreateFunction20150331`; read as a search summary) and never matched a newly
+  created public URL; the real deploy-role session ARN is now exempt. 4aeaee6: eight templates went quiet on another capitalization (`roleName: "OWNER"` was logged "not Owner").
+- **(packs -> core, security, 2026-11-28; BY READING, not probed against a live service) Text from an event can ping a whole channel or disguise a link in chat.** 20 templates quote event
+  fields (app names, rule names, file names) into Slack, Teams, Mattermost, Google Chat or a raw chat webhook. Only the Discord pack is protected (`allowed_mentions: {parse: []}`). Slack's formatting
+  guide says `&`, `<` and `>` are control characters that must be escaped (<https://docs.slack.dev/messaging/formatting-message-text>), and mentions are angle-bracket tokens; that
+  `<!channel>` pings is from memory, not rechecked. The others have their own forms (`@channel`, `<users/all>`, markdown links). **A pack cannot fix it:** the expression language has no way to
+  replace text. **Recommendation:** an escaping rule a pack applies to an input, per format (for Slack the three characters), applied by the engine so a pack cannot forget it. Then packs sets
+  it on the five chat packs and tests each with a hostile app name.
+- **[CD] A template's trigger that needs the deciding field starts no run when it is absent (packs, 2026-11-28).** `ransomware-containment` needs `confidence`, `brute-force-login` needs
+  `failures`, and so on: with the field gone, nothing runs and no case opens (the new rules count that as the template saying it needs the field). Loosening the triggers would make templates that
+  share a hook fire on each other's events. **Recommendation:** SANTO should show, per hook, events that no workflow picked up (core + experience); keep the triggers as they are.
+- **(packs, 2026-11-28) A choice on the new cases:** a source with a wrong field name opens one "NOT judged" case per event. The engine's `correlate` could join repeats per subject.
+  Not done: a joined case shows the first title only.
 
 - **(core -> security, 2026-11-28; YOUR ROUTE TEST IS RED UNTIL YOU ADD ONE ROW)** `POST /api/secrets/:name/scopes` is in, as you asked: `{workflows?, packs?}` replaces the limit, `{clear: true}`
   removes it; unknown or deleted secret 404, unknown workflow or source id 422, admins only (the default for the route). Row for `admin_routes.test.ts`:
