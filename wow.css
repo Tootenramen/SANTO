@@ -1,0 +1,82 @@
+/* SANTO: the show-piece layer. Every moving colour or ribbon travels LEFT TO RIGHT. */
+.wrgb{font-style:normal;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;background:linear-gradient(90deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:wltr 3s linear infinite}
+@keyframes wltr{from{background-position:200% 0}to{background-position:0 0}}
+
+/* floating facets beside the jewel */
+.facets{display:none}
+@media (min-width:1100px) and (orientation:landscape){
+  .facets{display:block;position:absolute;inset:0;pointer-events:none;z-index:3}
+  .facets span{position:absolute;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:14px;background:rgba(10,12,20,.74);border:1px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 14px 50px -14px var(--c);backdrop-filter:blur(10px);font:800 .92rem "Segoe UI",Arial,sans-serif;color:#fff;white-space:nowrap;opacity:0;animation:wpop .8s cubic-bezier(.2,1.4,.4,1) var(--d) forwards,wfloat 6s ease-in-out var(--d) infinite}
+  .facets i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c)}
+  .facets b{color:var(--c);letter-spacing:.14em;font-size:.76rem}
+}
+@keyframes wpop{from{opacity:0;scale:.6}to{opacity:1;scale:1}}
+@keyframes wfloat{0%,100%{translate:0 0}50%{translate:0 -14px}}
+
+/* ribbons */
+.ribbon{position:relative;z-index:2;overflow:hidden;background:#07080c;border-block:1px solid rgba(255,255,255,.16);padding:16px 0}
+.ribbon div{display:flex;width:max-content;animation:wribbon 38s linear infinite}
+@keyframes wribbon{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.ribbon span{white-space:nowrap;font:900 clamp(1.1rem,2.4vw,2rem) "Segoe UI",Arial,sans-serif;letter-spacing:.05em;color:#fff;padding-right:38px}
+.ribbon span i{font-style:normal;color:#8b93a7;font-size:.6em;margin:0 .4em;letter-spacing:.2em}
+.ribbon span::after{content:"\25C6";margin-left:38px;color:#b14dff;font-size:.6em;vertical-align:middle}
+
+/* the live window */
+#live,#faq{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:11vh 18px;background:linear-gradient(180deg,rgba(7,8,12,.9),rgba(7,8,12,.95),rgba(7,8,12,.9))}
+.whead h2,#faq h2{margin:8px 0 14px;font:900 clamp(2.2rem,min(6.6vw,11vh),5.8rem)/1.02 "Segoe UI",Arial,sans-serif;color:#fff}
+.whead p{margin:0 auto 34px;max-width:680px;font-size:clamp(1.02rem,1.5vw,1.3rem);line-height:1.55;color:#d5dbea}
+.frame{width:100%;max-width:1160px;border-radius:22px;padding:2px;background:linear-gradient(90deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#38e08a,#22d3ee);background-size:200% 100%;animation:wltr 4s linear infinite;box-shadow:0 40px 140px -40px rgba(150,90,255,.85)}
+.win{border-radius:20px;overflow:hidden;background:#0a0c13;text-align:left}
+.bar{display:flex;align-items:center;gap:8px;padding:13px 18px;border-bottom:1px solid rgba(255,255,255,.1);font:700 .8rem Consolas,monospace;color:#8b93a7}
+.bar i{width:11px;height:11px;border-radius:50%;background:#2a2f3f}
+.bar b{margin-left:10px;color:#fff;letter-spacing:.2em}
+.bar em{margin-left:auto;font-style:normal;text-align:right}
+.body{display:grid;grid-template-columns:230px 1fr;min-height:430px}
+.rail{display:flex;flex-direction:column;padding:12px;gap:6px;border-right:1px solid rgba(255,255,255,.1)}
+.rail button{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid transparent;border-radius:12px;background:none;color:#8b93a7;font:800 .86rem "Segoe UI",Arial,sans-serif;letter-spacing:.12em;text-align:left;cursor:pointer;position:relative;overflow:hidden}
+.rail button::before{content:"";width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#2a2f3f}
+.rail button.did{color:#d5dbea}.rail button.did::before{background:var(--c)}
+.rail button.on{color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.rail button.on::before{background:var(--c);box-shadow:0 0 14px var(--c)}
+.rail button u{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--c);transform:scaleX(0);transform-origin:left}
+.screen{padding:clamp(18px,3vw,38px);display:flex;flex-direction:column;justify-content:center;gap:14px;min-width:0}
+.screen .who2{font:900 .8rem "Segoe UI",Arial,sans-serif;letter-spacing:.22em;color:var(--c)}
+.screen h3{margin:0;font:900 clamp(1.4rem,3vw,2.5rem)/1.15 "Segoe UI",Arial,sans-serif;color:#fff}
+.screen .ln{padding:13px 16px;border-radius:12px;background:#121624;border-left:3px solid var(--c);color:#e3e8f6;font-size:clamp(.94rem,1.3vw,1.12rem);line-height:1.45;animation:wline .5s ease both}
+.screen .ln:nth-of-type(2){animation-delay:.45s}.screen .ln:nth-of-type(3){animation-delay:.9s}.screen .ln:nth-of-type(4){animation-delay:1.35s}
+@keyframes wline{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+.yesno{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px}
+.yesno button{padding:14px 30px;border-radius:999px;font:900 .95rem "Segoe UI",Arial,sans-serif;letter-spacing:.14em;cursor:pointer;border:1.5px solid rgba(255,255,255,.5);background:none;color:#fff}
+.yesno button:first-child{background:#38e08a;border-color:#38e08a;color:#04130b;animation:wbeat 1.4s ease-in-out infinite}
+@keyframes wbeat{0%,100%{box-shadow:0 0 0 0 rgba(56,224,138,.7)}50%{box-shadow:0 0 0 12px rgba(56,224,138,0)}}
+.winnote{margin:16px 0 0;font:700 .8rem "Segoe UI",Arial,sans-serif;letter-spacing:.14em;color:#8b93a7}
+@media (max-width:760px){.body{grid-template-columns:1fr;min-height:0}.rail{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid rgba(255,255,255,.1)}.rail button{flex:1 1 30%;padding:10px;font-size:.7rem;gap:7px}.screen{min-height:380px;justify-content:flex-start}.bar em{display:none}}
+
+/* everything in the box */
+.bento{width:100%;max-width:1160px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;text-align:left}
+.bento h3.bh{grid-column:1/-1;text-align:center;margin:0 0 12px;font:900 clamp(2rem,min(5.4vw,9vh),4.6rem)/1.05 "Segoe UI",Arial,sans-serif;color:#fff}
+.tile{position:relative;overflow:hidden;border-radius:20px;padding:24px;background:#0c0f19;border:1px solid rgba(255,255,255,.13);transition:transform .25s,border-color .25s}
+.tile::before{content:"";position:absolute;inset:0;background:radial-gradient(340px circle at var(--x,50%) var(--y,-40%),color-mix(in srgb,var(--c) 34%,transparent),transparent 62%);opacity:.55;transition:opacity .25s}
+.tile:hover{transform:translateY(-6px);border-color:var(--c)}.tile:hover::before{opacity:1}
+.tile>*{position:relative}
+.tile em{display:block;font:normal 900 clamp(1.8rem,3.2vw,2.8rem)/1 "Segoe UI",Arial,sans-serif;color:var(--c);margin-bottom:12px}
+.tile h4{margin:0 0 8px;font:900 1.15rem/1.25 "Segoe UI",Arial,sans-serif;color:#fff}
+.tile p{margin:0;font-size:.98rem;line-height:1.5;color:#b9c1d6}
+.tile.wide{grid-column:span 2}
+@media (max-width:900px){.bento{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.bento{grid-template-columns:1fr}.tile.wide{grid-column:auto}}
+
+/* straight answers */
+#faq .qs{width:100%;max-width:860px;display:flex;flex-direction:column;gap:12px;text-align:left;margin-top:18px}
+#faq details{border-radius:16px;background:#0c0f19;border:1px solid rgba(255,255,255,.14)}
+#faq details[open]{border-color:#b14dff;box-shadow:0 18px 60px -28px #b14dff}
+#faq summary{cursor:pointer;padding:19px 22px;font:900 clamp(1.05rem,1.7vw,1.35rem) "Segoe UI",Arial,sans-serif;color:#fff}
+#faq details p{margin:0;padding:0 22px 20px;font-size:1.05rem;line-height:1.6;color:#d5dbea}
+
+@media (prefers-reduced-motion:reduce){.ribbon div,.frame,.wrgb,.yesno button,.facets span{animation:none}.facets span{opacity:1}}
+
+/* wide screens: the first screen's words stay left of the jewel */
+@media (min-width:900px) and (orientation:landscape){
+  html body #hero .hcopy .pitch,html body #hero .hcopy .pwhat,html body #hero .hcopy .pwins{max-width:min(600px,46vw)}
+  html body #hero .hcopy{max-width:min(620px,48vw);margin-left:0}
+}
