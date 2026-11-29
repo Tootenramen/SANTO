@@ -11,6 +11,12 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Two more ways quoted text could link or mention** (be2e8e5)
+- In the `any` chat format (used by several chat packs and the GitHub, GitLab and Linear descriptions), a Markdown
+  reference definition inside a list, over two lines or with an escaped `]` still worked, and so did a bare `@name` after
+  some punctuation. Both are broken now. An email address whose part before the `@` ends in punctuation now gets an
+  invisible space. Tested on text only, with no live service or Markdown renderer.
+
 **Fixed: part of a string could reach three templates' exemptions** (cc3b871)
 - `dlp-large-upload` and `phishing-url-block` treated an outside address that ended in an internal or own domain (after a
   `/`, `?` or `#`) as inside, and `public-storage-bucket` exempted any tag that merely contained `public-website`. Those

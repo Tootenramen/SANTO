@@ -354,9 +354,11 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
   that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
   field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
-  `>` for look-alike characters and adds an invisible space after an `@` that starts a name (and in `@all`, `@channel`, `@here` and `@everyone` even when
-  glued to the text before) and inside markdown links.
-  Email addresses and bare URLs stay as they are. The shipped Slack, Teams, Mattermost, Google Chat and Discord
+  `>` for look-alike characters, breaks markdown links (and every `]:` not before a digit, so a reference definition
+  cannot supply a link) and adds an invisible space after an `@` that starts a name: any `@` without a letter, number or
+  `_` before it (and in `@all`, `@channel`, `@here` and `@everyone` even when glued to the text before).
+  Bare URLs stay as they are, and so do ordinary email addresses; one whose part before the `@` ends in punctuation gets
+  the invisible space too. The shipped Slack, Teams, Mattermost, Google Chat and Discord
   packs mark their message fields, and so do some issue descriptions: GitHub's `create_issue` and `comment` `body`,
   and the `description` of GitLab's and Linear's `create_issue`. A field that is not marked is not escaped (the Jira,
   ServiceNow, Zendesk, PagerDuty and Opsgenie packs mark none, TheHive's alert description is not marked either, and
