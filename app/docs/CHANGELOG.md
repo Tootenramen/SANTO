@@ -26,7 +26,7 @@ older entries were written under the engine's earlier name.
 - Because an agent's target must now be whole, an agent cannot propose an action on a sender's domain that appears only
   inside an email address.
 
-**Fixed: values that reached a model unhidden** (23f63d7, bfb2fc7, abf00a9, 583381d)
+**Fixed: values that reached a model unhidden** (36749e3, 2ebdbce, b997940, d61781b)
 - SANTO replaces recognised values with placeholders before event text goes to a model. Several slipped through. In a
   JSON event, a value at the **start of a line** inside a text field was sent as it was: in a test with made-up values,
   8 of 10 kinds (IP and MAC addresses, AWS key ids, GitHub and Slack tokens, card, social security and phone numbers),
@@ -35,107 +35,107 @@ older entries were written under the engine's earlier name.
 - This applied to every model route that pseudonymizes, a hosted one too. **If a hosted model was configured on an
   earlier commit, assume such values in your events reached it, and consider replacing any keys or passwords among
   them.** Restart a running server to get the fix. JSON three strings deep is still not read this way.
-- A first version of the name fix could freeze the server on a crafted event; it was fixed the same day (583381d).
+- A first version of the name fix could freeze the server on a crafted event; it was fixed the same day (d61781b).
 
-**A gate on any model key counts** (7d98a28)
+**A gate on any model key counts** (4f1b892)
 - The engine's last check now also treats a step as a triage when a condition reads anything it answered, such as
   `escalate` or `priority`. A recognised attack such a gate waved off now gets a case. This includes a gate written with
-  brackets, such as `steps['triage'].output.json.escalate`, which was missed at first (0a0d2ce).
+  brackets, such as `steps['triage'].output.json.escalate`, which was missed at first (3df8f1e).
 
-**`num()` is stricter** (7b426d9)
+**`num()` is stricter** (7cd12e7)
 - Blank text and `true` or `false` are no longer read as 0 or 1 by `num()`, so a count nobody sent is not zero. A
   condition of your own that relied on that now compares as false.
 
-**Yes and no sent as text** (fa6e72c, fe33b73)
+**Yes and no sent as text** (735c642, 0ee9571)
 - 18 shipped templates also read `"yes"`, `"no"`, `1` and `0` now, and an unclear value opens a "NOT judged" case.
 - Expressions have a new function, [`bool()`](guide/concepts.md#expressions-and-templates).
-- A model's draft whose condition would misread a yes or no sent as text goes back to the model (5418ae5), and a draft
-  that dropped the condition you seemed to ask for now says it runs on every event (7b832c8).
+- A model's draft whose condition would misread a yes or no sent as text goes back to the model (162e3ef), and a draft
+  that dropped the condition you seemed to ask for now says it runs on every event (013bfc6).
 
-**Confirmed facts about your environment** (7af63e7, 6e3d70b)
+**Confirmed facts about your environment** (bab98a9, f26f9c3)
 - An admin who is signed in can confirm facts such as "this host is a domain controller", through the
   [API](guide/api.md#post-apimemory); the console has no screen yet. They add a note beside an event's reading and can
   raise a row in the briefing's "do first". They change no reading, go into no prompt, and expire
   ([confirmed facts](guide/concepts.md#confirmed-facts)).
 
-**Limit who may use a secret** (8a974ca, cad005e)
+**Limit who may use a secret** (d0d4eec, c09b5c4)
 - An admin can now say which workflows, poll sources and packs may use a secret, with
   [`POST /api/secrets/:id/scopes`](guide/api.md#post-apisecretsidscopes), or offline with
   `server/security/scopesecret.ts`. The console cannot set it yet.
 - The [posture check](guide/api.md#get-apiposture) reports a stored secret that would travel over plain HTTP, from a
-  workflow step, a poll source or a pack's settings, as `egress.secret_cleartext` (79d40aa, 73758cf).
+  workflow step, a poll source or a pack's settings, as `egress.secret_cleartext` (411c33d, 6168d68).
 
-**Templates and events that differ from the samples** (b5ad593, fe19645, 1b3b080)
+**Templates and events that differ from the samples** (2113cdc, 6240e3e, 9a8b631)
 - 18 shipped templates no longer read a boolean sent as text the wrong way round: before, `"false"` could close a real
   alert.
 - 18 templates now open a "NOT judged" case when the field that decides is missing, where they logged a clean result,
-  and 19 do when a count or score is not a number, such as `"n/a"` (a66af3f).
+  and 19 do when a count or score is not a number, such as `"n/a"` (4c7cdf4).
 - A Have I Been Pwned reply with no breach list now reads as unknown, not as "no breach on record".
 - Workflows you installed earlier are your own copies and do not change. Tested against fake services.
 
-**Approvals show where a proposed target came from** (c20c2ef, 39b65d7)
+**Approvals show where a proposed target came from** (ba84a75, a2f96e5)
 - A test of a local model proposed an address planted in an alert's text 15 times of 15. The approval now says where each
   value came from and warns when it is only mentioned in text or found nowhere. It informs; it does not block.
 - An agent's proposed action may no longer name an IPv4 address, email address, URL or file hash that appears nowhere in
-  the event, a lookup or the goal (0cecaf3). It must be there whole, not as a piece of a longer value (c92b458), and
-  an email or IPv4 address in a lookup must be whole too (7597eb7).
+  the event, a lookup or the goal (80db431). It must be there whole, not as a piece of a longer value (c6025f1), and
+  an email or IPv4 address in a lookup must be whole too (252ac61).
 - In the console, the warnings now stand above the explanation's scrolling box, and the builder no longer offers
-  "continue on error" on an approval (439ab5e; the documentation lane has not run it in a browser).
+  "continue on error" on an approval (4e6084a; the documentation lane has not run it in a browser).
 
-**The last check covers more** (4979c25, 6f8ae1d, bf663ad)
+**The last check covers more** (0230a55, 037f4f7, 35993da)
 - It now covers an `agent` step, and an `ai` step whose rating the workflow reads even when the reply is plain text or
   uses another shape.
-- It now runs when a run ends failed, including after a restart or an internal error (df02781, 2fbf86d, ebe94a8). Before,
+- It now runs when a run ends failed, including after a restart or an internal error (bfaa0d8, bd3a19b, 9a5d078). Before,
   a sender who could make a later step fail could leave a recognised attack with no case.
 
-**Deeply nested events** (2334fee, 473bebb)
+**Deeply nested events** (689be22, ace9510)
 - Before, JSON nested a few thousand levels was stored, ran no workflow, and its retry was answered as a duplicate. Now
   [only 100 levels are kept](guide/concepts.md#events) in the parsed body and the rest becomes text; the stored bytes are
   unchanged. The console shows very deep values on one line.
 
 **Smaller changes**
 - ANA's chat can say which drafts SANTO proposes for each hook that is on; the shipped titles go to your local model
-  (c53ff10).
+  (df307c9).
 - The CELIA policy gate takes the strictest matching rule in any file order and refuses some path spellings that stepped
-  around a rule (0f61268, 2e14f65; see `security/CELIA.md`).
-- A drafted workflow has every web address the model chose replaced, however large the draft (183ce7d).
+  around a rule (8f79043, 9b6cedc; see `security/CELIA.md`).
+- A drafted workflow has every web address the model chose replaced, however large the draft (a19ec84).
 
-**Fixes** (0c6eb38, dd4460c)
+**Fixes** (a88f28c, d0fa1f1)
 - A web or pack step that asks to wait longer than 30 seconds now does, up to 60 seconds; before, it was cut at 30.
 - The Claude Code screen draws characters that can hide or reorder text as `[U+XXXX]`, so its Allow / Deny card is not
   reordered by them (read from its source; not run by the docs lane).
 
-**Fixed: a sender could skip an approval** (e089c89)
+**Fixed: a sender could skip an approval** (befe6eb)
 - Before this commit, an `approval` step with `continue_on_error` that failed to be prepared was passed over, and what
   was behind it could be sent with nobody asked. Whoever sent the event could cause it with an over-long field quoted in
   the message. The console's builder offered the flag on approval steps; no shipped template set it there. Saving now
   refuses the flag, and the engine ignores it on stored workflows ([approvals](guide/concepts.md#approvals)). If you ran
   such a workflow on an earlier commit, check its runs: a skipped approval left its step `failed` in a run that went on.
 
-**One failed action need not stop the next** (e7208d7)
+**One failed action need not stop the next** (0242af8)
 - A top-level step can set [`fail_at_end`](guide/concepts.md#workflows) with `continue_on_error`: the steps after it
   still run, and the run ends `failed`, goes to the dead letters and is written on its cases. Requeuing it starts over,
   so successful actions would be attempted again.
 
-**An alarm word alone no longer hides a recognised attack** (e66b541)
+**An alarm word alone no longer hides a recognised attack** (4b169b0)
 - When the model raised the alarm but the run opened, asked, changed and started nothing, the engine now opens its own
   case for an event the rules read as an attack. A workflow that only logs such an event will now get a case. Only what
-  the run did after that triage counts, so an earlier `POST` lookup does not turn the check off (31f086c).
+  the run did after that triage counts, so an earlier `POST` lookup does not turn the check off (1175d57).
 
-**A notice that fails no longer cancels the approval** (71ec15a)
+**A notice that fails no longer cancels the approval** (2a58749)
 - In 17 shipped templates, a page, chat post, ticket or log sent before the approval stopped the run when it failed, so
   the containment was never offered. Those steps now go on, the approval says the notice failed, and the run still ends
   failed. Tested against fake services. A workflow you already installed from a template is your own copy and does not
   change.
 - In four more templates, a page or ticket service that was down no longer stops the run before its case is opened
-  (d0a913b).
+  (f0348a1).
 
-**A severity with no verdict is covered too** (21254b3, 0388a11)
+**A severity with no verdict is covered too** (f47763b, a10d2c0)
 - A triage that sends only a severity now counts: only the model's own `high` or `critical` is an alarm, so a low word on
   your own scale no longer closes a recognised attack with no case. This includes a failed triage that asked for a
   severity under `continue_on_error`, also when that triage sits inside `foreach` or `parallel`.
 
-**A partly done change is not accepted** (dfc3f22)
+**A partly done change is not accepted** (a674e64)
 - Ten pack actions now say how to read a refusal inside a success reply, and CrowdStrike and SentinelOne containment and
   release must confirm at least as many targets as were asked for. A two-host undo that confirms one is now `failed`
   and can be retried. A forward call that falls short is recorded `confirmed: false`. Judged against replies written for
@@ -143,27 +143,27 @@ older entries were written under the engine's earlier name.
 
 - Entra ID session revoke and Defender isolate and release replies are judged too, and the four shipped templates that
   call them open a "NOT confirmed" case. The rules come from Microsoft's public reference and were not tried on a
-  tenant (9c42556).
+  tenant (0843caf).
 
-**A failed triage cannot hide a recognised attack** (26347e3)
+**A failed triage cannot hide a recognised attack** (7b5149c)
 - When an `ai` step that asks for a verdict fails under `continue_on_error`, the engine's
   [last check](guide/concepts.md#step-types) now applies to it too.
 
-**What a source's fields allow** (de8ad32, 5fb0603)
+**What a source's fields allow** (efeb6bd, 4c40fbb)
 - The [drafts listing](guide/api.md#get-apihooksiddrafts) now returns `coverage`: how many events a hook has sent, which
   offline field rules have the fields they need or only some, and how many templates match too loosely to be drafted for
   their fields. It comes from field names and types, so it does not say a rule or template will fire.
 - The console shows it on the hook's page (read from its source by the docs lane, not run by it).
 
-**Failures and undecided agents reach a person** (2b74dd1, 23eb1a0)
+**Failures and undecided agents reach a person** (bfb132f, 7555aab)
 - A failed run is now written on the timeline of each case it opened or joined, so a case does not read as handled when
   the run behind it stopped. In the console the case says this first, with a link to the run, and ANA says it too
-  (de4f92b; read from the commit, not run by the docs lane).
+  (bce5f7b; read from the commit, not run by the docs lane).
 - An agent step whose final verdict is `unknown` now escalates, however confident the model says it is.
 - A case's [handover brief](guide/api.md#get-apicasesidbrief) lists runs that did not finish as its first open
-  questions (52de7ca). A readiness warning no longer ends with an instruction meant for the drafting model (5ab5b15).
+  questions (341c886). A readiness warning no longer ends with an instruction meant for the drafting model (b6a4bb0).
 - The agent offers the model a read tool only once the data holds something it could be asked about, so a model is not
-  invited to invent an address to look up (2aff81c).
+  invited to invent an address to look up (79c155b).
 
 **Breaking: the product and its identifiers are now named SANTO** (7bc66ce)
 - The database is `data/santo.db`, environment variables start with `SANTO_`, the default signature scheme is `santo`
@@ -174,16 +174,16 @@ older entries were written under the engine's earlier name.
 
 **New**
 - When the rules read an attack, the model did not raise the alarm and the run showed it to nobody, the engine
-  [opens a case itself](guide/concepts.md#step-types), whatever words the workflow's verdicts use (f3a1546).
+  [opens a case itself](guide/concepts.md#step-types), whatever words the workflow's verdicts use (12e872b).
 - Workflow [readiness](guide/api.md#get-apiworkflowsidreadiness) warns about references that would read as nothing. It
-  does not block (8c14d89), and the console shows the warnings (9e8c58d). A dismissal no verdict word could replace is
-  audited as `ai.dismissal_kept` (8c14d89).
+  does not block (c07c803), and the console shows the warnings (5d4075c). A dismissal no verdict word could replace is
+  audited as `ai.dismissal_kept` (c07c803).
 - [Drafts SANTO builds for you](guide/concepts.md#drafts-santo-builds-for-you): a hook's page proposes automations from
   the templates that fit your connected packs and the fields the source sends. Read one, dry-run it on a sample, and a
   signed-in admin turns it on. The approval is refused if what was shown has changed. No model chooses them (7bc66ce).
 - [ANA](guide/concepts.md#ana-the-guide-in-the-console), the guide in the console: fixed explanations from the server's
   records, an optional chat answered only by local models, a first-launch setup screen and a walkthrough (7bc66ce).
-  "Explain this" also covers events, cases and waiting approvals (41e8ec7).
+  "Explain this" also covers events, cases and waiting approvals (772c542).
 - [Optional local tools](guide/selfhost.md#optional-local-tools), off unless set: a Claude Code screen served by a
   separate program, and a link to Mission Control (7bc66ce).
 - A pack can say how to tell that a service accepted an undo ([`accepted_when`](guide/packs.md#undo-and-acceptance)).
@@ -191,43 +191,43 @@ older entries were written under the engine's earlier name.
   CrowdStrike** (7bc66ce).
 - The Cloudflare and SentinelOne undos have the same kind of rule, and seven shipped templates no longer report success
   when a service answers `2xx` and refuses inside the reply: they open a "NOT confirmed" case or say so in the approval.
-  Tested against our own mocks only (973d68c).
+  Tested against our own mocks only (cea9d60).
 
 **Changed**
 - A pack's `accepted_when` now sees the request (`input`) as well as the reply, and is read on ordinary calls too: a
   reply that fails it does not fail the step, but the record says `confirmed: false` and the audit says
   `action.unconfirmed`
-  ([undo and acceptance](guide/packs.md#undo-and-acceptance)) (643dfdb). The console's run page marks such a step "not
-  confirmed" (cd11588), `foreach` and `parallel` steps included (ba9585e).
+  ([undo and acceptance](guide/packs.md#undo-and-acceptance)) (2758c48). The console's run page marks such a step "not
+  confirmed" (ca7db25), `foreach` and `parallel` steps included (bee1504).
 - A run and its rollback now name the changes SANTO has no undo for, as
   [`not_undone`](guide/guardrails.md#which-shipped-pack-actions-can-be-undone), so a rollback is not read as "everything
-  is back" (8572863).
+  is back" (d4f8d33).
 - A rollback is refused when [another run did the same thing to the same target](guide/guardrails.md#when-two-runs-did-the-same-thing),
   unless you send `shared_ok` (7bc66ce).
 - A model's `benign` the rules cannot confirm becomes `unknown` only when a later top-level case or approval is sure
   to run on that word; a `log`, or a test joined to another with `&&`, no longer counts. `false_positive`, `clean`,
-  `safe` and other dismissals are now held to the same rules as `benign` (7bc66ce, b3a47c6).
+  `safe` and other dismissals are now held to the same rules as `benign` (7bc66ce, f264fc6).
 - The shared-rollback refusal compares targets, so hosts listed in another order, or one host of a longer list, are
-  refused too (0318da5).
+  refused too (a59c82b).
 - The console's rollback dialog names the runs that share a target and asks for a ticked box before sending
-  `shared_ok`; Home lists what SANTO drafted (9d527b9). An approval card shows each untested pack's own words about not
-  being tested (d06072b).
+  `shared_ok`; Home lists what SANTO drafted (8440d58). An approval card shows each untested pack's own words about not
+  being tested (d9a4182).
 - A `rebind` approval now has the same time limit as the one it replaces (7bc66ce).
 - A dismissal is escalated in the words of the step's own verdict list, such as `true_positive` or `needs_review`
-  (bd8164f).
+  (e4d1d18).
 - The strategist is called CELIA in new text (916f9e9).
 
 **Fixed**
 - The severity floor's record and audit row now say `severity_known: false` when the model sent no severity the rules
-  know, and quote no model severity, instead of reading as if it had said `low` (f0c2348, ba9585e). The console's
-  wording uses the flag (d06072b).
+  know, and quote no model severity, instead of reading as if it had said `low` (ea43700, bee1504). The console's
+  wording uses the flag (d9a4182).
 - `autonomy: "suggest"` now also refuses acting steps nested in `foreach`, `parallel` or an `ask` reminder (7bc66ce).
 - Calls to a model were cut off after 30 seconds whatever `timeout_ms` said (local models default to 120000); the
-  configured time now applies (19cfbd7).
+  configured time now applies (fa34e6c).
 - The offline workflow drafter read the triage result from the wrong place, so the approver saw an empty message and the
   case opened as `medium`. Model drafts are now checked for such references, for unasked-for steps and for acts nested
-  after AI output (f7e1d03). A table change or a started child workflow is also refused unless the request asks
-  (9d739ef).
+  after AI output (c7ba456). A table change or a started child workflow is also refused unless the request asks
+  (8714cff).
 
 ## 2026-11-27
 

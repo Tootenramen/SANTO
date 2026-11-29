@@ -44,21 +44,21 @@ Older cycle notes were dropped here; git log of this file has them. The experien
 engine that is not installed, or on the Director (Saved/otto_sessions/experience/QUEUE_IDLE.json).
 
 Landed this cycle (the commit message has each proof line):
-- 439ab5e The approval card shows ai's "Check before approving" lines above the explanation's 260 px scrolling box (a planted-target warning sat at
+- 4e6084a The approval card shows ai's "Check before approving" lines above the explanation's 260 px scrolling box (a planted-target warning sat at
   the box's end). The builder offers no "continue on error" on an approval (a stored one says so, with a button to remove it) and offers "still mark
   the run failed" (fail_at_end); later conditions can pick steps.<id>.status. A new dialog takes focus at once: an Escape sent as ANA opened over
   an event closed the event drawer underneath (reproduced, then fixed). Before the fix 3 of 5 e2e runs stopped early, two of them seen at "Explain
   this"; that race is the likely reason. Two diagnostic catches stay in web/e2e/run.mjs at those clicks.
-- 473bebb A payload nested more than 40 levels is shown on one line (6 KB nested 3,000 deep made 18 MB of indented text).
-- 5523f9a ANA's chat says drafted titles and audit action names go to the local model (core c53ff10); drafts.mjs section 11 proves with a stand-in
+- ace9510 A payload nested more than 40 levels is shown on one line (6 KB nested 3,000 deep made 18 MB of indented text).
+- 77bd0bd ANA's chat says drafted titles and audit action names go to the local model (core df307c9); drafts.mjs section 11 proves with a stand-in
   model what is sent: draft titles and readiness, no event value.
-- f0aae30 BACKLOG replies. After the handoff: the two stale open backlog entries naming this lane were checked and marked (ANA chat drafts: done;
-  PAR-9 console half: present, its two e2e checks pass). No commit had landed after 2efe8cf at that check. QUEUE_IDLE.json now carries the
+- a294d8c BACKLOG replies. After the handoff: the two stale open backlog entries naming this lane were checked and marked (ANA chat drafts: done;
+  PAR-9 console half: present, its two e2e checks pass). No commit had landed after 1048f9b at that check. QUEUE_IDLE.json now carries the
   "examined" list the Stop hook requires (each entry: "item", "why_not_actionable"); without it the declaration is refused.
-- Checked, no change: security's longer posture "Fix:" command fits the Home card at 375 px (79d40aa).
+- Checked, no change: security's longer posture "Fix:" command fits the Home card at 375 px (411c33d).
 
-Verified on a clean export of b0b5ae2: web/e2e/run.mjs GREEN 210/210, 108 screenshots, axe 0 (Saved/screens/2026-11-28T23-37-34). On a clean export
-of 7efc57e: drafts.mjs 75/75, xss_e2e 21/21, web/*.test.ts + ui_render + admin_routes + brand 86 pass 0 fail. Full npm test was NOT run by this
+Verified on a clean export of 2108923: web/e2e/run.mjs GREEN 210/210, 108 screenshots, axe 0 (Saved/screens/2026-11-28T23-37-34). On a clean export
+of d3beb7a: drafts.mjs 75/75, xss_e2e 21/21, web/*.test.ts + ui_render + admin_routes + brand 86 pass 0 fail. Full npm test was NOT run by this
 lane, and `bash Tools/otto_verify.sh` is refused to workers by the guard. This lane pushed nothing (outward-facing).
 
 One mistake, no damage seen: web/build.mjs was run once while security held the build lock. A leftover /tmp lock-output file said TAKEN after the
@@ -105,8 +105,8 @@ Traps:
 
 === WAITS ON OTHERS ===
 - core: ANA memory routes (APP-11); POST /api/secrets/:name/scopes (security asked, 2026-11-28; after it, Settings shows and sets each limit).
-- ai: the unknown-field readiness warning ends with words meant for a drafting model (recheck: 5ab5b15 may have closed it); the handover brief's
-  timeline shows a failed run only as a bare `run_failed` entry (its open questions now say it in words, 52de7ca).
+- ai: the unknown-field readiness warning ends with words meant for a drafting model (recheck: b6a4bb0 may have closed it); the handover brief's
+  timeline shows a failed run only as a bare `run_failed` entry (its open questions now say it in words, 341c886).
 - packs (+ core): mapping a new tool's fields onto a template's at install (APP-15 entry; console work only once core offers it).
 - DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
   A timed first run by a real first-time user is still not done.

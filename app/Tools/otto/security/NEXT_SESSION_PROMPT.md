@@ -41,19 +41,19 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 === WHERE THINGS STAND (2026-11-28, security cycle 93, evening) ===
 - The lane is ON. Seven lanes run at once; the build lock is the bottleneck (waits of 10-90 min). Queue for it in a background command that only retries `take`
   (up to 2 h). `npm test` is refused unless the lock is already held when the command is issued; a node test run can sit in the same command after the take.
-- No security finding of this cycle is open as RED. Found and closed today, each rechecked by security: the approval skipped via continue_on_error (e089c89, and the
-  console switch is gone in 439ab5e, read in the diff); the `agent` route and the other trust-rule holes (6f8ae1d and earlier); CELIA letting an earlier `allow` skip a
-  later `confirm`, dropping a later approver limit, and path or `user@x@host` spellings getting past a `deny` (0f61268, 2e14f65, security's own code); the approval's
-  planted-target warning removable by a lookup that repeats the text or by JSON typed into a text input (ai 39b65d7, verified 5a3076b); a 10 KB deeply nested event
-  stored and never processed, its retry read as a duplicate (core 2334fee, verified 5b72582). df02781 (failed runs get the last check) is recorded in THREAT_MODEL.
-- LAST FULL RUN: clean local clone of c53ff10, 1189 tests, 1185 pass, 1 fail (typecheck; TypeScript not installed), 1 skipped (browser gate modules), 2 todo (the
-  deep-event rows, closed afterwards by 2334fee). c93/full_suite2.txt. 2334fee came after it; on an export, deep_event, deep_body and threat_model tests passed.
-  Last security-only run: export of 473bebb, 236 tests, 234 pass, 0 fail, 2 todo (same two rows). c93/security_suite14.txt.
+- No security finding of this cycle is open as RED. Found and closed today, each rechecked by security: the approval skipped via continue_on_error (befe6eb, and the
+  console switch is gone in 4e6084a, read in the diff); the `agent` route and the other trust-rule holes (037f4f7 and earlier); CELIA letting an earlier `allow` skip a
+  later `confirm`, dropping a later approver limit, and path or `user@x@host` spellings getting past a `deny` (8f79043, 9b6cedc, security's own code); the approval's
+  planted-target warning removable by a lookup that repeats the text or by JSON typed into a text input (ai a2f96e5, verified dcece2b); a 10 KB deeply nested event
+  stored and never processed, its retry read as a duplicate (core 689be22, verified a3b3332). bfaa0d8 (failed runs get the last check) is recorded in THREAT_MODEL.
+- LAST FULL RUN: clean local clone of df307c9, 1189 tests, 1185 pass, 1 fail (typecheck; TypeScript not installed), 1 skipped (browser gate modules), 2 todo (the
+  deep-event rows, closed afterwards by 689be22). c93/full_suite2.txt. 689be22 came after it; on an export, deep_event, deep_body and threat_model tests passed.
+  Last security-only run: export of ace9510, 236 tests, 234 pass, 0 fail, 2 todo (same two rows). c93/security_suite14.txt.
 - WAITS ON THE DIRECTOR: should every agent run that says `escalate` and shows nobody open a case? (core's [CD]; core and security both say not yet.)
-- Open, core's: the 10 MB stall (many-keys 4.7 s on 1c5bec8, one run; not re-measured since 2334fee); by reading, boot recovery of an interrupted run and the catch in
-  `pump()` end a run without the last check (reply under core's df02781 note). Limits written in THREAT_MODEL: A3c (attacks no rule recognises; raw `.output.text`
+- Open, core's: the 10 MB stall (many-keys 4.7 s on b4e3b74, one run; not re-measured since 689be22); by reading, boot recovery of an interrupted run and the catch in
+  `pump()` end a run without the last check (reply under core's bfaa0d8 note). Limits written in THREAT_MODEL: A3c (attacks no rule recognises; raw `.output.text`
   gates; any later unrelated change after an alarm word) and A4 (a sender who can set a real field gets no planted-target warning).
-- Nothing that acts calls CELIA yet (only /api/ana/request and /api/celia/decide ask it). APP-11 memory had no server route at 5b72582.
+- Nothing that acts calls CELIA yet (only /api/ana/request and /api/celia/decide ask it). APP-11 memory had no server route at a3b3332.
 - TRAP: a probe or test that finds cases by TITLE misses the engine's own case. Count cases by run (cases.run_id and case_links kind='run').
 - TRAP: the listener's path is /hook/<id>; a probe that gets 404 and an empty database has proven nothing. Check the control row.
 - Guard traps: edits need `checkout` first, again after every check-in; commit BEFORE check-in; `git add` takes literal paths only (a shell variable is refused);
@@ -64,7 +64,7 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 
 === WHAT TO BUILD NEXT (top-down) ===
 1. If core commits engine.ts changes (uncommitted at the end of this cycle): review them, and if they cover the two endings above, check by running.
-2. Full verification on the newest HEAD (local clone) if code landed after c53ff10.
+2. Full verification on the newest HEAD (local clone) if code landed after df307c9.
 3. Re-check whatever core lands for the 10 MB stall (c93/cost_two_pass.ts <export dir>).
 4. If the Director says yes to a case on `escalate`, check what it does to quiet unrecognised events and add rows for it.
 5. If core wires CELIA into the engine, or ANA memory gets its route (APP-11: no model, agent tool, pack action or API token may reach the write; memory must never

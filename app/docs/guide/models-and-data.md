@@ -40,7 +40,7 @@ kept as a string inside JSON, are read as line breaks; JSON three strings deep i
 free text that describes your business. Pseudonymizing narrows what a model learns; it does not make an event
 anonymous.
 
-**Fixed leaks.** Before commits 23f63d7, bfb2fc7, abf00a9 and 583381d, some values these rules should replace reached
+**Fixed leaks.** Before commits 36749e3, 2ebdbce, b997940 and d61781b, some values these rules should replace reached
 the model as written; the [changelog](../CHANGELOG.md) says which. A server that was already running needs a restart to
 get the fix. Proof: `server/ai/redact_lines.test.ts`, `server/ai/redact_names.test.ts`,
 `server/ai/redact_secrets.test.ts`.

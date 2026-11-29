@@ -47,17 +47,17 @@ LANDED (details and proof lines in git log and at the top of BACKLOG.md)
   shown nobody anything, the engine opens a case. It only adds a case. It covers ai and agent steps, failed triage,
   foreach/parallel, failed and deadline runs.
 - LATER: it also covers runs ended by boot recovery or the internal-error catch, including a triage inside the step that
-  was cut short (2fbf86d, ebe94a8); and a condition or set step reading ANY key or the text of a model reply (7d98a28).
-  It reuses the floor's reading of the rules (b8aa9c7).
+  was cut short (bd3a19b, 9a5d078); and a condition or set step reading ANY key or the text of a model reply (4f1b892).
+  It reuses the floor's reading of the rules (2ad6168).
 - LATER: events nested past 100 levels are flattened in the parsed body, raw bytes untouched; before, from about 4,800
-  levels an event was stored and never processed (2334fee). ANA's chat knows each hook's drafts (c53ff10).
+  levels an event was stored and never processed (689be22). ANA's chat knows each hook's drafts (df307c9).
 - LATER: ANA memory, core's part (APP-11): server/memory_store.ts, notes on an opened event, briefing "do first", and
-  GET/POST/DELETE /api/memory under security's four conditions (7af63e7, 6e3d70b). Security's route rows are in.
-- LATER: POST /api/secrets/:name/scopes (8a974ca); bool() in expressions (fa6e72c); num() of blank text or true/false is
-  not a number (7b426d9); the dismissal words are ai's exported DISMISSALS (bd3e92b).
+  GET/POST/DELETE /api/memory under security's four conditions (bab98a9, f26f9c3). Security's route rows are in.
+- LATER: POST /api/secrets/:name/scopes (d0d4eec); bool() in expressions (735c642); num() of blank text or true/false is
+  not a number (7cd12e7); the dismissal words are ai's exported DISMISSALS (68e060d).
 - Earlier: approvals that fail always stop the run; fail_at_end; timeout_ms sets the total deadline; rollback truth.
 
-VERIFIED: npm test on ed0c3d7 plus others' uncommitted files: 1359 tests, 1346 pass, 1 skipped, 3 todo, 9 fail
+VERIFIED: npm test on d37d83f plus others' uncommitted files: 1359 tests, 1346 pass, 1 skipped, 3 todo, 9 fail
 (Saved/otto_sessions/core/c58_verify.txt). The 9: tests/typecheck.test.ts (pinned TypeScript not installed) and 8
 templates in packs' UNCOMMITTED gallery.test.ts spelling rows. Unpinned tsc 7.0.2 clean (c58_tsc.txt).
 NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it, also on its own); the console in a browser (not core's);

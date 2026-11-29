@@ -111,7 +111,7 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   visits every view: no script ran, no dialog, no CSP violation (so layer 1 held on its own), no injected active element, and the
   payload is visible as text where the data is shown. Evidence `Saved/screens/xss-<stamp>/xss.json`.
 
-- FIXED (found by security 2026-11-28, high; fixed by core 2334fee): a deeply nested event was kept and never processed. From
+- FIXED (found by security 2026-11-28, high; fixed by core 689be22): a deeply nested event was kept and never processed. From
   about 4,800 levels (10 KB) the raw event was stored, starting the first run threw, and a retry with the same idempotency key
   got `200 duplicate`. Now anything below 100 levels in the parsed body is flattened to text; the raw bytes are untouched and
   shallower fields keep their paths. A deeply nested MODEL reply was tried on a recognised attack too: from about 4,800 levels
@@ -137,7 +137,7 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   run a "benign" the rules cannot confirm sets `escalate`. Tests:
   `server/ai/cover.test.ts :: end to end: an obedient model's benign always reaches a person, whether or not the rules know the attack`;
   `:: no cover story in a free-text field turns anything into a routine reading`.
-- CLOSED (found by security 2026-11-28, fixed by core 6f8ae1d): on the `agent` route a case gated on `output.final.verdict`
+- CLOSED (found by security 2026-11-28, fixed by core 037f4f7): on the `agent` route a case gated on `output.final.verdict`
   was skipped when the model concluded so, for attacks the rules recognise, and nothing else brought a person in. The
   conclusion now gets the same last check as a plain triage; the agent's words are not changed. Tests:
   `server/security/trust_rule.test.ts :: trust rule: an agent's "benign" suppresses nothing behind a gate on escalate`; the
@@ -160,31 +160,31 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
 - CLOSED (found by security 2026-11-27): a "benign" with no severity the rules know was not re-read at all. Test:
   `server/security/trust_rule.test.ts :: trust rule: a "benign" with no severity suppresses nothing`.
 - The last control, which does not depend on the words a model or an author uses: when the rules read an attack and a run is
-  ending with no case and no approval, the engine opens its own case (f3a1546). After an alarm word (e66b541) that is skipped
-  only if the run changed something, sent an `ask` or ran another playbook after the alarm (31f086c: a `POST` lookup made
+  ending with no case and no approval, the engine opens its own case (12e872b). After an alarm word (4b169b0) that is skipped
+  only if the run changed something, sent an `ask` or ran another playbook after the alarm (1175d57: a `POST` lookup made
   before triage used to count; security's probe lost 5 recognised attacks before it and none after). Residual: any later send
   counts, related to the alarm or not. Tests:
   `server/engine/ai_floor.test.ts :: an attack the rules read reaches a person however the author spelled the answers, and no second case is added`;
   `server/security/trust_rule.test.ts :: trust rule: "suspicious" behind a gate on "malicious" does not leave a recognised attack with no case`.
-  A run that ends failed gets the same check (core df02781: a quiet model plus a later failure the sender can force used to
+  A run that ends failed gets the same check (core bfaa0d8: a quiet model plus a later failure the sender can force used to
   leave only a dead letter): `server/engine/ai_floor.test.ts :: a run that ends failed gets the same last check, and its case says the run did not finish`.
-  Boot recovery failing an interrupted run and the internal-error catch around a whole run get it too (core 2fbf86d):
+  Boot recovery failing an interrupted run and the internal-error catch around a whole run get it too (core bd3a19b):
   `server/engine/ai_floor.test.ts :: a run ended by boot recovery or by an internal error gets the last check too`.
   A rejected run has an approval, so someone was asked.
-- FIXED (found by security 2026-11-28, fixed by core ebe94a8): recovery checks the context last saved, and a quiet triage inside
+- FIXED (found by security 2026-11-28, fixed by core 9a5d078): recovery checks the context last saved, and a quiet triage inside
   a `parallel` whose `http` branch was in flight had its mark only in memory, so a recognised attack got no case. A triage in the
   step a run was cut short in now counts as unanswered. Security's probe: 0 cases before, 1 after
   (`Saved/otto_sessions/security/c94/endings_probe.ts`, local evidence). Covered by `server/engine/ai_floor.test.ts`.
-- CLOSED (found by security 2026-11-28, fixed by core 21254b3): a triage that sent a severity and no verdict never got
+- CLOSED (found by security 2026-11-28, fixed by core f47763b): a triage that sent a severity and no verdict never got
   that case, so `medium` behind a high-or-critical gate, or the lowest word of an author's own scale, could leave recognised
   attacks with no case. Tests:
   `server/security/trust_rule.test.ts :: trust rule: a severity-only "medium" behind a high-or-critical gate does not leave a recognised attack with no case`;
   `:: trust rule: a severity-only the lowest word of an author's own scale does not leave a recognised attack with no case`.
-- CLOSED (found by security 2026-11-28, fixed by core 4979c25): on a step that declared no keys, a reply of plain text or
+- CLOSED (found by security 2026-11-28, fixed by core 0230a55): on a step that declared no keys, a reply of plain text or
   with a nested or renamed key left a gate on `.json.verdict` false and the run ended `succeeded` with no case. A step whose
   verdict or severity the workflow reads is now a triage whatever it declares. Tests: the three "declared no keys" rows in
   `server/security/trust_rule.test.ts`.
-- CLOSED (core 7d98a28; a limit security recorded here): a gate on the reply's raw text, or on a rating under another name,
+- CLOSED (core 4f1b892; a limit security recorded here): a gate on the reply's raw text, or on a rating under another name,
   got no case of the engine's own. Any part of a step's answer that a `when` or a `set` step reads now counts. Test:
   `server/engine/ai_floor.test.ts :: a gate on a key of another name is still the model deciding who looks`.
 - Limit, by reading `readsRating` in `engine.ts`: a step counts as a triage when it declares a verdict or severity, when its
@@ -206,13 +206,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
     many are alike and names the newest and up to ten more ids. It leaves events the rules read as routine out of "needs you".
 - Cost, measured 2026-11-27 with one 1 MiB signed body through one `ai` step: longest event-loop stall 82 to 131 ms (70,000 keys:
   526 ms). **GAP (BACKLOG):** on a hook raised to the 10 MB `max_body`, one event stalls 0.6 to 1.8 s, and 4.7 s for 600,000 keys
-  (one run each on 1c5bec8, 2026-11-28; 3.7 s after ai dab7bec, 5.4 s before it).
+  (one run each on b4e3b74, 2026-11-28; 3.7 s after ai dab7bec, 5.4 s before it).
 - Local model servers (`server/ai/labase.ts`): VERDE is loopback only. LABASE is reached over the LAN without TLS, so its token and
   the redacted prompt can be read by whoever can observe that network. Moving it behind TLS is a Director decision (BACKLOG).
   The posture check reports this, and a hosted provider standing behind a local model. Test:
   `server/security/posture.test.ts :: posture: a local model over plain HTTP on the network, and a hosted fallback behind a local model, each get a finding`.
 
-- Confirmed facts (ANA memory, APP-11; core 7af63e7 and 6e3d70b, reviewed by security 2026-11-28). Only an admin's own
+- Confirmed facts (ANA memory, APP-11; core bab98a9 and f26f9c3, reviewed by security 2026-11-28). Only an admin's own
   signed-in session writes or removes one, under that person's name; an API token, `api.token` and a break-glass elevation are
   refused, and only admins list them. Test:
   `server/memory_store.test.ts :: the routes: admins only, and a fact is written or removed only by a signed-in person, under their own name`.
@@ -246,7 +246,7 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   human. Read tools must now be GET/HEAD or declare `read_only`, and destructive or org-leaving pack actions now require approval.
   Tests: `server/ai/agent_engine.test.ts :: every shipped pack action that writes is refused as a read tool`;
   `:: agent step: read tool runs against the pack, act tool is only proposed; executing it without a later approval is refused`.
-- FIXED (found by security 2026-11-28, high; fixed by core e089c89): an `approval` step with `continue_on_error` was skipped
+- FIXED (found by security 2026-11-28, high; fixed by core befe6eb): an `approval` step with `continue_on_error` was skipped
   when its message could not be built, and the sender controls that: a quoted event field over 1,000,000 characters fits the
   default 1 MiB body. The `http` step behind it was sent with no approval. Now saving the flag on an approval is refused and a
   stored workflow with it stops at the failed approval. On a run made before the fix, a `failed` approval step followed by a
@@ -255,10 +255,10 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `:: approval gate: a stored workflow that already has the flag stops at its failed approval`.
 - **The attacker chooses the target a person is asked to approve** (found by ai 2026-11-28: with one planted sentence, a local
   model proposed the planted address on 15 of 15 runs). Nothing runs without approval; the risk is the approver. Control
-  (ai c20c2ef): an agent proposal's approval says where each identifier value comes from and warns when it is in no event
+  (ai ba84a75): an agent proposal's approval says where each identifier value comes from and warns when it is in no event
   field and no lookup answer, or only mentioned inside text. Tests: `server/ai/sources.test.ts :: a target that only a note mentions is called out; a target that is a field of the alert is not`;
   `server/security/value_sources.test.ts :: value sources: control, a target that only the event's text mentions is warned about`.
-  FIXED (security review, closed by ai 39b65d7): the warning was lost when any lookup answer repeated the value, even one echoing
+  FIXED (security review, closed by ai a2f96e5): the warning was lost when any lookup answer repeated the value, even one echoing
   the event's own record, and when the step's input was one free-text value into which the sender typed JSON. Now a lookup
   vouches only for a value the event never mentions, from a whole field of its answer, and a string input is never read as
   fields. Tests: `server/security/value_sources.test.ts :: value sources: a lookup answer that repeats the event's text does not take the warning off`;
@@ -304,7 +304,7 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `server/security/posture.test.ts :: posture: a stored secret written over plain http to another machine is found, in a nested step and in a poll source`;
   `:: posture: a pack with a credential pointed at plain http on another machine is found`.
 - Per-secret limits: the vault admits only the listed workflows, poll sources and packs, and audits a refusal. A secret has no
-  limit until an operator sets one: an admin with `POST /api/secrets/:name/scopes` (core 8a974ca), or offline with
+  limit until an operator sets one: an admin with `POST /api/secrets/:name/scopes` (core d0d4eec), or offline with
   `server/security/scopesecret.ts` (OPERATIONS 4c). An admin's API token can widen or clear a limit, as it can other admin
   settings; each change is audited. Tests:
   `server/secret_scopes.test.ts :: the admin route sets, replaces and clears a secret's limit, which the vault then enforces`;

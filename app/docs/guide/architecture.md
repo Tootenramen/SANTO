@@ -65,7 +65,7 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-28**, `npm test` on a clean clone of `00f246b` (committed work only), Windows:
+**Measured 2026-11-28**, `npm test` on a clean clone of `e48c946` (committed work only), Windows:
 **1356 tests: 1352 pass, 1 fail, 1 skipped, 2 `todo`**, 507 s (evidence `Saved/otto_sessions/docs/c15_full.txt`, local;
 other work was running on the machine). Not passing:
 

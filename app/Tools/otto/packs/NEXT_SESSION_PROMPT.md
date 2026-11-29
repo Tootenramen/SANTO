@@ -39,18 +39,18 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 === WHERE THINGS STAND (2026-11-28, packs cycle 13) ===
-- 973d68c, dfc3f22, 526e22b, 9c42556 and neighbours: a vendor that refuses inside a success reply is no longer read as done. `accepted_when` on CrowdStrike,
+- cea9d60, a674e64, 95c896b, 0843caf and neighbours: a vendor that refuses inside a success reply is no longer read as done. `accepted_when` on CrowdStrike,
   SentinelOne (at least as many as asked), Cloudflare, Slack, Linear, Entra ID revoke, Defender isolate/release; templates open a "NOT confirmed" case or say
   so on the approval card; gallery test requires every such call's reply to be read; packs/accepted.test.ts holds accepting and refusing replies per rule.
-- 8916acf, 526e22b: one failed approved action no longer drops the others (`fail_at_end`, 8 templates; templates/second_action.test.ts).
-- 71ec15a: a failed notice BEFORE the approval no longer cancels the approval (17 templates; card says it failed; offboarding does not wait for an answer
-  to a question never delivered). d0a913b: a failed page/ticket BEFORE the first case no longer loses the case (4 templates).
-  e1fcb1d: gallery rule in templates/notice_outage.test.ts; a new unguarded call there needs a listed reason (MAY_STOP).
-- 6dda604: type error in second_action.test.ts fixed.
-- Verified: full `npm test` at 05f3a5b in the SHARED tree: 1155 tests, 1148 pass, 3 fail, 1 skip, 3 todo (Saved/otto_sessions/packs/verify_cycle13.txt).
+- 79addaf, 95c896b: one failed approved action no longer drops the others (`fail_at_end`, 8 templates; templates/second_action.test.ts).
+- 2a58749: a failed notice BEFORE the approval no longer cancels the approval (17 templates; card says it failed; offboarding does not wait for an answer
+  to a question never delivered). f0348a1: a failed page/ticket BEFORE the first case no longer loses the case (4 templates).
+  079ae82: gallery rule in templates/notice_outage.test.ts; a new unguarded call there needs a listed reason (MAY_STOP).
+- 193206d: type error in second_action.test.ts fixed.
+- Verified: full `npm test` at 2d5228b in the SHARED tree: 1155 tests, 1148 pass, 3 fail, 1 skip, 3 todo (Saved/otto_sessions/packs/verify_cycle13.txt).
   The 3: typecheck (TypeScript not installed) and 2 in server/engine/ai_floor.test.ts. core had uncommitted engine work in the tree; that file passes
-  16/16 on clean exports of 05f3a5b and efa1895. Clean export of 32c2a71, packs-side suites: 349 pass 0 fail (c13_export.txt).
-  Unpinned tsc 7.0.2 (not the pinned 5.9): 0 errors, last run after the gallery rule (e1fcb1d).
+  16/16 on clean exports of 2d5228b and e636333. Clean export of 49d5652, packs-side suites: 349 pass 0 fail (c13_export.txt).
+  Unpinned tsc 7.0.2 (not the pinned 5.9): 0 errors, last run after the gallery rule (079ae82).
   `bash Tools/otto_verify.sh` is refused to workers by the guard (known, in BACKLOG); I ran `npm test`, which is what it runs.
 - Process slip: the two ai_floor export checks (16 tests each) ran WITHOUT the build lock. Take the lock for export runs too (run_in.sh does).
 - Unproven: nothing has run against a live vendor API; all replies are our own stand-ins. Entra/Defender/CrowdStrike reply shapes were read as search
