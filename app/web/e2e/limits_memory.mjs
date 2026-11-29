@@ -143,7 +143,16 @@ try {
   const uses = await call(alex, "POST", "/api/workflows", { id: "wf-uses", name: "Asks the EDR", trigger: { hook: hook.id }, steps: [step("ask", "https://edr.example.com/hosts")] });
   const other = await call(alex, "POST", "/api/workflows", { id: "wf-other", name: "Writes a log line", trigger: { hook: hook.id }, steps: [{ id: "note", type: "log", message: "seen" }] });
   check("two workflows saved", uses.status === 201 && other.status === 201, JSON.stringify([uses.json, other.json]).slice(0, 300));
-  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  const fold = page.locator("[data-posture]");
+  await fold.waitFor({ timeout: 8000 });
+  await fold.locator("summary").click();
+  const linkIt = fold.getByRole("link", { name: "Or set each limit in Settings" });
+  const linked = await linkIt.count();
+  check("Home's security check offers the console way to limit secrets", linked === 1, (await fold.innerText()).replace(/\s+/g, " ").slice(0, 600));
+  await look("home-posture-limits");
+  if (linked) await linkIt.click(); else await page.goto(admin.url + "/#/settings");
+  await page.waitForURL(/#\/settings$/);
   const row = page.locator("li[data-secret=EDR_TOKEN]");
   await row.waitFor({ timeout: 8000 });
   check("a secret with no limit says so", /no limit/.test(await row.innerText()));

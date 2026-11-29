@@ -957,7 +957,9 @@ function postureCard(po) {
     h("div", { class: "fold-body" },
       f.length ? h("ul", { class: "list plain" }, f.slice(0, 5).map((x) => h("li", { class: "li", style: "cursor:default;align-items:flex-start" },
         h("span", { class: "state " + (x.severity === "critical" || x.severity === "high" ? "bad" : "warn") }, x.severity),
-        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("div", { class: "ttl", style: "white-space:normal" }, x.title), h("div", { class: "sub", style: "white-space:normal" }, "Fix: " + x.fix))))) : h("p", { class: "muted" }, `${(po.checked || []).length} checks passed on this install.`),
+        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("div", { class: "ttl", style: "white-space:normal" }, x.title), h("div", { class: "sub", style: "white-space:normal" }, "Fix: " + x.fix),
+          // the console can do this one itself; the check's own words describe the API and the offline tool
+          x.id === "secrets.unscoped" ? h("a", { class: "textlink", href: "#/settings" }, "Or set each limit in Settings") : null)))): h("p", { class: "muted" }, `${(po.checked || []).length} checks passed on this install.`),
       f.length > 5 ? h("p", { class: "muted" }, `${f.length - 5} more: run node server/security/posture.ts for the full list.`) : null));
 }
 
