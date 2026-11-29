@@ -108,7 +108,8 @@ Proof: `server/security/egress.test.ts` "egress: DNS rebinding - the checked add
 
 A pack declares its actions, the secrets it may use and the hosts it may reach. Its templates see only the validated
 action input, its configuration and its own declared secrets, never the event or other steps; values in URLs are
-percent-encoded. An invalid pack is not loaded; a missing pack fails the run closed. Every loaded pack is recorded by
+percent-encoded (except `config.*`). That does not stop a value of `.`, `..` or nothing from changing which path is
+called ([packs](concepts.md#packs)). An invalid pack is not loaded; a missing pack fails the run closed. Every loaded pack is recorded by
 SHA-256, in the audit log and in each step that used it.
 Proof: `server/packs/packs.test.ts` "pack action: input schema, egress allowlist, redirects and approval rules fail closed";
 `server/packs/packs.test.ts` "removing the pack fails the run closed and sends nothing".

@@ -9,6 +9,14 @@ imported (2026-11-21), and when the repository was started again under the SANTO
 entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
 older entries were written under the engine's earlier name.
 
+## 2026-11-29
+
+**Console: secret limits and confirmed facts** (e612ebc, debee14, 42d4741)
+- Home's security check links the unlimited-secrets finding to Settings, where **Limit…** is.
+- The audit view and live feed say in words when a secret was limited or refused and when a fact was confirmed or
+  removed. **Explain this** on an event lists what your team confirmed about it.
+- The limit dialog now says a pack you leave out can still use the secret inside a workflow you tick.
+
 ## 2026-11-28
 
 **Known gaps today**
@@ -20,6 +28,9 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
+- A value in an action's URL that is empty, `.` or `..` is not refused, so a write can go to a different path: a rule
+  delete can reach the list of rules or the API root (dd6d994: a test that is still marked todo, run against fake
+  vendors).
 - Without a model, POWER's drafter can drop part of what you asked and not say so: "Open a case, ask me, then sign
   that account out." becomes a case step only. Read every draft against your sentence
   ([page and app](guide/page-vs-app.md)).

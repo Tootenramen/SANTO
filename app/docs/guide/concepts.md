@@ -295,7 +295,7 @@ does not mean its trigger will fire on your events.
 **Ask ANA** explains the screen you are on, and **Explain this** (on a draft, an event, a case and a waiting approval)
 walks through that one thing: what it is, why it matters, what happens either way, what to check and what is not known.
 No model writes these explanations; the sentences are fixed or come from the server's records, and text that arrived
-from outside is shown as quoted text. ANA has no button that acts or approves.
+from outside is shown as quoted text. For an event, that includes any [confirmed facts](#confirmed-facts) about it. ANA has no button that acts or approves.
 
 - **Chat** appears only with a [local model](#a-model-on-your-own-network-labase) connected, and needs `cases.write`. It
   is the one part a model writes, says so on each answer, and can be wrong. What it sends is listed under
@@ -333,7 +333,11 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
 
 - The input is validated against the action's schema before anything is sent.
 - The pack's template sees only its validated input, its configuration and the secrets it declares; never the event,
-  other steps or other secrets. Values interpolated into the URL are percent-encoded, so input cannot rewrite the path.
+  other steps or other secrets. Values placed into the URL are
+  percent-encoded (except `config.*`), so a value with a `/` or `?` in it stays one piece. **Dots are not refused:** a
+  value that is `.` or `..` is folded away when the URL is read, and an empty one leaves an empty piece, so a request
+  such as `DELETE .../rules/{id}` can reach the list of rules or the level above it. Give such an input field an
+  `enum` where you can, or check it with a condition before the action.
 - The request may only reach the pack's declared hosts, on every redirect hop.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
@@ -497,8 +501,9 @@ not in the admin API.
 [posture check](api.md#get-apiposture) reports that as `secrets.unscoped`. An admin can name the ones that may use it,
 with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the service runs, or with
 `server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c). List everything that uses the
-secret: anything left out fails at its next use with `out_of_scope`, audited as `secret.denied`. A workflow added later
-is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
+secret: a use the list does not cover fails with `out_of_scope`, audited as `secret.denied`. A pack action in a workflow
+is let through when either the pack or that workflow is listed, so a listed workflow may use the secret through a pack
+you left out. A workflow added later is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
 names what a choice would break. The console is not told what a saved limit is, so it cannot show it, and saving
 replaces it with what is ticked.
 

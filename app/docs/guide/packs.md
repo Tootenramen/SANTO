@@ -63,7 +63,9 @@ What each part does:
   does not match fails the step before anything is sent.
 - **`http`** is the request template. It sees only `input` (already validated), `config` and its declared
   `secrets`: never the event or other steps. Values placed into the URL are percent-encoded (except `config.*`), so
-  input like `../admin` cannot change the path.
+  input like `../admin` stays one piece of the path. A value that is only `.` or `..` is not refused and **does** change
+  where the request goes, and an empty one leaves an empty piece. Do not rely on encoding for an ID that fills a path
+  segment: constrain it in `input_schema` (an `enum`, or a `minLength` against empty values, which does not stop dots).
 - **`output`** shapes what the workflow gets back as `steps.<id>.output`; it sees `response`, `input` and `config`.
 - **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.
 - **`verified`** stays `false` until the pack has been tested against the real service with a real credential.
