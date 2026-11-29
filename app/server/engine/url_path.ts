@@ -10,6 +10,15 @@ const OPERATOR = /^\s*(config|secrets)\.[A-Za-z0-9_]+\s*$/;
 /** "." or "..", as the URL parser reads it: tabs and line breaks are dropped first, and %2e is a dot. */
 const DOTS = /^(?:\.|%2e){1,2}$/i;
 
+/** Without the controls and spaces the URL parser strips from the ends of a URL, so ".." and a NUL at the end of one is
+ *  still "..". A loop: a pattern anchored at the end costs the square of a long run that is not at the end. */
+function bare(s: string): string {
+  let a = 0, b = s.length;
+  while (a < b && s.charCodeAt(a) <= 32) a++;
+  while (b > a && s.charCodeAt(b - 1) <= 32) b--;
+  return s.slice(a, b).trim();
+}
+
 type Segment = { text: string; by?: string; mustName: boolean };
 
 /** `put` turns one {{ }} into the text that goes into the URL. Returns the URL, or the expression whose value would
@@ -17,7 +26,7 @@ type Segment = { text: string; by?: string; mustName: boolean };
 export function buildUrl(tpl: string, put: (expr: string) => string): { url: string } | { moved: string } {
   let url = "", seg: Segment = { text: "", mustName: false }, inPath = true, moved: string | undefined;
   const end = () => {
-    const t = seg.text.replace(/[\t\r\n]/g, "").trim();
+    const t = bare(seg.text.replace(/[\t\r\n]/g, ""));
     if (seg.by !== undefined && (DOTS.test(t) || (seg.mustName && t === ""))) moved ??= seg.by;
   };
   /** `by` is the expression the text came from, undefined for the author's and the operator's own. */

@@ -12,7 +12,7 @@ const BASE = { "secrets.BASE": "https://api.example.test/v1" };
 
 test("a value that would leave its segment empty or make it a dot segment is named, however it is spelled", () => {
   const rule = "{{ secrets.BASE }}/rules/{{ id }}";
-  for (const id of ["", " ", ".", "..", "%2e", "%2E%2e", ".%2E", ".\t.", ".. ", "x/..", "x\\..", "../x", "/", "?all=1", "#x", ".?x", "..#"])
+  for (const id of ["", " ", ".", "..", "%2e", "..\u0000", "..\u0001", ".\u0008", "\u001f..", "\u0000", "%2E%2e", ".%2E", ".\t.", ".. ", "x/..", "x\\..", "../x", "/", "?all=1", "#x", ".?x", "..#"])
     assert.deepEqual(build(rule, { ...BASE, id }), { moved: "id" }, JSON.stringify(id));
   assert.deepEqual(build("{{ secrets.BASE }}/users/{{ id }}/revoke", BASE), { moved: "id" });
   assert.deepEqual(build("{{ secrets.BASE }}/a{{ one }}{{ two }}/b", { ...BASE, one: "", two: "" }), { url: "https://api.example.test/v1/a/b" });
