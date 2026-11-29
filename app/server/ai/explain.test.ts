@@ -89,3 +89,37 @@ test("real runs from the store: success with approval, rejection, http failure",
     assert.equal(explainRunFromDb(app.db, "run_nope"), undefined);
   } finally { await target.close(); }
 });
+
+test("a refused secret, a missing secret and a moved address are named, not blamed on field names", async () => {
+  const target = await listen((_req, res) => { res.writeHead(200); res.end("{}"); });
+  const app = makeApp({ dbPath: ":memory:" });
+  try {
+    const hook = app.createHook({ name: "a", auth: "none" });
+    app.secrets.set("EDR_TOKEN", "made-up-value-1");
+    app.secrets.vault.setScopes("EDR_TOKEN", { workflows: ["someone-else"] }, "test");
+    const flows: [string, Record<string, unknown>][] = [
+      ["limited", { id: "call", type: "http", url: `${target.url}/x`, headers: { authorization: "Bearer {{ secrets.EDR_TOKEN }}" } }],
+      ["absent", { id: "call", type: "http", url: `${target.url}/x`, headers: { authorization: "Bearer {{ secrets.NOT_THERE }}" } }],
+      ["moved", { id: "call", type: "http", url: `${target.url}/items/{{ event.body.id }}/sessions` }],
+    ];
+    for (const [id, step] of flows) assert.deepEqual(app.saveWorkflow({ id, name: id, trigger: { hook: hook.id }, steps: [step] }).errors, [], id);
+    const runs = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ id: ".." })), authReason: "t", source: "t" }).runs;
+    await app.engine.idle();
+    const by = new Map(runs.map((r) => [(app.db.prepare("SELECT workflow_id AS w FROM runs WHERE id=?").get(r) as { w: string }).w, explainRunFromDb(app.db, r)!]));
+    assert.equal(by.get("limited")!.headline, 'Failed at "call": could not use the secret EDR_TOKEN: its limit does not include workflow "limited".');
+    assert.deepEqual(by.get("limited")!.fixes, ["If this workflow should have it, an admin can add it under Settings, Secrets, Limit on EDR_TOKEN."]);
+    assert.equal(by.get("absent")!.headline, 'Failed at "call": uses the secret NOT_THERE, and no secret has that name.');
+    assert.deepEqual(by.get("absent")!.fixes, ["Add the secret NOT_THERE under Settings, or correct the name."]);
+    assert.equal(by.get("moved")!.headline, 'Failed at "call": sent nothing: what {{ event.body.id }} put into the web address would have changed where the request goes.');
+    assert.deepEqual(by.get("moved")!.fixes, ['Look at what the event sent for {{ event.body.id }}: in the path it was empty, "." or "..", or held "?" or "#".']);
+  } finally { await target.close(); app.db.close(); }
+});
+
+test("the pack forms of the secret errors, in the engine's and vault's words", () => {
+  const wf: Wf = { id: "w", trigger: { hook: "*" }, steps: [{ id: "c", type: "action" }] };
+  const why = (error: string) => explainRun({ run: { id: "r", status: "failed", error, cursor: 0 }, wf, steps: [{ idx: 0, step_id: "c", type: "action", status: "failed", error }] });
+  assert.equal(why("expression: secret SLACK_TOKEN is not available to pack slack").headline, 'Failed at "c": could not use the secret SLACK_TOKEN: its limit does not include pack "slack".');
+  assert.deepEqual(why("expression: unknown secret SLACK_TOKEN (set it for pack slack)").lines.map((l) => l.text), ['"c" (action) uses the secret SLACK_TOKEN, which pack "slack" needs, and no secret has that name.']);
+  assert.deepEqual(why("expression: pack slack did not declare secret OTHER").fixes, ['Fix pack "slack": list OTHER among the secrets it declares.']);
+  assert.deepEqual(why("expression: unexpected token").fixes, ["Fix the expression; check field names against the hook's learned shape."]);
+});
