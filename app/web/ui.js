@@ -1260,6 +1260,15 @@ function briefingRow(i, first = false) {
       i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
 
+// Ticks of SANTO's own timer that left nothing to do are counted by the server and not listed: said, so the counts and the
+// list are not read as disagreeing, and so "every event read as routine" is never claimed over ticks that did not.
+const quietTicksText = (n) => `${plural(n, "schedule tick")} left nothing for a person and ${n === 1 ? "is" : "are"} not listed. ${n === 1 ? "It is" : "They are"} still in the counts above.`;
+function briefNothingText(b) {
+  if (b.not_read !== 0) return "Nothing needs a person among the events read so far. Others have not been read.";
+  if (!b.quiet_ticks) return "Nothing needs a person: every event read as routine or has a resolved case. Routine is not proof.";
+  if (b.quiet_ticks >= b.read) return "Nothing needs a person: only schedule ticks came in, and they left nothing to do.";
+  return "Nothing needs a person: apart from the schedule ticks, every event read as routine or has a resolved case. Routine is not proof.";
+}
 ROUTES.briefing = {
   title: "Briefing", live: true,
   async render() {
@@ -1278,6 +1287,7 @@ ROUTES.briefing = {
           : [h("section", { class: "card flat stack", "aria-labelledby": "brief-sum-h", style: "gap:10px" },
             h("h2", { id: "brief-sum-h" }, `${plural(b.received, "event")} came in; ${b.read} read`), counts,
             h("p", { class: "muted", style: "margin:0;font-size:13.5px" }, `${plural(b.without_a_workflow, "event")} had no workflow and still got an answer. `, h("a", { href: "#/approvals" }, plural(b.approvals_waiting, "approval") + " waiting"), " · ", h("a", { href: "#/cases" }, plural(b.open_cases, "open case"))),
+            b.quiet_ticks ? h("p", { class: "muted", style: "margin:0;font-size:13.5px", "data-testid": "brief-quiet-ticks" }, quietTicksText(b.quiet_ticks)) : null,
             all ? null : h("div", { class: "warnline", "data-testid": "brief-not-read" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `${plural(b.not_read, "event")} not in this briefing yet. Anything could be among them. Only the newest 1000 are ever read.`),
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
           // facts are compared with a bounded amount per request, like the reading itself
@@ -1286,7 +1296,7 @@ ROUTES.briefing = {
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
             b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i)))
-              : h("p", { class: "muted", style: "margin:0" }, all ? "Nothing needs a person: every event read as routine or has a resolved case. Routine is not proof." : "Nothing needs a person among the events read so far. Others have not been read."),
+              : h("p", { class: "muted", style: "margin:0" }, briefNothingText(b)),
             b.needs_you_total > b.needs_you.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${plural(b.needs_you_total - b.needs_you.length, "more row")} not listed here. Opening and resolving cases brings them up.`) : null)],
         h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Read by fixed offline rules, not a model. Nothing left this server and nothing was changed or closed.")));
   },
@@ -3199,6 +3209,7 @@ function timelineText(t) {
     case "merged": return `Merged into ${d.into}`;
     case "absorbed": return `Absorbed case ${d.from}`;
     case "sla_breached": return "SLA breached";
+    case "rerun_joined": return `A failed run was started again, and the new run joined this case instead of opening a second one.${d.raised_to ? ` Severity raised to ${d.raised_to}.` : ""} Joining does not show that anything was done.`;
     case "run_failed": return `A run did not finish. Do not assume anything it was going to do has happened.${d.error ? "\nWhy: " + d.error : ""}`;
     default: return t.kind + (Object.keys(d).length ? " " + JSON.stringify(d) : "");
   }
@@ -3294,8 +3305,8 @@ async function openCase(c0) {
       c.run_id ? h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it") : null,
       h("button", { class: "btn ghost", type: "button", "data-testid": "explain-case", onclick: () => anaCase(c) }, icon("ai"), "Explain this")),
     c.timeline ? h("section", { class: "stack", style: "gap:8px" }, h("div", { class: "lab" }, "Timeline"),
-      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
-        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
+      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" || t.kind === "rerun_joined" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
+        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "rerun_joined" ? "run" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
         h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, timelineText(t))))))) : null,
     c.timeline && w ? h("div", { class: "stack", style: "gap:8px" }, comment, h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: () => { if (comment.value.trim()) refreshCase(api("POST", `/api/cases/${c.id}/comments`, { text: comment.value.trim() })); } }, icon("plus"), "Add comment")) : null,
     c.timeline && w && !c.merged_into ? caseActions(c, others, refreshCase) : null,

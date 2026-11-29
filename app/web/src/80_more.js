@@ -108,6 +108,7 @@ function timelineText(t) {
     case "merged": return `Merged into ${d.into}`;
     case "absorbed": return `Absorbed case ${d.from}`;
     case "sla_breached": return "SLA breached";
+    case "rerun_joined": return `A failed run was started again, and the new run joined this case instead of opening a second one.${d.raised_to ? ` Severity raised to ${d.raised_to}.` : ""} Joining does not show that anything was done.`;
     case "run_failed": return `A run did not finish. Do not assume anything it was going to do has happened.${d.error ? "\nWhy: " + d.error : ""}`;
     default: return t.kind + (Object.keys(d).length ? " " + JSON.stringify(d) : "");
   }
@@ -203,8 +204,8 @@ async function openCase(c0) {
       c.run_id ? h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it") : null,
       h("button", { class: "btn ghost", type: "button", "data-testid": "explain-case", onclick: () => anaCase(c) }, icon("ai"), "Explain this")),
     c.timeline ? h("section", { class: "stack", style: "gap:8px" }, h("div", { class: "lab" }, "Timeline"),
-      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
-        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
+      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" || t.kind === "rerun_joined" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
+        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "rerun_joined" ? "run" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
         h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, timelineText(t))))))) : null,
     c.timeline && w ? h("div", { class: "stack", style: "gap:8px" }, comment, h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: () => { if (comment.value.trim()) refreshCase(api("POST", `/api/cases/${c.id}/comments`, { text: comment.value.trim() })); } }, icon("plus"), "Add comment")) : null,
     c.timeline && w && !c.merged_into ? caseActions(c, others, refreshCase) : null,

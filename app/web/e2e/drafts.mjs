@@ -272,6 +272,8 @@ try {
   await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).waitFor({ timeout: 8000 }).catch(() => {});
   const afterRerun = await text("[data-testid=case-run-failed]");
   check("run again: the case still warns, and says what became of the new run", !!requeued.run && /did not finish\. Do not assume/.test(afterRerun) && /It was started again, and the new run is waiting for approval\./.test(afterRerun), JSON.stringify(requeued).slice(0, 200) + " " + afterRerun);
+  const joined = await text(".timeline");
+  check("the new run joined the same case, not a second one, and the timeline says so in words", app.db.prepare("SELECT COUNT(*) AS n FROM cases WHERE title='Drill on LT-0042'").get().n === 1 && /the new run joined this case instead of opening a second one. Joining does not show that anything was done./.test(joined) && !/rerun_joined|{"run"/.test(joined), joined);
   await look("case-run-again");
   await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).click().catch(() => {});
   await page.waitForURL(new RegExp("#/runs/" + requeued.run), { timeout: 8000 }).catch(() => {});
