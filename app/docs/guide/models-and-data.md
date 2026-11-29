@@ -52,7 +52,7 @@ get the fix. Proof: `server/ai/redact_lines.test.ts`, `server/ai/redact_names.te
 | Drafting a workflow from a sentence | **your sentence as typed**, and the field paths and types learned from the hook's events |
 | Comparing providers on stored events (simulation, evals) | the events, pseudonymized |
 | `evals/bulk.ts` (run by hand, local models only) | each prompt pseudonymized, unless the job says `"redact": false`; the `system` text as written |
-| [Asking ANA](api.md#post-apianachat) (local models only, no hosted fallback) | your question and recent turns, plus counts, the names of hooks and workflows, workflow ids, run statuses and audit action names. No event bodies. **Not pseudonymized.** |
+| [Asking ANA](api.md#post-apianachat) (local models only, no hosted fallback) | your question and recent turns, plus counts, the names of hooks and workflows, workflow ids, run statuses, case counts, audit action names, and the shipped titles of the drafts proposed for hooks that are on. No event bodies. **Not pseudonymized.** |
 | The local model doctor | one fixed test prompt, no event |
 
 A key inside an event can be part of a learned field path, so do not assume the paths sent when drafting are free of
@@ -62,7 +62,7 @@ data.
 
 The [answer on every event](api.md#get-apieventsid), the [watch briefing](api.md#get-apibriefing), the
 [hunt](api.md#get-apieventsidhunt) and the [case handover brief](api.md#get-apicasesidbrief) are rules and database
-reads.
+reads. [Confirmed facts](concepts.md#confirmed-facts) about your environment are not put into any prompt.
 
 ## Not the same as: what leaves your network
 

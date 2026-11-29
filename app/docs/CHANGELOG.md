@@ -19,6 +19,13 @@ older entries were written under the engine's earlier name.
 - The warning about where a proposed target [came from](guide/concepts.md#approvals) does not show when the sender can
   set a real field of the event, and an approval after a plain `ai` step has none.
 
+**Open gaps filed late today**
+- Many shipped templates quote event text, such as an app or file name, into a chat message. Only the Discord pack
+  stops such text from pinging people; in other chat tools it might ping a channel or disguise a link (found by reading
+  the packs, not tried against a live service).
+- Because an agent's target must now be whole, an agent cannot propose an action on a sender's domain that appears only
+  inside an email address.
+
 **Fixed: values that reached a model unhidden** (23f63d7, bfb2fc7, abf00a9, 583381d)
 - SANTO replaces recognised values with placeholders before event text goes to a model. Several slipped through. In a
   JSON event, a value at the **start of a line** inside a text field was sent as it was: in a test with made-up values,

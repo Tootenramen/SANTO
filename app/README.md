@@ -56,8 +56,8 @@ The [guide](docs/guide/README.md) is the full index; its walkthroughs and API re
 npm test
 ```
 
-The last full run docs has on record (2026-11-28, a clean clone of commit `bf4a59f`, Windows): 1086 tests, 1082 passed,
-1 failed, 1 skipped, 2 marked `todo` (one of them failed: an approval bypass, [fixed](docs/CHANGELOG.md) after that run). The failure was the typecheck: TypeScript is not installed on that
+The last full run docs has on record (2026-11-28, a clean clone of commit `00f246b`, Windows): 1356 tests, 1352 passed,
+1 failed, 1 skipped, 2 marked `todo` (both passed). The failure was the typecheck: TypeScript is not installed on that
 machine, so the types were not checked. The skip was the browser check, whose tools are not part of a clone.
 `npm run typecheck` needs the development dependencies (`npm install`).
 

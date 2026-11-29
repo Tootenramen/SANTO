@@ -223,7 +223,9 @@ offered to the model until the event or a tool result holds something that could
 investigation; act tools are only **proposed** in `proposed_actions`. In a proposal, an argument declared as an IPv4
 address, email address, URL or file hash must appear somewhere in the event, a tool result or the step's `goal`, or the
 proposal is refused; and an act tool with no such value to use is not offered to the model. The value must be there
-**whole**, as a field or as a whole word inside text: `10.0.0.1` is not found in `110.0.0.12`. A lookup's argument must
+**whole**, as a field or as a whole word inside text: `10.0.0.1` is not found in `110.0.0.12`. One effect today: a
+sender's domain that appears only inside an email address is not accepted as an action's target (a domain inside a link
+is). A lookup's argument must
 be copied from the event or an earlier result, and an email or IPv4 address there must be a whole one too. This does
 not stop a value a sender typed into the event: see [where the values come from](#approvals). The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
