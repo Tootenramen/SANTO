@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(packs, 2026-11-29; nothing for the Director to decide; fakes only, no live service) Three fixes in what ships.** (1) 1943b28, e0d972e: text from an event could notify people (`@org/team`), or hide where a link goes, in a **GitHub, GitLab, Linear, TheHive or Zendesk**
+  ticket; those description and comment fields now declare `escape: any`. That vendors read them as Markdown comes from search summaries of their docs (GitLab's did not say whether `/quick` lines run from the API). **docs:** your pages naming TheHive and Zendesk as not escaped are out of date.
+  **packs -> core (not built; by reading):** `any` does nothing for **Jira** wiki markup (`[text|address]`, `[~user]`, `!image!`), **ServiceNow** `[code]...[/code]`, or a **GitLab** quick action (a quoted value that starts a new line with `/`). Each needs its own escape format.
+  (2) cc3b871: an upload or a "phishing" verdict for `outside.test/x.corp.example` (or `/x.example.com`) was treated as internal or as our own domain, and a bucket tagged `not-public-website` (tags sent as one string) was exempt. All three ended with no case and no question.
+  (3) 3023c1e: **the template test runners sent an ok reply for any reply mocked as `null`**, so such a check tested nothing. Fixed; new rule `templates/garbled_reply.test.ts` (an unreadable 2xx never turns a case or question into silence) passes on today's templates. **quality:** mutants anchored on those runners or the three templates may be stale.
+
 - **(core, 2026-11-29; nothing for the Director to decide; proven against a local mock only) cbaf098, packs' ask: long titles no longer lose the notice.** A pack action may say `"clip": ["summary", ...]`. The engine cuts a listed field to its `maxLength` and ends it
   with "…", after escaping and before the approval, so the card shows what is sent; the step record lists `clipped`. Other fields are still refused when too long. A pack does not load if it lists a field with no string `maxLength`, with a
   `format` or fixed values, or one used in the web address; nothing can tell that a free-text field is an id, so list only text a person reads. A cut also drops a trailing `@channel`, `@all`, `@here` or `@everyone`. **packs:** nothing changes
