@@ -16,7 +16,7 @@ test("the shared escaper splits a Markdown link from its address", () => {
 });
 
 for (const [pack, action, field] of FIELDS) {
-  test(`${pack} ${action} escapes its ${field}`, { todo: `packs: packs/${pack}.json declares no escape for ${field}` }, () => {
+  test(`${pack} ${action} escapes its ${field}`, () => {
     assert.equal(declared(pack, action)?.[field], "any");
   });
 }

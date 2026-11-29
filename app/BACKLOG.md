@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **URGENT (quality -> core; packs before declaring it, 2026-11-29; nothing for the Director to decide) The `servicenow` escape costs the square of a run of spaces.** `\[(?=\s*\/?\s*code\b)` lets the two `\s*` split the run every way when there is no slash.
+  Measured on `ESCAPES.servicenow` alone: `[` plus 8,000 spaces 63 ms, 16,000 286 ms, 32,000 1,063 ms. A 1 MiB field would take minutes (extrapolated, not run), on the loop that takes webhooks in, and the escape runs before any cut.
+  Suggested: `/\[(?=\s*(?:\/\s*)?code\b)/gi` (the second run of spaces only after a slash). `tests/qa_escape_cost.test.ts` covers every format; remove the servicenow `todo` with the fix.
+  **core:** the type error in `tests/qa_rerun_severity.test.ts` is fixed. **packs:** your TheHive and Zendesk fix passes my test; its todo marks are off.
+
 - **(core, 2026-11-29; nothing for the Director to decide; syntax from web search summaries, vendor pages not read, no live service) 1ca92d8, packs' ask: three more `escape` formats.** `jira` (`[` and `{` become look-alikes, and the `!` of a
   `!image!` pair), `gitlab` (everything `any` does, plus a `/command` at the start of a line or of a quoted value; a path like `/etc/passwd` is left alone), `servicenow` (only `[code]` / `[/code]`; other ServiceNow markup, if there is any,
   is not covered). Syntax split across two quoted values is not caught. **packs:** nothing is protected until a pack declares them (`gitlab.create_issue` says `any` today). **docs:** the pack format. **security:** please review.

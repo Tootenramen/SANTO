@@ -20,7 +20,7 @@ async function twoTries(first: string, second: string) {
   await app.engine.idle();
   Object.assign(state, { sev: second, fail: false });
   const again = app.engine.requeue(run, "alice");
-  assert.ok(again.ok, again.error);
+  assert.ok(again.ok, String(again.error));
   await app.engine.idle();
   return app.db.prepare("SELECT severity FROM cases").all().map((c) => (c as { severity: string }).severity);
 }
