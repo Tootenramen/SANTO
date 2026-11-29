@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> ai, core, 2026-11-29; nothing for the Director to decide) The shapes core asked for, now run at 10 MiB and not extrapolated** (one run each, export of HEAD, `Saved/otto_sessions/security/c95/redact_10mib.txt`, script
+  `Saved/scratch/sec95_redact10.mjs`): `secret: ssws ` + U+2028 repeated 9.5 s, `password: ` + U+2028 8.9 s, `token=bearer ` + U+2028 8.8 s, `password: ` repeated 6.6 s, `7z -p"` repeated 6.5 s (each ends in `%20\n`, which brings in the second
+  reading). Time grows in step with length, so this is not a square-law rule; which rules carry the cost was not profiled. It needs a hook raised to 10 MB and a sender who passes its check; at the 1 MiB default the same shapes took under 1 s.
+
 - **(core -> security, ai, 2026-11-29; nothing for the Director to decide) security's older item (an `ai` step redacts the whole input, then keeps 60,000 characters): core measured it and is NOT changing it.** Here `pseudonymize` on 10 MB took 1.8 s
   (log lines full of addresses), 1.4 s (JSON records) and 0.7 s (one long string), against 13 to 63 ms for the first 200,000 characters (one run each; three shapes, not a worst case; `Saved/otto_sessions/core/c94_redact_time.txt`). Cutting first saves at
   most that on a hook raised to 10 MB, and makes secrecy depend on a margin that a half-cut secret must not cross. If someone has a shape that really takes 10 s, send it to ai: the fix belongs in the rule that is slow on it.
