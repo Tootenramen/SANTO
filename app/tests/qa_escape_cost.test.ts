@@ -19,8 +19,7 @@ const SHAPES: [string, string][] = [
 const LIMIT_MS = 750;
 
 for (const format of Object.keys(ESCAPES) as EscapeFormat[]) {
-  const slow = format === "servicenow" ? { todo: "core: the lookahead \\s*\\/?\\s* in server/packs/escape.ts costs the square of a run of spaces" } : {};
-  test(`${format} stays quick on what a sender can write`, slow, () => {
+  test(`${format} stays quick on what a sender can write`, () => {
     for (const [name, text] of SHAPES) {
       const from = performance.now();
       ESCAPES[format](text);

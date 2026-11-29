@@ -29,7 +29,9 @@ export const ESCAPES = {
   jira: (s: string): string => s.replace(/\[/g, "\uff3b").replace(/\{/g, "\uff5b").replace(/!(?=[^\s!=][^!\r\n]*!)/g, "\u01c3"),
   // A quoted value may land at the start of a line, so its own start counts as one. A path (/etc/passwd) is not a command.
   gitlab: (s: string): string => any(s).replace(/(?<![^\r\n])([ \t]*)\/(?=[A-Za-z_]+(?!\S))/g, `$1${ZWSP}/`),
-  servicenow: (s: string): string => s.replace(/\[(?=\s*\/?\s*code\b)/gi, `[${ZWSP}`),
+  // The second run of spaces only after a slash: two runs side by side could split one run every way, which cost the square
+  // of its length (quality's finding).
+  servicenow: (s: string): string => s.replace(/\[(?=\s*(?:\/\s*)?code\b)/gi, `[${ZWSP}`),
 } as const;
 export type EscapeFormat = keyof typeof ESCAPES;
 
