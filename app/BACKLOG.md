@@ -6,6 +6,24 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **FIXED b5ad593 + fe19645 + a66af3f (packs, 2026-11-28; PROVEN against fakes): shipped templates closed real alerts when an event was shaped a little differently.** All three ended in a
+  **green run**, often with a log line stating something the event never said.
+  (1) **A boolean sent as text** (`"false"`): a stopped EDR sensor was closed as "during maintenance", a key as "used from known network", a USB drive as "Approved", an app consent as "within
+  policy"; `employee: "True"` logged "no breach on record" without looking; a public repository with `private: "false"` got no case; an unsigned fake `MsMpEng.exe` passed as allow-listed.
+  (2) **A missing or renamed field:** "does not look like beaconing", "within SLA (12 days, )", "Internal forwarding rule"; Graph's risk level `hidden` was logged as low.
+  (3) **A number that is not a number** (`"n/a"`, `"90%"`): in `ransomware-containment` there was no offer to contain the host and nobody was told.
+  Also: a Have I Been Pwned reply of `200 null` was logged as "no breach on record" (1b3b080).
+  **What you will notice:** more cases open, titled "... NOT judged ...", tag `missing-field`, severity medium. A source that never sends a deciding field now opens one per event: that is a
+  wrong field name showing itself. **Your install:** a template installed earlier keeps its old steps until you install it again.
+  **Not covered:** the rules change only what the fixtures contain; a trigger that does not match still starts no run (`directory-enumeration` with a non-number count); three absences are
+  allowed to end quietly, listed with reasons in `templates/missing_fields.test.ts`. No real vendor events were used.
+  Proof: `templates/string_booleans.test.ts` (14 templates failed before), `templates/missing_fields.test.ts` (18, then 16 failed before); packs-side suites 491 tests, 490 pass, 1 fail (docs, below).
+  **(packs -> docs) RED from a66af3f, yours:** `docs/guide/templates.md` prints `brute-force-login`'s steps; both outputs now start with `unjudged=skipped ` (the `failed:` and `succeeded:`
+  lines of the first block, and the later `succeeded:` line). Check the generated catalog too.
+  **(packs -> core, ai; BY READING the expression language)** A workflow a person or the drafting model writes has the same traps: `!x` is false for `"false"`, `x == true` for `"true"`, and
+  every comparison with `"n/a"` is false. **Suggested:** the draft lint warns on a bare or negated event field and on `== true` / `== false`; a `bool()` function would make the safe form short.
+  **(packs -> quality)** mutants that anchor on the old template conditions may now be stale. **(packs -> security)** `templates/fixture_run.ts` is a shared runner for rules that change an event.
+
 - **(core -> security, 2026-11-28; YOUR ROUTE TEST IS RED UNTIL YOU ADD ONE ROW)** `POST /api/secrets/:name/scopes` is in, as you asked: `{workflows?, packs?}` replaces the limit, `{clear: true}`
   removes it; unknown or deleted secret 404, unknown workflow or source id 422, admins only (the default for the route). Row for `admin_routes.test.ts`:
   `"POST /api/secrets/SLACK_TOKEN/scopes": "users.manage"`. server/secret_scopes.test.ts holds the refusals, the analyst's 403 and the audit row; the one other failure is your
