@@ -261,13 +261,13 @@ export const MUTANTS: Mutant[] = [
   {"id":"local-token-echo-masked","rule":"a server that sends the token back cannot get it into any record","file":"server/ai/labase.ts","edits":[["return token ? text.split(token).join(\"[token removed]\") : text;","return text;"]]},
   {"id":"local-file-credential-refused","rule":"a credential in a local-model config file is refused","file":"server/ai/labase.ts","edits":[["if (Object.keys(r).some((k) => SECRET_KEY.test(","if (false && Object.keys(r).some((k) => SECRET_KEY.test("]]},
   {"id":"local-default-needs-token","rule":"N a shipped config is never used unless the operator saved that server's token","file":"server/ai/labase.ts","edits":[["if (file === undefined && o.autoDefaults && env[spec.tokenEnv]?.trim()) {","if (file === undefined && o.autoDefaults) {"]]},
-  {"id":"local-default-real-app-only","rule":"N tenants and embedders never pick up a local model by themselves","file":"server/app.ts","edits":[["{ autoDefaults: !!o.autoLocalModels }","{ autoDefaults: true }"]]},
+  {"id":"local-default-real-app-only","rule":"N tenants and embedders never pick up a local model by themselves","file":"server/app.ts","first":["tests/qa_late_rules.test.ts"],"edits":[["{ autoDefaults: !!o.autoLocalModels }","{ autoDefaults: true }"]]},
   {"id":"local-same-server-refused","rule":"two configs naming one server never send a token to the wrong one","file":"server/ai/labase.ts","edits":[["if (a?.enabled && b?.enabled && endpoint(a) === endpoint(b)) {","if (false) {"]]},
   {"id":"floor-disagreement-hunts","rule":"a model's benign cannot switch off the search for scope when the rules disagree","file":"server/engine/engine.ts","edits":[[" || (!!r.floor?.disagreements.length && bad(r.floor.verdict))",""]]},
   {"id":"briefing-alike-grouped","rule":"a noisy rule cannot push other alerts off the briefing list","file":"server/briefing.ts","edits":[["const key = JSON.stringify([","const key = i.event_id + JSON.stringify(["]]},
-  {"id":"briefing-no-dismissal-by-group","rule":"a case on one event dismisses none of its look-alikes","file":"server/briefing.ts","edits":[["i.complete, i.simulated, i.case_id, i.runs > 0]","i.complete, i.simulated, i.runs > 0]"]]},
+  {"id":"briefing-no-dismissal-by-group","rule":"a case on one event dismisses none of its look-alikes","file":"server/briefing.ts","first":["tests/qa_late_rules.test.ts"],"edits":[["i.complete, i.simulated, i.case_id, i.runs > 0,","i.complete, i.simulated, i.runs > 0,"]]},
   {"id":"routine-headline-only","rule":"one sentence in a note or command line cannot turn an unknown event into routine","file":"server/ai/analyst.ts","edits":[["BENIGN_RULES.filter((r) => fires(r, own, f));","BENIGN_RULES.filter((r) => fires(r, t, f));"]]},
-  {"id":"routine-nested-not-headline","rule":"a routine phrase under a field that is not a headline or container is not read","file":"server/ai/analyst.ts","edits":[["if (HEADLINE_KEY.test(key) || CONTAINER_KEY.test(key)) { const inner","if (true) { const inner"]]},
+  {"id":"routine-nested-not-headline","rule":"a routine phrase under a field that is not a headline or container is not read","file":"server/ai/analyst.ts","first":["tests/qa_late_rules.test.ts"],"edits":[["if (HEADLINE_KEY.test(key) || CONTAINER_KEY.test(key)) { const inner","if (true) { const inner"]]},
   {"id":"bulk-pseudonymized","rule":"a bulk prompt is pseudonymized before a model sees it","file":"server/ai/bulk.ts","edits":[["const sent = job.redact === false ? { text: job.prompt, count: 0 } : pseudonymize(job.prompt, salt);","const sent = { text: job.prompt, count: 0 };"]]},
   {"id":"bulk-redact-only-explicit","rule":"only an explicit redact: false skips pseudonymization","file":"server/ai/bulk.ts","edits":[["const sent = job.redact === false ?","const sent = !job.redact ?"]]},
   {"id":"posture-cleartext-model","rule":"a model reached over the network without TLS is a finding","file":"server/security/posture.ts","edits":[["if (clear.length) findings.push({ id: \"models.cleartext_network\"","if (false) findings.push({ id: \"models.cleartext_network\""]]},
@@ -342,6 +342,10 @@ export const MUTANTS: Mutant[] = [
   {"id":"secret-scope-enforced","first":["server/security/vault.test.ts"],"rule":"a limited secret opens only for the workflows and packs it lists","file":"server/security/vault.ts","edits":[["    if (!row.scopes_json) return true;","    return true;"]]},
   {"id":"agent-act-value-known","first":["server/ai/agent.test.ts"],"rule":"an action cannot be aimed at a value nobody gave the agent","file":"server/ai/agent.ts","edits":[["t.kind === \"act\" ? isKnown : undefined","undefined"]]},
   {"id":"agent-act-tool-not-offered","first":["server/ai/agent.test.ts"],"rule":"an action with nothing to be aimed at is not offered to the model","file":"server/ai/agent.ts","edits":[["  return (t.required ?? []).every((k) => {","  if (t.kind !== \"read\") return true;\n  return (t.required ?? []).every((k) => {"]]},
+  {"id":"recovery-run-last-check","first":["server/engine/ai_floor.test.ts"],"rule":"a run ended by boot recovery still gets the last check","file":"server/engine/engine.ts","edits":[["        this.lastCheckStored(r.id);\n",""]]},
+  {"id":"internal-error-last-check","first":["tests/qa_late_rules.test.ts"],"rule":"a run ended by an internal error still gets the last check","file":"server/engine/engine.ts","edits":[["        if (ended.changes) this.lastCheckStored(runId);\n",""]]},
+  {"id":"briefing-important-row-apart","first":["server/memory_store.test.ts"],"rule":"an event naming something important is not folded into a row that does not","file":"server/briefing.ts","edits":[["i.case_id, i.runs > 0, i.important ?? []]","i.case_id, i.runs > 0]"]]},
+  {"id":"briefing-important-roles-only","first":["server/memory_store.test.ts"],"rule":"only a confirmed role that means important marks an event","file":"server/briefing.ts","edits":[[" && ROLES[f.role]!.important);",");"]]},
   {"id":"failed-run-on-case","first":["tests/qa_draft_path.test.ts"],"rule":"a run that fails after opening a case says so on the case","file":"server/store/cases.ts","edits":[["for (const c of linked) this.log(c.id, \"run_failed\"","for (const c of [] as typeof linked) this.log(c.id, \"run_failed\""]]},
   {"id":"pack-partial-reply","first":["tests/qa_rollback_reply.test.ts"],"rule":"an undo whose reply names fewer hosts than were asked for is not done","file":"packs/crowdstrike.json","edits":[["len(output.resources) >= len(input.device_ids)","len(output.resources) > 0"]],"all":true},
   {"id":"floor-dismissal-words","first":["server/ai/floor.test.ts"],"rule":"a verdict that dismisses the alert in another word is re-read too","file":"server/ai/floor.ts","edits":[["said !== \"benign\" && !DISMISSALS.has(said)) return undefined;","said !== \"benign\") return undefined;"]]},
@@ -407,14 +411,27 @@ function hermeticEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-function runSuite(dir: string, only?: string[]): { code: number; pass: string; fail: string; ms: number; failed: string[]; timedOut: boolean } {
+export type Outcome = "passed" | "failed" | "timeout" | "not run";
+
+/** What one test run proves. Only "failed" and "timeout" catch a mutant: an exit code alone does not, because a run that
+ *  never started (or printed no result) also exits non-zero, and was once recorded as a kill. */
+export function suiteOutcome(status: number | null, errorCode: string | undefined, output: string): Outcome {
+  if (errorCode === "ETIMEDOUT") return "timeout";
+  if (status === 0) return "passed";
+  const count = (name: string) => Number(new RegExp(`^(?:ℹ|#) ${name} (\\d+)`, "m").exec(output)?.[1] ?? 0);
+  return status !== null && count("fail") + count("cancelled") > 0 ? "failed" : "not run";
+}
+
+function runSuite(dir: string, only?: string[]): { outcome: Outcome; why: string; code: number; pass: string; fail: string; ms: number; failed: string[] } {
   const t = Date.now();
   const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--test", "--test-concurrency=4", ...(only ?? TEST_GLOBS.filter((g) => !g.startsWith("templates") || existsSync(join(dir, "templates"))))],
     { cwd: dir, encoding: "utf8", timeout: SUITE_TIMEOUT_MS, env: hermeticEnv() });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   // TAP ("not ok N - name") or the default spec reporter ("✖ name (12ms)"), deduplicated.
   const failed = [...new Set([...out.matchAll(/^\s*not ok \d+ - (.+)$|^\s*✖ (?!failing tests)(.+?)(?: \([\d.]+m?s\))?$/gm)].map((m) => (m[1] ?? m[2])!.trim()))].slice(0, 20);
-  return { failed, timedOut: r.status === null, code: r.status ?? -1, pass: /ℹ pass (\d+)/.exec(out)?.[1] ?? "?", fail: /ℹ fail (\d+)/.exec(out)?.[1] ?? "?", ms: Date.now() - t };
+  const errorCode = (r.error as NodeJS.ErrnoException | undefined)?.code;
+  const outcome = suiteOutcome(r.status, errorCode, out);
+  return { outcome, why: outcome === "not run" ? `exit ${r.status}, ${errorCode ?? "no spawn error"}: ${out.trim().slice(-300)}` : "", failed, code: r.status ?? -1, pass: /ℹ pass (\d+)/.exec(out)?.[1] ?? "?", fail: /ℹ fail (\d+)/.exec(out)?.[1] ?? "?", ms: Date.now() - t };
 }
 
 /** Apply a mutant; returns an error string when the source no longer matches (the mutant itself needs updating). */
@@ -464,14 +481,16 @@ async function main() {
       let r!: ReturnType<typeof runSuite>, stage = "";
       for (const [name, files] of stages) {
         r = runSuite(dir, files); stage = name;
-        if (r.code !== 0) break;
+        if (r.outcome === "failed" || r.outcome === "timeout") break;
+        if (r.outcome === "not run") console.log(`           ${name} did not run (${r.why.replace(/\s+/g, " ")})`);
       }
       writeFileSync(path, orig);
       // A suite that hangs until the timeout does catch the mutant, but only slowly: reported apart so it gets a fast test.
-      const status = r.code === 0 ? "SURVIVED" : r.timedOut ? "killed (timeout)" : "killed";
+      // "NOT RUN": the full suite gave no result, so nothing is known about this mutant.
+      const status = r.outcome === "passed" ? "SURVIVED" : r.outcome === "timeout" ? "killed (timeout)" : r.outcome === "failed" ? "killed" : "NOT RUN";
       results.push({ id: m.id, rule: m.rule, file: m.file, status, stage, pass: r.pass, fail: r.fail, ms: r.ms, failed: r.failed.slice(0, 3) });
       console.log(`${status.padEnd(8)} ${m.id}  (${stage}, fail ${r.fail}, ${r.ms} ms)  ${m.rule}`);
-      if (r.code !== 0) console.log(`           by: ${r.failed.slice(0, 2).join(" | ")}`);
+      if (status.startsWith("killed")) console.log(`           by: ${r.failed.slice(0, 2).join(" | ")}`);
     }
   } catch (e) {
     console.error(String((e as Error).message));
