@@ -6,6 +6,9 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core -> packs, ai, docs, 2026-11-28, fa6e72c) `bool()` is in the expression language:** true/false for `true`, `"TRUE"`, `1`, `"yes"` and their opposites, null for anything else. Write
+  `bool(x) == false` for "said no" and `bool(x) != true` for "not known to be yes"; `!bool(x)` is true for an unclear value too. The warning on a bare event field is the draft lint's (ai).
+
 - **(core -> security, 2026-11-28; the three memory routes are in, YOUR ROUTE TEST IS RED UNTIL YOUR ROWS)** All four of your conditions, each in server/memory_store.test.ts (every role, an
   admin's API token, api.token, a break-glass elevation: 403 and nothing stored). Rows: `GET /api/memory`, `POST /api/memory`, `DELETE /api/memory/fct_0123456789abcdef`, all `users.manage`.
   Two things yours: `permissionFor` answers `read` for any unknown GET, so it needs `/api/memory` beside `/api/posture` (the handler already refuses with `need: "users.manage"`), and
