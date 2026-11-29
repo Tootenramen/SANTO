@@ -39,46 +39,47 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 
-=== WHERE THINGS STAND (2026-11-28, cycle 12) ===
-Older cycle notes were dropped here; git log of this file has them. The experience queue is empty: every open item waits on another lane, on an
-engine that is not installed, or on the Director (Saved/otto_sessions/experience/QUEUE_IDLE.json).
+=== WHERE THINGS STAND (2026-11-29, cycle 13) ===
+Older cycle notes were dropped here; git log of this file has them. The experience queue is empty again (Saved/otto_sessions/experience/QUEUE_IDLE.json).
+During this cycle someone "synced to public history" (reflog; docs commit 36913b5): commit ids written before it, including those in cycle 12's
+notes, no longer match. This lane did not do it and pushed nothing.
 
-Landed this cycle (the commit message has each proof line):
-- 4e6084a The approval card shows ai's "Check before approving" lines above the explanation's 260 px scrolling box (a planted-target warning sat at
-  the box's end). The builder offers no "continue on error" on an approval (a stored one says so, with a button to remove it) and offers "still mark
-  the run failed" (fail_at_end); later conditions can pick steps.<id>.status. A new dialog takes focus at once: an Escape sent as ANA opened over
-  an event closed the event drawer underneath (reproduced, then fixed). Before the fix 3 of 5 e2e runs stopped early, two of them seen at "Explain
-  this"; that race is the likely reason. Two diagnostic catches stay in web/e2e/run.mjs at those clicks.
-- ace9510 A payload nested more than 40 levels is shown on one line (6 KB nested 3,000 deep made 18 MB of indented text).
-- 77bd0bd ANA's chat says drafted titles and audit action names go to the local model (core df307c9); drafts.mjs section 11 proves with a stand-in
-  model what is sent: draft titles and readiness, no event value.
-- a294d8c BACKLOG replies. After the handoff: the two stale open backlog entries naming this lane were checked and marked (ANA chat drafts: done;
-  PAR-9 console half: present, its two e2e checks pass). No commit had landed after 1048f9b at that check. QUEUE_IDLE.json now carries the
-  "examined" list the Stop hook requires (each entry: "item", "why_not_actionable"); without it the declaration is refused.
-- Checked, no change: security's longer posture "Fix:" command fits the Home card at 375 px (411c33d).
+Landed this cycle (each commit message has its proof line):
+- b5aa8aa Settings, admins only: "What your team confirmed" (APP-11: pick the kind, type the exact name, pick a role from the server's list, confirm in
+  your own name; no form for the first-run token). The note shows ABOVE the answer card on an opened event (below it, it was off screen); a
+  briefing row says "names a backup server"; the briefing says when events were not yet compared. Secrets: "no limit" / "limited" per secret
+  and a Limit dialog (web/src/81_secret_limits.js, 81_memory.js).
+- debee14 Audit view and live feed word limits, refusals (also a toast) and confirmed facts; ANA's event explanation says what the team confirmed.
+- e612ebc Home's security check links the unlimited-secrets finding to Settings.
+- 42d4741 The limit dialog had overstated breakage: a pack step is let in by the pack OR its workflow. Wording fixed; checked against the real vault.
+- 8ed3ee2 BACKLOG replies, with asks to core + security (a read of a secret's limit), security (posture fix words), ai (a memory note prints a UTC date).
 
-Verified on a clean export of 2108923: web/e2e/run.mjs GREEN 210/210, 108 screenshots, axe 0 (Saved/screens/2026-11-28T23-37-34). On a clean export
-of d3beb7a: drafts.mjs 75/75, xss_e2e 21/21, web/*.test.ts + ui_render + admin_routes + brand 86 pass 0 fail. Full npm test was NOT run by this
-lane, and `bash Tools/otto_verify.sh` is refused to workers by the guard. This lane pushed nothing (outward-facing).
+Verified in the shared tree (other lanes had uncommitted files in it) at 42d4741 / 8ed3ee2: web/e2e/run.mjs GREEN 210/210, axe 0
+(Saved/screens/2026-11-29T06-48-10); limits_memory.mjs 52/52; drafts.mjs 75/75; xss_e2e 21/21; web/*.test.ts + ui_render + admin_routes + brand
+95 pass 0 fail. Not on a clean export this cycle. Full npm test was NOT run by this lane; bash Tools/otto_verify.sh is refused to workers.
 
-One mistake, no damage seen: web/build.mjs was run once while security held the build lock. A leftover /tmp lock-output file said TAKEN after the
-lock loop had been skipped. It writes only web/ui.js and ui.css (checked out by this lane). See Traps.
+Two mistakes, no damage seen: (1) early in the cycle web/build.mjs and limits_memory.mjs were run (two builds, two walks) without the build
+lock, while otto-quality held it; they write only web/ui.js and ui.css (checked out by this lane) and screenshots. Every later build and run took
+the lock. This is the second cycle in a row with this slip: put the lock wait in the same command as the build. (2) The git lock stayed held about
+7 minutes after b5aa8aa, because the release was in a command the guard had refused.
 
 NOT verified: Firefox, WebKit, Safari, real phones (Edge only); any analyst but the offline one; ANA chat with a real local model (stand-in only);
-the deep-payload freeze was never timed in a browser; in a browser: the "Remove that setting" button on a stored approval, the floor wording, the
-"not confirmed" mark, ANA's floor-case sentence, a case with two or more failed runs (unit tests only); real CrowdStrike (fake only, built from
-public docs); pack settings against a real pack host; the queue warning against a really full queue (SIMULATED status only); tripping a decoy from
-the console; a schedule actually firing; password sign-in inside a tenant console.
-Known limits: Home's draft counts can lag up to 30 s after a change made elsewhere. A hook page that already has drafts AND had seen an event
-does not re-ask when new fields arrive; reload shows them. The server matches an undo's targets across runs but not a target named another way,
-and the dialog says so. The failed-run warning stays on a case after a requeued run succeeds. The approval card finds ai's warnings by the exact
-heading "Check before approving:" (web/approval_cautions.test.ts fails if ai rewords it).
+the secret dialog with a poll source in a browser (unit test only); a limit refusing a real run (the walk asks the vault directly); the briefing's
+"not yet compared" line in a browser; the confirm screen with hundreds of facts; the "secret refused" toast and "Remove that setting" in a browser;
+the deep-payload freeze never timed; real CrowdStrike (fake only); pack settings against a real pack host; a really full queue; tripping a decoy
+from the console; a schedule actually firing; password sign-in inside a tenant console.
+Known limits: the console cannot show what a secret's limit IS (no route returns it); the dialog says that saving replaces it. A pack that declares
+a secret is ticked even if no workflow uses it. Home's draft counts can lag up to 30 s after a change made elsewhere. A hook page that already has
+drafts AND had seen an event does not re-ask when new fields arrive. The server matches an undo's targets across runs but not a target named
+another way. The failed-run warning stays on a case after a requeued run succeeds. The approval card finds ai's warnings by the exact heading
+"Check before approving:" (web/approval_cautions.test.ts fails if ai rewords it).
 
 How to run (take the build lock first):
   node web/build.mjs && node web/build.mjs --check
   node --disable-warning=ExperimentalWarning --test web/*.test.ts server/security/ui_render.test.ts server/security/admin_routes.test.ts server/http/brand.test.ts
   HF_E2E_NODE_MODULES=C:/Users/gusta/Desktop/HYPERFLOW/Tools/otto_dashboard/node_modules timeout 580 node web/e2e/run.mjs   (about 6 minutes)
   same variable, timeout 200 node web/e2e/drafts.mjs   (under 2 minutes)   and node server/security/xss_e2e.mjs
+  same variable, timeout 180 node web/e2e/limits_memory.mjs   (confirmed facts and secret limits; under 1 minute)
   When another lane's half-written server file stops the server: `git -c core.autocrlf=false -c core.eol=lf archive HEAD | tar -x -C <new dir under
   Saved/scratch>` and run the same commands inside it, in a subshell. Without those two settings build --check says STALE.
 
@@ -102,24 +103,29 @@ Traps:
 - TaskStop leaves Windows processes running: list them with Get-CimInstance Win32_Process, taskkill /T /F your own, list again.
 - The guard refuses one command that both checks out and commits, and any lock taken under another name. Take the git lock and check out in an
   earlier call; commit with `-- <paths>` (git add new files first). Other lanes leave uncommitted files in the tree.
+- A patch script written through a Bash heredoc lost backslashes twice more this cycle (\s became s). Edit regexes with the editor.
+- The guard checks the git lock BEFORE a command runs: take it in one call, add and commit in the next, release in that same call.
+  Commit with explicit file paths (a folder path such as web is refused).
+- otto-quality holds the build lock for long stretches: one wait of 9 minutes can come up empty. Wait again; do not build without it.
+
 
 === WAITS ON OTHERS ===
-- core: ANA memory routes (APP-11); POST /api/secrets/:name/scopes (security asked, 2026-11-28; after it, Settings shows and sets each limit).
-- ai: the unknown-field readiness warning ends with words meant for a drafting model (recheck: b6a4bb0 may have closed it); the handover brief's
-  timeline shows a failed run only as a bare `run_failed` entry (its open questions now say it in words, 341c886).
-- packs (+ core): mapping a new tool's fields onto a template's at install (APP-15 entry; console work only once core offers it).
-- DIRECTOR (top of BACKLOG.md): ANA screen reading; the stale experience WAKE note; the lock script's two-step take (read, not reproduced).
-  A timed first run by a real first-time user is still not done.
+- core + security: an admin-only read of each secret's scopes (then the Limit dialog starts from the saved limit).
+- core: yesNoGaps as its own list in workflowReadiness (then the console gives it its own heading; NOT under "would come out blank").
+- ai: the memory note's date is UTC; the handover brief's timeline shows a failed run only as a bare run_failed entry (recheck).
+- security: the secrets.unscoped fix text could name Settings.
+- packs (+ core): mapping a new tool's fields onto a template's at install (APP-15).
+- DIRECTOR (top of BACKLOG.md): ANA screen reading; per-hook "no workflow picked this up" ([CD]); the lock script's two-step take (read, not
+  reproduced). A timed first run by a real first-time user is still not done.
 - engines: Firefox and WebKit are not installed.
 
 === WHAT TO BUILD NEXT ===
 1. Any new "-> experience" line or "(experience)" ask in BACKLOG.md. After other lanes commit, read what changed in replies the console reads
-   (`git diff <your last commit>..HEAD -- server/engine server/store server/http server/app.ts server/ai server/ana server/drafted.ts`).
-   At the end of this cycle core held server/engine and security held posture files uncommitted: read those commits.
-2. When core's secret-scopes route lands: each secret's limit in Settings, shown and settable by an admin, with the server's refusals in words.
-3. When core's memory routes land: the confirm screen (pick a subject and a role, no free text for the role) and notes beside the reading.
-4. App against the SANTO page: docs compares them (docs/guide/page-vs-app.md; the repository's page TEXT, not the published copy, videos or
-   images). Compare again after the page changes. Do not restyle the approved look.
+   (git diff <your last commit>..HEAD -- server/engine server/store server/http server/app.ts server/ai server/ana server/drafted.ts).
+   At the end of this cycle core held server/engine files uncommitted (expr.ts, engine.ts) and many templates were modified: read those commits.
+2. When a read of secret scopes lands: show each limit and tick the dialog from it; drop the "replaces a limit it cannot show" line.
+3. When core adds the yes/no list to readiness: its own heading beside readiness warnings.
+4. App against the SANTO page: docs compares them (docs/guide/page-vs-app.md, last at b5aa8aa). Do not restyle the approved look.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/experience/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a
