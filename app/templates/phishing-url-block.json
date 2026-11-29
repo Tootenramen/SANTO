@@ -20,7 +20,7 @@
     "trigger": { "hook": "$HOOK", "when": "lower(event.body.verdict) == 'phishing' && exists(event.body.domain)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "own": "{{ lower(event.body.domain) == 'example.com' || (endswith(lower(event.body.domain), '.example.com') && !(lower(event.body.domain) contains '/' || lower(event.body.domain) contains '?' || lower(event.body.domain) contains '#')) }}" } },
-      { "id": "approve", "type": "approval", "when": "!vars.own", "message": "Block {{ event.body.domain }} for every user (Netskope list 'Blocked by SOC')? Confirmed phishing by {{ event.body.confirmed_by }}: {{ event.body.reason }}." },
+      { "id": "approve", "type": "approval", "when": "!vars.own", "message": "Block {{ default(event.body.domain, 'MISSING') }} for every user (Netskope list 'Blocked by SOC')? Confirmed phishing by {{ event.body.confirmed_by }}: {{ event.body.reason }}." },
       { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "!vars.own", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
       { "id": "deploy", "type": "action", "action": "netskope.deploy", "when": "!vars.own", "input": {} },
       { "id": "tell", "type": "action", "action": "slack.post_message", "when": "!vars.own", "input": { "channel": "#soc", "text": "Blocked {{ event.body.domain }} at the proxy (confirmed by {{ event.body.confirmed_by }})." } },

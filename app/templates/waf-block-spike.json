@@ -56,7 +56,7 @@
         "id": "approve",
         "type": "approval",
         "when": "event.body.blocked > 1000",
-        "message": "Block {{ event.body.top_source }} for the whole account (not just this rule)? Chat notice failed: {{ steps.tell.output.failed == true }}."
+        "message": "Block {{ default(event.body.top_source, 'MISSING') }} for the whole account (not just this rule)? Chat notice failed: {{ steps.tell.output.failed == true }}."
       },
       {
         "id": "block",

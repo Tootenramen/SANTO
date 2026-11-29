@@ -20,7 +20,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "weak": "{{ lower(event.body.change_type) == 'rule_disabled' || lower(event.body.change_type) == 'allowlist_added' }}" } },
       { "id": "kase", "type": "case", "when": "vars.weak", "title": "{{ event.body.change_type }} on '{{ event.body.rule }}' by {{ event.body.admin }}", "severity": "high", "tags": ["email", "defense-evasion"] },
-      { "id": "approve", "type": "approval", "when": "vars.weak", "message": "Revert gateway change {{ event.body.change_id }} ({{ event.body.change_type }} on '{{ event.body.rule }}') made by {{ event.body.admin }}?" },
+      { "id": "approve", "type": "approval", "when": "vars.weak", "message": "Revert gateway change {{ default(event.body.change_id, 'MISSING') }} ({{ event.body.change_type }} on '{{ event.body.rule }}') made by {{ event.body.admin }}?" },
       { "id": "revert", "type": "http", "when": "vars.weak", "method": "POST", "url": "{{ secrets.MAIL_GATEWAY_ADMIN_URL }}/changes/{{ urlencode(event.body.change_id) }}/revert" },
       { "id": "note", "type": "log", "when": "!vars.weak", "message": "Gateway change {{ event.body.change_id }} ({{ event.body.change_type }}) does not weaken protection." }
     ]

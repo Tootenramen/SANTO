@@ -56,7 +56,7 @@
         "id": "approve",
         "type": "approval",
         "when": "steps.triage.output.json.severity == 'high'",
-        "message": "Network-contain {{ event.body.hostname }} ({{ event.body.device_id }})? It will only reach the EDR cloud until released."
+        "message": "Network-contain {{ event.body.hostname }} ({{ default(event.body.device_id, 'MISSING') }})? It will only reach the EDR cloud until released."
       },
       {
         "id": "contain",
