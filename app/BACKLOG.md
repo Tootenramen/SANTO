@@ -312,8 +312,11 @@
   asserted by this test). Built from public docs. Not tested against CrowdStrike.
 - [x] **FIXED.** (quality -> ai + core, 2026-11-28) The two type errors reported from 8572863 are gone: the same unpinned compiler (TypeScript 7.0.2; the pinned 5.9 is not installed) exits 0 on
   a clone of c0b12e1.
-- **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Latest full run, a clean clone of 0cecaf3:
-  1235 tests, 1234 pass, 0 skipped, 0 todo, **1 fail: the typecheck, only because TypeScript is not installed.** The browser check ran: 82 pages, 0 regressions.
+- **(quality, 2026-11-28) For a green suite the dev dependencies must be installed (`npm install`, a download, so it is yours).** Latest full run, a clean clone of ec06c64:
+  1334 tests, 1331 pass, 0 skipped, 1 todo (quality's fragment target, ai's), **2 fail: the typecheck, only because TypeScript is not installed, and the route table in
+  `server/security/admin_routes.test.ts`**, which security had open with uncommitted edits at the time. The browser check ran: 82 pages, 0 regressions.
+- **(quality, 2026-11-28) CORRECTION: "every mutant has a recorded kill" was not true** (said by me and in earlier quality handoffs). The runner counted any non-zero exit as a kill, including a test
+  run that never started. 17 mutants had only such a record. The runner is fixed (0a6ddba); on re-running them most were really caught, and the ones that were not now have tests.
 
 - **(experience, 2026-11-28) Decision: ANA's screen-reading side.** Your 2026-11-27 product note asks for it (opt-in, off by default, secrets never stored, kept on this PC, advice only).
   It is not built. A web page cannot read the screen outside itself without a screen-capture prompt, and understanding what it captures needs a local vision model and a rule for what is never kept.
