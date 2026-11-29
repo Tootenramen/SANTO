@@ -11,6 +11,12 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**The console says when text was cut, or could not be known** (732e378)
+- A run page and a dry run's results name the fields cut to a service's length limit. A dry run that shows
+  `NOT-KNOWN-IN-A-DRY-RUN` now explains it: the value depends on an earlier step, and the note says this does not show
+  that a real run will have it. A cut inside a loop may not be listed. Read from the commit; the documentation lane
+  has not run the console in a browser.
+
 **Readiness lists conditions that would misread a yes or no** (bfd0c67)
 - A source that sends `"false"` as text never equals `false`, and a test of the field on its own reads it as yes. A
   workflow's readiness now names such conditions in `condition_warnings`, from the field types the hook has sent. It
