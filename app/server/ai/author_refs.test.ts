@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { makeApp } from "../../tests/helpers.ts";
-import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, yesNoGaps, NO_CONDITION, PLACEHOLDER_URL } from "./author.ts";
+import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, yesNoGaps, NO_CONDITION, OFFLINE_LIMITS, PLACEHOLDER_URL } from "./author.ts";
 import type { DraftStep } from "./author.ts";
 import { OfflineProvider } from "./provider.ts";
 import type { AIProvider } from "./provider.ts";
@@ -206,4 +206,17 @@ test("quoted 'true' or 'false' never equals a real boolean, so that condition wo
   const found = (when: string) => yesNoGaps({ trigger: { when }, steps: [] }, shape).length;
   for (const w of ["event.body.blocked == 'false'", 'event.body.blocked != "TRUE"', "'true' == event.body.blocked", "event.body.mixed == 'true'"]) assert.equal(found(w), 1, w);
   for (const w of ["lower(event.body.blocked) == 'false'", "str(event.body.blocked) == 'false'", "event.body.name == 'false'", "event.body.blocked == false", "bool(event.body.blocked) == false", "event.body.name == 'event.body.blocked == \"true\"'"]) assert.equal(found(w), 0, w);
+});
+
+test("the offline drafter keeps the approval asked for and says what it cannot write (the public page's sentence)", () => {
+  const d = offlineDraft("Open a case, ask me, then sign that account out.", "hk", {});
+  assert.deepEqual(d.workflow.steps.map((s) => s.type), ["case", "approval"]);
+  assert.ok(d.notes.some((n) => n.startsWith('your request mentions "sign that account out"')), d.notes.join(" | "));
+  assert.ok(d.notes.includes(OFFLINE_LIMITS));
+  const acted = (t: string) => offlineDraft(t, "hk", {}).notes.filter((n) => n.startsWith("your request mentions"));
+  assert.equal(acted("Block the address and post to Slack").length, 1);
+  assert.equal(acted("Isolate that host").length, 1);
+  // What happened to an event is not an order, and a title that contains a word is not either.
+  assert.deepEqual(acted("Open a case when it was blocked, or the title contains admin, or a user logs out"), []);
+  assert.deepEqual(offlineDraft("Open a case and ask the user nothing", "hk", {}).workflow.steps.map((s) => s.type), ["case"]);
 });

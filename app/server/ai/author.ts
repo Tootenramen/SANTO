@@ -57,6 +57,10 @@ function conditionNote(text: string, when: string | undefined, steps: DraftStep[
   return named && !when && !steps.flatMap((s) => within(s)).some((s) => s.when !== undefined) ? [NO_CONDITION] : [];
 }
 
+export const OFFLINE_LIMITS = "written without a model, from keywords: it knows only AI triage, case, approval, send and log steps, so check that everything you asked for is here";
+/** Orders to act on something. Base forms only: "when it was blocked" describes an event. Every repeat is bounded. */
+const ACTION_WORDS = /\b(?:block|isolate|disable|revoke|quarantine|suspend|terminate|delete|remove|reset|rotate|kill|lock)\b|\bcontain (?:it|the|that|this)\b|\b(?:sign|log) (?:(?:that|the|this|their|him|her|them|it)(?: [\w-]{1,20}){0,2} )?out\b/i;
+
 /** Deterministic draft from keywords and the learned shape. Always valid shape-wise; the URL is a placeholder. */
 export function offlineDraft(text: string, hookId: string, shape: Shape): Draft {
   const fields = fieldPaths(shape);
@@ -67,7 +71,7 @@ export function offlineDraft(text: string, hookId: string, shape: Shape): Draft 
   const wantsAi = has(text, "triage", "summar", "classif", "analy", "ai", "enrich", "investigat");
   const wantsCase = has(text, "case", "incident", "ticket");
   const wantsSend = has(text, "post", "notify", "send", "slack", "teams", "webhook", "page", "alert me", "message");
-  const wantsApproval = has(text, "approv", "human", "review", "confirm");
+  const wantsApproval = has(text, "approv", "human", "review", "confirm", "ask (?:me|us|first|before|a person)\\b", "check with (?:me|us)\\b");
   if (wantsAi) steps.push({ id: "triage", type: "ai", instruction: "Triage this security event. Reply as JSON with summary, severity (low|medium|high|critical), indicators.", input: "{{ event.body }}", expect_keys: ["summary", "severity"] });
   if (wantsCase) {
     const title = fields.find((f) => /title|name|summary|alert|rule/.test(f.leaf));
@@ -80,6 +84,10 @@ export function offlineDraft(text: string, hookId: string, shape: Shape): Draft 
   } else if (wantsApproval) steps.push({ id: "review", type: "approval", message: "Review this event." });
   if (!steps.length) { steps.push({ id: "record", type: "log", message: "Received {{ event.id }}" }); notes.push("no action words recognised: drafted a log step to start from"); }
   notes.push(...conditionNote(text, cond.when, steps));
+  // These rules know a few kinds of step. A person who asked for more must not have to notice that it is missing.
+  const act = ACTION_WORDS.exec(text);
+  if (act) notes.push(`your request mentions "${act[0].toLowerCase()}": the offline drafter writes no step that blocks, disables or signs anyone out, so add that action yourself, after an approval step`);
+  notes.push(OFFLINE_LIMITS);
   return {
     workflow: { id: `draft-${slug(text)}`, name: draftName(text), trigger: { hook: hookId, ...(cond.when ? { when: cond.when } : {}) }, steps },
     source: "offline", ai_drafted: true, enabled: false, notes, attempts: 0,
