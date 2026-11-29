@@ -20,7 +20,7 @@
   });
   var tabs = rail.children;
   /* the approval step waits much longer: nobody gets approved for you */
-  function life() { return at === 4 ? 14000 : 5200; }
+  function life() { return at === 4 ? 9000 : 3200; }
   function show(i) {
     at = i; ms = 0;
     if (i === 0) said = '';
@@ -64,7 +64,7 @@
     sync();
   }
   [].forEach.call(pt, function (b, n) { b.onclick = function () { pick(n); held = -20; }; });
-  setInterval(function () { if (inView && !document.hidden && ++held >= 9) pick((cur + 1) % pn.length); }, 1000);
+  setInterval(function () { if (inView && !document.hidden && ++held >= 6) pick((cur + 1) % pn.length); }, 1000);
   new IntersectionObserver(function (e) { inView = e[e.length - 1].isIntersecting; sync(); }, { threshold: .3 }).observe(reel);
   pick(0);
 })();
