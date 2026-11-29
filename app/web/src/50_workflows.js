@@ -665,6 +665,7 @@ function dryRunView(r) {
       h("span", { class: "ic", "aria-hidden": "true" }, icon({ succeeded: "check", failed: "x", skipped: "skip", waiting_approval: "wait" }[s.status] || "dot")),
       h("div", { class: "body" }, h("div", { class: "row" }, h("b", null, `${i + 1}. ${(STEP_META[s.type] || { label: s.type }).label}`), h("span", { class: "mono muted", style: "font-size:12px" }, s.id), statusBadge(s.status)),
         s.note ? h("div", { class: "why" }, s.note) : null, s.error ? h("div", { class: "why", style: "color:var(--bad)" }, explainFailure(s.error)) : null,
+        [clippedLine(clippedFields(s.input), true), dryPlaceholderLine(s.input)].filter(Boolean).map((line) => h("div", { class: "why", style: "overflow-wrap:anywhere", "data-testid": "dry-note" }, line)),
         s.input !== undefined ? h("details", { class: "io" }, h("summary", null, "Would send / use"), h("pre", { class: "code" }, pretty(s.input))) : null,
         s.output !== undefined ? h("details", { class: "io" }, h("summary", null, "Would produce"), h("pre", { class: "code" }, pretty(s.output))) : null)))),
   ];
