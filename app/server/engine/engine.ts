@@ -761,12 +761,16 @@ export class Engine {
     if (triage !== undefined && !ctx.dry) this.showUnseen(wf, runId, ctx, triage, ctx.unseen === undefined ? ctx.alarmed : undefined);
   }
 
-  /** The last check for a run ended from outside its own loop, from what was last saved of it. Never throws: it runs
-   *  while a failure is already being recorded. */
+  /** The last check for a run ended from outside its own loop, from what was last saved of it. Nothing is saved about the
+   *  step it was cut short in (a group saves only when all of it is done), so a triage in that step, or inside it, counts
+   *  as unanswered whatever it may have said. Never throws: it runs while a failure is already being recorded. */
   private lastCheckStored(runId: string): void {
     try {
       const run = this.d.db.prepare("SELECT * FROM runs WHERE id=?").get(runId) as Row;
-      this.lastCheck(this.workflowOf(run), runId, JSON.parse(run.ctx_json as string) as RunCtx);
+      const wf = this.workflowOf(run), ctx = JSON.parse(run.ctx_json as string) as RunCtx;
+      const cut = wf.steps[run.cursor as number];
+      if (cut) for (const s of cut.type === "parallel" ? (cut.branches as Step[]) : cut.type === "foreach" ? [{ ...(cut.do as Step), id: cut.id }] : [cut]) noteFailedTriage(s, wf, ctx);
+      this.lastCheck(wf, runId, ctx);
     } catch (e) { this.d.audit.append("engine", "ai.last_check_failed", { run: runId, error: (e as Error).message.slice(0, 200) }); }
   }
 

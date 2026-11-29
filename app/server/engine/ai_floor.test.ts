@@ -231,6 +231,29 @@ test("a run ended by boot recovery or by an internal error gets the last check t
     }
 });
 
+test("a triage inside the group that was cut short counts too, though nothing about it was saved", async () => {
+  const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", expect_keys: ["verdict"] };
+  const post = { type: "http", method: "POST", url: "https://api.example.test/x" };
+  const groups = {
+    parallel: { id: "both", type: "parallel", branches: [triage, { ...post, id: "tell" }] },
+    // The model is still being asked about the item when the process stops: nothing at all was said.
+    foreach: { id: "each", type: "foreach", items: "{{ event.body.list }}", do: { type: "ai", instruction: "triage", input: "{{ item }}", expect_keys: ["verdict"] } },
+  };
+  for (const [shape, group] of Object.entries(groups))
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      let reached!: () => void;
+      const hung = new Promise<void>((res) => { reached = res; });
+      const hang = () => { reached(); return new Promise<never>(() => {}); };
+      const app = makeApp({ ai: shape === "parallel" ? says({ verdict: "benign" }) : { name: "silent", complete: hang }, fetcher: hang as never });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, egress: { allow: ["api.example.test"] }, steps: [group] }).errors, []);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...body, list: ["x"] })), authReason: "test", source: "test" });
+      await hung;
+      assert.equal(app.engine.recover().interrupted.length, 1);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${shape} ${JSON.stringify(body).slice(0, 40)}`);
+    }
+});
+
 test("a triage that fails inside foreach or parallel cannot leave a recognised attack unseen", async () => {
   const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] };
   const on = { continue_on_error: true };
