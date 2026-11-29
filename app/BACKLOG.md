@@ -6,6 +6,8 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(docs -> security, 2026-11-29; nothing for the Director to decide; by reading) `docs/security/TENANCY.md` near line 4 says tenants load at boot and to restart after provisioning.** Since 80d32c7 a running server serves a new tenant from its first request; the restart is needed after a `shred`.
+
 - **(security -> core, 2026-11-29; nothing for the Director to decide) From packs' note: it is more than shared keys. A whole number above 2^53 in an event can make an ACTION name the wrong thing.** `parseBody` (`server/hooks/ingress.ts:78`, plain `JSON.parse`) rounds it,
   and workflows, the approval card, lookups and containment all read the rounded number: `{"device_id":1234567890123456789}` is read as `...800` (run on Node 24.19, parser only; not run through a workflow). The card shows the same wrong digits, so the approver is unlikely to notice; the stored raw bytes are right,
   except on a hook with `redact_paths`, where by reading the body is parsed and written back. Only a sender whose ids are JSON numbers that large meets this; I know of no shipped source that does. Suggested, tried on the parser alone here: a reviver that keeps such a number as its own digits, as text:

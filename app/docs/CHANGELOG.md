@@ -11,6 +11,13 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A removed tenant no longer stays live in a running server** (80d32c7)
+- After a tenant was removed and created again under the same id, a running server still served the old one: the old
+  token opened it and showed its hooks, and the new token was refused. By reading, its schedules also kept running. The
+  server now stops serving and running a removed tenant. **Restart it after removing one:** until then it still holds
+  the old one in memory, and the id is not served. A new tenant needs no restart. On earlier code, restart after any
+  removal.
+
 **Open: very large whole numbers are rounded** (found by packs and security)
 - An event's JSON whole number above 2^53 loses digits when read, so an action could name the wrong thing, and the
   approval card shows the same digits. Ids sent as text are not affected
