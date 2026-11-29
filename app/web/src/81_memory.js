@@ -65,6 +65,7 @@ function memoryCard(data) {
     if (!(await confirmDialog("Confirm this?", `You, ${me()}, confirm that ${shown(body.value)} is ${roleLabel(body.role)}. It stands for ${plural(body.days, "day")}, under your name, on the audit chain. Confirm only what you know: an attacker can use this thing too.`, "I confirm this"))) return;
     try {
       const r = await api("POST", "/api/memory", body);
+      factView.find = ""; // a search left in the box would hide what was just confirmed
       toast("Confirmed", `${r.fact.value} is ${roleLabel(r.fact.role)}.`, "ok", "check"); render(true);
     } catch (x) { err.textContent = factError(x); }
   };

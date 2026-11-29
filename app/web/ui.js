@@ -179,12 +179,20 @@ async function api(method, path, body) {
 }
 
 // ---------- toasts ----------
+// A burst (fifty runs failing at once) must not cover the screen, and must not push a different alarm off it: a repeat of
+// a title and tone already showing joins that one, which counts them and shows the latest. So there are at most as many
+// as there are different things to say.
 function toast(title, detail, kind = "info", ic = "bolt") {
   const box = $("#toasts"); if (!box) return;
   const c = { ok: "var(--ok)", bad: "var(--bad)", warn: "var(--warn)", info: "var(--accent)" }[kind];
-  const t = h("div", { class: "toast", style: `--c:${c}` }, h("span", { class: "fi" }, icon(ic)), h("div", null, h("b", null, title), detail ? h("span", null, detail) : null));
-  box.append(t);
-  setTimeout(() => t.remove(), 5200);
+  const key = kind + " " + title;
+  let t = [...box.children].find((x) => x.dataset.key === key);
+  const times = t ? Number(t.dataset.times) + 1 : 1;
+  const body = [h("span", { class: "fi" }, icon(ic)), h("div", null, h("b", null, times > 1 ? `${title} (${times})` : title), detail ? h("span", null, detail) : null)];
+  if (t) { clearTimeout(Number(t.dataset.timer)); t.replaceChildren(...body); }
+  else { t = h("div", { class: "toast", style: `--c:${c}`, "data-key": key }, body); box.append(t); }
+  t.dataset.times = String(times);
+  t.dataset.timer = String(setTimeout(() => t.remove(), 5200));
 }
 const fail = (e) => toast("Something went wrong", e && e.message ? e.message : String(e), "bad", "alert");
 
@@ -3621,6 +3629,7 @@ function memoryCard(data) {
     if (!(await confirmDialog("Confirm this?", `You, ${me()}, confirm that ${shown(body.value)} is ${roleLabel(body.role)}. It stands for ${plural(body.days, "day")}, under your name, on the audit chain. Confirm only what you know: an attacker can use this thing too.`, "I confirm this"))) return;
     try {
       const r = await api("POST", "/api/memory", body);
+      factView.find = ""; // a search left in the box would hide what was just confirmed
       toast("Confirmed", `${r.fact.value} is ${roleLabel(r.fact.role)}.`, "ok", "check"); render(true);
     } catch (x) { err.textContent = factError(x); }
   };

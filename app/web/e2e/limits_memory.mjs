@@ -324,6 +324,16 @@ try {
   if (alarmed) await page.screenshot({ path: join(OUT, "decoy-toast-1280.png") });
   const opened = (await call(alex, "GET", "/api/cases?limit=50")).json;
   check("a decoy secret reached for raises its own alert on screen, and a case is open", marked.status < 300 && bait.status === 201 && alarmed && opened.some((c) => /decoy|canary/i.test(c.title + c.tags_json)), JSON.stringify({ marked: marked.status, bait: bait.status, alarmed, cases: opened.map((c) => c.title) }).slice(0, 600));
+  // a burst: six at once. Each alarm keeps its own box and counts; none of them is pushed off by another
+  await page.waitForTimeout(5600); // the first alarms have gone
+  for (let i = 0; i < 6; i++) await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: { host: "bait", n: i } });
+  await app.engine.idle();
+  await page.locator("#toasts").getByText("Run failed (6)").waitFor({ timeout: 8000 }).catch(() => {});
+  const titles = await page.locator("#toasts .toast b").allInnerTexts();
+  const plain = titles.map((x) => x.replace(/ \(\d+\)$/, ""));
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(OUT, "burst-toasts-1280.png") });
+  check("six trips at once: one box per kind of alarm, each counting six, the decoy among them", new Set(plain).size === plain.length && titles.includes("Decoy secret used (6)") && titles.includes("Run failed (6)") && titles.includes("Secret refused (6)"), JSON.stringify(titles));
   await call(alex, "PATCH", "/api/workflows/wf-bait", { enabled: false });
 
   // the address changes while the console is still starting (a bookmark, Back): no error, and the new page shows

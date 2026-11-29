@@ -395,6 +395,8 @@ try {
     await talk.locator("#ana-q").fill("What is SANTO building for me?");
     await talk.locator("#ana-q").press("Enter");
     await panel.getByText(/Stand-in reply/).waitFor({ timeout: 15000 }).catch(() => {});
+    // a panel that is gone is said as such, with what is on screen, instead of a bare timeout
+    if (!(await panel.count())) check("the ANA panel stays open while the model answers", false, JSON.stringify(await talk.evaluate(() => ({ at: location.hash, view: !!document.getElementById("view"), login: !!document.querySelector("main.login"), overlays: document.querySelectorAll("[role=dialog]").length, text: document.body.innerText.slice(0, 400) }))) + " heard " + heardBy.length);
     const said3 = (await panel.innerText()).replace(/\s+/g, " ");
     check("the reply is shown as the model's, as text, and marked as possibly wrong", /written by .* on VERDE · can be wrong/.test(said3) && said3.includes("<img src=x") && (await talk.evaluate(() => !window.__pwned && !document.querySelector("[data-testid=ana] img"))), said3.slice(-300));
     const sentToModel = heardBy.join(" ");
