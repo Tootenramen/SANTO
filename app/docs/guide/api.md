@@ -380,7 +380,8 @@ this hook has sent: `== true` or `== false` on a field that has arrived as text 
 `'true'` or `'false'` on a field that has arrived as a boolean, and a field tested on its own that has arrived both as
 a boolean and as text or a number. Each says to use [`bool()`](concepts.md#expressions-and-templates). It reads only the `when` of
 the trigger and of the steps, and only `event.body` fields named there, so an empty list does not prove the conditions
-are right. It never blocks enabling. As of bfd0c67 the console does not show this list.
+are right. It never blocks enabling. The console shows this list under its own heading, apart from the blanks (read
+from the commit, 6d1a96a).
 
 ### `POST /api/workflows/simulate`
 
