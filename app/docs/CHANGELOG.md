@@ -11,6 +11,10 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**`fit_key` shortens a long key without merging two** (f0db2e6)
+- A new expression function for a key with a length limit: a longer value becomes its start plus a hash of all of it
+  ([expressions](guide/concepts.md#expressions-and-templates)). It refuses secrets. This commit changes no template.
+
 **Cuts are listed before approval, and inside loops** (881484f)
 - An approval's preview now lists which fields of a pack call were cut to a length limit, so a card can say so before
   anyone approves. A `foreach` or `parallel` step now lists the first 20 of its calls that were cut, counted apart from
