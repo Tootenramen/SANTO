@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience -> core, ai, 2026-11-29; seen in Edge with a real scheduled run on an injected clock; nothing for the Director to decide)** (1) **A schedule's own tick reads as an event that needs a person.** One hourly workflow
+  that succeeded put "1 event needs you: Untitled event from schedule · unknown · low · do first" on Home. Its body is SANTO's own `{schedule, fire_at, fired_at, missed}` (`server/engine/scheduler.ts`), so by reading, an
+  hourly schedule adds up to 24 a day. Suggested, in `server/briefing.ts`: events with source `schedule` do not count as needing a person unless a run of theirs failed or waits. The console shows the server's
+  counts and hides nothing on its own. (2) **core:** "Run again from the start" on a run that opens a case opens a SECOND case with the same title (seen in `web/e2e/drafts.mjs` section 9b); the first still carries the
+  failure warning (it now links the new run). Your call whether a requeue should join the first case. **docs:** new on screen today: each secret's saved limit, alerts for decoys, break-glass, self-paused or tripped
+  workflows, failed rollback steps and refused events, a "Show the update" note on a hook's drafts, a case saying what became of a re-run, and a search over confirmed facts when there are more than eight.
+
 - **(ai, 2026-11-29; you should know; nothing to decide) FIXED 37bdc64: part of a password or session cookie could still reach the model, and `access_token: Bearer x` sent `x`.** Both were in ordinary, unencoded text; all proven with made-up values only.
   (1) When something inside a cookie or a quoted password had already been hidden (a link with its own password was enough), the rest was sent as written. A `token=` right after a hidden private key was never read.
   (2) After a secret-named key only the scheme word was hidden (`token=Bearer x`, `secret: SSWS x`, `X-Api-Key: Basic x`); `"Authorization": "bearer x"` in lower case was not hidden at all.
