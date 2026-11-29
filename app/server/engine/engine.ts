@@ -13,6 +13,7 @@ import { checkExpr, checkTemplates, evalExpr, resolve, orArms, ExprError } from 
 import type { Ctx } from "./expr.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { floorTriage } from "../ai/floor.ts";
+import type { TriageFloor } from "../ai/floor.ts";
 import { titleOf } from "../answer.ts";
 import { band3 } from "../ai/analyst.ts";
 import { SYSTEM_GUARD, OfflineProvider } from "../ai/provider.ts";
@@ -781,6 +782,11 @@ export class Engine {
     } catch (e) { this.d.audit.append("engine", "ai.last_check_failed", { run: runId, error: (e as Error).message.slice(0, 200) }); }
   }
 
+  /** What the rules made of an event's body, kept from the floor for the last check: on a large event one reading takes
+   *  seconds on the loop ingress shares. It is the rules' own verdict, severity and rule names, which no reply changes,
+   *  and a run never edits its event. A run resumed from the store has a new object and is read again. */
+  private rulesRead = new WeakMap<object, Pick<TriageFloor, "verdict" | "severity" | "rules">>();
+
   private lastChange(): { irreversible: number; compensations: number } {
     return this.d.db.prepare("SELECT (SELECT COALESCE(MAX(seq),0) FROM irreversible) AS irreversible, (SELECT COALESCE(MAX(seq),0) FROM compensations) AS compensations").get() as never;
   }
@@ -806,10 +812,11 @@ export class Engine {
     if (shown) return;
     if (alarmed && this.actedOn(wf, runId, alarmed)) return;
     // The rules are read only now: on a large event that is real work, and most runs have already shown the event.
-    const rules = floorTriage({ verdict: "benign" }, JSON.stringify(ctx.event.body) ?? "");
+    const body = ctx.event.body as unknown;
+    const rules = (body && typeof body === "object" ? this.rulesRead.get(body) : undefined) ?? floorTriage({ verdict: "benign" }, JSON.stringify(body) ?? "");
     if (rules?.verdict !== "suspicious" && rules?.verdict !== "malicious") return;
     const title = `Rules read an attack, the workflow opened nothing: ${caseTitle(undefined, ctx.event)}`.slice(0, 200);
-    const severity = rules.raise_to === "low" ? "medium" : rules.raise_to;
+    const severity = rules.severity === "low" ? "medium" : rules.severity;
     const key = `floor|${wf.id}|${title}`;
     let cid = this.d.cases?.findCorrelated(key, 86_400_000);
     if (cid) this.d.cases!.attach(cid, { event_id: ctx.event.id, run_id: runId, severity, key });
@@ -843,6 +850,8 @@ export class Engine {
     else if (rating || readsRating(wf, s.id)) ctx.unseen ??= s.id;
     const t = floorTriage(dismissal ? { ...(json as object), verdict: "benign" } : json, text);
     if (!t) return { json };
+    const read = ctx.event.body as unknown;
+    if (read && typeof read === "object") this.rulesRead.set(read, { verdict: t.verdict, severity: t.severity, rules: t.rules });
     const props = (s.output_schema as { properties?: { severity?: { enum?: unknown }; verdict?: { enum?: unknown } } } | undefined)?.properties;
     const names = props?.severity?.enum;
     const word = t.raise_to === "critical" && Array.isArray(names) && names.includes("critical") ? "critical" : band3(t.raise_to);
