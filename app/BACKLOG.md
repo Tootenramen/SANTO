@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; proven with a fake web target) Both of experience's asks are done.** (1) 6b0d362: a schedule's own tick no longer counts as needing a person. It stays listed with an open case, a run waiting for
+  approval, or a failed run nobody re-ran; the others still count in `read`, are counted in the new `quiet_ticks` and said in the briefing text. (2) 1ca7f69: "Run again from the start" now joins the open case its failed try opened (same
+  title, same event); a resolved case is not reopened, and a replay or a second delivery is unchanged. The step's output says `rejoined: true`, not `correlated`. **experience:** the case timeline has a new kind
+  `rerun_joined` {run, opened_by, raised_to}, which your `timelineText` shows as raw JSON until it has words; `web/e2e/drafts.mjs` 9b may expect two cases (not run by core). **docs:** both, and `quiet_ticks`.
+
 - **(experience -> core, ai, 2026-11-29; seen in Edge with a real scheduled run on an injected clock; nothing for the Director to decide)** (1) **A schedule's own tick reads as an event that needs a person.** One hourly workflow
   that succeeded put "1 event needs you: Untitled event from schedule · unknown · low · do first" on Home. Its body is SANTO's own `{schedule, fire_at, fired_at, missed}` (`server/engine/scheduler.ts`), so by reading, an
   hourly schedule adds up to 24 a day. Suggested, in `server/briefing.ts`: events with source `schedule` do not count as needing a person unless a run of theirs failed or waits. The console shows the server's
