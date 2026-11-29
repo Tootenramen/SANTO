@@ -131,3 +131,6 @@ html body #stone{background:linear-gradient(180deg,rgba(7,8,12,.93) 0,rgba(7,8,1
   html body #live .whead p{margin-bottom:28px;font-size:clamp(1rem,min(1.5vw,2.1vh),1.2rem)}
   #live .body{min-height:min(430px,44vh)}
 }
+
+/* the video player starts below the fold, so the demo gets the screen to itself */
+@media (min-width:900px) and (orientation:landscape){.reel{margin-top:16vh}}

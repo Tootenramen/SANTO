@@ -69,3 +69,20 @@
   new IntersectionObserver(function (e) { inView = e[e.length - 1].isIntersecting; sync(); }, { threshold: .3 }).observe(reel);
   pick(0);
 })();
+
+/* wide screens: zoom the heading and the demo window until together they fill one screen */
+(function () {
+  var parts = ['#live .whead', '#live .frame', '#live .winnote'].map(function (q) { return document.querySelector(q); });
+  if (parts.some(function (p) { return !p; })) return;
+  function fit() {
+    parts.forEach(function (p) { p.style.zoom = ''; });
+    if (innerWidth < 900 || innerWidth < innerHeight) return;
+    var span = parts[2].getBoundingClientRect().bottom - parts[0].querySelector('.gkick').getBoundingClientRect().top;
+    var k = Math.max(1, Math.min(1.7, (innerHeight - 100) / span, innerWidth * .95 / parts[1].getBoundingClientRect().width));
+    parts.forEach(function (p) { p.style.zoom = k.toFixed(3); });
+  }
+  addEventListener('resize', fit);
+  addEventListener('load', fit);
+  if (document.fonts) document.fonts.ready.then(fit);
+  fit();
+})();
