@@ -318,7 +318,7 @@ const templateText = (v: unknown): string => (v === undefined || v === null ? ""
 function checkedUrl(tpl: string, put: (expr: string) => string): string {
   const made = buildUrl(tpl, put);
   if ("url" in made) return made.url;
-  throw new ExprError(`url: {{ ${made.moved} }} would send the request to a different address (in the path it is empty, "." or ".."), so nothing was sent`);
+  throw new ExprError(`url: {{ ${made.moved} }} would send the request to a different address (in the path it is empty, "." or "..", or holds "?" or "#"), so nothing was sent`);
 }
 
 /**

@@ -1,7 +1,7 @@
 // A value put into the path of a URL must name one thing. Missing, "." or "..", it moves the request: DELETE
 // {base}/rules/{id} becomes a DELETE of the collection or of {base}/. Percent-encoding does not help, because dots are left
 // alone and URL parsing folds dot segments away (written as %2e too). So the URL is built piece by piece, and a path
-// segment that a value had a part in is checked before anything is sent. Not checked: what the author or operator wrote,
+// segment that a value had a part in is checked before anything is sent, and a value may not bring a "?" or "#". Not checked: what the author or operator wrote,
 // the query, and a value that opens the URL (it is the address itself, which the egress allowlist judges).
 // (packs' request, 2026-11-29: templates/path_segments.test.ts)
 
@@ -36,7 +36,12 @@ export function buildUrl(tpl: string, put: (expr: string) => string): { url: str
     if (by !== undefined) { seg.by = by; seg.mustName = true; }
     for (const c of text) {
       if (!inPath) return;
-      if (c === "?" || c === "#") { end(); inPath = false; }
+      if (c === "?" || c === "#") {
+        // From a value it would turn the rest of the author's path into a query or a fragment: DELETE
+        // {base}/rules/42#/sessions deletes the rule (security's url_cut.test.ts). urlencode() sends it as a character.
+        if (by !== undefined) moved ??= by;
+        end(); inPath = false;
+      }
       // A "/" inside a value starts segments the author never asked to be named: those may be empty, never dots.
       else if (c === "/" || c === "\\") { end(); seg = { text: "", by, mustName: false }; }
       else seg.text += c;

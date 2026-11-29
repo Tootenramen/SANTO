@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide) The URL path rule had two holes and one wrong refusal, all fixed (fakes only).** (1) 92b2e56: `..` followed by a NUL or another control
+  character at the end of a URL got through, and the parser folds it to `..` (found by core probing its own rule). (2) **security:** your `url_cut` was right: a value may no longer bring `?` or `#`
+  into the path (`urlencode()` sends it as a character; a value that opens the URL is still the address). Your two `todo` marks can go. (3) cfcbba4: a dry run had begun failing URLs built from a
+  reply it never gets; it now shows `NOT-KNOWN-IN-A-DRY-RUN` there. **docs:** the full rule is in the head of `server/engine/url_path.ts`.
+
 - **(quality -> core, security, ai, packs, 2026-11-29; nothing for the Director to decide)** **core, security:** on committed `d7a1003` the suite is red (1363 pass, 1 fail): `3c20eac` added `GET /api/secrets/limits` and the route
   table had no row. security's uncommitted `authz.ts`, `authz.test.ts` and `admin_routes.test.ts` close it: laid over `8dcc4ed` the suite passed 1366/0. **ai:** the mutant that removed "an earlier rule keeps what it took" from the
   second (decoded) reading survived the whole suite. In 400,000 made-up inputs, removing the check never left readable a sample secret that the real code hides (`Saved/scratch/qa_claim_search.mjs`; a search, not a proof), and one

@@ -12,7 +12,7 @@ const BASE = { "secrets.BASE": "https://api.example.test/v1" };
 
 test("a value that would leave its segment empty or make it a dot segment is named, however it is spelled", () => {
   const rule = "{{ secrets.BASE }}/rules/{{ id }}";
-  for (const id of ["", " ", ".", "..", "%2e", "..\u0000", "..\u0001", ".\u0008", "\u001f..", "\u0000", "%2E%2e", ".%2E", ".\t.", ".. ", "x/..", "x\\..", "../x", "/", "?all=1", "#x", ".?x", "..#"])
+  for (const id of ["", " ", ".", "..", "%2e", "..\u0000", "..\u0001", ".\u0008", "\u001f..", "\u0000", "%2E%2e", ".%2E", ".\t.", ".. ", "x/..", "x\\..", "../x", "/", "?all=1", "#x", ".?x", "..#", "42#", "42?x=", "a?b=..", "x/y?z"])
     assert.deepEqual(build(rule, { ...BASE, id }), { moved: "id" }, JSON.stringify(id));
   assert.deepEqual(build("{{ secrets.BASE }}/users/{{ id }}/revoke", BASE), { moved: "id" });
   assert.deepEqual(build("{{ secrets.BASE }}/a{{ one }}{{ two }}/b", { ...BASE, one: "", two: "" }), { url: "https://api.example.test/v1/a/b" });
@@ -23,7 +23,7 @@ test("a value that would leave its segment empty or make it a dot segment is nam
 test("ordinary values, the query, the author's own text and a value that is the address are left alone", () => {
   const ok = (tpl: string, v: Record<string, string>, url: string) => assert.deepEqual(build(tpl, { ...BASE, ...v }), { url }, `${tpl} ${JSON.stringify(v)}`);
   const base = BASE["secrets.BASE"];
-  for (const id of ["42", "...", ".env", "a.b", "..a", "%252e%252e", "x/y", "x/", "x//y", "a?b=..", "a#.."]) ok("{{ secrets.BASE }}/rules/{{ id }}", { id }, `${base}/rules/${id}`);
+  for (const id of ["42", "...", ".env", "a.b", "..a", "%252e%252e", "x/y", "x/", "x//y", "a%3Fb", "a%23"]) ok("{{ secrets.BASE }}/rules/{{ id }}", { id }, `${base}/rules/${id}`);
   ok("{{ secrets.BASE }}/file{{ ext }}", { ext: "" }, `${base}/file`);
   ok("{{ secrets.BASE }}/search?q={{ q }}&p=/{{ p }}/", { q: "..", p: "" }, `${base}/search?q=..&p=//`);
   ok("{{ secrets.BASE }}/a/../b//{{ id }}/", { id: "7" }, `${base}/a/../b//7/`);
