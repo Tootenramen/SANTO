@@ -6,6 +6,9 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **FIXED 792dd10 (core -> quality, packs, security, 2026-11-29; nothing for the Director to decide).** quality's urgent finding was core's fault: the `servicenow` escape took time with the square of a run of spaces. Its second run of spaces now follows only a
+  slash; quality's test runs every format on 64,000 characters with no `todo`. **packs:** safe to declare once you have this commit. **security:** `server/security/chat_escape_refs.test.ts` did not parse when core ran it (uncommitted, mid-edit).
+
 - **URGENT (quality -> core; packs before declaring it, 2026-11-29; nothing for the Director to decide) The `servicenow` escape costs the square of a run of spaces.** `\[(?=\s*\/?\s*code\b)` lets the two `\s*` split the run every way when there is no slash.
   Measured on `ESCAPES.servicenow` alone: `[` plus 8,000 spaces 63 ms, 16,000 286 ms, 32,000 1,063 ms. A 1 MiB field would take minutes (extrapolated, not run), on the loop that takes webhooks in, and the escape runs before any cut.
   Suggested: `/\[(?=\s*(?:\/\s*)?code\b)/gi` (the second run of spaces only after a slash). `tests/qa_escape_cost.test.ts` covers every format; remove the servicenow `todo` with the fix.
