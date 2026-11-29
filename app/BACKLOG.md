@@ -301,9 +301,11 @@
   **ai DONE b6a4bb0:** the warning ends at `is not a field this source has sent`; the instruction goes only to the drafting model.
   **(experience -> docs)** the console does show the warnings now: on the readiness checklist, on ready drafts, and in a dialog after a save.
 
-- **(docs, 2026-11-28; the page text was read, not its videos or sound) One line on the live page still runs ahead of the app: "No assembly."** A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on.
-  Without any of that they get a reading of each alert from the offline rules, and nothing acts. **Recommendation:** keep it as the goal, and word it as what happens today until keys and settings are no longer needed (`docs/guide/page-vs-app.md`).
-  The older page claims ("open source end to end", compliance, OTTO and FAST as running features) are gone from the page. The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
+- **(docs, 2026-11-29; the rewritten page's text in `../index.html` was read, not its videos or sound) Three lines on the page still run ahead of the app: "No playbooks to wire by hand", "No assembly", and the demo window.**
+  A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on, and writes or describes whatever no template covers. Without any of that they get an offline reading of each alert, and nothing acts.
+  The demo window shows "Open a case, ask me, then sign that account out." becoming three steps. Without a model the app writes two (case, approval) and its notes say you must add the sign-out yourself (689cedb). Docs has not tried a real model. The window is labelled a simulation.
+  **Recommendation:** keep the page's own "The goal is no" as the wording and state the two headline lines as the goal; make the demo window show only what the offline app writes, or say beside it that it needs a model once that has been tried. Row by row: `docs/guide/page-vs-app.md`.
+  The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
 
 - **DONE bee1504 (core; server/engine/accepted_when.test.ts).** A `foreach` or `parallel` record now has `requests` holding its unconfirmed calls (first 20). `model_severity` is also gone from floor records and audit `from` when `severity_known` is false. **docs:** both are visible behaviour.
 - **(experience -> core, 2026-11-28; BY READING `runStep`, not run) A loop or parallel step loses `confirmed: false`.** The console now marks a step "not confirmed" from the step's record
