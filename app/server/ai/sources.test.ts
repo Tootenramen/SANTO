@@ -118,3 +118,19 @@ test("an action's target is a whole value, never a piece of one; text is matched
     ["uri", { text: "see (https://a.example/login). Thanks" }, "https://a.example/login"],
   ] as const) assert.equal(await proposed(format, context, to), true, `${to} in ${JSON.stringify(context)}`);
 });
+
+test("a lookup of an address is of the whole address too: a piece of one is somebody else's", async () => {
+  const looked = async (format: "email" | "ipv4" | "hostname", context: unknown, q: string) => {
+    const asked: unknown[] = [];
+    const tools: ToolSpec[] = [{ name: "find", description: "d", kind: "read", args: { q: { type: "string", format } }, required: ["q"] }];
+    await runAgent({ goal: "Investigate.", context, tools, salt: "s", redact: false, exec: async (_t, a) => { asked.push(a.q); return {}; }, provider: says({ call: { tool: "find", args: { q } } }, DONE) });
+    return asked.length === 1;
+  };
+  assert.equal(await looked("email", { reporter: "r.patel@corp.example" }, "patel@corp.example"), false);
+  assert.equal(await looked("email", { reporter: "patel@corp.example.attacker.net" }, "patel@corp.example"), false);
+  assert.equal(await looked("ipv4", { src_ip: "110.0.0.12" }, "10.0.0.1"), false);
+  assert.equal(await looked("email", { log: "from:\nr.patel@corp.example denied" }, "r.patel@corp.example"), true);
+  assert.equal(await looked("ipv4", { cmd: "ssh root@10.0.0.1" }, "10.0.0.1"), true);
+  // A domain is rightly read out of an address or a link.
+  assert.equal(await looked("hostname", { sender: "x@mail.attacker.example" }, "mail.attacker.example"), true);
+});

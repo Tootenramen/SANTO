@@ -180,10 +180,14 @@ function hasSomethingToAsk(t: ToolSpec, evidence: string[]): boolean {
 const PLACEHOLDER_SHAPE = /^\[[A-Z][A-Z0-9_]{1,15}:[0-9a-f]{8}\]$/;
 const SECRET_PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|BEARER|JWT|CARD|SSN):[0-9a-f]{8}\]/;
 
+/** Formats that name one party: a piece of such a value is somebody else's. A domain or a host is rightly read out
+ *  of an address or a link, so the others only have to be copied from the data. */
+const WHOLE_ONLY = new Set(["email", "ipv4"]);
+
 /** Check model-proposed args against the declared schema. Strings are mapped back from placeholders first.
  *  `seenInData` (reads): every value must be copied from the data. `isKnown` (acts): a value with a declared format,
  *  the thing acted on, must at least exist somewhere the agent was given; free text may be composed. */
-export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<string, string>, seenInData?: (v: string) => boolean, isKnown?: (v: string) => boolean): { ok: true; real: Record<string, unknown> } | { ok: false; error: string } {
+export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<string, string>, seenInData?: (v: string, format?: string) => boolean, isKnown?: (v: string) => boolean): { ok: true; real: Record<string, unknown> } | { ok: false; error: string } {
   const real: Record<string, unknown> = {};
   for (const k of Object.keys(args)) if (!Object.hasOwn(t.args, k)) return { ok: false, error: `undeclared argument "${k}"` };
   for (const [k, v] of Object.entries(args)) {
@@ -203,7 +207,7 @@ export function checkArgs(t: ToolSpec, args: Record<string, unknown>, map: Map<s
     }
     if (typeof rv === "number" && !Number.isFinite(rv)) return { ok: false, error: `argument "${k}" must be finite` };
     if (spec.enum && !spec.enum.includes(rv as string | number)) return { ok: false, error: `argument "${k}" not in its enum` };
-    if (seenInData && !spec.enum && typeof rv !== "boolean" && !seenInData(String(rv))) return { ok: false, error: `argument "${k}" does not occur in the event or a tool result` };
+    if (seenInData && !spec.enum && typeof rv !== "boolean" && !seenInData(String(rv), spec.format)) return { ok: false, error: `argument "${k}" does not occur in the event or a tool result` };
     if (isKnown && !spec.enum && spec.format !== undefined && !isKnown(String(rv))) return { ok: false, error: `argument "${k}" does not occur in the event, a tool result or the goal: never make one up; if there is no such value, do not propose this action` };
     real[k] = rv;
   }
@@ -259,11 +263,12 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   const rawContext = typeof o.context === "string" ? o.context : JSON.stringify(o.context ?? null);
   const context = redactText(rawContext);
   const evidence = [rawContext];
-  const seenInData = (v: string) => v.length > 0 && evidence.some((e) => e.includes(v));
   // What an action may be aimed at: the data, or what the workflow's author wrote in the goal (a team mailbox, say).
   // Matched as a whole value in the decoded data: a piece of a longer one (patel@ in r.patel@) is a different target.
   const looked: Looked[] = [];
   const isKnown = (v: string) => v.length > 0 && [o.context, o.goal, ...looked.map((l) => l.answer)].some((root) => occurs(root, v));
+  const seenInData = (v: string, format?: string) => v.length > 0 && evidence.some((e) => e.includes(v)) &&
+    (!WHOLE_ONLY.has(format ?? "") || [o.context, ...looked.map((l) => l.answer)].some((root) => occurs(root, v)));
   const stop = (why: NonNullable<AgentResult["stop_reason"]>) => { res.status = "stopped"; res.stop_reason = why; };
 
   for (let n = 1; ; n++) {

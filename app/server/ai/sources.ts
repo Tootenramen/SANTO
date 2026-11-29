@@ -38,8 +38,10 @@ function pathOf(n: Node): string {
 
 /** An address that carries on past the value is another address: https://a.example is not https://a.example/login. */
 const URL_GOES_ON = "(?![/?#&=%])";
-/** The value as a whole token: 10.9.9.9 is not in 10.9.9.90, nor patel@a.example in r.patel@a.example. */
-const tokenOf = (value: string) => new RegExp(`(?<![A-Za-z0-9_@.+%-])${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])${/^https?:/i.test(value) ? URL_GOES_ON : ""}`, "i");
+const IPV4_SHAPE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+/** The value as a whole token: 10.9.9.9 is not in 10.9.9.90, nor patel@a.example in r.patel@a.example. An @ before an
+ *  IPv4 address (root@10.0.0.1) does not make it a piece of a longer value. */
+const tokenOf = (value: string) => new RegExp(`(?<![A-Za-z0-9_.+%${IPV4_SHAPE.test(value) ? "" : "@"}-])${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])${/^https?:/i.test(value) ? URL_GOES_ON : ""}`, "i");
 
 /** Identifiers only: a message the model composed has spaces and is nobody's "target". */
 const isIdentifier = (v: unknown): v is string => typeof v === "string" && v.length >= 3 && v.length <= 256 && !/\s/.test(v);
