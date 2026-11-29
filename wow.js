@@ -3,12 +3,12 @@
   var win = document.querySelector('#live .win');
   if (!win) return;
   var steps = [
-    ['#22d3ee', 'ARRIVES', 'SANTO · THE DOOR', 'An alert lands.', ['<b>Impossible travel on a privileged account</b>', 'Source: sample alert tool &middot; severity high', 'Kept exactly as it arrived.']],
-    ['#8fb4ff', 'RANKED', 'CELIA', 'This one goes first.', ['Privileged account', 'High severity', 'Needs a person. The reasons are right there.']],
-    ['#ff3fb5', 'EXPLAINED', 'ANA', 'Here is what it means.', ['One account signed in from two places too far apart for one trip.', 'Check first: was it a VPN, or the real owner?', 'I advise. You decide.']],
-    ['#38e08a', 'DRAFTED', 'POWER', 'You said it. Here is the draft.', ['You: &ldquo;Open a case, ask me, then sign that account out.&rdquo;', '1 &middot; Open a case', '2 &middot; Wait for a person', '3 &middot; Sign the account out']],
-    ['#ffb454', 'YOUR CALL', 'YOU', 'The draft is waiting for you.', ['Go ahead. Press one.']],
-    ['#f6e84a', 'ON RECORD', 'THE AUDIT TRAIL', 'Written down.', []]
+    ['#ffffff', 'ARRIVES', 'SANTO', 'An alert lands.', ['<b>Impossible travel on a privileged account</b>']],
+    ['#ffffff', 'RANKED', 'CELIA', 'This one goes first.', ['Privileged account &middot; high severity']],
+    ['#ffffff', 'EXPLAINED', 'ANA', 'What it means.', ['Two sign-ins, too far apart for one trip.']],
+    ['#ffffff', 'DRAFTED', 'POWER', 'Here is the draft.', ['Case &rarr; your OK &rarr; sign out']],
+    ['#ffffff', 'YOUR CALL', 'YOU', 'Your call.', []],
+    ['#ffffff', 'ON RECORD', 'THE RECORD', 'Written down.', []]
   ];
   var rail = win.querySelector('.rail'), screen = win.querySelector('.screen');
   var at = 0, said = '', ms = 0, seen = false, hover = false;
@@ -25,7 +25,7 @@
     at = i; ms = 0;
     if (i === 0) said = '';
     var s = steps[i], lines = s[4];
-    if (i === 5) lines = ['Alert received', 'Ranked, explained and drafted', said === 'yes' ? 'Approved by you' : said === 'no' ? 'Declined by you. Nothing ran.' : 'No answer from you. Nothing ran.'];
+    if (i === 5) lines = [said === 'yes' ? 'Approved by you' : said === 'no' ? 'Declined by you. Nothing ran.' : 'No answer from you. Nothing ran.'];
     screen.style.setProperty('--c', s[0]);
     screen.innerHTML = '<span class="who2">' + s[2] + '</span><h3>' + s[3] + '</h3>' + lines.map(function (l) { return '<div class="ln">' + l + '</div>'; }).join('') +
       (i === 4 ? '<div class="yesno"><button type="button" data-a="yes">APPROVE</button><button type="button" data-a="no">SAY NO</button></div>' : '');
