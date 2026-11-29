@@ -35,7 +35,7 @@
       {
         "id": "watch",
         "type": "case",
-        "when": "event.body.push_denials >= 5 && !(event.body.accepted && lower(event.body.accepted) != 'false')",
+        "when": "event.body.push_denials >= 5 && !(event.body.accepted && bool(event.body.accepted) != false)",
         "title": "{{ event.body.push_denials }} unexpected MFA pushes for {{ event.body.user }}",
         "severity": "medium",
         "tags": [
@@ -45,7 +45,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "event.body.push_denials >= 5 && event.body.accepted && lower(event.body.accepted) != 'false'",
+        "when": "event.body.push_denials >= 5 && event.body.accepted && bool(event.body.accepted) != false",
         "title": "MFA push ACCEPTED for {{ event.body.user }} after {{ event.body.push_denials }} denials",
         "severity": "high",
         "tags": [
@@ -56,7 +56,7 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.push_denials >= 5 && event.body.accepted && lower(event.body.accepted) != 'false'",
+        "when": "event.body.push_denials >= 5 && event.body.accepted && bool(event.body.accepted) != false",
         "message": "Reset all MFA factors of {{ event.body.user }} and revoke their sessions?"
       },
       {
@@ -64,7 +64,7 @@
         "continue_on_error": true,
         "fail_at_end": true,
         "type": "http",
-        "when": "event.body.push_denials >= 5 && event.body.accepted && lower(event.body.accepted) != 'false'",
+        "when": "event.body.push_denials >= 5 && event.body.accepted && bool(event.body.accepted) != false",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/lifecycle/reset_factors"
       },
@@ -73,14 +73,14 @@
         "continue_on_error": true,
         "fail_at_end": true,
         "type": "http",
-        "when": "event.body.push_denials >= 5 && event.body.accepted && lower(event.body.accepted) != 'false'",
+        "when": "event.body.push_denials >= 5 && event.body.accepted && bool(event.body.accepted) != false",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
       },
       {
         "id": "tell",
         "type": "http",
-        "when": "event.body.push_denials >= 5 && event.body.accepted && lower(event.body.accepted) != 'false' && steps.factors.output.failed != true",
+        "when": "event.body.push_denials >= 5 && event.body.accepted && bool(event.body.accepted) != false && steps.factors.output.failed != true",
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {

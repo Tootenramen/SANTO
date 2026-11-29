@@ -33,7 +33,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "lower(event.body.test) != 'true'",
+        "when": "bool(event.body.test) != true",
         "title": "Honeytoken '{{ event.body.token_name }}' used from {{ event.body.source_ip }}",
         "severity": "critical",
         "tags": [
@@ -45,7 +45,7 @@
         "id": "page", "continue_on_error": true, "fail_at_end": true,
         "type": "action",
         "action": "pagerduty.trigger",
-        "when": "lower(event.body.test) != 'true'",
+        "when": "bool(event.body.test) != true",
         "input": {
           "summary": "Honeytoken {{ event.body.token_name }} used",
           "source": "{{ event.body.source_ip }}",
@@ -56,13 +56,13 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "lower(event.body.test) != 'true'",
+        "when": "bool(event.body.test) != true",
         "message": "Block {{ event.body.source_ip }} (used decoy '{{ event.body.token_name }}', user agent {{ event.body.user_agent }})? On-call page failed: {{ steps.page.output.failed == true }}."
       },
       {
         "id": "block",
         "type": "http",
-        "when": "lower(event.body.test) != 'true'",
+        "when": "bool(event.body.test) != true",
         "method": "POST",
         "url": "{{ secrets.FIREWALL_URL }}/blocklist",
         "body": {

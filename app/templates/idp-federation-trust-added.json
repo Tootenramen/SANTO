@@ -18,12 +18,12 @@
     "name": "New federation trust or admin MFA method",
     "trigger": { "hook": "$HOOK", "when": "event.body.action == 'domain.federation.add' || event.body.action == 'mfa.factor.enroll'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "alarm": "{{ event.body.action == 'domain.federation.add' || (lower(event.body.target_is_admin) == 'true' && event.body.actor != event.body.target) }}" } },
-      {"id":"unjudged","type":"case","when":"event.body.action == 'mfa.factor.enroll' && default(event.body.target_is_admin, '') == '' && event.body.actor != event.body.target","title":"{{ event.body.actor }} enrolled a factor for {{ event.body.target }}: NOT judged, the event has no target_is_admin flag. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","persistence","missing-field"]},
+      { "id": "flag", "type": "set", "vars": { "alarm": "{{ event.body.action == 'domain.federation.add' || (bool(event.body.target_is_admin) == true && event.body.actor != event.body.target) }}" } },
+      {"id":"unjudged","type":"case","when":"event.body.action == 'mfa.factor.enroll' && bool(event.body.target_is_admin) == null && event.body.actor != event.body.target","title":"{{ event.body.actor }} enrolled a factor for {{ event.body.target }}: NOT judged, the target_is_admin flag is missing or is not a yes or no. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","persistence","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.alarm", "title": "{{ event.body.action }} by {{ event.body.actor }} on {{ event.body.target }}", "severity": "high", "tags": ["identity", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.alarm", "message": "Remove {{ event.body.action }} on {{ event.body.target }} made by {{ event.body.actor }}?" },
       { "id": "remove", "type": "http", "when": "vars.alarm", "method": "POST", "url": "{{ secrets.IDP_ADMIN_URL }}/rollback/{{ urlencode(event.body.change_id) }}" },
-      { "id": "note", "type": "log", "when": "!vars.alarm && !(event.body.action == 'mfa.factor.enroll' && default(event.body.target_is_admin, '') == '' && event.body.actor != event.body.target)", "message": "{{ event.body.action }} on {{ event.body.target }} is routine." }
+      { "id": "note", "type": "log", "when": "!vars.alarm && !(event.body.action == 'mfa.factor.enroll' && bool(event.body.target_is_admin) == null && event.body.actor != event.body.target)", "message": "{{ event.body.action }} on {{ event.body.target }} is routine." }
     ]
   },
   "fixtures": [

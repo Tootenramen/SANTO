@@ -34,7 +34,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "event.body.last_login_days >= 90 && event.body.has_admin && lower(event.body.has_admin) != 'false'",
+        "when": "event.body.last_login_days >= 90 && event.body.has_admin && bool(event.body.has_admin) != false",
         "title": "Dormant admin account {{ event.body.user }} ({{ event.body.last_login_days }} days)",
         "severity": "medium",
         "tags": [

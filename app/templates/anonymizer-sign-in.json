@@ -42,7 +42,7 @@
       {
         "id": "staff",
         "type": "case",
-        "when": "vars.anon && !(event.body.privileged && lower(event.body.privileged) != 'false')",
+        "when": "vars.anon && !(event.body.privileged && bool(event.body.privileged) != false)",
         "title": "{{ event.body.user }} signed in via {{ event.body.network_type }}",
         "severity": "medium",
         "tags": [
@@ -53,7 +53,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "vars.anon && event.body.privileged && lower(event.body.privileged) != 'false'",
+        "when": "vars.anon && event.body.privileged && bool(event.body.privileged) != false",
         "title": "PRIVILEGED {{ event.body.user }} signed in via {{ event.body.network_type }}",
         "severity": "high",
         "tags": [
@@ -65,13 +65,13 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "vars.anon && event.body.privileged && lower(event.body.privileged) != 'false'",
+        "when": "vars.anon && event.body.privileged && bool(event.body.privileged) != false",
         "message": "Revoke the sessions of privileged user {{ event.body.user }} (signed in via {{ event.body.network_type }})?"
       },
       {
         "id": "revoke",
         "type": "http",
-        "when": "vars.anon && event.body.privileged && lower(event.body.privileged) != 'false'",
+        "when": "vars.anon && event.body.privileged && bool(event.body.privileged) != false",
         "method": "POST",
         "url": "{{ secrets.IDP_ADMIN_URL }}/users/{{ urlencode(event.body.user_id) }}/sessions/revoke"
       }

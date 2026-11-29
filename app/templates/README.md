@@ -37,10 +37,12 @@ from any vendor's library.
   still succeeds. Keep an **allow-list** exact when a miss only causes an extra alert. Add a row to `VARIANTS` in
   `gallery.test.ts`: it replays a fixture with the other spelling and expects the identical outcome.
 - Many tools send booleans as text (`"false"`, `"True"`), and `!x`, `x == true` and a bare `x` all misread it: `!"false"` is
-  false. Where `true` **quiets** an alert, write `lower(x) != 'true'` to act and `lower(x) == 'true'` to stay quiet, so only
-  something that reads as true can quiet it. Where `true` **raises** one, use `lower(x) == 'true'`, or
-  `x && lower(x) != 'false'` to keep any other value raising it. `string_booleans.test.ts` resends every fixture with its
-  booleans and numbers as text and expects the same outcome; it only sees a field that some fixture decides on.
+  false. Use `bool(x)`, which is true or false for either spelling (`yes`, `no`, `1`, `0` too) and null for anything else.
+  Where `true` **quiets** an alert, write `bool(x) != true` to act and `bool(x) == true` to stay quiet. Where `true`
+  **raises** one, either raise on `bool(x) == true` and open the `unjudged` case on `bool(x) == null`, or raise on
+  `x && bool(x) != false` so that an unclear value still raises. `string_booleans.test.ts` resends every fixture with its
+  booleans as `"True"`/`"False"` and `"yes"`/`"no"` and its numbers as text, and expects the same outcome; it only sees a
+  field that some fixture decides on.
 - A step that branches on the model's severity gives the `ai` step an `output_schema` with a severity `enum`. With
   `expect_keys` alone, a reply of `High` or `critical` fails `== 'high'` and the response is silently skipped.
 - A failed lookup is not a clean result. With `continue_on_error`, the failed step's output is

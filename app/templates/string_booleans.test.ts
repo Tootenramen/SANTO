@@ -13,14 +13,17 @@ const leaves = (o: unknown, path: string[] = []): string[][] => Object.entries((
   ? leaves(v, [...path, k])
   : typeof v === "boolean" || typeof v === "number" ? [[...path, k]] : []));
 
-/** The event with the values at `paths` sent as text. Booleans are spelled "True" / "False": a read that handles those handles
- *  the lower-case spelling too, and one that forgot `lower()` fails here. */
-function asText(event: unknown, paths: string[][]): unknown {
+/** How sources write a boolean as text. "True" / "False" stands for the lower-case spelling too (a read that forgot to
+ *  fold case fails here); numbers are only ever sent as their digits. */
+const SPELLINGS: [string, string][] = [["True", "False"], ["yes", "no"]];
+
+/** The event with the values at `paths` sent as text. */
+function asText(event: unknown, paths: string[][], [yes, no]: [string, string]): unknown {
   const copy = structuredClone(event);
   for (const path of paths) {
     const at = path.slice(0, -1).reduce((x, k) => (x as Record<string, unknown>)[k], copy) as Record<string, unknown>;
     const v = at[path.at(-1)!];
-    at[path.at(-1)!] = typeof v === "boolean" ? (v ? "True" : "False") : String(v);
+    at[path.at(-1)!] = typeof v === "boolean" ? (v ? yes : no) : String(v);
   }
   return copy;
 }
@@ -34,11 +37,16 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith(".json")).sort()) {
       const paths = leaves(fx.event);
       if (!paths.length) continue;
       const base = await outcome(t, fx, fx.event);
-      // All at once keeps the suite fast; only a difference is then traced to the values that cause it, one at a time.
-      if (await outcome(t, fx, asText(fx.event, paths)) === base) continue;
-      const causes: string[] = [];
-      for (const path of paths) if (await outcome(t, fx, asText(fx.event, [path])) !== base) causes.push(path.join("."));
-      wrong.push(`${fx.name}: ${causes.join(", ") || "only all of them together"}`);
+      // A card or title that quotes the value shows it as it was sent, so a yes/no run is compared without those words.
+      const booleans = paths.some((p) => typeof p.reduce((x, k) => (x as Record<string, unknown>)[k], fx.event as unknown) === "boolean");
+      for (const spelling of booleans ? SPELLINGS : SPELLINGS.slice(0, 1)) {
+        const plain = (o: string) => (spelling[0] === "yes" ? o.replace(/\b(true|false|yes|no)\b/g, "_") : o);
+        // All at once keeps the suite fast; only a difference is then traced to the values that cause it, one at a time.
+        if (plain(await outcome(t, fx, asText(fx.event, paths, spelling))) === plain(base)) continue;
+        const causes: string[] = [];
+        for (const path of paths) if (plain(await outcome(t, fx, asText(fx.event, [path], spelling))) !== plain(base)) causes.push(path.join("."));
+        wrong.push(`${fx.name} as ${spelling.join("/")}: ${causes.join(", ") || "only all of them together"}`);
+      }
     }
     assert.deepEqual(wrong, []);
   });

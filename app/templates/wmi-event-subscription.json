@@ -18,7 +18,7 @@
     "name": "WMI event subscription persistence",
     "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'wmi_consumer_created'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && lower(event.body.signed) == 'true' }}" } },
+      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && bool(event.body.signed) == true }}" } },
       {"id":"unjudged","type":"case","when":"default(event.body.consumer_type, '') == '' && !vars.known","title":"WMI consumer '{{ event.body.name }}' on {{ event.body.host }}: NOT judged, the event has no consumer type. Check it by hand, and check the source's field names.","severity":"medium","tags":["endpoint","persistence","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.rogue && !vars.known", "title": "{{ event.body.consumer_type }} '{{ event.body.name }}' created on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.rogue && !vars.known", "message": "Isolate {{ event.body.host }}? {{ event.body.creator_process }} created WMI consumer '{{ event.body.name }}'." },

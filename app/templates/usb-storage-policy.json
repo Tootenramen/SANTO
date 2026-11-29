@@ -33,7 +33,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "lower(event.body.approved_device) != 'true'",
+        "when": "bool(event.body.approved_device) != true",
         "title": "Unapproved USB storage on {{ event.body.hostname }} ({{ event.body.vendor }} {{ event.body.serial }})",
         "severity": "low",
         "tags": [
@@ -44,7 +44,7 @@
       {
         "id": "remind",
         "type": "http",
-        "when": "lower(event.body.approved_device) != 'true'",
+        "when": "bool(event.body.approved_device) != true",
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
@@ -54,7 +54,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "lower(event.body.approved_device) == 'true'",
+        "when": "bool(event.body.approved_device) == true",
         "message": "Approved drive {{ event.body.serial }} on {{ event.body.hostname }}."
       }
     ]
