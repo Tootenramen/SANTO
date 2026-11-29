@@ -72,6 +72,9 @@ KNOWN LIMITS (by reading unless noted)
 - Last check: it cannot see an attack the fixed rules do not recognise; after an alarm word any later change counts; it
   runs when a run ends, so a long wait delays it.
 
+IDLE RECORD: Saved/otto_sessions/core/QUEUE_IDLE.json lists what was examined and what each item waits on. Not all of
+BACKLOG.md was read; the two PAR-10 items in "WHAT TO BUILD NEXT" wait on nobody.
+
 NOT CORE'S, SEEN: a commit with no lane prefix landed this cycle (540ea9f, CrowdStrike puller and guide). docs noted two
 faults; packs took the puller (d7bb927 skips a refused alert; security's 429 case is addressed to packs). The other,
 StartSANTO.ps1's hard-coded paths (repo root, a personal launcher that hands out keys), core left alone.
@@ -83,8 +86,15 @@ TypeScript 5.9 is a download.
 === WHAT TO BUILD NEXT (priority order) ===
 1. New "-> core" requests anywhere in BACKLOG.md and in new commits (security files trust gaps; trust fixes come first).
    Check again after other lanes commit: requests keep arriving DURING a cycle (three this time).
-2. The long-wait case, if the Director says yes.
-3. The 10 MB stall: ai made its rules cheaper (6b9e41e); events that large still run on the loop. Core measured and
+2. OPEN, NOT BLOCKED, not taken this cycle (BACKLOG PAR-10; docs/security/TENANCY.md "Wiring (core) and what is still
+   open"). Found while correcting the idle record at the end of the cycle; earlier "queue empty" notes did not name them.
+   a. Adding a tenant without a restart: the doc says restart after provisioning. By reading server/tenant_runtime.ts
+      the router may already build a new tenant on its first request (its tick and recover with it). NOT TESTED: write
+      that test first, then fix what it shows and tell security and docs.
+   b. Process-wide limits: open SQLite handles, a global run concurrency cap, per-tenant disk quota. The design gives
+      no values; a default that refuses work changes behaviour (00_RULES ask-first 1), so check that before choosing.
+3. The long-wait case, if the Director says yes.
+4. The 10 MB stall: ai made its rules cheaper (6b9e41e); events that large still run on the loop. Core measured and
    chose not to cut before redacting.
 
 === OLDER TRAPS (still true; full cycle history is in git log of this file) ===
