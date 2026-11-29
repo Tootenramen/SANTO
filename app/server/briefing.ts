@@ -6,6 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { answerFor } from "./answer.ts";
 import { oneLine } from "./ai/harden.ts";
 import { rankForAttention } from "./ai/priority.ts";
+import { ROLES, notesFor } from "./ai/memory.ts";
+import { listFacts } from "./memory_store.ts";
 import type { ScorePart } from "./ai/priority.ts";
 import type { EventScope } from "./engine/engine.ts";
 import type { Severity, Verdict } from "./ai/analyst.ts";
@@ -20,7 +22,9 @@ export const BRIEFING_ALIKE_IDS = 10;
 const CACHE_MAX = 5000;
 
 type Reading = { title: string; verdict: Verdict; severity: Severity; why: string[]; complete: boolean; simulated: boolean };
-type Open = Reading & { event_id: string; hook: string; received_at: number; case_id: string | null; runs: number };
+type Open = Reading & { event_id: string; hook: string; received_at: number; case_id: string | null; runs: number;
+  /** Role labels of things in the event that a person confirmed as important. Absent when there are none. */
+  important?: string[] };
 /** One row: its newest event, plus how many more look the same and some of their ids. */
 export type BriefingItem = Open & { alike: number; alike_ids: string[] };
 /** A row CELIA puts on top, with why: `score` is the sum of `parts`. */
@@ -28,6 +32,8 @@ export type FirstItem = BriefingItem & { score: number; parts: ScorePart[] };
 export type Briefing = {
   since: number; until: number;
   received: number; read: number; not_read: number;
+  /** Open events not yet compared with the confirmed facts (the same per-call budget). Ask again to compare more. */
+  memory_not_checked: number;
   /** Counts over the events that were read. */
   by_verdict: Record<Verdict, number>;
   without_a_workflow: number;
@@ -44,6 +50,33 @@ export type Briefing = {
 };
 
 const caches = new WeakMap<DatabaseSync, Map<string, Reading>>();
+/** Per event, the important labels under one set of live facts (`stamp`). Any change to the facts starts it again. */
+const labelCaches = new WeakMap<DatabaseSync, { stamp: string; labels: Map<string, string[]> }>();
+
+/** Marks the open events that name something a person confirmed as important. It only ever adds `important`: no reading,
+ *  count or place in needs_you changes. Returns how many events the byte budget left unchecked. */
+function markImportant(db: DatabaseSync, scopeOf: (id: string) => EventScope | undefined, open: (Open & { bytes: number })[], now: number, allowed: number): number {
+  const facts = listFacts(db).filter((f) => f.expires_at > now && Object.hasOwn(ROLES, f.role) && ROLES[f.role]!.important);
+  if (!facts.length) return 0;
+  const stamp = JSON.stringify(facts.map((f) => [f.id, f.confirmed_at, f.expires_at]));
+  let cache = labelCaches.get(db);
+  if (cache?.stamp !== stamp) labelCaches.set(db, (cache = { stamp, labels: new Map() }));
+  let spent = 0, fresh = 0, unchecked = 0;
+  for (const i of open) {
+    let labels = cache.labels.get(i.event_id);
+    if (!labels) {
+      if (fresh && spent + i.bytes > allowed) { unchecked++; continue; }
+      const ev = scopeOf(i.event_id);
+      if (!ev) continue;
+      labels = [...new Set(notesFor(ev.body, facts, now).map((n) => ROLES[n.role]!.label))].sort();
+      spent += i.bytes; fresh++;
+      cache.labels.set(i.event_id, labels);
+      if (cache.labels.size > CACHE_MAX) cache.labels.delete(cache.labels.keys().next().value!);
+    }
+    if (labels.length) i.important = labels;
+  }
+  return unchecked;
+}
 const URGENCY: Record<Verdict, number> = { malicious: 3, suspicious: 2, unknown: 1, benign: 0 };
 const BAND: Record<Severity, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 const inert = (s: string) => oneLine(s).replace(/[\\`*_[\]<>|#!]/g, (c) => `\\${c}`);
@@ -62,7 +95,7 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   const runsOf = db.prepare("SELECT COUNT(*) AS n FROM runs WHERE event_id = ?");
 
   const by_verdict: Record<Verdict, number> = { malicious: 0, suspicious: 0, unknown: 0, benign: 0 };
-  const open: Open[] = [];
+  const open: (Open & { bytes: number })[] = [];
   let read = 0, without = 0, spent = 0, fresh = 0;
   const allowed = o.newBytes ?? BRIEFING_NEW_BYTES;
   for (const e of newest) {
@@ -84,16 +117,18 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     const runs = (runsOf.get(e.id) as { n: number }).n;
     if (!runs) without++;
     const c = caseOf.get(e.id) as { id: string; status: string } | undefined;
-    if (r.verdict !== "benign" && !(c && (c.status === "resolved" || c.status === "closed"))) open.push({ ...r, event_id: e.id, hook: e.hook ?? e.hook_id, received_at: e.received_at, case_id: c?.id ?? null, runs });
+    if (r.verdict !== "benign" && !(c && (c.status === "resolved" || c.status === "closed"))) open.push({ ...r, event_id: e.id, hook: e.hook ?? e.hook_id, received_at: e.received_at, case_id: c?.id ?? null, runs, bytes: e.bytes ?? 0 });
   }
   open.sort((a, b) => URGENCY[b.verdict] - URGENCY[a.verdict] || BAND[b.severity] - BAND[a.severity] || b.received_at - a.received_at);
+  const memory_not_checked = markImportant(db, scopeOf, open, o.now, allowed);
   // Grouping is by what a person would see on the row. Opening or resolving a case on one event changes its case state, so
   // it leaves the group and the rest stay listed: nothing is dismissed by association.
   const groups = new Map<string, BriefingItem>();
   for (const i of open) {
-    const key = JSON.stringify([i.hook, i.title, i.verdict, i.severity, i.why, i.complete, i.simulated, i.case_id, i.runs > 0]);
+    const key = JSON.stringify([i.hook, i.title, i.verdict, i.severity, i.why, i.complete, i.simulated, i.case_id, i.runs > 0, i.important ?? []]);
     const g = groups.get(key);
-    if (!g) groups.set(key, { ...i, alike: 0, alike_ids: [] });
+    const { bytes: _bytes, ...row } = i;
+    if (!g) groups.set(key, { ...row, alike: 0, alike_ids: [] });
     else { g.alike++; if (g.alike_ids.length < BRIEFING_ALIKE_IDS) g.alike_ids.push(i.event_id); }
   }
   const rows = [...groups.values()];
@@ -116,5 +151,5 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     ...(rows.length > needs_you.length ? [`- and ${rows.length - needs_you.length} more`] : []), "",
     "Read by offline rules (no model, nothing left this machine, nothing was changed or closed). \"Routine\" is not proof.",
   ].join("\n");
-  return { since, until: o.now, received, read, not_read, by_verdict, without_a_workflow: without, needs_you, needs_you_total: rows.length, needs_you_events: open.length, do_first, approvals_waiting, open_cases, markdown, source: "offline-rules" };
+  return { since, until: o.now, received, read, not_read, memory_not_checked, by_verdict, without_a_workflow: without, needs_you, needs_you_total: rows.length, needs_you_events: open.length, do_first, approvals_waiting, open_cases, markdown, source: "offline-rules" };
 }

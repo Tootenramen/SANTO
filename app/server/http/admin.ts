@@ -26,6 +26,8 @@ import { noiseSuggestions } from "../ai/noise.ts";
 import { caseBrief } from "../ai/brief.ts";
 import { answerFor, caseFromEvent } from "../answer.ts";
 import { watchBriefing } from "../briefing.ts";
+import { notesFor } from "../ai/memory.ts";
+import { listFacts } from "../memory_store.ts";
 import { packSummary } from "../security/packsign.ts";
 import { openApiToExamples } from "../packs/openapi.ts";
 import { posture } from "../security/posture.ts";
@@ -315,7 +317,8 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       if ((x = m(/^\/api\/events\/(evt_[a-f0-9]+)$/)) && req.method === "GET") {
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });
         const raw = one("SELECT body FROM events WHERE id=?", x[1]!) as { body: Uint8Array };
-        return send(200, { ...s, answer: answerFor(s, raw.body), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status FROM runs WHERE event_id=?", x[1]!) });
+        // `memory` stands beside the reading and never inside it: what a person confirmed about things named in the event.
+        return send(200, { ...s, answer: answerFor(s, raw.body), memory: notesFor(s.body, listFacts(db), Date.now()), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status FROM runs WHERE event_id=?", x[1]!) });
       }
       if ((x = m(/^\/api\/events\/(evt_[a-f0-9]+)\/replay$/)) && req.method === "POST") {
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });

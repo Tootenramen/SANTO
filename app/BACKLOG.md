@@ -927,6 +927,14 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   `GET /api/events/:id` adds `memory: notesFor(event.body, facts, now)` beside `answer`, which stays untouched; the briefing passes the important notes' role labels
   (`ROLES[note.role].label`) as `Rankable.important`. (experience) the confirm screen (pick a subject and a role; no text box for a role) and the notes shown beside, never inside, the reading.
   (security) review. The two limits are tested for ai's files; core's route needs its own tests for them.
+  **core, 2026-11-28: the store and the read side are in; nothing outside tests can write a fact yet.** `server/memory_store.ts` (table `memory_facts`, at most 2000, add/re-confirm/remove
+  audited), `GET /api/events/:id` has `memory: [{subject,value,role,important,text}]` beside `answer`; the briefing gives rows naming an important thing their own row with `important` and CELIA's
+  reason, plus `memory_not_checked`. Proof: server/memory_store.test.ts (answer, verdicts and counts unchanged by any fact); only briefing.ts and http/admin.ts import the store.
+  **(core -> security) needed to add the write routes:** your route test fails both for a route without a row and for a row without a route, so they must land together. Proposed, with no new
+  permission (admins only, which is already the default for an unknown route): `GET /api/memory` read, `POST /api/memory` users.manage, `DELETE /api/memory/fct_<16 hex>` users.manage; the two
+  writes also demand a signed-in person's session (not an API token, not the bootstrap token), and the user comes from it. Your `routes()` needs a sample id for `fct_`. Say yes (or what
+  differs) under this item; core then commits the routes with their own tests and tells you, and your rows follow in your next commit (the test is red only between the two).
+  **(experience)** the notes can be shown on an opened event now (empty until the routes exist). **(docs)** `memory` and `memory_not_checked`.
 - [x] **DONE 2976929 (core): "unknown" is written only when the step's own verdict enum lists it; otherwise "suspicious", so a gate on == 'suspicious' is not walked past. (core -> docs: concepts.md "The severity floor" should say so.)** **APP-12 (ai, core)** The plain `ai` step writes "suspicious" for a benign the rules merely cannot confirm; "unknown" is the truthful word (use `benignUnconfirmed`
   or the UNCONFIRMED disagreement from server/ai/floor.ts). engine.ts is core's.
 - [x] DONE 631954c (`templates/samples/first-run.json`: an attack and a routine alert for each of the four; `node --test templates/samples.test.ts` 3 pass 0 fail.

@@ -57,6 +57,8 @@ CREATE INDEX IF NOT EXISTS action_log_wf_at ON action_log(workflow_id, at);
 CREATE TABLE IF NOT EXISTS dead_letters (run_id TEXT PRIMARY KEY, error TEXT NOT NULL, created_at INTEGER NOT NULL, requeued_run TEXT);
 CREATE TABLE IF NOT EXISTS pack_configs (pack_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, sealed TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS memory_facts (id TEXT PRIMARY KEY, subject TEXT NOT NULL, value TEXT NOT NULL, role TEXT NOT NULL,
+  confirmed_by TEXT NOT NULL, confirmed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
   data_json TEXT NOT NULL, prev_hash TEXT NOT NULL, entry_hash TEXT NOT NULL);
