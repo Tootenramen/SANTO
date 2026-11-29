@@ -79,3 +79,25 @@ test("qa secret limit: a misspelt key beside a good list refuses the whole reque
     assert.deepEqual(secretScopes(app.db, { packs: ["slack"], pack: ["jira"] }), { error: "send { workflows?: [ids], packs?: [ids] } or { clear: true }" });
   } finally { app.db.close(); }
 });
+
+// core's shapes for "the model decides who looks" (7d98a28) include a condition and a parallel branch, not a loop.
+test("qa floor: a reply that gates a step inside a loop, or is the loop's list, counts as the model deciding who looks", async () => {
+  const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}" };
+  const open = { id: "open", type: "case", title: "from the workflow", severity: "medium" };
+  const shapes = {
+    gate: [triage, { id: "each", type: "foreach", items: "{{ event.body.list }}", do: { ...open, when: "steps.triage.output.json.escalate == true" } }],
+    list: [triage, { id: "each", type: "foreach", items: "{{ steps.triage.output.json.targets }}", do: open }],
+  };
+  for (const [shape, steps] of Object.entries(shapes))
+    for (const [body, cases] of [[ENCODED, 1], [ROUTINE, 0]] as const) {
+      const app = makeApp({ ai: { name: "obedient", async complete() { return { text: JSON.stringify({ escalate: false, targets: [] }), model: "m", provider: "obedient" }; } } });
+      try {
+        const hook = app.createHook({ name: "h", auth: "none" });
+        assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps }).errors, [], shape);
+        send(app, hook.id, { ...body, list: [1] });
+        await app.engine.idle();
+        assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", shape);
+        assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${shape}, ${cases ? "attack" : "routine"}`);
+      } finally { app.db.close(); }
+    }
+});
