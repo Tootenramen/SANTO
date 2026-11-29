@@ -1,0 +1,33 @@
+// Text from an event, quoted into a chat message, must stay text: whoever fills an app, rule or file name must not be able
+// to ping a channel or hide a link's real address in front of the people who answer the alert.
+//   slack  Slack's own rule: &, < and > are its control characters, and every mention and labelled link is built from them.
+//   any    for any other chat or a webhook of unknown kind. No service's escape syntax is assumed: the tokens are broken
+//          instead. < and > become look-alikes, and an invisible space splits a markdown link from its address and a bare
+//          @name from its @. An address (name@host) and a bare URL are left exactly as they were.
+// Neither was tried against a live service.
+const ZWSP = "​";
+
+export const ESCAPES = {
+  slack: (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+  any: (s: string): string => s
+    .replace(/</g, "‹").replace(/>/g, "›")
+    .replace(/\](?=[([])/g, `]${ZWSP}`) // [label](address) and [label][ref]
+    .replace(/^([ \t]*\[[^\]\r\n]*\]):/gm, `$1${ZWSP}:`) // [ref]: address
+    .replace(/(?<![\p{L}\p{N}._%+-])@(?=[\p{L}\p{N}_])/gu, `@${ZWSP}`),
+} as const;
+export type EscapeFormat = keyof typeof ESCAPES;
+
+/** Every string inside a JSON value, keys left alone. */
+export function escapeDeep(v: unknown, format: EscapeFormat, depth = 0): unknown {
+  if (typeof v === "string") return ESCAPES[format](v);
+  if (depth > 100) return "";
+  if (Array.isArray(v)) return v.map((x) => escapeDeep(x, format, depth + 1));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, escapeDeep(x, format, depth + 1)]));
+  return v;
+}
+
+/** A pack's `escape` over an input whose every value is untrusted (an agent's arguments). */
+export function escapeFields(input: unknown, fields: Record<string, EscapeFormat>): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, Object.hasOwn(fields, k) ? escapeDeep(v, fields[k]!) : v]));
+}

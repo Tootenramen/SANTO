@@ -11,6 +11,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { id, Audit, canon, auditScope } from "../store/db.ts";
 import { checkExpr, checkTemplates, evalExpr, resolve, orArms, pathsIn, templatesIn, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
+import { escapeFields } from "../packs/escape.ts";
+import type { EscapeFormat } from "../packs/escape.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { DISMISSALS, floorTriage } from "../ai/floor.ts";
 import type { TriageFloor } from "../ai/floor.ts";
@@ -157,6 +159,8 @@ export function validateWorkflow(w: unknown, packs?: PackRegistry): string[] {
     }
     if (s.type === "run_workflow" && (typeof s.workflow !== "string" || !/^[a-z0-9_-]{1,64}$/.test(s.workflow))) errs.push(`${at}.workflow must be a workflow id`);
     if (s.type === "run_workflow" && s.workflow === x.id) errs.push(`${at}.workflow cannot call itself`);
+    // Any other key is ignored, so a misspelled one would set nothing and every later read of it would be empty.
+    if (s.type === "set" && (!s.vars || typeof s.vars !== "object" || Array.isArray(s.vars))) errs.push(`${at}.vars required: an object of names and values`);
     if (s.type === "http" && typeof s.url !== "string") errs.push(`${at}.url required`);
     if (s.type === "http" && typeof s.url === "string" && !s.url.includes("{{") && Array.isArray(allow)) {
       try { checkUrl(new URL(s.url), { allowPrivate: true, allowHosts: allow }); } catch { errs.push(`${at}.url host is not in egress.allow`); }
@@ -420,6 +424,14 @@ function asksVerdict(s: Step): boolean {
   const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
   const props = o.output_schema?.properties as { verdict?: unknown; severity?: unknown } | undefined;
   return (Array.isArray(o.expect_keys) && (o.expect_keys.includes("verdict") || o.expect_keys.includes("severity"))) || props?.verdict !== undefined || props?.severity !== undefined;
+}
+
+/** A pack action's input. In a field the pack says is a chat message, what a {{ }} puts there is escaped. An input
+ *  that is one template as a whole has no text of the author's to keep, so those fields are escaped whole. */
+function actionInput(raw: unknown, base: Ctx, chat: Record<string, EscapeFormat> | undefined): unknown {
+  if (!chat) return resolve(raw, base);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return escapeFields(resolve(raw, base), chat);
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v, Object.hasOwn(chat, k) ? { ...base, escape: chat[k] } : base, 1)]));
 }
 
 /** The error of a run that went on past a `fail_at_end` step. */
@@ -1162,7 +1174,9 @@ export class Engine {
             // PAR-4 built-in tools are local and read-only (counts and event ids, never bodies); everything else is a pack action.
             if (isBuiltinTool(tool)) return relatedEvents(this.d.db, String((args as { indicator?: unknown })?.indicator ?? ""), { now: this.now(), excludeEventId: ctx.event.id });
             if (!ctx.dry) this.spendAction(wf, runId); // agent tool calls are actions too
-            const x = await this.invokeAction(tool, args, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }); masks.push(...x.masks); requests.push(x.record); return x.output;
+            // The model wrote these arguments and may have copied the event into them: a chat message is escaped whole.
+            const chat = this.d.packs?.action(tool)?.action.escape;
+            const x = await this.invokeAction(tool, chat ? escapeFields(args, chat) : args, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }); masks.push(...x.masks); requests.push(x.record); return x.output;
           } });
         ctx.taint[s.id] = idx;
         // The same last check as a plain triage: a conclusion that does not raise the alarm, or none, cannot leave a
@@ -1291,7 +1305,7 @@ export class Engine {
         const found = this.d.packs?.action(ref);
         if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
         if (found.action.requires_approval && !ctx.approvals.some((a) => a < idx)) throw new Error(`action_requires_approval: "${ref}" needs a human approval earlier in the run`);
-        const input = s.input === undefined ? {} : resolve(s.input, base);
+        const input = s.input === undefined ? {} : actionInput(s.input, base, found.action.escape);
         this.requireApprovalForTaint(refs, ctx);
         this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
         if (!ctx.dry) this.spendAction(wf, runId);
