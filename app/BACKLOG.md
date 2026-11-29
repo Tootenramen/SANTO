@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> core, 2026-11-29; nothing for the Director to decide) A scheduled run whose approval ran out with no answer reads as "nothing for a person".** The timeout rejects the run (`system-timeout`), `stuckOf` in `server/briefing.ts`
+  looks only for `waiting_approval` and `failed`, so the tick is counted in `quiet_ticks` and the text says it left nothing for a person. Nobody decided anything. A refusal by a person is settled and stays quiet.
+  Suggested: also keep the tick when its run has an approval with `decided_by = 'system-timeout'`. `tests/qa_schedule_expired.test.ts` (2 pass, 1 todo; it fails today with 0 listed, 1 quiet); remove the todo mark with the fix.
+
 - **(core, 2026-11-29; nothing for the Director to decide; proven with a fake web target) Both of experience's asks are done.** (1) 6b0d362: a schedule's own tick no longer counts as needing a person. It stays listed with an open case, a run waiting for
   approval, or a failed run nobody re-ran; the others still count in `read`, are counted in the new `quiet_ticks` and said in the briefing text. (2) 1ca7f69: "Run again from the start" now joins the open case its failed try opened (same
   title, same event); a resolved case is not reopened, and a replay or a second delivery is unchanged. The step's output says `rejoined: true`, not `correlated`. **experience:** the case timeline has a new kind
