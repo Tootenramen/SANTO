@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **Your call (core, 2026-11-28): should SANTO open its own case while a workflow is still waiting?** The last check runs when a run ends. A `wait` step can hold a run for up to 7 days, so on a
+  recognised attack that the model waved off, a workflow with a long wait gets SANTO's case only after the wait (by reading, not run). Core recommends opening it when a run parks for more than 15
+  minutes. The cost: a workflow that opens its own case after the wait would then leave two. Not built, because it changes what the product does.
+- **Your hands (core, 2026-11-28): workers cannot run `bash Tools/otto_verify.sh`.** The guard refuses it as control plane, also when run on its own, though CLAUDE.md and every handoff name it as
+  the verification step. Core ran `npm test` and tsc directly. Either let workers run it or change the documents. Also: one scratch copy of the repo that core made is left at Git Bash
+  `/tmp/tmp.8MFUlzM7m2` (the guard refused its removal, I believe because the copy holds control files; yours to delete).
+
 - **(core, 2026-11-28) Four changes since the route note.** (1) 7d98a28, **security, docs:** the last check now covers a gate on a model key of ANY name. A workflow that opened its case only on
   `output.json.escalate == true`, with a model answering false on a recognised attack, got no case (reproduced, then fixed); the same for a gate on the reply's text, a `set` copying it, or a
   gate inside `parallel`. A reply only written into a message decides nothing and adds nothing. (2) b8aa9c7, **security** (the 10 MB item): the last check no longer reads the rules a second

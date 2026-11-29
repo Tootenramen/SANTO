@@ -39,61 +39,58 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 === WHERE THINGS STAND (2026-11-28, lane ON, queue empty at handoff) ===
-The 2026-11-27 stop is over: every lane was switched back on (MISSION.md, "ALL LANES RESUME"; Director priorities are in
-its "DIRECTOR 80/20" section). The uncommitted work the last handoff listed is committed. All core work is committed.
+All core work is committed. An earlier report today said core was finished; it was wrong (a cut-off search had hidden an
+open request), and everything below marked LATER was found after it. When searching BACKLOG.md, do not let output be cut.
 
 LANDED (details and proof lines in git log and at the top of BACKLOG.md)
-- The engine's LAST CHECK (showUnseen / lastCheck in server/engine/engine.ts): when the fixed rules read an event as an
-  attack and a run ends having shown nobody anything, the engine opens a case. It covers an ai verdict or severity that is
-  not an alarm word, a failed triage, a triage inside foreach/parallel, an ai step whose rating a step reads even with no
-  declared keys, the agent step, and runs that END FAILED. After an alarm word it is skipped only if the run LATER changed
-  something, sent an ask or ran a sub-workflow. It only adds a case.
-- An approval that fails always stops the run; continue_on_error on one is refused at save (e089c89; a sender could skip
-  it by making its message too long).
-- fail_at_end (later steps run, the run still ends failed); a later hard failure keeps the earlier ones in the error.
-- timeout_ms sets a web/pack request's total deadline too (30 s at least, 60 s at most).
-- Changes with no undo are listed on rollback and on the run; a forward reply that fails accepted_when is recorded
-  confirmed:false; shared rollback matches targets; readiness warns on unknown fields; a failed run is written on its cases.
+- The engine's LAST CHECK (showUnseen / lastCheck): when the fixed rules read an event as an attack and a run ends having
+  shown nobody anything, the engine opens a case. It only adds a case. It covers ai and agent steps, failed triage,
+  foreach/parallel, failed and deadline runs.
+- LATER: it also covers runs ended by boot recovery or the internal-error catch, including a triage inside the step that
+  was cut short (2fbf86d, ebe94a8); and a condition or set step reading ANY key or the text of a model reply (7d98a28).
+  It reuses the floor's reading of the rules (b8aa9c7).
+- LATER: events nested past 100 levels are flattened in the parsed body, raw bytes untouched; before, from about 4,800
+  levels an event was stored and never processed (2334fee). ANA's chat knows each hook's drafts (c53ff10).
+- LATER: ANA memory, core's part (APP-11): server/memory_store.ts, notes on an opened event, briefing "do first", and
+  GET/POST/DELETE /api/memory under security's four conditions (7af63e7, 6e3d70b). Security's route rows are in.
+- LATER: POST /api/secrets/:name/scopes (8a974ca); bool() in expressions (fa6e72c); num() of blank text or true/false is
+  not a number (7b426d9); the dismissal words are ai's exported DISMISSALS (bd3e92b).
+- Earlier: approvals that fail always stop the run; fail_at_end; timeout_ms sets the total deadline; rollback truth.
 
-VERIFIED: npm test on df02781's tree: 1182 tests, 1178 pass, 1 skipped, 3 fail (Saved/otto_sessions/core/c34_verify.txt).
-The 3: tests/typecheck.test.ts (pinned TypeScript not installed) and two in packs' UNCOMMITTED templates (gallery,
-index). Other lanes had uncommitted files in the shared tree. Unpinned tsc 7.0.2 clean (c34_tsc.txt).
-NOT VERIFIED: bash Tools/otto_verify.sh (the guard refused the command that named it, so npm test was run directly);
-the console in a browser (not core's); any live vendor or live model with the last check (fake models only). NOT PUSHED.
+VERIFIED: npm test on ed0c3d7 plus others' uncommitted files: 1359 tests, 1346 pass, 1 skipped, 3 todo, 9 fail
+(Saved/otto_sessions/core/c58_verify.txt). The 9: tests/typecheck.test.ts (pinned TypeScript not installed) and 8
+templates in packs' UNCOMMITTED gallery.test.ts spelling rows. Unpinned tsc 7.0.2 clean (c58_tsc.txt).
+NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it, also on its own); the console in a browser (not core's);
+any live vendor or live model with the last check (fake models only). NOT PUSHED.
 
-OPEN GAPS in the last check (by reading unless said)
+OPEN GAPS in the last check (by reading)
 - It cannot see an attack the fixed rules do not recognise.
 - After an alarm word, any later change or message counts, related or not.
-- A gate that reads another key (priority, escalate on an ai step) from a step that declares no verdict/severity.
-- It runs when a run ends. A run parked on a wait has not been checked yet; a rejected run had an approval shown.
+- It runs when a run ends: a long wait delays it (asked of the Director, top of BACKLOG.md).
 
-WAITS ON OTHERS
-- ai: export DISMISSALS from server/ai/floor.ts; then delete the engine's copy, DISMISSING.
-- core + ai: the 10 MB max_body stall (BACKLOG, security -> core + ai). Not changed on purpose: the time is mostly in
-  the rules during one ai step; caching the event JSON in ctxJson would cut total time only.
-- experience: do not offer "Continue the run if this step fails" on an approval; word fail_at_end if wanted.
-
-WAITS ON THE DIRECTOR (top of BACKLOG.md): the [CD] items there, including security's question whether an agent run that
-says escalate and shows nobody should also open a case (core recommends not yet). To know, reversible: SANTO now opens a
-case itself. TypeScript 5.9 (pinned) is not installed: a download is the Director's call.
+WAITS ON THE DIRECTOR (top of BACKLOG.md): the long-wait question; otto_verify.sh and a leftover scratch folder; the [CD]
+items, including whether an agent run that says escalate and shows nobody should open a case (core recommends not yet).
+To know, reversible: SANTO opens a case itself in more situations than yesterday. TypeScript 5.9 is a download.
 
 === WHAT TO BUILD NEXT (priority order) ===
-1. New "-> core" requests at the top of BACKLOG.md (security files trust gaps there; trust fixes come first).
-2. DISMISSING removal once ai exports DISMISSALS.
-3. The 10 MB stall, with ai, only if one of the two can show where the single-step time goes after their change.
+1. New "-> core" requests anywhere in BACKLOG.md and in new commits (security files trust gaps; trust fixes come first).
+2. The long-wait case, if the Director says yes.
+3. The 10 MB stall: what is left is one reading by ai's rules; core's part only if ai's change shows more in core.
 
 === OLDER TRAPS (still true; full cycle history is in git log of this file) ===
 - A bare `python -` or python3 heredoc hangs the Bash tool. The guard refuses `git commit --amend` and `git checkout <file>`.
 - The guard also refuses commands whose TEXT names a control-plane file or looks like one (inline node -e, sed, grep).
   Edit with the Edit tool, or Write a patch script under Saved/otto_sessions/core/ and run it.
+- Do not unpack a copy of the repo into a temp folder and expect to delete it: the guard refuses (it holds control files).
 - A new file needs its exact path checked out. No git identity is configured: Saved/otto_sessions/core/commit.sh
   "<msg>" <files> commits as otto-core, after `take git`.
-- Take the `build` lock in its own command before npm test or tsc. Saved/otto_sessions/core/waitfast.sh <out> <cmd...>
-  waits, runs and releases for node --test.
+- Take the `build` lock in its own command before npm test or tsc (another lane's mutation run can hold it 30+ minutes:
+  wait in a loop). Saved/otto_sessions/core/waitfast.sh <out> <cmd...> waits, runs and releases for node --test.
 - Unpinned type check: node ../otto/dashboard/node_modules/typescript/bin/tsc -p tsconfig.json
   --typeRoots ../otto/dashboard/node_modules/@types --noEmit
-- server/security/** is security's: every new admin route needs their row before HEAD is green, and their docs cite
-  core test names (renaming a test can turn their suite red).
+- server/security/** is security's: a new admin route turns their route test red until their row lands (it fails both
+  for a route without a row and for a row without a route), so tell them in BACKLOG.md when you commit one. An unknown
+  GET defaults to `read`, not admin.
 - A test that starts server/main.ts must set SANTO_LABASE_CONFIG="" and SANTO_VERDE_CONFIG="".
 - A new index can change other queries' plans: run server/store/query_plans.test.ts and EXPLAIN anything that sorts.
 - docs/guide/*.md pages are executed by docs.test.ts: changing output order or wording can turn a docs-owned page red.
