@@ -57,14 +57,15 @@
   var reel = document.querySelector('.reel');
   if (!reel) return;
   var pt = reel.querySelectorAll('.tabs button'), pn = reel.querySelectorAll('.pane'), cur = 0, inView = false, held = 0;
-  function sync() { [].forEach.call(pn, function (p, n) { var v = p.querySelector('video'); v.muted = true; if (n === cur && inView) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); }); }
+  function shown(n) { return n === cur || n === (cur + 1) % pn.length; }
+  function sync() { [].forEach.call(pn, function (p, n) { var v = p.querySelector('video'); v.muted = true; if (shown(n) && inView) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); }); }
   function pick(i) {
     cur = i; held = 0;
-    [].forEach.call(pt, function (b, n) { b.classList.toggle('on', n === i); b.setAttribute('aria-selected', String(n === i)); pn[n].classList.toggle('on', n === i); });
+    [].forEach.call(pt, function (b, n) { b.classList.toggle('on', shown(n)); b.setAttribute('aria-selected', String(shown(n))); pn[n].classList.toggle('on', shown(n)); pn[n].style.order = (n - i + pn.length) % pn.length; });
     sync();
   }
   [].forEach.call(pt, function (b, n) { b.onclick = function () { pick(n); held = -20; }; });
-  setInterval(function () { if (inView && !document.hidden && ++held >= 6) pick((cur + 1) % pn.length); }, 1000);
+  setInterval(function () { if (inView && !document.hidden && ++held >= 8) pick((cur + 2) % pn.length); }, 1000);
   new IntersectionObserver(function (e) { inView = e[e.length - 1].isIntersecting; sync(); }, { threshold: .3 }).observe(reel);
   pick(0);
 })();

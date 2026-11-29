@@ -84,17 +84,18 @@
 /* lean page: five screens, no filler */
 html body #hero .proof{display:none}
 html body #live{padding:9vh 18px}
-.reel{width:100%;max-width:min(1160px,max(700px,118vh));margin-top:44px;text-align:left}
+.reel{width:100%;max-width:min(1240px,max(760px,135vh));margin-top:44px;text-align:left;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.reel .tabs{grid-column:1/-1;order:-1;margin-bottom:0}
 .tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:16px}
 .tabs button{padding:11px 20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);background:#0c0f19;color:#b9c1d6;font:900 .8rem "Segoe UI",Arial,sans-serif;letter-spacing:.14em;cursor:pointer}
 .tabs button.on{color:#07080c;background:var(--c);border-color:var(--c);box-shadow:0 0 26px -4px var(--c)}
-.pane{display:none;grid-template-columns:1.5fr 1fr;gap:28px;align-items:center;padding:16px;border-radius:20px;background:#0c0f19;border:1px solid var(--c)}
+.pane{display:none;grid-template-columns:1fr;gap:16px;align-content:start;padding:16px;border-radius:20px;background:#0c0f19;border:1px solid var(--c)}
 .pane.on{display:grid;animation:wline .4s ease both}
 .pane figure{margin:0;border-radius:12px;overflow:hidden}
 .pane video{display:block;width:100%;aspect-ratio:48/35;object-fit:cover}
 .pane h3{margin:0 0 12px;font:900 clamp(1.4rem,2.6vw,2.3rem)/1.15 "Segoe UI",Arial,sans-serif;color:#fff}
 .pane p{margin:0;font-size:clamp(1rem,1.3vw,1.15rem);line-height:1.6;color:#d5dbea}
-@media (max-width:760px){.pane{grid-template-columns:1fr;gap:14px}.tabs button{padding:9px 13px;font-size:.68rem}}
+@media (max-width:760px){.reel{grid-template-columns:1fr}.tabs button{padding:9px 13px;font-size:.68rem}}
 
 #light,#stone{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:8vh 18px;background:rgba(7,8,12,.93)}
 #light>h2,#stone h2{margin:8px 0 22px;font:900 clamp(1.9rem,min(4.6vw,8vh),3.8rem)/1.06 "Segoe UI",Arial,sans-serif;color:#fff}
