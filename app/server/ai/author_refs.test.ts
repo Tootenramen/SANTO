@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { makeApp } from "../../tests/helpers.ts";
-import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, PLACEHOLDER_URL } from "./author.ts";
+import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, yesNoGaps, PLACEHOLDER_URL } from "./author.ts";
 import type { DraftStep } from "./author.ts";
 import { OfflineProvider } from "./provider.ts";
 import type { AIProvider } from "./provider.ts";
@@ -151,4 +151,25 @@ test("refGaps raises nothing on the shipped templates' step references (no false
   assert.ok(templates.length > 50, String(templates.length));
   // No shape: which event fields a source sends is the source's business; how a step is read is the engine's.
   assert.deepEqual(templates.flatMap((t) => refGaps({ trigger: t.workflow!.trigger ?? {}, steps: t.workflow!.steps }).map((g) => `${t.id}: ${g}`)), []);
+});
+
+test("a yes or no that a source sends as text is not compared as a boolean: the model is told to use bool()", async () => {
+  const shape = inferShape({ blocked: "false", managed: true, count: 3, name: "ws-1" });
+  inferShape({ managed: "no" }, shape);
+  const found = (when: string, onStep = false) => yesNoGaps({ trigger: onStep ? {} : { when }, steps: [{ id: "l", type: "log", message: "{{ event.body.blocked == true }}", ...(onStep ? { when } : {}) }] }, shape).length;
+  for (const w of ["event.body.blocked == true", "false != event.body.blocked", "event.body.count == false", "!event.body.managed", "event.body.managed && event.body.count > 1", "(event.body.name == 'a' || !event.body.managed)"]) {
+    assert.equal(found(w), 1, w);
+    assert.equal(found(w, true), 1, `${w} on a step`);
+  }
+  // A presence check on a field that was never a boolean, bool() itself, other comparisons and quoted text are fine.
+  for (const w of ["!event.body.name", "event.body.blocked", "bool(event.body.blocked) == true", "bool(event.body.managed) != true", "exists(event.body.managed)", "event.body.managed == 'yes'", "lower(event.body.blocked) == 'true'", "event.body.name == 'event.body.blocked == true'", "event.body.ghost == true"]) assert.equal(found(w), 0, w);
+  // A source that only ever sent real booleans, or nothing learned yet: nothing to say.
+  assert.deepEqual(yesNoGaps({ trigger: { when: "event.body.a == true && !event.body.b" }, steps: [] }, inferShape({ a: true, b: false })), []);
+  assert.deepEqual(yesNoGaps({ trigger: { when: "event.body.a == true" }, steps: [] }, {}), []);
+  const draft = (when: string) => ({ trigger: { when }, steps: [{ id: "l", type: "log", message: "seen" }] });
+  const model = say(draft("event.body.blocked == true"), draft("bool(event.body.blocked) == true"));
+  const d = await draftWorkflow({ text: "log it when blocked", hookId: "h", shape, provider: model, validate });
+  assert.equal(d.source, "model");
+  assert.equal(d.workflow.trigger.when, "bool(event.body.blocked) == true");
+  assert.match(model.prompts[1]!, /Your previous draft was invalid: event\.body\.blocked also arrives as text or a number: .*bool\(event\.body\.blocked\)/);
 });

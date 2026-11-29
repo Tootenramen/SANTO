@@ -182,6 +182,29 @@ export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, s
   return [...gaps];
 }
 
+/** Conditions that misread a yes or no. Sources send "false" as text: it never equals false, and on its own it counts as
+ *  yes. Said only where the learned types show it: a comparison with true or false on a field that has arrived as text or
+ *  a number, and a field tested on its own that has arrived both as a boolean and as one of those. */
+export function yesNoGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, shape: Shape = {}): string[] {
+  const gaps = new Set<string>();
+  const conditions = [w.trigger.when, ...w.steps.flatMap((s) => within(s)).map((s) => s.when)];
+  for (const raw of conditions) {
+    if (typeof raw !== "string") continue;
+    const src = raw.replace(/'[^']*'|"[^"]*"/g, "''");
+    for (const m of src.matchAll(/\bevent\.body((?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d{1,4}\])+)/g)) {
+      const key = `$${m[1]!.replace(/\[\d+\]/g, "[]")}`;
+      const types = Object.hasOwn(shape, key) ? shape[key]! : [];
+      if (!types.includes("string") && !types.includes("number")) continue;
+      const before = src.slice(0, m.index).trimEnd(), after = src.slice(m.index + m[0].length).trimStart();
+      const compared = /^[=!]=\s*(?:true|false)\b/.test(after) || /\b(?:true|false)\s*[=!]=$/.test(before);
+      // On its own: joined or negated on the left (a "(" after a name is a function's), and not compared on the right.
+      const alone = /(?:^|&&|\|\||!|(?<![A-Za-z0-9_]\s*)\()$/.test(before) && /^(?:$|&&|\|\||\))/.test(after);
+      if (compared || (alone && types.includes("boolean"))) gaps.add(`${m[0]} also arrives as text or a number: write bool(${m[0]}) == true, == false or != true`);
+    }
+  }
+  return [...gaps];
+}
+
 /** Force draft identity: id prefix, name label, the caller's hook. A model never names or retargets its own draft.
  *  It never chooses where data goes either: a web address is kept only when the person typed exactly that address. Two
  *  slips with one possible meaning are fixed here: a step with no id, and a trigger wrapped in {{ }}. */
@@ -259,7 +282,7 @@ export async function draftWorkflow(o: { text: string; hookId: string; shape: Sh
       const secretUse = /\{\{[^{}]*\bsecrets\b/.test(JSON.stringify(wf.steps));
       const invalid = o.validate(wf);
       // The deeper checks walk the steps, so they run only on a draft whose shape the validator accepts.
-      last = invalid.length ? [...invalid, ...(secretUse ? ["drafts may not reference secrets"] : [])] : [...approvalGaps(wf.steps), ...refGaps(wf, o.shape), ...intentGaps(text, wf), ...(secretUse ? ["drafts may not reference secrets"] : [])];
+      last = invalid.length ? [...invalid, ...(secretUse ? ["drafts may not reference secrets"] : [])] : [...approvalGaps(wf.steps), ...refGaps(wf, o.shape), ...yesNoGaps(wf, o.shape), ...intentGaps(text, wf), ...(secretUse ? ["drafts may not reference secrets"] : [])];
       if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...notes], attempts };
     }
     const safe = last.slice(0, 10).map((e) => e.replace(/[^A-Za-z0-9_.\[\]:, "'()<>=-]/g, "?").slice(0, 160));
