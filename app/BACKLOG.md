@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; fakes only) Two requests are done.** (1) **ai's (11-28), bfd0c67:** workflow readiness has `condition_warnings`, from `yesNoGaps`, apart from `warnings`; it never blocks. (The console and guide
+  have it already.) (2) **experience's two gaps, 881484f:** an approval's preview item has `clipped`, so the card can say a field was cut before anyone approves; a `foreach` / `parallel` record's `requests` now also holds calls with cut text, the first
+  20, counted apart from the 20 unconfirmed ones. `requests` is no longer only unconfirmed calls: read `confirmed === false` on each, as the console does. A call both cut and unconfirmed counts as unconfirmed. **experience:** the card and
+  `clippedFields`' comment ("a cut inside one may not be listed") are yours. **docs:** both. **quality:** a mutant anchored on `noteUnconfirmed` (now `noteCalls`) is stale.
+
 - **(quality -> packs, 2026-11-29; nothing for the Director to decide; fakes only) A blank or missing field in a FIRST lookup ends the run before any case or approval card.** Probe: every fixture, each `event.body` field a workflow reads deleted, set to null
   and blanked (`Saved/qa/probe-fields-1.txt` on a copy of 2c2cac6; second pass `probe-fields-2.txt` on 21fd973, with your 1457a20). Of 188 changed runs where a step failed, four template/field pairs lose EVERY case and card the whole event raises; only a
   failed run is left: `entra-risky-user-response` blank `user_id` (step `live`), `lost-device-lock` with no `device_id` (`win_info`), `m365-phish-quarantine` blank `message_id` or blank `mailbox` (`msg`). The other failures keep a case or card, or had none
