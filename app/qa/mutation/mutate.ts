@@ -456,6 +456,8 @@ export const MUTANTS: Mutant[] = [
   {"id":"escape-jira-image","first":["server/packs/escape.test.ts","server/packs/escape_formats.test.ts"],"rule":"event text cannot embed a Jira image","file":"server/packs/escape.ts","edits":[[".replace(/!(?=[^\\s!=][^!\\r\\n]*!)/g, \"\\u01c3\")",""]]},
   {"id":"escape-gitlab-command","first":["server/packs/escape.test.ts","server/packs/escape_formats.test.ts"],"rule":"event text cannot start a GitLab quick action","file":"server/packs/escape.ts","edits":[["gitlab: (s: string): string => any(s).replace(","gitlab: (s: string): string => any(s) || s.replace("]]},
   {"id":"escape-servicenow-code","first":["server/packs/escape.test.ts","server/packs/escape_formats.test.ts"],"rule":"event text cannot open a ServiceNow [code] block","file":"server/packs/escape.ts","edits":[["servicenow: (s: string): string => s.replace(","servicenow: (s: string): string => s || s.replace("]]},
+  {"id":"dry-placeholder-never-live","first":["tests/qa_dry_placeholder.test.ts"],"rule":"a live run never sends the dry run's placeholder for a reply it did not get","file":"server/engine/engine.ts","edits":[["const unknown = ctx.replyless ? unfilled(s.input, input) : undefined;","const unknown = unfilled(s.input, input);"]]},
+  {"id":"escape-servicenow-linear","first":["tests/qa_escape_cost.test.ts"],"rule":"an escape's cost grows with the length, not its square","file":"server/packs/escape.ts","edits":[["  servicenow: (s: string): string => s.replace(/\\[(?=\\s*(?:\\/\\s*)?code\\b)/gi, `[${ZWSP}`),","  servicenow: (s: string): string => s.replace(/\\[(?=\\s*\\/?\\s*code\\b)/gi, `[${ZWSP}`),"]]},
 ];
 
 const root = join(import.meta.dirname, "..", "..");
