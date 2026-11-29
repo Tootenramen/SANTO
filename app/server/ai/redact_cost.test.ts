@@ -25,6 +25,7 @@ const UNITS = [
   // A scheme before a secret, and the rescan of what a match took after the placeholder it started in.
   "token=bearer ", "token: ssws ", "token=bearer abcdefgh ", "bearer ", "bearer abcdefgh", "bearer.", "BEARER   ",
   "-----BEGIN PRIVATE KEY-----_token=abcd ", "-----BEGIN PRIVATE KEY-----.token=", "-----BEGIN PRIVATE KEY-----_", "-----BEGIN PRIVATE KEY-----", "-----BEGIN PRIVATE KEY-----%3Btoken%3Dabcd%3B",
+  "authorization: bearer ", "authorization:bearer a", "authorization ", 'authorization"',
 ];
 
 test("every shape costs in proportion to its length, as plain text, inside JSON and when it is read a second time", () => {

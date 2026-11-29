@@ -68,6 +68,8 @@ const RULES: [string, RegExp][] = [
   ["BEARER", /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g],
   // The same written another way (header names and schemes have no case). A digit tells it from "the bearer instruments".
   ["BEARER", /\b(?:bearer|BEARER)\s+(?=[A-Za-z._~+/=-]{0,200}\d)[A-Za-z0-9._~+/=-]{8,}/g],
+  // After the header's own name there is no prose to spare: any bearer value goes, a digit in it or not.
+  ahead("BEARER", "gi", String.raw`(\bauthorization(?:\\*["'])?\s{0,8}[:=]\s{0,8}(?:\\*["'])?bearer[ \t]{1,8})`, CH, "{8,2000}"),
   // An Authorization header's Basic value: base64 of name:password (isBasic tells it from the English word).
   ["BEARER", /\b[Bb][Aa][Ss][Ii][Cc]\s+[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])/g],
   ["JWT", /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5})[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g],

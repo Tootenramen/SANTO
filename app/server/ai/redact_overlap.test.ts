@@ -66,5 +66,8 @@ test("after a secret-named key, a scheme word is not the secret: the credential 
   for (const text of [`token=Bearer ${COOKIE}`, `access_token: Bearer ${COOKIE}`, `x-auth-token: bearer ${COOKIE}`, `secret: SSWS ${COOKIE}`,
     `apikey=ApiKey ${COOKIE}`, `client_secret=Basic ${COOKIE}`, JSON.stringify({ token: `Bearer ${COOKIE}` }), JSON.stringify({ Authorization: `bearer ${COOKIE}` }),
     `Authorization: BEARER ${COOKIE}`]) hidden(text, COOKIE);
+  // After the header's name a value with no digit goes too.
+  hidden(JSON.stringify({ Authorization: "bearer opaquevaluehere" }), "opaquevaluehere");
+  hidden("proxy-authorization: bearer opaquevaluehere", "opaquevaluehere");
   for (const text of ["the bearer instruments were counted", "a bearer certificate is not a password"]) assert.equal(pseudonymize(text, "salt").text, text);
 });
