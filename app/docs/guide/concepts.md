@@ -342,8 +342,9 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
   field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
   `>` for look-alike characters and adds an invisible space after an `@` that starts a name and inside markdown links.
-  Email addresses and bare URLs stay as they are. A field that is not marked is not escaped, and neither format has
-  been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
+  Email addresses and bare URLs stay as they are. The shipped Slack, Teams, Mattermost, Google Chat and Discord
+  packs mark their message fields. A field that is not marked is not escaped (other packs, such as ticketing, are not),
+  and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack

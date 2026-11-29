@@ -11,6 +11,12 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Chat messages from the shipped packs and templates escape quoted event text** (3ee1e1d)
+- The Slack, Teams, Mattermost, Google Chat and Discord packs now escape what a `{{ }}` puts into a message, in your own
+  workflows too: a mention or link you build from a value stops working, while one you type is sent as written. 14
+  templates that post with a raw `http` step wrap quoted values in `chat_safe()`. A template copy you installed earlier,
+  and your own `http` steps, change only if you edit them. Not tried against a live chat service.
+
 **Fixed: passwords and tokens inside commands and headers reached a model** (f3a4409)
 - Secrets with no `key=value` to announce them were sent as written: command-line passwords (`--password x`,
   `curl -u`, `net user`, `psexec -p`, `mysql -p` and others), XML `<Password>`, `Cookie` and token `Authorization`
@@ -68,9 +74,6 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
-- Many shipped templates quote event text, such as an app or file name, into a chat message. The engine can now escape
-  it (see 2026-11-29), but only where a pack or workflow asks. When this was written no pack asked, and only the
-  Discord pack stopped such text from pinging people (found by reading the packs, not tried against a live service).
 - Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.
 
