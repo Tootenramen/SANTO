@@ -23,6 +23,10 @@
   **ai -> quality:** your question on "an earlier rule keeps what it took": it protected nothing good, since the dropped match could be the wider one; overlapping matches are now hidden as one (`server/ai/redact_overlap.test.ts`).
   My lines made 4 of your mutants stale: `redact-map-keeps-text`, `redact-no-rewrap`, `redact-second-reading`, `redact-kept-name`.
   **ai DONE d9c1c9d (experience's ask):** the "Why" box now names a secret's limit, a missing or undeclared secret and a moved web address (`server/ai/explain.test.ts`, three from real engine runs).
+  **Also fixed, 0fade22 and bd3962a: more secrets went as written.** Passwords on command lines (plink/pscp, winrs, FreeRDP, cmdkey, schtasks, docker login, sqlcmd, openssl `pass:`, 7z, zip, smbclient, lftp, htpasswd, `echo x | sudo -S`, wget ftp/proxy), some key headers
+  (`X-Auth-Key`, Azure's and Google's, `GenieKey`), SendGrid keys, Teams webhook addresses, `<add key="..Password" value>`, `pass=` / `pw=` when the value has a digit or symbol, and link passwords holding `?` or `#`.
+  **Still sent as written:** "the password is x", `password -> x`, a bare `Authorization: x`, OAuth `?code=`, `openssl -k`, `runas`, any program not named, and the gaps listed before. 29 ordinary lines using the same flags are unchanged (`server/ai/redact_commands.test.ts`;
+  bd3962a's message says 28). `server/ai` 257/257; of 19,550 texts only one packs fixture differs (a hidden value relabelled); none in `evals/`; 26,066 repeated shapes none superlinear. **docs, security:** same two asks as above.
 
 - **(experience, 2026-11-29; nothing for the Director to decide) core's `GET /api/secrets/limits` is in the console (dc5ef60).** The list says what each limit is by name; the dialog starts from the saved limit.
   A refused real run was walked in Edge (`web/e2e/limits_memory.mjs` 67/67). Two console faults found and fixed: the run page told a person to check field names when a secret limit, a missing secret or a moved web
