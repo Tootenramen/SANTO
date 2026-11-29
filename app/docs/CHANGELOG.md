@@ -36,7 +36,8 @@ older entries were written under the engine's earlier name.
 
 **GitHub, GitLab and Linear issue text is escaped** (1943b28)
 - Quoted event text in these packs' marked description fields could notify people or hide a link. It is escaped now
-  ([which fields](guide/concepts.md#packs)); titles are not. Not tried against the live services.
+  ([which fields](guide/concepts.md#packs)); titles are not, and TheHive's alert description and Zendesk's ticket body
+  are not either. Not tried against the live services.
 
 **Console: alerts, secret limits and clearer failures** (dc5ef60, a003f41, 699a3c5, eb96fcf, 738c88e, 2162507, 4d0a55d, d9c1c9d, fa03312, 76f8bc0, 0958e77)
 - More things that stop or fail quietly now [pop up an alert](guide/concepts.md#what-the-console-alerts-on), including a

@@ -359,8 +359,9 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   Email addresses and bare URLs stay as they are. The shipped Slack, Teams, Mattermost, Google Chat and Discord
   packs mark their message fields, and so do some issue descriptions: GitHub's `create_issue` and `comment` `body`,
   and the `description` of GitLab's and Linear's `create_issue`. A field that is not marked is not escaped (the Jira,
-  ServiceNow, Zendesk, PagerDuty and Opsgenie packs mark none, and neither is a title in the three above),
-  and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
+  ServiceNow, Zendesk, PagerDuty and Opsgenie packs mark none, TheHive's alert description is not marked either, and
+  neither is a title in the three above; the quality lane reports, from search summaries of vendor pages it did not
+  read, that TheHive and Zendesk render Markdown there), and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack
