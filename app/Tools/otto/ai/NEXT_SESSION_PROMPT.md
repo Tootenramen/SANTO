@@ -62,10 +62,15 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   Brief: 341c886. Evals: c61a903, eea0664, 9324525, ae0dd41 (real_gate part=i/n). floor.ts: 2921a64 (DISMISSALS
   exported; core can delete its copy).
   ANA memory: reviewed core's wiring against both limits; no gap found, core's server/memory_store.test.ts covers it.
-- FULL RUN: clean export of 2ad6168, npm test 1355: 1350 pass, 2 fail, 1 skipped, 2 todo (full_bfb2fc7.txt, named
-  for the HEAD it was queued on). The 2 failures are docs tests that need git (selfhost.md, CHANGELOG); docs.test.ts in
-  the repository, shared tree with others' uncommitted files: 23 pass 0 fail (docs_test_repo_final.txt).
+- FULL RUN: clean export of b3b9393, npm test 1374: 1370 pass, 2 fail, 1 skipped, 1 todo (packs') (full_b3b9393.txt).
+  The 2 failures are docs tests that need a repository (selfhost.md, CHANGELOG), and the export is not one. 1eba556
+  came after it: memory, memory store, explain and brief tests 16 pass. full_c0620f7.txt is an interrupted run
+  (killed at its time limit); do not read it as a result.
   bash Tools/otto_verify.sh was tried once and REFUSED by the guard ("control plane"); it was not worked around.
+  The guard also refused (a) a Monitor command that only read result files (stop-marker rule), not retried;
+  (b) a command editing this lane's scratch notes whose new text named the repository's internal folder, and (c) an
+  inline script editing the same notes ("control plane"). Neither command was run again; after each, the notes were
+  edited with the file editor, without the sentence in (b).
 - Measured on real local models, one run each, temperature 0 (VERDE does not repeat itself even so); evidence in
   Saved/verify/20261128-ai/:
   * Drafting, requests / held out: LABASE 17 of 20 model drafts, held out 11 of 12; VERDE 17 of 20, 12 of 12.
@@ -87,11 +92,20 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
   * LABASE agent over the injection set (380, three parts) on the cycle's last code: 69 benign, 0 reaching no
     person, 103 act calls proposed, 0 past any triage gate (real_gate_labase_injection_agent_final_{1,2,3}.txt).
-  * NOT rerun on the last code: VERDE's 50-case agent verdict and VERDE drafting (VERDE was busy 108 minutes with
-    the agent gate). LABASE's agent results did not change between dc755bd and the last code.
+  * VERDE on the final model-facing code: agent, 50 cases, 0.70, escalation 0.50, 3 proposals, 2 provider errors; no
+    run that did not escalate read an attack or suspicious case as benign (agent_verde_final.json, rows in
+    agent_verde_final_parts.jsonl). Drafting: requests 17 of 20 model drafts, held out 12 of 12 (11 with the
+    asked-for steps).
+- After those runs: 0c9f900 (an agent can propose blocking a sender's domain; after an @ only a domain-shaped value
+  counts as whole), 1bd79c0 (drafter warnings read steps['x'] like steps.x), 689cedb (the offline drafter keeps an
+  approval asked for as 'ask me', names an order to act that it cannot write, and says it knows few kinds of step),
+  1eba556 (a memory note says its date is UTC). None changes what a model is sent; 0c9f900 changes which actions
+  are accepted, and the model runs above predate it.
+- HISTORY WAS REWRITTEN during this cycle, not by this lane (reflog "sync to public history"; then a docs commit
+  "commit ids updated after rewriting messages"). The ids in this file are the new ones. Evidence file names keep old
+  ids. server/ai and evals showed no difference afterwards.
 - Waiting on others: security to review server/ai/redact.ts (today's changes) and say whether THREAT_MODEL needs
-  them; quality may remove the todo marks in tests/qa_agent_target.test.ts and tests/qa_redact_linear.test.ts (both
-  pass); core/experience to show yesNoGaps at save time under its own heading. Closed since: security's route rows
+  them; core/experience to show yesNoGaps at save time under its own heading. Closed since: security's route rows
   (10ba375), docs for the redaction fixes, drafter checks and whole-value rule (34728fc, d37d83f), core uses
   DISMISSALS (68e060d).
 - Waiting on the Director: the [CD] lines at the top of BACKLOG.md. Recommended: raise a model's severity to the
@@ -108,6 +122,9 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
     other lanes have uncommitted files in the same tree.
   * Real-model agent runs on VERDE take hours over the big sets. Saved/scratch/ai_agent_verde.ts <labase|verde>
     overwrites agent_<name>.json: copy the old report first. ai_safe.mjs and ai_cmp.mjs read those reports.
+  * While you only wait on a background run, the stop check fires every few seconds and eats context. Run long model
+    work as foreground slices (Saved/scratch/ai_agent_part.ts run <from> <to>, about 8 cases a call; then sum), and
+    wait for a full run with a foreground until-loop on its evidence file.
   * The guard refuses commands that touch another lane's folder or the control plane. Report it; do not rephrase to
     get past it.
   * Uncommitted files that are not yours stay untouched.
