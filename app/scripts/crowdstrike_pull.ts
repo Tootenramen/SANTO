@@ -27,15 +27,27 @@ export function checkUrls(o: PullOptions): void {
   if (hook.protocol !== "https:" && !LOOPBACK.has(hook.hostname)) throw new Error("the SANTO hook must be on this PC, or https");
 }
 
+/** SANTO's answers about ONE alert (unreadable, too large, not what the hook accepts). Any other failure is about the setup or the load. */
+const ABOUT_THE_ALERT = new Set([400, 413, 422]);
+
+class HttpError extends Error {
+  status: number;
+  constructor(what: string, status: number) { super(`${what} failed with HTTP ${status}`); this.status = status; }
+}
+
 async function call(what: string, url: string, init: RequestInit): Promise<any> {
   const r = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(30_000) });
   // The reply body is left out of the error: it is not ours, and a token reply must never reach a log.
-  if (!r.ok) throw new Error(`${what} failed with HTTP ${r.status}`);
+  if (!r.ok) throw new HttpError(what, r.status);
   return r.json();
 }
 
-/** One pass. Returns how many alerts SANTO accepted and the time to start the next pass from. */
-export async function pullOnce(o: PullOptions): Promise<{ delivered: number; since: string }> {
+/**
+ * One pass. Returns how many alerts SANTO accepted, the ones it refused for what is in them, and the time to start the
+ * next pass from. A refused alert does not hold the others back. The time moves past it only if something else in the
+ * pass was accepted: when nothing was, the hook may be the thing that is wrong, and every alert is asked for again.
+ */
+export async function pullOnce(o: PullOptions): Promise<{ delivered: number; since: string; refused: { id: string; status: number }[] }> {
   checkUrls(o);
   const base = o.baseUrl.replace(/\/+$/, "");
   if (Number.isNaN(Date.parse(o.since))) throw new Error("since is not a time");
@@ -46,6 +58,7 @@ export async function pullOnce(o: PullOptions): Promise<{ delivered: number; sin
   const auth = { authorization: `Bearer ${token.access_token}` };
   const filter = `product:'epp'+created_timestamp:>='${new Date(o.since).toISOString()}'`;
   let delivered = 0, newest = o.since;
+  const refused: { id: string; status: number }[] = [];
   // oldest first, at most five pages of 100 in one pass; what is left comes in the next pass
   for (let page = 0; page < 5; page++) {
     const q = new URLSearchParams({ filter, sort: "created_timestamp|asc", limit: "100", offset: String(page * 100) });
@@ -57,14 +70,20 @@ export async function pullOnce(o: PullOptions): Promise<{ delivered: number; sin
     if (!Array.isArray(details) || details.length < ids.length) throw new Error("CrowdStrike returned fewer alert details than ids; nothing is skipped, the next pass asks again");
     for (const alert of details as { composite_id?: string; created_timestamp?: string }[]) {
       // The alert id goes along as the repeat key, so SANTO drops a repeat and asking for the same time twice is safe.
-      await call("handing the alert to SANTO", o.hookUrl, { method: "POST", headers: { authorization: `Bearer ${o.hookSecret}`, "content-type": "application/json", ...(alert.composite_id ? { "idempotency-key": String(alert.composite_id).replace(/[^ -~]/g, "") } : {}) }, body: JSON.stringify(alert) });
+      try {
+        await call("handing the alert to SANTO", o.hookUrl, { method: "POST", headers: { authorization: `Bearer ${o.hookSecret}`, "content-type": "application/json", ...(alert.composite_id ? { "idempotency-key": String(alert.composite_id).replace(/[^ -~]/g, "") } : {}) }, body: JSON.stringify(alert) });
+      } catch (e) {
+        if (!(e instanceof HttpError) || !ABOUT_THE_ALERT.has(e.status)) throw e;
+        refused.push({ id: String(alert.composite_id ?? "(no id)").replace(/[^ -~]/g, "").slice(0, 200), status: e.status });
+        continue;
+      }
       delivered++;
       const at = String(alert.created_timestamp ?? "");
       if (Date.parse(at) > Date.parse(newest)) newest = at;
     }
     if (ids.length < 100) break;
   }
-  return { delivered, since: newest };
+  return { delivered, since: delivered ? newest : o.since, refused };
 }
 
 async function main(): Promise<void> {
@@ -78,6 +97,8 @@ async function main(): Promise<void> {
       const r = await pullOnce({ ...o, since });
       since = r.since;
       writeFileSync(state, JSON.stringify({ since }));
+      for (const x of r.refused) console.error(`${new Date().toISOString()}  NOT delivered: SANTO refused alert ${x.id} with HTTP ${x.status}. Check it in Falcon.`);
+      if (r.refused.length && process.argv.includes("--once")) process.exitCode = 1;
       console.log(`${new Date().toISOString()}  ${r.delivered} alert(s) handed to SANTO`);
     } catch (e) {
       console.error(`${new Date().toISOString()}  ${(e as Error).message}`);
