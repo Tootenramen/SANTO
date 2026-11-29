@@ -11,6 +11,16 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A pack can have long display text cut instead of refused** (cbaf098)
+- A pack action may list title-like fields in [`clip`](guide/packs.md); the engine cuts those to the pack's length
+  limit before any approval. When this landed no shipped pack declared it, so a long title could still stop the step.
+  Tried against a local mock only.
+
+**TheHive and Zendesk text is escaped** (e0d972e)
+- Quoted event text in TheHive's alert description and case comment and in Zendesk's ticket body is now escaped. Not
+  tried against either service. Still not covered ([what is escaped](guide/concepts.md#packs)): Jira and ServiceNow
+  markup, and possibly GitLab quick actions in an escaped description.
+
 **Two more ways quoted text could link or mention** (be2e8e5)
 - In the `any` chat format (used by several chat packs and the GitHub, GitLab and Linear descriptions), a Markdown
   reference definition inside a list, over two lines or with an escaped `]` still worked, and so did a bare `@name` after
@@ -50,8 +60,7 @@ older entries were written under the engine's earlier name.
 
 **GitHub, GitLab and Linear issue text is escaped** (1943b28)
 - Quoted event text in these packs' marked description fields could notify people or hide a link. It is escaped now
-  ([which fields](guide/concepts.md#packs)); titles are not, and TheHive's alert description and Zendesk's ticket body
-  are not either. Not tried against the live services.
+  ([which fields](guide/concepts.md#packs)); titles are not. Not tried against the live services.
 
 **Console: alerts, secret limits and clearer failures** (dc5ef60, a003f41, 699a3c5, eb96fcf, 738c88e, 2162507, 4d0a55d, d9c1c9d, fa03312, 76f8bc0, 0958e77)
 - More things that stop or fail quietly now [pop up an alert](guide/concepts.md#what-the-console-alerts-on), including a

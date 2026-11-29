@@ -359,11 +359,13 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   `_` before it (and in `@all`, `@channel`, `@here` and `@everyone` even when glued to the text before).
   Bare URLs stay as they are, and so do ordinary email addresses; one whose part before the `@` ends in punctuation gets
   the invisible space too. The shipped Slack, Teams, Mattermost, Google Chat and Discord
-  packs mark their message fields, and so do some issue descriptions: GitHub's `create_issue` and `comment` `body`,
-  and the `description` of GitLab's and Linear's `create_issue`. A field that is not marked is not escaped (the Jira,
-  ServiceNow, Zendesk, PagerDuty and Opsgenie packs mark none, TheHive's alert description is not marked either, and
-  neither is a title in the three above; the quality lane reports, from search summaries of vendor pages it did not
-  read, that TheHive and Zendesk render Markdown there), and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
+  packs mark their message fields, and so do some ticket texts: GitHub's `create_issue` and `comment` `body`, the
+  `description` of GitLab's and Linear's `create_issue`, TheHive's alert `description` and case comment `message`, and
+  Zendesk's `create_ticket` `body`. A field that is not marked is not escaped (the Jira, ServiceNow, PagerDuty and
+  Opsgenie packs mark none, and the packs just named do not mark titles), and neither format has been tried against a
+  live service. By the packs lane's reading, `any` also does nothing against Jira wiki markup, ServiceNow `[code]`
+  blocks, or a GitLab quick action (a quoted value that starts a new line with `/`; whether GitLab runs these from its
+  API was not confirmed). In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack

@@ -68,6 +68,14 @@ What each part does:
 - **`escape`** marks input fields that are a chat message, for example `{"content": "slack"}` or `{"text": "any"}`, so
   quoted event text cannot ping a channel or hide a link ([what is escaped](concepts.md#packs)). A name that is not an
   `input_schema` property, or an unknown format, makes the pack invalid.
+- **`clip`** lists display-text input fields, for example `["summary"]`, that the engine cuts to their `maxLength`
+  (ending them with `…`) instead of refusing the step, so a long file path in a title does not stop a page or a ticket.
+  The cut comes after escaping and before an approval is asked for, so the card shows what will be sent; the step's
+  record lists what was cut in `clipped`. A cut that would leave `@channel`, `@all`, `@here` or `@everyone` at the end
+  drops it. The pack does not load if a listed field is not a string with a `maxLength` of 2 or more, has a `format`,
+  `enum` or `const`, or is used in the web address. The engine cannot tell that a free-text field holds an id: list only
+  text a person reads. Fields not listed are still refused when too long, and `http` steps have no cut.
+  Proof: `server/packs/clip.test.ts`.
 - **`output`** shapes what the workflow gets back as `steps.<id>.output`; it sees `response`, `input` and `config`.
 - **`requires_approval: true`** on an action makes every workflow that calls it put an approval step before it.
 - **`verified`** stays `false` until the pack has been tested against the real service with a real credential.
