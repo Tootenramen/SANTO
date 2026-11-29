@@ -46,6 +46,14 @@ test("refGaps: a step that has not run, a reply read from the wrong place, a fie
   assert.deepEqual(say1("{{ steps.later.output.text }}"), ["steps.later is read before any step with that id has run"]);
   assert.deepEqual(say1("{{ event.body.alert_name }}"), ["event.body.alert_name is not a field this source has sent"]);
   assert.deepEqual(say1("{{ event.body.alert.score }} {{ event.body.items[0].name }}"), []);
+  // The engine reads a bracket-spelled reference like a dotted one, so the check does too.
+  assert.deepEqual(say1("{{ steps['later'].output.text }}"), ["steps.later is read before any step with that id has run"]);
+  assert.deepEqual(say1("{{ steps['t']['output'].summary }}"), ["steps.t.output.summary does not exist; read the AI reply as steps.t.output.json.summary"]);
+  assert.deepEqual(say1("{{ event['body'].alert_name }}"), ["event.body.alert_name is not a field this source has sent"]);
+  assert.deepEqual(say1("{{ event.body['alert']['score'] }} {{ event['body']['items'][0]['name'] }} {{ steps['t'].output.json['summary'] }}"), []);
+  assert.deepEqual(say1("{{ event.body['no such'] }}"), ["event.body['no such'] is not a field this source has sent"]);
+  assert.deepEqual(yesNoGaps({ trigger: { when: "event.body['alert']['score'] == true" }, steps: [] }, { "$.alert.score": ["string"] }), yesNoGaps({ trigger: { when: "event.body.alert.score == true" }, steps: [] }, { "$.alert.score": ["string"] }));
+  assert.equal(yesNoGaps({ trigger: { when: "event.body['alert']['score'] == true" }, steps: [] }, { "$.alert.score": ["string"] }).length, 1);
   // Text is not an expression, and a quoted value is not a reference.
   assert.deepEqual(gaps([{ id: "l", type: "log", message: "see steps.nowhere.json and event.body.ghost" }], "event.body.source == 'event.body.ghost'"), []);
   assert.equal(gaps([{ id: "l", type: "log", message: "x" }], "event.body.ghost == 1").length, 1);

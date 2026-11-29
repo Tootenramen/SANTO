@@ -7,6 +7,7 @@ import type { AIProvider } from "./provider.ts";
 import { SYSTEM_GUARD } from "./provider.ts";
 import { parseJsonReply } from "./structured.ts";
 import { fence, oneLine } from "./harden.ts";
+import { pathsIn } from "../engine/expr.ts";
 
 export type Shape = Record<string, string[]>;
 export type DraftStep = { id: string; type: string; [k: string]: unknown };
@@ -168,10 +169,13 @@ const NOT_SENT = "is not a field this source has sent";
 export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, shape: Shape = {}): string[] {
   const gaps = new Set<string>();
   const learned = Object.keys(shape).some((k) => k !== "$");
+  // Paths come from the engine's own lexer, so steps['x'].output is checked like steps.x.output.
   const fields = (src: string) => {
     if (!learned) return;
-    for (const m of src.replace(/'[^']*'|"[^"]*"/g, "''").matchAll(/\bevent\.body((?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d{1,4}\])+)/g)) {
-      if (!Object.hasOwn(shape, `$${m[1]!.replace(/\[\d+\]/g, "[]")}`)) gaps.add(`event.body${m[1]} ${NOT_SENT}`);
+    for (const [root, body, ...keys] of pathsIn(src)) {
+      if (root !== "event" || body !== "body" || !keys.length) continue;
+      const typed = keys.map((k) => (/^\d{1,4}$/.test(k) ? `[${k}]` : /^[A-Za-z_][A-Za-z0-9_-]*$/.test(k) ? `.${k}` : `['${k}']`)).join("");
+      if (!Object.hasOwn(shape, `$${keys.map((k) => (/^\d{1,4}$/.test(k) ? "[]" : `.${k}`)).join("")}`)) gaps.add(`event.body${typed} ${NOT_SENT}`);
     }
   };
   fields(w.trigger.when ?? "");
@@ -180,8 +184,9 @@ export function refGaps(w: { trigger: { when?: string }; steps: DraftStep[] }, s
     const all = within(s);
     for (const src of expressions(s)) {
       fields(src);
-      for (const m of src.replace(/'[^']*'|"[^"]*"/g, "''").matchAll(/(?<![A-Za-z0-9_.])steps\.([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9_-]+))?(?:\.([A-Za-z0-9_-]+))?/g)) {
-        const [, id, part, key] = m, type = ran.get(id!);
+      for (const [root, id, part, key] of pathsIn(src)) {
+        if (root !== "steps" || id === undefined) continue;
+        const type = ran.get(id);
         if (type === undefined) gaps.add(`steps.${id} is read before any step with that id has run`);
         else if (part !== undefined && part !== "output" && part !== "status") gaps.add(`steps.${id}.${part} does not exist; a step's result is read as steps.${id}.output`);
         else if (type === "ai" && key !== undefined && part === "output" && !AI_OUTPUT.has(key)) gaps.add(`steps.${id}.output.${key} does not exist; read the AI reply as steps.${id}.output.json.${key}`);
@@ -202,7 +207,9 @@ export function yesNoGaps(w: { trigger: { when?: string }; steps: DraftStep[] },
   for (const raw of conditions) {
     if (typeof raw !== "string") continue;
     // Quoted text is not a reference. A quoted "true" or "false" keeps a mark: comparing with it is its own mistake.
-    const src = raw.replace(/'[^']*'|"[^"]*"/g, (q) => (/^.(?:true|false).$/i.test(q) ? "'?'" : "''"));
+    // A field spelled with brackets is read as the dotted one.
+    const dotted = raw.replace(/\[\s*(['"])([A-Za-z_][A-Za-z0-9_-]*)\1\s*\]/g, ".$2");
+    const src = dotted.replace(/'[^']*'|"[^"]*"/g, (q) => (/^.(?:true|false).$/i.test(q) ? "'?'" : "''"));
     for (const m of src.matchAll(/\bevent\.body((?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d{1,4}\])+)/g)) {
       const key = `$${m[1]!.replace(/\[\d+\]/g, "[]")}`;
       const types = Object.hasOwn(shape, key) ? shape[key]! : [];
