@@ -71,7 +71,11 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
   that errors is audited as `trigger_error` and the workflow does not run. A schedule fire is stored as an event like
   any other, under the pseudo hook `schedule`; after downtime a missed window fires once, never as a burst.
 - **Dry run.** `POST /api/workflows/dry-run` runs a draft or saved workflow against a stored event with every outside
-  effect built and checked but not sent, so you can see what it would do before you enable it.
+  effect built and checked but not sent, so you can see what it would do before you enable it. It never gets the real
+  service's reply. A pack input that reads a step or variable and comes out empty shows as `NOT-KNOWN-IN-A-DRY-RUN`,
+  and the pack's length and format checks skip that one field. That also happens where a variable would be empty in a
+  live run for another reason, so a dry run can pass a step that a live run refuses. Live runs and approval previews
+  still refuse it. Proof: `server/engine/dry_unknown.test.ts`.
 - **Steps** run top to bottom, at most 50. Each has a unique `id` (`[a-z0-9][a-z0-9_-]{0,39}`), a `type`, an optional
   `when` guard (false means the step is recorded as `skipped`), and `continue_on_error` (a failure is recorded and
   the run goes on). A top-level step with `continue_on_error` may add `"fail_at_end": true`: the later steps still run,

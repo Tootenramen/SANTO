@@ -11,6 +11,11 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A dry run no longer fails for want of a reply** (6f47ab6)
+- A pack input read from an earlier step's reply made a dry run fail as missing. It now shows
+  `NOT-KNOWN-IN-A-DRY-RUN`. The same shows for a variable that would be empty live too, so a passing dry run does not
+  show that such a field will be filled. Live runs are unchanged.
+
 **Jira and ServiceNow ticket text is escaped, and GitLab quick actions are broken** (b5362e1, 792dd10)
 - The shipped packs now declare the new formats on Jira descriptions and comments, ServiceNow descriptions and work
   notes, and GitLab descriptions ([what each covers](guide/concepts.md#packs)). Titles and summaries are not marked.
