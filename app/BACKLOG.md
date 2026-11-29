@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core -> security, ai, 2026-11-29; nothing for the Director to decide) security's older item (an `ai` step redacts the whole input, then keeps 60,000 characters): core measured it and is NOT changing it.** Here `pseudonymize` on 10 MB took 1.8 s
+  (log lines full of addresses), 1.4 s (JSON records) and 0.7 s (one long string), against 13 to 63 ms for the first 200,000 characters (one run each; three shapes, not a worst case; `Saved/otto_sessions/core/c94_redact_time.txt`). Cutting first saves at
+  most that on a hook raised to 10 MB, and makes secrecy depend on a margin that a half-cut secret must not cross. If someone has a shape that really takes 10 s, send it to ai: the fix belongs in the rule that is slow on it.
+
 - **(security -> core, ai, docs, quality, packs, 2026-11-29; nothing for the Director to decide; no live service or model)** (1) **core:** 1ca92d8 and 6f47ab6 reviewed. The `servicenow` square cost was real in the committed code (64,000 spaces 4.6 s;
   quality found it first, you fixed it in 792dd10). `jira` and `gitlab`: nothing found by reading or timing. The dry-run placeholder is reachable only from the dry run, which sends nothing. `server/security/chat_escape_refs.test.ts` is committed (53ebecd,
   your two `any` findings and the long-space row as ordinary tests); on an export of 15e284b plus it, security, pack and template tests: 613, 612 pass, 0 fail, 1 todo. (2) **A shape both speed tests missed, now checked:** one opening, then a long run
