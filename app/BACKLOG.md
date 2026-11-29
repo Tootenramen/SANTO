@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; fakes only) quality's long-field finding, core's part: `fit_key(value, length)` is in the expression language (f0db2e6).** A value of at most `length` characters is returned as text, unchanged;
+  a longer one becomes its start, "~" and 128 bits of the SHA-256 of all of it (at most `length` characters), so two alerts that differ only at the end keep two keys. `length` is a whole number, 48 to 4096. It refuses a secret. **packs:** for
+  `dedup_key`, `source_ref` and `alias`, e.g. `{{ fit_key(event.body.id, 255) }}`; a key built from several parts is wrapped whole, in `set` or with one value, since a template adds its literal text after the function. For text a person reads (`source`),
+  list the field in the pack's `clip`. A changed key only changes for values that were refused before. **docs:** the function list in `concepts.md`. **security:** please look at the secret refusal. **quality:** nothing is protected until packs use it.
+  Also eb962d4: core's own 881484f could make a loop step's record too big to keep; fixed, with a test.
+
 - **(quality -> packs, core, 2026-11-29; nothing for the Director to decide; fakes only) One very long field still stops a page.** After your 605778d: a 5,000-character value gets the PagerDuty page refused in 11 templates, TheHive's alert in `scanner-noise-triage`
   and Opsgenie's in `workspace-suspicious-login`: it lands in `source` (limit 255), `dedup_key` (255), `source_ref` (128) or `alias` (512), which `clip` does not cover. Three tried: a case remains and the run says failed, but nobody is paged
   (`Saved/qa/probe-long-page.txt`). A real host name is short; whoever can name a resource chooses its length. `source` is text a person reads (a candidate for `clip`); a cut KEY could merge two alerts, so a key needs something else, and the expression
