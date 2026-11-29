@@ -62,11 +62,42 @@ test("on the wire: a long value is sent cut, the approval shows what will be sen
     await app.engine.idle();
     const approval = app.db.prepare("SELECT id, preview_json FROM approvals").get() as { id: string; preview_json: string };
     assert.ok(approval.preview_json.includes("Alert: a/a/a/a/a/a/…") && !approval.preview_json.includes("a/".repeat(20)), approval.preview_json);
+    const item = (JSON.parse(approval.preview_json) as { items: { step: string; clipped?: string[] }[] }).items.find((i) => i.step === "page")!;
+    assert.deepEqual(item.clipped, ["title"], "the card can say it was cut, before anyone approves");
     app.engine.decide(approval.id, "approved", "alice");
     await app.engine.idle();
     assert.deepEqual(sent.map((s) => s.title), ["Alert: a/a/a/a/a/a/…"]);
     const step = app.db.prepare("SELECT input_json FROM run_steps WHERE run_id=? AND step_id='page'").get(rid) as { input_json: string };
     assert.deepEqual(JSON.parse(step.input_json).clipped, ["title"], "the record says what was cut");
     assert.match((app.db.prepare("SELECT error FROM runs WHERE id=?").get(rid) as { error: string }).error, /keyed: input_invalid: input\.key: longer than 8/);
+  } finally { await mock.close(); }
+});
+
+test("a cut inside a loop or a parallel step is listed on that step's record", async () => {
+  const mock = await listen((req, res) => { req.resume(); req.on("end", () => res.end("{}")); });
+  const dir = mkdtempSync(join(tmpdir(), "santo-packs-"));
+  writeFileSync(join(dir, "page.json"), JSON.stringify({ id: "page", name: "page", version: "1", egress_hosts: [`127.0.0.1:${mock.port}`], actions: {
+    send: { clip: ["title"], input_schema: { type: "object", required: ["title"], properties: { title: text(10) } },
+      http: { method: "POST", url: `${mock.url}/page`, body: { title: "{{ input.title }}" } } },
+  } }));
+  const app = makeApp({ packsDir: dir });
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    const send = (id: string, title: string) => ({ id, type: "action", action: "page.send", input: { title } });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+      { id: "ask", type: "approval", message: "page?" },
+      // 25 long titles and one short one: the record keeps the first 20 cut calls and no call that was sent as written.
+      { id: "each", type: "foreach", items: "{{ event.body.names }}", do: send("one", "Alert about {{ item }}") },
+      { id: "both", type: "parallel", branches: [send("long", "a title past the limit"), send("short", "ok")] },
+    ] }).errors, []);
+    const names = ["n", ...Array.from({ length: 25 }, (_, i) => `host-${i}`)];
+    const rid = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ names })), authReason: "t", source: "t" }).runs[0]!;
+    await app.engine.idle();
+    app.engine.decide((app.db.prepare("SELECT id FROM approvals").get() as { id: string }).id, "approved", "alice");
+    await app.engine.idle();
+    const listed = (id: string) => (JSON.parse((app.db.prepare("SELECT input_json FROM run_steps WHERE run_id=? AND step_id=?").get(rid, id) as { input_json: string }).input_json).requests ?? []) as { action: string; clipped?: string[]; confirmed?: boolean; pack_sha256?: string }[];
+    assert.equal(listed("each").length, 20);
+    assert.ok(listed("each").every((r) => r.action === "page.send" && r.clipped?.[0] === "title" && typeof r.pack_sha256 === "string" && r.confirmed === undefined));
+    assert.deepEqual(listed("both").map((r) => [r.action, r.clipped]), [["page.send", ["title"]]]);
   } finally { await mock.close(); }
 });
