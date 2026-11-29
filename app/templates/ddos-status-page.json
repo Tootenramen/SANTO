@@ -20,11 +20,12 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.rate_multiple)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "flood": "{{ event.body.rate_multiple >= 10 }}" } },
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.rate_multiple, 'n/a')) >= 0)","title":"Traffic report for {{ event.body.service }}: NOT judged, rate_multiple is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["network","availability","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.flood", "title": "{{ event.body.service }} at {{ event.body.rate_multiple }}x normal request rate", "severity": "high", "tags": ["network", "availability"] },
       { "id": "issue", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "gitlab.create_issue", "when": "vars.flood", "input": { "project_id": 42, "title": "Traffic flood on {{ event.body.service }}", "description": "Request rate is {{ event.body.rate_multiple }}x normal. Case {{ steps.kase.output.case_id }}.", "confidential": true } },
       { "id": "approve", "type": "approval", "when": "vars.flood", "message": "Publish a public status incident for {{ event.body.service }}? Request rate is {{ event.body.rate_multiple }}x normal. Tracking issue failed: {{ steps.issue.output.failed == true }}." },
       { "id": "publish", "type": "action", "action": "statuspage.create_incident", "when": "vars.flood", "input": { "name": "Degraded performance on {{ event.body.service }}", "body": "We are investigating unusually high traffic that may slow {{ event.body.service }}.", "status": "investigating" } },
-      { "id": "note", "type": "log", "when": "!vars.flood", "message": "{{ event.body.service }} at {{ event.body.rate_multiple }}x normal: within expected variation." }
+      { "id": "note", "type": "log", "when": "!vars.flood && !(!(num(default(event.body.rate_multiple, 'n/a')) >= 0))", "message": "{{ event.body.service }} at {{ event.body.rate_multiple }}x normal: within expected variation." }
     ]
   },
   "fixtures": [
@@ -38,7 +39,7 @@
       ],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "issue": "succeeded", "approve": "succeeded", "publish": "succeeded", "note": "skipped" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "issue": "succeeded", "approve": "succeeded", "publish": "succeeded", "note": "skipped" },
         "http": ["POST gitlab.com/api/v4/projects/42/issues", "POST api.statuspage.io/v1/pages/your-page-id/incidents"],
         "cases": [{ "severity": "high" }]
       }
@@ -48,7 +49,7 @@
       "event": { "service": "checkout-api", "rate_multiple": 3 },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "issue": "skipped", "approve": "skipped", "publish": "skipped", "note": "succeeded" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "issue": "skipped", "approve": "skipped", "publish": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

@@ -51,6 +51,10 @@ from any vendor's library.
   event, add an `unjudged` case step that says which field is missing, make it fire only when that field could have changed
   the outcome, and keep the log line from stating a conclusion. `missing_fields.test.ts` removes each field from every
   fixture that opens a case or asks, and a run that then ends green and silent fails it.
+- Neither is a number the workflow cannot read (`"n/a"`, `"90%"`): every comparison with it is false. For one threshold,
+  write the `unjudged` condition as `!(num(default(x, 'n/a')) >= 0)`. For several, write "no alarm, and nothing readable
+  rules it out": `!vars.alarm && !(x < 500) && !(y < 40)`, since `!(x < 500)` is true both for an unreadable `x` and for one
+  that meets the limit. The same rule replaces each number with `"n/a"`.
 - First-run sample alerts live in [`samples/first-run.json`](samples/first-run.json): all SIMULATED, checked by
   `samples.test.ts`.
 

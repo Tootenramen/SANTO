@@ -31,6 +31,7 @@
       "when": "exists(event.body.push_denials)"
     },
     "steps": [
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.push_denials, 'n/a')) >= 0)","title":"MFA pushes for {{ event.body.user }}: NOT judged, push_denials is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["mfa","missing-field"]},
       {
         "id": "watch",
         "type": "case",
@@ -104,6 +105,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "watch": "skipped",
           "kase": "succeeded",
           "approve": "succeeded",
@@ -135,6 +137,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "watch": "skipped",
           "kase": "skipped",
           "approve": "skipped",
@@ -146,6 +149,6 @@
         "cases": []
       }
     },
-    {"name":"many denials, none accepted","event":{"user":"tom@example.com","user_id":"00uTOM","push_denials":9,"accepted":false,"window_minutes":12},"expect":{"status":"succeeded","steps":{"watch":"succeeded","kase":"skipped","approve":"skipped","factors":"skipped","revoke":"skipped","tell":"skipped"},"http":[],"cases":[{"severity":"medium"}]}}
+    {"name":"many denials, none accepted","event":{"user":"tom@example.com","user_id":"00uTOM","push_denials":9,"accepted":false,"window_minutes":12},"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "watch":"succeeded","kase":"skipped","approve":"skipped","factors":"skipped","revoke":"skipped","tell":"skipped"},"http":[],"cases":[{"severity":"medium"}]}}
   ]
 }

@@ -31,6 +31,7 @@
       "when": "exists(event.body.blocked) && exists(event.body.top_source)"
     },
     "steps": [
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.blocked, 'n/a')) >= 0)","title":"WAF blocks from {{ event.body.top_source }}: NOT judged, blocked is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["waf","missing-field"]},
       {
         "id": "kase",
         "type": "case",
@@ -87,6 +88,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "kase": "succeeded",
           "tell": "succeeded",
           "approve": "succeeded",
@@ -119,6 +121,7 @@
       "expect": {
         "status": "rejected",
         "steps": {
+          "unjudged": "skipped",
           "kase": "succeeded",
           "tell": "succeeded",
           "approve": "rejected"
@@ -145,6 +148,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "kase": "skipped",
           "tell": "skipped",
           "approve": "skipped",
@@ -155,8 +159,8 @@
         "cases": []
       }
     },
-    {"name":"cloudflare answers success false","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}},
-    {"name":"cloudflare reply has no result","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}}
+    {"name":"cloudflare answers success false","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}},
+    {"name":"cloudflare reply has no result","event":{"zone":"shop.example.com","rule":"sqli-generic","blocked":5400,"window_minutes":5,"top_source":"198.51.100.150"},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"succeeded","tell":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded"},"http":["POST chat-webhook-url.example.test/","POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules"],"cases":[{"severity":"medium"},{"severity":"high","tags":["containment-failed","network"]}]}}
   ],
   "packs": [
     "cloudflare"

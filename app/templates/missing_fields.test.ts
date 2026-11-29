@@ -1,7 +1,8 @@
 // Sources rename and drop fields. A template whose deciding field is absent must not end green having shown nobody: it
 // would log a conclusion the event never supported ("does not look like beaconing", "within SLA (12 days, )").
 // Rule: from every fixture that opens a case or asks for approval, remove each event field, one at a time. If a run still
-// happens and succeeds, it opens a case, asks, or writes to a service, or the field is listed below with the reason.
+// happens and succeeds, it opens a case, asks, or writes to a service, or the field is listed below with the reason. Each
+// number is also replaced by "n/a": every comparison with it is then false, so a threshold is silently not met.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -26,6 +27,16 @@ function without(event: unknown, path: string[]): unknown {
   return copy;
 }
 
+/** The ways a deciding field goes wrong: gone, and (for a number) present but not a number. */
+function broken(event: unknown, path: string[]): { how: string; event: unknown }[] {
+  const gone = { how: "without", event: without(event, path) };
+  const copy = structuredClone(event);
+  const at = path.slice(0, -1).reduce((x, k) => (x as Record<string, unknown>)[k], copy) as Record<string, unknown>;
+  if (typeof at[path.at(-1)!] !== "number") return [gone];
+  at[path.at(-1)!] = "n/a";
+  return [gone, { how: "unreadable", event: copy }];
+}
+
 type Seen = { status: string; calls: string[]; cards: string[]; cases: string[] };
 const shows = (o: Seen) => o.cases.length > 0 || o.cards.length > 0;
 
@@ -40,12 +51,14 @@ for (const t of templates) {
       if (first === "no run" || !shows(JSON.parse(first) as Seen)) continue;
       for (const path of fields(fx.event)) {
         const name = path.join(".");
-        const text = await outcome(t, fx, without(fx.event, path));
+        for (const bad of broken(fx.event, path)) {
+        const text = await outcome(t, fx, bad.event);
         if (text === "no run") continue; // the trigger asks for the field: that is the template saying it needs it
         const got = JSON.parse(text) as Seen;
         if (got.status !== "succeeded" || shows(got) || got.calls.some((c) => !c.startsWith("get "))) continue;
         if (`${t.id}:${name}` in QUIET_OK) used.add(`${t.id}:${name}`);
-        else wrong.push(`${fx.name}: without ${name}`);
+        else wrong.push(`${fx.name}: ${bad.how} ${name}`);
+        }
       }
     }
     assert.deepEqual(wrong, []);

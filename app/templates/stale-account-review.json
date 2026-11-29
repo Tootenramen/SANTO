@@ -30,6 +30,7 @@
       "when": "exists(event.body.last_login_days)"
     },
     "steps": [
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.last_login_days, 'n/a')) >= 0)","title":"Account {{ event.body.user }}: NOT judged, last_login_days is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["access-review","dormant","admin","missing-field"]},
       {
         "id": "kase",
         "type": "case",
@@ -58,7 +59,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "event.body.last_login_days < 90",
+        "when": "event.body.last_login_days < 90 && !(!(num(default(event.body.last_login_days, 'n/a')) >= 0))",
         "message": "{{ event.body.user }} active {{ event.body.last_login_days }} days ago."
       }
     ]
@@ -79,6 +80,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "kase": "succeeded",
           "approve": "succeeded",
           "disable": "succeeded",
@@ -109,6 +111,7 @@
       "expect": {
         "status": "rejected",
         "steps": {
+          "unjudged": "skipped",
           "kase": "succeeded",
           "approve": "rejected"
         },
@@ -132,6 +135,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "kase": "skipped",
           "approve": "skipped",
           "disable": "skipped",
@@ -141,6 +145,6 @@
         "cases": []
       }
     },
-    {"name":"dormant, no admin rights","event":{"user":"intern@example.com","user_id":"00uINT","manager":"cio@example.com","last_login_days":180,"has_admin":false},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase":"skipped","approve":"succeeded","disable":"succeeded","note":"skipped"},"http":["POST idp-admin-url.example.test/users/00uINT/lifecycle/deactivate"],"cases":[]}}
+    {"name":"dormant, no admin rights","event":{"user":"intern@example.com","user_id":"00uINT","manager":"cio@example.com","last_login_days":180,"has_admin":false},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"skipped","approve":"succeeded","disable":"succeeded","note":"skipped"},"http":["POST idp-admin-url.example.test/users/00uINT/lifecycle/deactivate"],"cases":[]}}
   ]
 }

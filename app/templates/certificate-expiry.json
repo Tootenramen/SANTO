@@ -29,6 +29,7 @@
       "when": "exists(event.body.domain) && exists(event.body.days_left)"
     },
     "steps": [
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.days_left, 'n/a')) >= 0)","title":"Certificate for {{ event.body.domain }}: NOT judged, days_left is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["it-ops","missing-field"]},
       {
         "id": "ticket",
         "type": "http",
@@ -55,7 +56,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "event.body.days_left > 14",
+        "when": "event.body.days_left > 14 && !(!(num(default(event.body.days_left, 'n/a')) >= 0))",
         "message": "{{ event.body.domain }}: {{ event.body.days_left }} days left, nothing to do."
       }
     ]
@@ -71,6 +72,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "ticket": "succeeded",
           "page": "succeeded",
           "note": "skipped"
@@ -91,6 +93,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "ticket": "succeeded",
           "page": "skipped",
           "note": "skipped"
@@ -110,6 +113,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "ticket": "skipped",
           "page": "skipped",
           "note": "succeeded"

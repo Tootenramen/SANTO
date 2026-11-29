@@ -32,6 +32,7 @@
       "when": "exists(event.body.failures) && exists(event.body.source_ip)"
     },
     "steps": [
+      {"id":"unjudged","type":"case","when":"!(num(default(event.body.failures, 'n/a')) >= 0)","title":"Failed sign-ins from {{ event.body.source_ip }}: NOT judged, failures is missing or not a number. Check it by hand, and check the source's field names.","severity":"medium","tags":["brute-force","missing-field"]},
       {
         "id": "noisy",
         "type": "case",
@@ -101,6 +102,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "noisy": "skipped",
           "breached": "succeeded",
           "approve": "succeeded",
@@ -132,6 +134,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "noisy": "succeeded",
           "breached": "skipped",
           "approve": "skipped",
@@ -160,6 +163,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "noisy": "skipped",
           "breached": "skipped",
           "approve": "skipped",
@@ -171,8 +175,8 @@
         "cases": []
       }
     },
-    {"name":"cloudflare answers success false","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}},
-    {"name":"cloudflare reply has no result","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}}
+    {"name":"cloudflare answers success false","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}},
+    {"name":"cloudflare reply has no result","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}}
   ],
   "packs": [
     "cloudflare"
