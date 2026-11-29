@@ -12,7 +12,7 @@ import { id, Audit, canon, auditScope } from "../store/db.ts";
 import { checkExpr, checkTemplates, evalExpr, resolve, orArms, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
 import { pseudonymize } from "../ai/redact.ts";
-import { floorTriage } from "../ai/floor.ts";
+import { DISMISSALS, floorTriage } from "../ai/floor.ts";
 import type { TriageFloor } from "../ai/floor.ts";
 import { titleOf } from "../answer.ts";
 import { band3 } from "../ai/analyst.ts";
@@ -341,7 +341,7 @@ function personSeesUnknown(steps: Step[], stepId: string): boolean {
 }
 
 /** Words a model may send that dismiss an alert as "benign" does (server/ai/floor.ts re-reads the same ones). */
-const DISMISSING = new Set(["benign", "false_positive", "false positive", "false-positive", "not_malicious", "not malicious", "clean", "safe", "harmless", "legitimate"]);
+const DISMISSING: ReadonlySet<string> = new Set(["benign", ...DISMISSALS]);
 /** The word as a person reads it: invisible format characters, outer space, case and a closing "." or "!" are not meaning. */
 const plainWord = (v: string): string => v.replace(/\p{Cf}/gu, "").trim().toLowerCase().replace(/[.!]+$/, "").trim();
 
