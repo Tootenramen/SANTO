@@ -195,6 +195,27 @@ try {
   await page.locator("li[data-secret=EDR_TOKEN]").getByText("no limit").waitFor({ timeout: 8000 });
   check("removing the limit removes it on the server", app.secrets.vault.list().find((r) => r.name === "EDR_TOKEN").scopes === null);
 
+  // 7b. a secret a shipped pack reads: the pack is offered, and a pack step is let in by the pack OR its workflow
+  app.secrets.set("FALCON_CLIENT_SECRET", "made-up-pack-secret");
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.locator("li[data-secret=FALCON_CLIENT_SECRET]").getByRole("button").click();
+  const packDialog = page.getByRole("dialog", { name: "Limit FALCON_CLIENT_SECRET" });
+  await packDialog.waitFor();
+  const packBox = packDialog.locator("[data-limit=crowdstrike]");
+  check("the pack that reads the secret is offered and ticked", (await packBox.count()) === 1 && (await packBox.isChecked()));
+  await packBox.uncheck();
+  const packWarn = await text("[data-testid=limit-breaks]");
+  check("leaving the pack out says its actions still work in a ticked workflow", /not ticked: .*Their actions can then use it only inside a workflow that is ticked/.test(packWarn), packWarn);
+  await packBox.check();
+  await packDialog.getByTestId("limit-save").click();
+  await packDialog.waitFor({ state: "detached", timeout: 8000 });
+  const packScopes = app.secrets.vault.list().find((r) => r.name === "FALCON_CLIENT_SECRET").scopes;
+  const may = (consumer) => { try { return !!app.secrets.get("FALCON_CLIENT_SECRET", consumer); } catch { return false; } };
+  check("limited to the pack: the pack's step may use it in any workflow, a workflow's own step may not", JSON.stringify(packScopes) === JSON.stringify({ packs: ["crowdstrike"] }) && may({ pack: "crowdstrike", workflow: "wf-other" }) && !may({ workflow: "wf-other" }), JSON.stringify(packScopes));
+  await call(alex, "POST", "/api/secrets/FALCON_CLIENT_SECRET/scopes", { workflows: ["wf-other"] });
+  check("limited to a workflow only: a pack step in that workflow may still use it, one elsewhere may not", may({ pack: "crowdstrike", workflow: "wf-other" }) && !may({ pack: "crowdstrike", workflow: "wf-uses" }));
+
   // 8. removing a fact takes its note away
   await page.getByRole("button", { name: "Remove: backup-01 is a backup server" }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();

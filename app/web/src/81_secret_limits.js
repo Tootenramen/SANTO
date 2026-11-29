@@ -33,6 +33,17 @@ function limitChoices(name, workflows, sources, packs) {
 // allowed pack never mentions it, so it is not in this list.
 const limitBreaks = (choices, picked) => choices.filter((c) => c.uses && !picked.has(c.kind + " " + c.id));
 
+// The same, in words. A pack step runs as the pack AND its workflow, and the server accepts either one: leaving a pack
+// out does not break its actions inside a workflow that is ticked.
+function limitWarnings(name, lost) {
+  const named = lost.filter((c) => c.kind === "workflows").map((c) => c.label);
+  const packs = lost.filter((c) => c.kind === "packs").map((c) => c.label);
+  return [
+    named.length ? `These use ${name} and would stop being able to: ${named.join(", ")}.` : null,
+    packs.length ? `These packs read ${name} and are not ticked: ${packs.join(", ")}. Their actions can then use it only inside a workflow that is ticked.` : null,
+  ].filter(Boolean);
+}
+
 function limitBody(choices, picked) {
   const body = {};
   for (const c of choices) if (picked.has(c.kind + " " + c.id)) (body[c.kind] = body[c.kind] || []).push(c.id);
@@ -53,7 +64,7 @@ async function secretLimitDialog(name, state) {
   const draw = () => {
     const lost = limitBreaks(choices, picked);
     warn.replaceChildren();
-    add(warn, [lost.length ? h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `These use ${name} and would stop being able to: ${lost.map((c) => c.label).join(", ")}.`)) : null]);
+    add(warn, limitWarnings(name, lost).map((words) => h("div", { class: "warnline", style: "margin-bottom:6px" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, words))));
   };
   let close;
   const send = async (body, done) => {

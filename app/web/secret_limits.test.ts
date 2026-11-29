@@ -10,7 +10,8 @@ import vm from "node:vm";
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "81_secret_limits.js"), "utf8").replace(/\r\n/g, "\n");
 const from = src.indexOf("const NO_LIMIT_FINDING"), to = src.indexOf("const LIMIT_BADGE");
 type Choice = { kind: string; id: string; label: string; uses: boolean };
-const { limitState, mentionsSecret, limitChoices, limitBreaks, limitBody } = vm.runInNewContext(`${src.slice(from, to)}\n({ limitState, mentionsSecret, limitChoices, limitBreaks, limitBody })`, {}) as {
+const { limitState, mentionsSecret, limitChoices, limitBreaks, limitBody, limitWarnings } = vm.runInNewContext(`${src.slice(from, to)}\n({ limitState, mentionsSecret, limitChoices, limitBreaks, limitBody, limitWarnings })`, {}) as {
+  limitWarnings: (n: string, lost: Choice[]) => string[];
   limitState: (p: unknown, n: string) => string; mentionsSecret: (v: unknown, n: string) => boolean;
   limitChoices: (n: string, w: unknown[], s: unknown[], p: unknown[]) => Choice[]; limitBreaks: (c: Choice[], p: Set<string>) => Choice[]; limitBody: (c: Choice[], p: Set<string>) => unknown;
 };
@@ -49,4 +50,12 @@ test("what uses the secret and is left out is named; what is ticked becomes the 
   assert.deepEqual(plain(limitBody(c, picked)), { workflows: ["wf-b"], packs: ["edr"] });
   assert.deepEqual(plain(limitBody(c, new Set(["workflows wf-a"]))), { workflows: ["wf-a"] });
   assert.equal(limitBreaks(c, new Set(c.map((x) => x.kind + " " + x.id))).length, 0);
+});
+
+test("a pack left out is not said to break a ticked workflow: the server accepts the pack or the workflow", () => {
+  const c = choices();
+  assert.deepEqual(plain(limitWarnings("EDR_TOKEN", limitBreaks(c, new Set(["workflows wf-a", "workflows source:src_0123456789abcdef"])))),
+    ["These packs read EDR_TOKEN and are not ticked: EDR. Their actions can then use it only inside a workflow that is ticked."]);
+  assert.deepEqual(plain(limitWarnings("EDR_TOKEN", limitBreaks(c, new Set(["packs edr", "workflows wf-a"])))), ["These use EDR_TOKEN and would stop being able to: EDR poll."]);
+  assert.equal(limitWarnings("EDR_TOKEN", []).length, 0);
 });
