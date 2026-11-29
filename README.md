@@ -1,11 +1,9 @@
-<p align="center"><a href="https://tootenramen.github.io/SANTO/"><img src=".github/assets/santo-ad.jpg" alt="SANTO. Stop building. Start owning." width="100%"></a></p>
+<p align="center"><img src=".github/assets/santo-ad.jpg" alt="SANTO. Stop building. Start owning." width="100%"></p>
 
 <h2 align="center">The patron saint of security</h2>
-<p align="center"><b><a href="https://tootenramen.github.io/SANTO/">&#9654; ENTER THE SANTO PAGE (SOUND ON)</a></b></p>
 
 <p align="center"><b>Other platforms sell you homework. SANTO is built to hand you the finished job.</b></p>
 
-<p align="center"><a href="https://tootenramen.github.io/SANTO/"><b>SEE SANTO →</b></a></p>
 
 <p align="center">PRE-RELEASE &nbsp;·&nbsp; OPEN SOURCE &nbsp;·&nbsp; SELF-HOSTED</p>
 
