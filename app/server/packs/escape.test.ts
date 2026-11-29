@@ -67,3 +67,8 @@ test("on the wire: what the event put in a message is escaped, what the author w
     ]);
   } finally { await mock.close(); }
 });
+
+test("chat escape: an IPv6 address with a port is left as it was", () => {
+  const url = "see http://[::1]:8080/a and [fd00::2]:443";
+  assert.equal(ESCAPES.any(url), url);
+});
