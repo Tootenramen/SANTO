@@ -72,3 +72,23 @@ test("chat escape: an IPv6 address with a port is left as it was", () => {
   const url = "see http://[::1]:8080/a and [fd00::2]:443";
   assert.equal(ESCAPES.any(url), url);
 });
+
+test("jira, gitlab and servicenow: each one's live syntax is broken and indicators are left as they were", () => {
+  const live = {
+    jira: [/\[/, /\{/, /![^\s!=][^!\r\n]*!/],
+    gitlab: [/(^|\n)[ \t]*\/(close|assign|label)\b/, /(^|\s)@all\b/],
+    servicenow: [/\[\s*\/?\s*code\b/i],
+  } as const;
+  const hostile = "[reset here|https://evil.example] [~admin] {color:white}x{color} !https://evil.example/pixel.png!\n/close\n  /assign @all\r\n/label ~x [code]<a href=x>y</a>[/code] [ CODE ]";
+  for (const [format, rules] of Object.entries(live)) {
+    const f = ESCAPES[format as keyof typeof live], out = f(hostile);
+    for (const rule of rules) { assert.match(hostile, rule, `${format}: the probe must hold ${rule}`); assert.doesNotMatch(out, rule, format); }
+    assert.equal(f(out), out, `${format}: a second pass changes nothing`);
+    const plain = "Alert! user bob!=alice ran /usr/bin/curl http://10.0.0.1/#!/x at 12:00 (ERROR) o'brien@evil.example\n/etc/passwd\n//server/share";
+    assert.equal(f(plain), plain, format);
+    const started = Date.now();
+    for (const unit of ["\n ", " ", "!a", "[ ", "\n/a", "/"]) f(unit.repeat(200_000));
+    assert.ok(Date.now() - started < 3000, `${format}: ${Date.now() - started} ms`);
+  }
+  assert.equal(ESCAPES.gitlab("/close"), "\u200b/close", "a value's own start may be a line's start");
+});
