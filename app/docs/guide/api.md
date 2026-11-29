@@ -518,7 +518,8 @@ requested_at, decided_by, decided_at, note, expires_at, kind, preview_json`. `ki
 or `rebind` when a covered request changed after it was approved (no `expires_at`; see
 [Concepts](concepts.md#approvals)). `preview_json` is the masked preview of the
 requests the approval covers; an `http` item with a body shows it as `body_preview`, with that step's secrets and task
-links masked and then cut at 4000 characters (the cut is marked). When an `agent` step ran since the previous approval and proposed actions, its `rationale`
+links masked and then cut at 4000 characters (the cut is marked). A pack action's item lists in `clipped` the fields
+cut to fit the service's length limit ([pack format](packs.md)). When an `agent` step ran since the previous approval and proposed actions, its `rationale`
 list has one entry per proposal (`step`, `tool`, `as_proposed`, `text`); see [Concepts](concepts.md#approvals).
 `cases`, when present, lists the `case` steps that follow, as they resolve now: `step`, `title` (masked), `severity` and
 `ai_derived`. A case step that is not listed is decided later in the run.

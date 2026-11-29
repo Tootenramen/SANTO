@@ -11,6 +11,16 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Cuts are listed before approval, and inside loops** (881484f)
+- An approval's preview now lists which fields of a pack call were cut to a length limit, so a card can say so before
+  anyone approves. A `foreach` or `parallel` step now lists the first 20 of its calls that were cut, counted apart from
+  the calls a service did not confirm. A screen showing this on the approval card is not part of this commit.
+
+**A number or a list where text is wanted no longer gets a page refused** (605778d)
+- In shipped templates, a sender giving a numeric alert id or account number, or a list, could have a page or alert
+  refused because the pack wants text. 13 inputs now convert the value to text. **A copy you installed earlier keeps the
+  old version until you replace it.** Tested with fakes, no live service.
+
 **Egress refuses more cloud platform addresses** (1427abf)
 - The Azure platform address `168.63.129.16` sits in public address space and was reached like any public host. It is
   now refused to every caller. A caller allowed private addresses, such as a local model's, is also refused it,
@@ -27,7 +37,7 @@ older entries were written under the engine's earlier name.
 **The console says when text was cut, or could not be known** (732e378)
 - A run page and a dry run's results name the fields cut to a service's length limit. A dry run that shows
   `NOT-KNOWN-IN-A-DRY-RUN` now explains it: the value depends on an earlier step, and the note says this does not show
-  that a real run will have it. A cut inside a loop may not be listed. Read from the commit; the documentation lane
+  that a real run will have it. A cut inside a loop was not listed until 881484f, below. Read from the commit; the documentation lane
   has not run the console in a browser.
 
 **Readiness lists conditions that would misread a yes or no** (bfd0c67)
