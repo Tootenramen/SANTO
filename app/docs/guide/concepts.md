@@ -358,12 +358,11 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
 ### URL values
 
 **An `http` step does not encode what you quote into its `url`; a pack does** (all but `config.*`). In an `http` step a
-value holding `/`, `?` or `#` changes the address: `.../users/{{ event.body.id }}/sessions` with an ID that ends in `?`
-or `#` loses `/sessions`, so a `DELETE` of one user's sessions becomes a `DELETE` of the user. **Wrap every value after
-the base address in `urlencode()`.** The refusal below does not catch this.
+`/` inside a value adds parts to the path, so **wrap every value after the base address in `urlencode()`.**
 
 A value you quote into the **path** of a URL, in an `http` step or a pack's `url`, must name something. If it leaves its
-part of the path empty, or makes it `.` or `..` (`%2e` too), the step fails before anything is sent, with an error that
+part of the path empty, makes it `.` or `..` (`%2e` too), or brings an unencoded `?` or `#` (which would cut off the
+rest of your path), the step fails before anything is sent, with an error that
 starts `url:` and names the expression. So does a `..` anywhere inside a value that holds slashes. This stops a missing
 ID from turning `DELETE .../rules/{id}` into a call on the list of rules. **Not checked:** the query, text you or the
 operator wrote (including `config.*` and `secrets.*`), and a value at the very **start** of the URL. A URL built whole

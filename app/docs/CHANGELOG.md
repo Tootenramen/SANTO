@@ -35,7 +35,10 @@ older entries were written under the engine's earlier name.
   commit, assume such values in your events reached it, and consider replacing any keys or passwords among them.**
   Restart a running server. HTML entities, quoted-printable and base64 are still not decoded.
 
-**Fixed: a value could move a write to a different address** (f5ca5ad)
+**Fixed: a value could move a write to a different address** (f5ca5ad, 92b2e56, 927fc03)
+- Also refused now: a `?` or `#` brought by a value in an `http` step's path, which cut off the rest of the path (a
+  delete of an item's sessions became a delete of the item, security's probe), and `..` followed by a control character.
+  A dry run shows a stand-in for a part it cannot know instead of failing (cfcbba4).
 - A value in a URL path that was missing, `.` or `..` could turn, for example, a rule delete into a call on the list of
   rules or the level above (shown against fake vendors). Such a step or pack call is now refused with nothing sent.
   **Check your workflows:** one that relied on an empty value in a path now fails. The query and a value at the start of
@@ -74,8 +77,7 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
-- In an `http` step (not a pack), a quoted value holding `?`, `#` or `/` can still change which address is called: a
-  delete of one item's sessions can become a delete of the item (security's probe, faf8cac). Wrap such values in
+- In an `http` step (not a pack), a `/` inside a quoted value still adds parts to the path. Wrap such values in
   `urlencode()` ([URL values](guide/concepts.md#url-values)). Shipped templates are checked for it.
 - Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.

@@ -65,15 +65,15 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-28**, `npm test` on a clean clone of `e48c946` (committed work only), Windows:
-**1356 tests: 1352 pass, 1 fail, 1 skipped, 2 `todo`**, 507 s (evidence `Saved/otto_sessions/docs/c15_full.txt`, local;
+**Measured 2026-11-29**, `npm test` on a clean clone of `9f9ad5d` (committed work only), Windows:
+**1401 tests: 1397 pass, 1 fail, 1 skipped, 2 `todo`**, 301 s (evidence `Saved/otto_sessions/docs/c15_full2.txt`, local;
 other work was running on the machine). Not passing:
 
 - Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.
 - Skipped, the browser check of every console screen: its browser tools are not part of a clone.
 - `todo`: tests marked as describing an open gap. They run and do not turn the suite red, so a passing suite does not
-  mean there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md). In this run both passed, with their
-  marks still on.
+  mean there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md). In this run both failed, as marked:
+  a `?` or `#` in a URL value cut off the rest of the path. 927fc03 fixed that after the measured commit.
 
 The counts are a snapshot, not a promise: rerun `npm test` for today's.
 
