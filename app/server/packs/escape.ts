@@ -5,14 +5,16 @@
 //          instead. < and > become look-alikes, and an invisible space splits a markdown link from its address and a bare
 //          @name from its @. An address (name@host) and a bare URL are left exactly as they were.
 // Neither was tried against a live service.
-const ZWSP = "​";
+const ZWSP = "\u200b";
 
 export const ESCAPES = {
   slack: (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
   any: (s: string): string => s
-    .replace(/</g, "‹").replace(/>/g, "›")
+    .replace(/</g, "\u2039").replace(/>/g, "\u203a")
     .replace(/\](?=[([])/g, `]${ZWSP}`) // [label](address) and [label][ref]
-    .replace(/^([ \t]*\[[^\]\r\n]*\]):/gm, `$1${ZWSP}:`) // [ref]: address
+    // [ref]: address. A line starts only at the start or after CR / LF: the m flag's ^ also starts one after U+2028 while
+    // the label scan runs past it, which cost the square of the length (security's chat_escape_cost.test.ts).
+    .replace(/(?<![^\r\n])([ \t]*\[[^\]\r\n]*\]):/g, `$1${ZWSP}:`)
     .replace(/(?<![\p{L}\p{N}._%+-])@(?=[\p{L}\p{N}_])/gu, `@${ZWSP}`),
 } as const;
 export type EscapeFormat = keyof typeof ESCAPES;

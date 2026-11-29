@@ -11,6 +11,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { id, Audit, canon, auditScope } from "../store/db.ts";
 import { checkExpr, checkTemplates, evalExpr, resolve, orArms, pathsIn, templatesIn, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
+import { buildUrl } from "./url_path.ts";
 import { escapeFields } from "../packs/escape.ts";
 import type { EscapeFormat } from "../packs/escape.ts";
 import { pseudonymize } from "../ai/redact.ts";
@@ -300,14 +301,22 @@ class HttpStatusError extends Error {
 }
 /**
  * Resolve a pack's url template. Every interpolated value is percent-encoded EXCEPT `config.*` (operator-set base URLs),
- * so workflow-supplied input like "abc/../admin" or "x?y=z" can never rewrite the path or query.
+ * so workflow-supplied input like "abc/../admin" or "x?y=z" cannot add segments or a query. Dots are not encoded: a
+ * value that would leave a path segment empty, "." or ".." is refused (url_path.ts).
  */
 function packUrl(tpl: string, c: Ctx): string {
-  return tpl.replace(/\{\{([^{}]*)\}\}/g, (_m, e: string) => {
-    const v = evalExpr(e, c);
-    const s = v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  return checkedUrl(tpl, (e) => {
+    const s = templateText(evalExpr(e, c));
     return /^\s*config\.[A-Za-z0-9_]+\s*$/.test(e) ? s : encodeURIComponent(s.toWellFormed());
   });
+}
+const templateText = (v: unknown): string => (v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+/** The URL of an `http` step or a pack call, or an error naming the value that would have moved the request. The value
+ *  itself is not repeated: it may be a secret's neighbour, and which one it was is enough to find it. */
+function checkedUrl(tpl: string, put: (expr: string) => string): string {
+  const made = buildUrl(tpl, put);
+  if ("url" in made) return made.url;
+  throw new ExprError(`url: {{ ${made.moved} }} would send the request to a different address (in the path it is empty, "." or ".."), so nothing was sent`);
 }
 
 /**
@@ -1282,7 +1291,7 @@ export class Engine {
           used.push(v); names.add(n); return v;
         } };
         const req: HttpReq = {
-          url: String(resolve(s.url, c)),
+          url: checkedUrl(String(s.url), (e) => templateText(evalExpr(e, c))),
           headers: Object.fromEntries(Object.entries((resolve(s.headers ?? {}, c) as Record<string, unknown>)).map(([k, v]) => [k, String(v)])),
           method: String(resolve(s.method ?? "GET", c)).toUpperCase(),
           body: s.body === undefined ? undefined : resolve(s.body, c),
