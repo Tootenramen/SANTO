@@ -33,6 +33,7 @@
     "create_issue": {
       "title": "Create an issue",
       "description": "POST /rest/api/2/issue with a plain-text description.",
+      "clip": ["summary", "description"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -95,6 +96,7 @@
     "add_comment": {
       "title": "Comment on an issue",
       "description": "POST /rest/api/2/issue/{key}/comment.",
+      "clip": ["body"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

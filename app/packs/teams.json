@@ -18,6 +18,7 @@
     "post_card": {
       "title": "Post a card",
       "description": "Posts a single Adaptive Card with a title and text.",
+      "clip": ["title", "text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

@@ -34,6 +34,7 @@
       "title": "Open an issue",
       "description": "POST /api/v4/projects/{id}/issues using the numeric project id.",
       "escape": { "description": "any" },
+      "clip": ["title", "description"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

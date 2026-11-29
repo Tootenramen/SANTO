@@ -35,6 +35,7 @@
       "title": "Create an issue",
       "description": "issueCreate mutation in a team. A GraphQL API can answer HTTP 200 with errors and create nothing: read the success output.",
       "escape": { "description": "any" },
+      "clip": ["title", "description"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

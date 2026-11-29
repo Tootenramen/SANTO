@@ -23,6 +23,7 @@
       "title": "Report an IP",
       "description": "POST /api/v2/report with category ids and a comment.",
       "requires_approval": true,
+      "clip": ["comment"],
       "input_schema": { "type": "object", "additionalProperties": false, "required": ["ip", "categories", "comment"], "properties": { "ip": { "type": "string", "format": "ipv4" }, "categories": { "type": "string", "minLength": 1, "maxLength": 40 }, "comment": { "type": "string", "minLength": 1, "maxLength": 1024 } } },
       "http": { "method": "POST", "url": "{{ config.base_url }}/api/v2/report", "headers": { "key": "{{ secrets.ABUSEIPDB_KEY }}", "accept": "application/json" }, "body": { "ip": "{{ input.ip }}", "categories": "{{ input.categories }}", "comment": "{{ input.comment }}" } },
       "output": { "score": "{{ response.body.data.abuseConfidenceScore }}" }

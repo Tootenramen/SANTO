@@ -34,6 +34,7 @@
       "title": "Create a ticket",
       "description": "POST /api/v2/tickets.json with a private first comment.",
       "escape": { "body": "any" },
+      "clip": ["subject", "body"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

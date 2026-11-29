@@ -34,6 +34,7 @@
     "create_alert": {
       "title": "Create an alert",
       "description": "POST /v2/alerts (processed asynchronously; returns a requestId).",
+      "clip": ["message", "description"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -90,6 +91,7 @@
     "close_alert": {
       "title": "Close an alert",
       "description": "POST /v2/alerts/{alias}/close?identifierType=alias. Requires an approval: closing a page can silence an incident that is still live.",
+      "clip": ["note"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

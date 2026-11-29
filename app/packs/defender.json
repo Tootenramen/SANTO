@@ -60,6 +60,7 @@
       "description": "POST /api/machines/{id}/isolate. A run rollback releases the same machine from isolation, even if it was already isolated before the run.",
       "undo": {"action":"unisolate","input":{"machine_id":"{{ input.machine_id }}","comment":"Rollback of an isolation made by SANTO"}},
       "requires_approval": true,
+      "clip": ["comment"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -106,6 +107,7 @@
       "title": "Release from isolation",
       "description": "POST /api/machines/{id}/unisolate.",
       "requires_approval": true,
+      "clip": ["comment"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

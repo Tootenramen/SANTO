@@ -1,14 +1,34 @@
 // A pack action refuses an input longer than its `maxLength`. For an id that is right. For text a person reads (a page's
-// summary, an SMS, a ticket's title) it means a long alert title or file path pages nobody and files nothing. The run fails
-// and shows as failed, so this is not silent; the notice is still lost. No expression can shorten a value, so a template
-// cannot fix this. Asked of core: a pack names its display-text fields and the engine cuts those to maxLength, never ids.
-// Marked `todo` until then: it runs and fails.
+// summary, an SMS, a ticket's title, the note on a block) it meant that a long alert title or file path paged nobody. So a
+// pack lists its display-text fields in `clip` and the engine cuts those, never ids (server/packs/clip.ts).
+// Not covered: a raw `http` step has no cut, and neither has a field under another name. No live service was tried.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DIR, outcome } from "./fixture_run.ts";
 import type { Template } from "./fixture_run.ts";
+
+/** Input names that hold text a person reads. A pack that gives one a maxLength has to say it may be cut. */
+const READ_BY_A_PERSON = /^(summary|title|description|body|text|message|note|subject|name|content|comment|reason|short_description)$/;
+
+test("every pack lists its display-text fields in clip", () => {
+  const missing: string[] = [];
+  let fields = 0;
+  const packs = join(DIR, "..", "packs");
+  for (const f of readdirSync(packs).filter((n) => n.endsWith(".json")).sort()) {
+    const p = JSON.parse(readFileSync(join(packs, f), "utf8")) as { actions?: Record<string, { clip?: string[]; input_schema: { properties?: Record<string, { type?: string; maxLength?: number; format?: string; enum?: unknown }> } }> };
+    for (const [name, a] of Object.entries(p.actions ?? {})) {
+      for (const [k, v] of Object.entries(a.input_schema.properties ?? {})) {
+        if (!READ_BY_A_PERSON.test(k) || v.type !== "string" || !v.maxLength || v.format || v.enum) continue;
+        fields++;
+        if (!a.clip?.includes(k)) missing.push(`${f.slice(0, -5)}.${name} ${k}`);
+      }
+    }
+  }
+  assert.ok(fields >= 30, `only ${fields} fields checked`);
+  assert.deepEqual(missing, []);
+});
 
 // template, event.body field, a length the source could really send, the step that then fails
 const ROWS: [string, string, number, string][] = [
@@ -19,7 +39,7 @@ const ROWS: [string, string, number, string][] = [
 ];
 
 for (const [id, field, length, step] of ROWS) {
-  test(`${id}: a ${length}-character ${field} still sends "${step}"`, { todo: "needs the engine to cut display text to maxLength (core)" }, async () => {
+  test(`${id}: a ${length}-character ${field} still sends "${step}"`, async () => {
     const t = JSON.parse(readFileSync(join(DIR, `${id}.json`), "utf8")) as Template;
     let ran = 0;
     for (const fx of t.fixtures) {
