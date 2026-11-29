@@ -37,6 +37,23 @@ test("JSON written after some words is read the same way, and long runs of backs
   }
 });
 
+test("JSON kept as a string inside JSON: its line breaks are read too, and nothing redacted before is touched again", () => {
+  for (const value of VALUES) {
+    const event = { Message: JSON.stringify({ log: `first\n${value}\nlast` }) };
+    const map = new Map<string, string>();
+    const out = pseudonymize(JSON.stringify(event), "salt", map).text;
+    // The address-like ones may keep the escape's letter on the first reading, but none may go as it was.
+    assert.ok(!out.includes(value), `${value}: sent in the clear as ${out}`);
+    assert.deepEqual(JSON.parse(depseudonymize(out, map)), event, value);
+  }
+  // A typed backslash looks the same there. Reading twice only ever hides more.
+  const map = new Map<string, string>();
+  const event = { u: "CORP\\tsmith@corp.example", log: `token=[kept] secret: ${"Zz9".repeat(12)}`, path: "C:\\temp\\10.0.0.7" };
+  const out = pseudonymize(JSON.stringify(event), "salt", map).text;
+  assert.ok(!out.includes("smith@") && !out.includes("10.0.0.7") && !out.includes("Zz9Zz9"), out);
+  assert.deepEqual(JSON.parse(depseudonymize(out, map)), event);
+});
+
 test("a real backslash is not a line break, a secret ends where its line ends, and plain text is left as it was", () => {
   const seen = (text: string) => { const map = new Map<string, string>(); pseudonymize(text, "salt", map); return [...map.values()]; };
   // In JSON a typed backslash is written twice: the letter after it belongs to the name.

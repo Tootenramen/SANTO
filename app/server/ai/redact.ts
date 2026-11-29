@@ -44,31 +44,44 @@ function isNamedHash(m: string, offset: number, whole: string): boolean {
 // word boundary before the 10, so addresses, keys and card numbers at the start of a line went to the model as they were.
 // While the rules run, each such escape is one rare space character, and afterwards it is the escape again. Only in
 // text that looks like JSON, whole or after some words (elsewhere \n is part of a Windows name), and only an escape:
-// after an even number of backslashes the letter is the sender's own. Not covered: JSON kept as a string inside JSON.
+// after an even number of backslashes the letter is the sender's own. Not covered: JSON three strings deep.
 const LOOKS_JSON = /^\s*[[{"]|\{\s*"[^"\n]{0,200}"\s*:/;
 const ESCAPES = "bfnrt", STAND_INS = "\u2004\u2005\u2006\u2007\u2008";
 const STAND_IN = /[\u2004-\u2008]/g;
 const hideEscapes = (s: string) => s.replace(/(?<!\\)((?:\\\\)*)\\([bfnrt])/g, (_m, pairs: string, c: string) => pairs + STAND_INS[ESCAPES.indexOf(c)]);
 const showEscapes = (s: string) => s.replace(STAND_IN, (c) => `\\${ESCAPES[STAND_INS.indexOf(c)]}`);
 
+const NESTED = /(?<!\\)(?:\\{4})*\\\\[bfnrt]/;
+const hideNested = (s: string) => s.replace(/(?<!\\)((?:\\{4})*)\\\\([bfnrt])/g, (_m, typed: string, c: string) => typed + STAND_INS[ESCAPES.indexOf(c)]);
+const showNested = (s: string) => s.replace(STAND_IN, (c) => `\\\\${ESCAPES[STAND_INS.indexOf(c)]}`);
+const PLACEHOLDERS = /(\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\])/;
+
 /** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back. */
 export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
   let count = 0;
   // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
   const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
-  let out = json ? hideEscapes(text) : text;
-  for (const [label, re] of RULES) {
-    out = out.replace(re, (m: string, ...rest: unknown[]) => {
-      if (label === "TOKEN" && isNamedHash(m, rest.at(-2) as number, rest.at(-1) as string)) return m;
-      count++;
-      // A match may run over a line end (a card or phone pattern allows spaces): what is kept is the text as it was.
-      const original = json ? showEscapes(m) : m;
-      const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
-      map?.set(ph, original);
-      return ph;
-    });
-  }
-  return { text: json ? showEscapes(out) : out, count };
+  /** All the rules over one piece of text. `show` turns a match back into the text as it was: a card or phone pattern
+   *  allows spaces, so a match may run over a line end. */
+  const apply = (piece: string, show: (s: string) => string) => {
+    let out = piece;
+    for (const [label, re] of RULES) {
+      out = out.replace(re, (m: string, ...rest: unknown[]) => {
+        if (label === "TOKEN" && isNamedHash(m, rest.at(-2) as number, rest.at(-1) as string)) return m;
+        count++;
+        const original = show(m);
+        const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
+        map?.set(ph, original);
+        return ph;
+      });
+    }
+    return show(out);
+  };
+  let out = json ? apply(hideEscapes(text), showEscapes) : apply(text, (s) => s);
+  // JSON kept as a string inside JSON writes its line break with two backslashes, which is also how a typed backslash
+  // looks (CORP\\tsmith). So it is read a second time, between the placeholders already made: this can only hide more.
+  if (json && NESTED.test(out)) out = out.split(PLACEHOLDERS).map((piece, i) => (i % 2 ? piece : apply(hideNested(piece), showNested))).join("");
+  return { text: out, count };
 }
 
 export const PLACEHOLDER = /\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\]/g;

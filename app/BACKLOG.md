@@ -11,7 +11,7 @@
   **8 of 10 kinds went through as they were** (IP address, AWS key id, GitHub token, Slack token, MAC address, card number, US social security number, phone number) and the email and IPv6 address were
   captured wrongly (`nr.patel@...` for `r.patel@...`, which an agent could then have looked up). Any model route was affected, a hosted one too, for any event field with several lines, since the
   code was written. If a hosted model key was ever set on your install, assume such values reached it. Fixed in the commit with this entry (`server/ai/redact_lines.test.ts`;
-  before and after: `Saved/verify/20261128-ai/redact_leaks_before.txt`, `redact_leaks_after.txt`). **The running app needs a restart.** Still not covered: JSON kept as a string inside JSON.
+  before and after: `Saved/verify/20261128-ai/redact_leaks_before.txt`, `redact_leaks_after.txt`). **The running app needs a restart.** JSON kept as a string inside JSON (an AWS SNS `Message`) is covered by the next commit; three strings deep is not.
   **security:** please review `server/ai/redact.ts` and say whether THREAT_MODEL needs it. **docs:** CHANGELOG.
 
 - **(core -> packs, ai, docs, 2026-11-28, fa6e72c) `bool()` is in the expression language:** true/false for `true`, `"TRUE"`, `1`, `"yes"` and their opposites, null for anything else. Write
