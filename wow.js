@@ -3,12 +3,12 @@
   var win = document.querySelector('#live .win');
   if (!win) return;
   var steps = [
-    ['#ffffff', 'ARRIVES', 'SANTO', 'An alert lands.', ['<b>Impossible travel on a privileged account</b>']],
-    ['#ffffff', 'RANKED', 'CELIA', 'This one goes first.', ['Privileged account &middot; high severity']],
-    ['#ffffff', 'EXPLAINED', 'ANA', 'What it means.', ['Two sign-ins, too far apart for one trip.']],
-    ['#ffffff', 'DRAFTED', 'POWER', 'Here is the draft.', ['Case &rarr; your OK &rarr; sign out']],
-    ['#ffffff', 'YOUR CALL', 'YOU', 'Your call.', []],
-    ['#ffffff', 'ON RECORD', 'THE RECORD', 'Written down.', []]
+    ['#22d3ee', 'ARRIVES', 'SANTO', 'An alert lands.', ['<b>Impossible travel on a privileged account</b>']],
+    ['#8fb4ff', 'RANKED', 'CELIA', 'This one goes first.', ['Privileged account &middot; high severity']],
+    ['#ff3fb5', 'EXPLAINED', 'ANA', 'What it means.', ['Two sign-ins, too far apart for one trip.']],
+    ['#38e08a', 'DRAFTED', 'POWER', 'Here is the draft.', ['Case &rarr; your OK &rarr; sign out']],
+    ['#ffb454', 'YOUR CALL', 'YOU', 'Your call.', []],
+    ['#f6e84a', 'ON RECORD', 'THE RECORD', 'Written down.', []]
   ];
   var rail = win.querySelector('.rail'), screen = win.querySelector('.screen');
   var at = 0, said = '', ms = 0, seen = false, hover = false;
