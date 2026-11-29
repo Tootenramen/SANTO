@@ -11,6 +11,13 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Fixed: part of a string could reach three templates' exemptions** (cc3b871)
+- `dlp-large-upload` and `phishing-url-block` treated an outside address that ended in an internal or own domain (after a
+  `/`, `?` or `#`) as inside, and `public-storage-bucket` exempted any tag that merely contained `public-website`. Those
+  events ended with no case and no question. In the bucket template, `tags` must now be a list that holds exactly
+  `public-website`: a plain text value is no longer exempt. **A copy you installed earlier keeps the old rule until you
+  replace it.**
+
 **Fixed: more passwords reached a model** (37bdc64, 0fade22, bd3962a)
 - In plain, unencoded text: the rest of a quoted password or cookie was sent when another rule had already hidden a part
   of it; a `token=` right after a hidden private key was not read; `token=Bearer x` hid `Bearer` and sent `x`; and
@@ -25,7 +32,8 @@ older entries were written under the engine's earlier name.
 
 **Schedule ticks no longer ask for a person** (6b0d362, d486ad7)
 - An hourly workflow could fill the [briefing](guide/api.md#get-apibriefing) with its own ticks. A tick is now listed
-  only if it has a case, a run waiting for approval or a failed run nobody requeued. The new `quiet_ticks` field and the
+  only if it has a case, a run waiting for approval, an approval that timed out unanswered (d89bfa0) or a failed run
+  nobody requeued. The new `quiet_ticks` field and the
   briefing text count the rest; the other counts still include them.
 
 **A re-run joins the case its failed try opened** (1ca7f69, 502b90f, d07abcb, d486ad7)

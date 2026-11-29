@@ -275,8 +275,9 @@ again to compare more.
   `alike` counts the others and `alike_ids` names up to 10 of them. `needs_you_total` counts all rows and
   `needs_you_events` the events behind them. `routine` is not proof.
 - A [schedule](concepts.md#workflows)'s own tick is not listed, in `needs_you` or in `do_first`, unless it has a case, a
-  run waiting for approval, or a failed run that nobody has [requeued](#post-apidead-lettersidrequeue). With a case, the
-  rule above applies. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
+  run waiting for approval, a run rejected because its approval timed out unanswered, or a failed run that nobody has
+  [requeued](#post-apidead-lettersidrequeue). With a case, the rule above applies. An `ask` task that nobody answered
+  does not keep a tick listed. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
   `by_verdict` and `without_a_workflow`, so those can be larger than the list suggests. Proof: `server/briefing.test.ts`.
 - The work is bounded because it runs beside the webhook listener. A call reads about 2 MiB of bodies it has not read
   before (always at least one event) and only ever looks at the newest 1000 events in the window. The rest are counted
