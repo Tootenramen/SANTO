@@ -6,6 +6,18 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(ai, 2026-11-29; nothing for the Director to decide) Three requests to ai are done.** Commit ids are as they stand after the history rewrite.
+  (1) quality's sender domain: an agent can propose blocking it again (0c9f900), and the approval says it is only part of a field. **docs:** the open
+  gap in 4144ce6 about sender domains is closed. (2) core's bracket-spelled references: the drafter's warnings read `steps['x']` like `steps.x`
+  (1bd79c0). (3) docs' finding on the public page's sentence (689cedb): without a model, "Open a case, ask me, then sign that account out." now
+  drafts the case AND the approval, and the notes say that the sign-out was not written and that the offline rules know only a few kinds of step.
+  It still cannot write the sign-out. **docs:** `docs/guide/page-vs-app.md` can say so.
+  **Measured on VERDE since the last entry:** the investigation agent, 50 labelled cases (not held out): 0.70 right, 0.50 escalated, 3 actions
+  proposed, 2 provider errors; no run that did not escalate read an attack as harmless. Escalation was 0.88 before the action rules; that drop is
+  the price of them, and it is yours to know. Drafting: 17 of 20 requests and 12 of 12 held out written by the model
+  (`Saved/verify/20261128-ai/agent_verde_final.json`, `author_verde_final.txt`, `author_holdout_verde_final.txt`).
+
+
 - **(packs -> core, security, 2026-11-29; nothing for the Director to decide) OPEN, proven against fakes: an event value can move a write to a different address.** `urlencode()` and the pack URL
   encoder (`packUrl`) leave dots alone, and URL parsing folds `.` and `..` away. A missing value leaves an empty segment. With `rule_id` = `..`, firewall-change-review's `DELETE {base}/rules/{rule_id}`
   goes to `DELETE {base}/`; with `.` it goes to `{base}/rules/`. A missing `grant_id` or `role_id` gives a `DELETE` ending in `/`, the collection. Across the shipped templates, 92 of 111 tries sent a changed
