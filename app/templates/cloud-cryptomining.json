@@ -19,11 +19,12 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.finding_type) && exists(event.body.instance_id)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "mining": "{{ startswith(lower(event.body.finding_type), 'cryptocurrency:') }}" } },
+      {"id":"unjudged","type":"case","when":"event.body.finding_type == ''","title":"A finding on {{ event.body.instance_id }}: NOT judged, the event's finding_type is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["cloud","cryptomining","unjudged"]},
       { "id": "kase", "type": "case", "when": "vars.mining", "title": "{{ event.body.finding_type }} on {{ event.body.instance_id }} ({{ event.body.account }})", "severity": "high", "tags": ["cloud", "cryptomining"] },
       { "id": "tell", "continue_on_error": true, "fail_at_end": true, "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CHAT_WEBHOOK_URL }}", "body": { "text": "Cryptomining finding on {{ chat_safe(event.body.instance_id) }} in {{ chat_safe(event.body.account) }}; case {{ steps.kase.output.case_id }}." } },
       { "id": "approve", "type": "approval", "when": "vars.mining", "message": "Stop instance {{ default(event.body.instance_id, 'MISSING') }} in account {{ event.body.account }}? Finding: {{ event.body.finding_type }}. It is stopped, not terminated, to keep the disk. Chat notice failed: {{ steps.tell.output.failed == true }}." },
       { "id": "stop", "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/compute/instances/{{ urlencode(event.body.instance_id) }}/stop" },
-      { "id": "note", "type": "log", "when": "!vars.mining", "message": "{{ event.body.finding_type }} (severity {{ event.body.severity }}) on {{ event.body.instance_id }} queued for review." }
+      { "id": "note", "type": "log", "when": "(!vars.mining) && !(event.body.finding_type == '')", "message": "{{ event.body.finding_type }} (severity {{ event.body.severity }}) on {{ event.body.instance_id }} queued for review." }
     ]
   },
   "fixtures": [
@@ -33,7 +34,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "stop": "succeeded", "note": "skipped" },
+        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "stop": "succeeded", "note": "skipped" },
         "http": ["POST chat-webhook-url.example.test/", "POST cloud-admin-url.example.test/compute/instances/i-0abc1234def567890/stop"],
         "cases": [{ "severity": "high" }]
       }
@@ -43,7 +44,7 @@
       "event": { "finding_type": "Recon:Runtime/PortProbeUnprotectedPort", "instance_id": "i-0fff1234def567890", "account": "111122223333", "severity": 2 },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "stop": "skipped", "note": "succeeded" },
+        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "skipped", "tell": "skipped", "approve": "skipped", "stop": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

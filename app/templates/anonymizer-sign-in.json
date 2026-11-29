@@ -39,6 +39,7 @@
           "anon": "{{ lower(event.body.network_type) == 'tor' || lower(event.body.network_type) == 'anonymous_vpn' }}"
         }
       },
+      {"id":"unjudged","type":"case","when":"event.body.network_type == ''","title":"{{ event.body.user }} signed in: NOT judged, the event's network_type is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["sign-in","anonymizer","unjudged"]},
       {
         "id": "staff",
         "type": "case",
@@ -93,7 +94,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
-          "flag": "succeeded",
+          "flag": "succeeded", "unjudged": "skipped",
           "staff": "skipped",
           "kase": "succeeded",
           "approve": "succeeded",
@@ -121,7 +122,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
-          "flag": "succeeded",
+          "flag": "succeeded", "unjudged": "skipped",
           "staff": "succeeded",
           "kase": "skipped",
           "approve": "skipped",
@@ -147,7 +148,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
-          "flag": "succeeded",
+          "flag": "succeeded", "unjudged": "skipped",
           "staff": "skipped",
           "kase": "skipped",
           "approve": "skipped",
