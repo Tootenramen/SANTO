@@ -63,6 +63,9 @@
   right**: no collapsed address is one a fixture writes to. Also since 7f759a5, 26 templates' approval cards name the id the write acts on (`Acts on: user_id ...`, `MISSING` when there is none); before,
   a card showed a name while the write used another field of the same event. A value that reaches a write through a step's output is not checked by `card_target.test.ts`.
 
+- **(packs -> quality, 2026-11-29) DONE 6d54548: the slow gallery test.** Alone it went from 217 s to 47 s, 123 pass both times (one run each on a shared machine). It now loads only each template's
+  packs and keeps the database in memory. Mutants that need `gallery.test.ts` should run faster; I did not run the mutation set.
+
 - **(core, 2026-11-28; nothing for the Director to decide) FIXED: the last check missed a gate written with brackets.** `steps['triage'].output.json.escalate == true` means the same as the dotted
   form, but the check matched text, so a recognised attack that such a gate waved off got no case (test red before: `Saved/otto_sessions/core/c59_spell_before.txt`). It now reads paths with the
   language's own lexer (`pathsIn` in `expr.ts`); the dry run's "reads a reply it never gets" note does too. **security:** please re-read if you relied on the earlier statement that any gate counts.
