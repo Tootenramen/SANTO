@@ -219,9 +219,10 @@ and only a literal `GET`/`HEAD` action (or one its pack marks `read_only`) witho
 offered to the model until the event or a tool result holds something that could be one. Read tools run during the
 investigation; act tools are only **proposed** in `proposed_actions`. In a proposal, an argument declared as an IPv4
 address, email address, URL or file hash must appear somewhere in the event, a tool result or the step's `goal`, or the
-proposal is refused; and an act tool with no such value to use is not offered to the model. The match is on text, so a
-**part** of a longer value passes too (`10.0.0.1` inside `110.0.0.12`), and so does any value a sender typed into the
-event: see [where the values come from](#approvals). The whole
+proposal is refused; and an act tool with no such value to use is not offered to the model. The value must be there
+**whole**, as a field or as a whole word inside text: `10.0.0.1` is not found in `110.0.0.12`. A lookup's argument must
+be copied from the event or an earlier result, and an email or IPv4 address there must be a whole one too. This does
+not stop a value a sender typed into the event: see [where the values come from](#approvals). The whole
 output is tainted, so carrying out a proposal takes a later `approval` step and an `action` step. With
 `"autonomy": "suggest"` the agent may have read tools only, and saving is refused when any later step is `http`,
 `action`, `run_workflow`, `table_upsert` or `table_delete`, including one inside a `foreach`, a `parallel` branch or
@@ -293,12 +294,26 @@ from outside is shown as quoted text. ANA has no button that acts or approves.
 - **Chat** appears only with a [local model](#a-model-on-your-own-network-labase) connected, and needs `cases.write`. It
   is the one part a model writes, says so on each answer, and can be wrong. What it sends is listed under
   [`POST /api/ana/chat`](api.md#post-apianachat). The conversation is held by the open page and is gone on reload.
-- **Memory.** ANA notes which screens you opened, how often and when, in that browser only, per signed-in name. It is not
-  sent to the server or to a model. The panel shows it and has **Stop remembering** and **Erase it all**.
+- **Screen memory.** ANA notes which screens you opened, how often and when, in that browser only, per signed-in name. It is not
+  sent to the server or to a model. (This is not the same as [confirmed facts](#confirmed-facts).) The panel shows it and has **Stop remembering** and **Erase it all**.
 - **First launch.** An install with no hooks and no workflows opens on a setup checklist for a user with
   `users.manage`, with a walkthrough that only moves between screens.
 
 This is the console as read from its source (`web/src/90_ana.js`); the documentation lane has not run it in a browser.
+
+### Confirmed facts
+
+An admin can tell SANTO what some things in your environment are: "this host is a backup server", "this account is an
+executive's". A fact is a host, account, IP address or domain, plus a role from a fixed list. There is no free text, and
+**only a signed-in person writes one**: no model, workflow or API token can. Each expires, after a year at most. For
+now this is [API only](api.md#get-apimemory); the console has no screen for it.
+
+A fact does two things. An event that names the value in a field SANTO knows shows a note beside its reading, and in the
+[briefing](api.md#get-apibriefing) a row naming something with an important role can rank higher in "do first". **It
+never makes a reading calmer** and is not put into any prompt, so a model is not told about your network this way. The
+match is exact and by field name, so no note does not mean nothing is known. The audit chain records each fact added or
+removed, **including its value**, so an audit export holds it too. SANTO learns none of this by itself.
+Proof: `server/ai/memory.test.ts`, `server/memory_store.test.ts`.
 
 ## Packs
 
@@ -329,10 +344,18 @@ object stays an object); otherwise results are inserted as text. `when` fields a
 The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
 `event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
 `>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
-`str`, `num`, `exists`, `startswith`, `endswith`, `default`, `urlencode`. Paths read only an object's own properties;
+`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`. Paths read only an object's own properties;
 `__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.
+
+**Yes or no, however the source wrote it.** Many tools send `"false"` as text, and then `!x` is false and `x == true`
+may not match what the source meant. `bool(x)` is `true` for `true`, `1`, `"true"`, `"yes"` and `"1"`, `false` for
+`false`, `0`, `"false"`, `"no"` and `"0"` (case and outer spaces ignored), and `null` for anything else. Write
+`bool(x) == false` for "said no" and `bool(x) != true` for "not known to be yes"; `!bool(x)` is also true for an unclear
+value. A number that cannot be read, such as `"n/a"`, makes the comparisons `<`, `<=`, `>` and `>=` false, so a
+threshold written that way is silently not met.
+
 `secrets.NAME` is available **only** inside `http` steps.
 
 ## Runs

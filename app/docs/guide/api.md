@@ -253,7 +253,13 @@ an indicator, a user or an alert id, searching the newest 20000 events; wildcard
 The watch briefing: what came in and what a person should read first, with no workflow and no model. `?hours=` is the
 window (1 to 168, default 24). It stores and changes nothing.
 `{"since","until","received","read","not_read","by_verdict","without_a_workflow","needs_you","needs_you_total",
-"do_first","approvals_waiting","open_cases","markdown","source":"offline-rules"}`. `markdown` is the report as text.
+"do_first","approvals_waiting","open_cases","memory_not_checked","markdown","source":"offline-rules"}`. `markdown` is the
+report as text.
+
+A row that names something [confirmed](concepts.md#confirmed-facts) as important has `important` (the role labels). In
+`do_first` that adds 12 points, unless the row reads as routine; it changes no reading, count or place in `needs_you`.
+`memory_not_checked` counts open events not yet compared with the facts, because a call reads a bounded amount: ask
+again to compare more.
 
 - `do_first` is the top fifth, by score, of the real rows that are not routine: at least one when there is any, at most
   5, highest first. Each is a row as in `needs_you` plus `score` and `parts` (`[{"reason","points"}]`), and `score` is
@@ -276,7 +282,9 @@ window (1 to 168, default 24). It stores and changes nothing.
 ### `GET /api/events/:id`
 
 One event as workflows see it (`id, hook, method, content_type, received_at, headers, query, body, raw_sha256`) plus
-`raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started.
+`raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started. `memory` lists what the
+[confirmed facts](concepts.md#confirmed-facts) say about things the event names, at most 12, important roles first:
+`[{"subject","value","role","important","text"}]`. It stands beside `answer` and changes nothing in it.
 
 Every event also carries an `answer`, with no workflow needed: the offline analyst's named rules read over the event.
 No model is used, nothing leaves the machine, and nothing is written, started or closed; it is computed on each read.
@@ -377,6 +385,12 @@ from the text and the hook's learned event shape, validates it and repairs it. A
 repair when it would act (including from inside a loop or branch, or by starting another workflow) after AI output with
 no approval between, when it reads a step that has not run, a model reply from the wrong place or an event field the hook
 has never sent, when it lacks a step the request asked for or adds one it gave no reason for, or when it uses a secret.
+It is also sent back when a condition would misread a yes or no: a comparison with `true` or `false` on a field the hook
+has sent as text or a number; a comparison with quoted `'true'` or `'false'` on a field that has arrived as a boolean;
+or a field that has arrived as both, tested on its own with no `bool()` of it in the same condition (use
+[`bool()`](concepts.md#expressions-and-templates)). Only the types the hook has sent are checked. When the request seems to name a condition ("only", "if", "unless",
+"when", "where", "except") and the draft, from a model or offline, has none, `notes` says it **runs on every event** from
+the source. That is a note, not a refusal.
 In a model's draft, an `http` step keeps its web address only if you typed exactly that address in the text; any other
 is replaced with a placeholder, and `notes` says to fill it in. When the text has none of the request words the check for
 unasked steps knows (another language, say), it calls no step unasked.
@@ -783,6 +797,25 @@ handoff note: `{"text","by","at"}`, empty with `by:null` until someone writes on
 
 **Writing it** is `PUT` on the same path: needs `cases.write` and a signed-in person. Body `{"text"}`, a string of at most 4000
 characters (`422 invalid` otherwise). Replaces the note and writes `handoff.updated` to the audit chain (who and how many characters, not the text).
+
+### `GET /api/memory`
+
+Needs `users.manage` (admin). The [confirmed facts](concepts.md#confirmed-facts) and the roles a fact may give:
+`{"facts":[{"id","subject","value","role","confirmed_by","confirmed_at","expires_at"}], "roles":{"<role>":{"label","subjects","important"}}}`.
+It is admin-only because the list is a map of your network.
+
+### `POST /api/memory`
+
+Needs `users.manage` and a **signed-in person** (`403 human_session_required` for the bootstrap token and API tokens).
+Body `{"subject": "host"|"account"|"ip"|"domain", "value", "role", "days"?}`; no other field is accepted, so the name on
+the fact is the signed-in one. The role must be one of `roles` and fit the subject; `days` is 1 to 365 (365 when left
+out). `201 {"fact"}`; `422 {"error":"invalid","detail"}`, also when 2000 facts exist. Confirming the same subject, value
+and role again replaces the earlier fact's person and dates. Audited (`memory.added` or `memory.reconfirmed`).
+
+### `DELETE /api/memory/:id`
+
+Needs `users.manage` and a signed-in person. Removes a fact: `200 {"ok":true}`, `404 not_found`. Audited
+(`memory.removed`).
 
 ### `POST /api/ana/request`
 

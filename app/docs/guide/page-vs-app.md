@@ -2,7 +2,7 @@
 
 The [SANTO page](https://tootenramen.github.io/SANTO/) states the concept and calls itself pre-release. This page says
 what the app in this folder does about each claim. It was compared with the **text** of the repository's `index.html`
-(page version 1337) and the code at `e7208d7` on 2026-11-28 (the page text was unchanged from the previous comparison). Claims made only inside the page's videos, images, sound or
+(page version 1337) and the code at `a66af3f` on 2026-11-28 (the page text was unchanged from the previous comparison). Claims made only inside the page's videos, images, sound or
 animation were not read, and the published copy was not fetched. Work is in progress, so check the
 [changelog](../CHANGELOG.md) for what landed since.
 

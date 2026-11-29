@@ -19,6 +19,17 @@ older entries were written under the engine's earlier name.
 - The warning about where a proposed target [came from](guide/concepts.md#approvals) does not show when the sender can
   set a real field of the event, and an approval after a plain `ai` step has none.
 
+**Yes and no sent as text** (fa6e72c)
+- Expressions have a new function, [`bool()`](guide/concepts.md#expressions-and-templates).
+- A model's draft whose condition would misread a yes or no sent as text goes back to the model (5418ae5), and a draft
+  that dropped the condition you seemed to ask for now says it runs on every event (7b832c8).
+
+**Confirmed facts about your environment** (7af63e7, 6e3d70b)
+- An admin who is signed in can confirm facts such as "this host is a domain controller", through the
+  [API](guide/api.md#post-apimemory); the console has no screen yet. They add a note beside an event's reading and can
+  raise a row in the briefing's "do first". They change no reading, go into no prompt, and expire
+  ([confirmed facts](guide/concepts.md#confirmed-facts)).
+
 **Limit who may use a secret** (8a974ca, cad005e)
 - An admin can now say which workflows, poll sources and packs may use a secret, with
   [`POST /api/secrets/:id/scopes`](guide/api.md#post-apisecretsidscopes), or offline with
@@ -38,7 +49,8 @@ older entries were written under the engine's earlier name.
 - A test of a local model proposed an address planted in an alert's text 15 times of 15. The approval now says where each
   value came from and warns when it is only mentioned in text or found nowhere. It informs; it does not block.
 - An agent's proposed action may no longer name an IPv4 address, email address, URL or file hash that appears nowhere in
-  the event, a lookup or the goal (0cecaf3). A part of a longer value still passes.
+  the event, a lookup or the goal (0cecaf3). It must be there whole, not as a piece of a longer value (c92b458), and
+  an email or IPv4 address in a lookup must be whole too (7597eb7).
 - In the console, the warnings now stand above the explanation's scrolling box, and the builder no longer offers
   "continue on error" on an approval (439ab5e; the documentation lane has not run it in a browser).
 
