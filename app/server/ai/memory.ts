@@ -135,7 +135,7 @@ export function notesFor(body: unknown, facts: Fact[], now: number): MemoryNote[
     const when = new Date(f.confirmed_at).toISOString().slice(0, 10);
     notes.push({
       subject: f.subject, value: f.value, role: f.role, important: r.important,
-      text: `${oneLine(f.confirmed_by).slice(0, 80)} confirmed on ${when} that ${f.value} is ${r.label}. This does not change the reading: an attacker can use it too.`,
+      text: `${oneLine(f.confirmed_by).slice(0, 80)} confirmed on ${when} that ${f.value} is ${r.label}. This does not change the reading: an attacker can use it too. The date is in UTC.`,
     });
   }
   return notes.sort((a, b) => Number(b.important) - Number(a.important) || a.value.localeCompare(b.value) || a.role.localeCompare(b.role)).slice(0, MAX_NOTES);

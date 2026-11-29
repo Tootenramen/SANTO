@@ -60,7 +60,7 @@ test("notes match whole values in the right fields only, ignore expired and malf
   assert.deepEqual(notesFor(event, facts, NOW).map((n) => [n.value, n.role, n.important]),
     [["dc01", "domain-controller", true], ["corp\\svc_backup$", "service-account", false]]);
   assert.equal(notesFor(event, facts, NOW)[0]!.text,
-    "dana confirmed on 2026-11-27 that dc01 is a domain controller. This does not change the reading: an attacker can use it too.");
+    "dana confirmed on 2026-11-27 that dc01 is a domain controller. This does not change the reading: an attacker can use it too. The date is in UTC.");
   // The same word in a field of another kind is not a match.
   assert.deepEqual(notesFor({ user: "dc01" }, facts, NOW), []);
   assert.deepEqual(notesFor(event, facts, NOW + (MAX_FACT_DAYS + 1) * 86_400_000), []);
