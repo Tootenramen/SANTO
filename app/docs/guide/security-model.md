@@ -121,7 +121,8 @@ Ingress and admin are different servers on different ports. Admin binds to `127.
 own loopback names (`421`, against DNS rebinding from a browser), and serves the console under a strict
 Content-Security-Policy. The console renders event data as text, never as HTML.
 
-Every request is authenticated afresh and authorized by role; an unknown route needs admin (deny by default). Tokens
+Every request is authenticated afresh and authorized by role; a write to a route the table does not know needs admin, and a
+`GET` it does not know needs only `read`. Tokens
 are stored as SHA-256 hashes and shown once; passwords use scrypt; logins are throttled per name and per address, and
 an unknown name costs the same time as a known one. The bootstrap token stops working once a user exists. The last
 admin cannot be demoted or disabled. An approval is recorded under the signed-in identity, and a workflow can demand

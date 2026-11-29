@@ -71,7 +71,8 @@ demotion or revocation takes effect immediately). Tokens come from:
 - **Personal API tokens** from `POST /api/tokens`, for automation: limited to your role, optionally narrowed by scopes.
 
 Each route needs one permission; a principal without it gets `403 {"error":"forbidden","need":"<permission>"}`.
-Unknown routes need `users.manage` (admin only): deny by default.
+A write to a route the permission table does not know needs `users.manage` (admin only). A `GET` it does not know
+needs only `read`, so a sensitive `GET` has its own row in the table.
 
 | Role | Permissions |
 |---|---|
