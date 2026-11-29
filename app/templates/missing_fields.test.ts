@@ -2,7 +2,8 @@
 // would log a conclusion the event never supported ("does not look like beaconing", "within SLA (12 days, )").
 // Rule: from every fixture that opens a case or asks for approval, remove each event field, one at a time. If a run still
 // happens and succeeds, it opens a case, asks, or writes to a service, or the field is listed below with the reason. Each
-// number is also replaced by "n/a": every comparison with it is then false, so a threshold is silently not met.
+// number is also replaced by "n/a": every comparison with it is then false, so a threshold is silently not met. Every
+// field is also sent blank.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import type { Template } from "./fixture_run.ts";
 
 /** Fields whose absence may end a run quietly, and why that is not a false clean result. */
 const QUIET_OK: Record<string, string> = {
+  "phish-reporter-feedback:verdict": "an empty verdict is a report still under review, which the log says; the reporter is not told anything",
   "case-import-row:title": "the log says the row has no title and was not imported",
   "m365-phish-quarantine:message_id": "the log says the report has no message id, so there is nothing to act on",
   "serverless-function-backdoor:requestParameters.authType": "an update may leave the auth type unchanged and out of the record; a create without it does open a case",
@@ -27,14 +29,15 @@ function without(event: unknown, path: string[]): unknown {
   return copy;
 }
 
-/** The ways a deciding field goes wrong: gone, and (for a number) present but not a number. */
+/** The ways a deciding field goes wrong: gone, blank (how a CSV import and many tools say "unknown"), and (for a number) present but not a number. */
 function broken(event: unknown, path: string[]): { how: string; event: unknown }[] {
   const gone = { how: "without", event: without(event, path) };
   const copy = structuredClone(event);
   const at = path.slice(0, -1).reduce((x, k) => (x as Record<string, unknown>)[k], copy) as Record<string, unknown>;
-  if (typeof at[path.at(-1)!] !== "number") return [gone];
-  at[path.at(-1)!] = "n/a";
-  return [gone, { how: "unreadable", event: copy }];
+  const set = (value: string) => { const c = structuredClone(event); (path.slice(0, -1).reduce((x, k) => (x as Record<string, unknown>)[k], c) as Record<string, unknown>)[path.at(-1)!] = value; return c; };
+  const blank = { how: "blank", event: set("") };
+  if (typeof at[path.at(-1)!] !== "number") return [gone, blank];
+  return [gone, blank, { how: "unreadable", event: set("n/a") }];
 }
 
 type Seen = { status: string; calls: string[]; cards: string[]; cases: string[] };

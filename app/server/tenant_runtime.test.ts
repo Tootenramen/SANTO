@@ -1,7 +1,8 @@
 // PAR-10 wiring: ingress and admin dispatch through TenantHost. Real apps, real listeners, nothing shared between tenants.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { createApp } from "./app.ts";
 import { makeAdmin } from "./http/admin.ts";
@@ -53,3 +54,75 @@ test("tenant runtime: /t/<id> reaches that tenant only; default stays default; u
     rt.tick(); // does not throw, ticks every loaded tenant
   } finally { await ing.close(); await adm.close(); }
 });
+
+test("tenant runtime: a tenant provisioned by the CLI while the runtime is up is served, and ticked, without a restart", async () => {
+  const root = tmp();
+  const mk = (dataDir: string) => createApp({ dataDir, allowPrivate: true });
+  const defaultApp = mk(root);
+  const ticked: string[] = [], hosts: string[] = [];
+  const rt = makeTenantRuntime({
+    dataDir: root, ingressBase: "http://127.0.0.1:1", defaultApp,
+    create: (dir) => { const app = mk(dir); const tick = app.tick; app.tick = () => { ticked.push(dir); return tick(); }; return app; },
+    makeAdmin: (app, token, _dir, base) => makeAdmin(app, token, hosts, { ingress_base: base }), defaultAdmin: makeAdmin(defaultApp, "default-token", hosts),
+  });
+  assert.equal(rt.loadAll(), 0);
+  const ing = await listen(rt.ingress), adm = await listen(rt.admin);
+  hosts.push(`127.0.0.1:${adm.port}`);
+  try {
+    assert.equal((await fetch(`${adm.url}/t/late/api/hooks`, { headers: { authorization: "Bearer x" } })).status, 404, "unknown before it is provisioned");
+    // The operator's own command, as a second process, as it is run beside a live server.
+    execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "..", "scripts", "tenant.ts"), "provision", "late", "--data", root], { stdio: "pipe" });
+    const tok = readFileSync(join(root, "tenants", "late", "api.token"), "utf8").trim();
+    const made = await fetch(`${adm.url}/t/late/api/hooks`, { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ name: "edr", auth: "none" }) });
+    const hook = (await made.json()) as { id: string };
+    assert.equal(made.ok, true, JSON.stringify(hook));
+    assert.equal((await fetch(`${ing.url}/t/late/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 202);
+    assert.equal((rt.host.get("late")!.app.db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n, 1);
+    rt.tick();
+    assert.deepEqual(ticked, [join(root, "tenants", "late")], "its waits and schedules run from the next beat");
+  } finally { await ing.close(); await adm.close(); }
+});
+
+// The server keeps each tenant's app in memory. Offboarding is a second process, so the server has to notice by itself, or
+// the old tenant's token, data, key and schedules live on under the id, also after someone else is given that id.
+for (const [name, seenGap] of [["removed, then provisioned again", true], ["replaced between two requests", false]] as const) {
+  test(`tenant runtime: a tenant ${name} while the runtime is up is not served or ticked from the old app`, async () => {
+    const root = tmp();
+    const mk = (dataDir: string) => createApp({ dataDir, allowPrivate: true });
+    const defaultApp = mk(root);
+    const ticked: string[] = [], hosts: string[] = [];
+    const rt = makeTenantRuntime({
+      dataDir: root, ingressBase: "http://127.0.0.1:1", defaultApp,
+      create: (dir) => { const app = mk(dir); const tick = app.tick; app.tick = () => { ticked.push(dir); return tick(); }; return app; },
+      makeAdmin: (app, token, _dir, base) => makeAdmin(app, token, hosts, { ingress_base: base }), defaultAdmin: makeAdmin(defaultApp, "default-token", hosts),
+    });
+    const dir = rt.host.provision("acme"); rt.host.provision("globex");
+    assert.equal(rt.loadAll(), 2);
+    const hook = rt.host.get("acme")!.app.createHook({ name: "old", auth: "none" });
+    const ing = await listen(rt.ingress), adm = await listen(rt.admin);
+    hosts.push(`127.0.0.1:${adm.port}`);
+    try {
+      const old = readFileSync(join(dir, "api.token"), "utf8").trim();
+      const get = async (tok: string) => (await fetch(`${adm.url}/t/acme/api/hooks`, { headers: { authorization: `Bearer ${tok}` } })).status;
+      const send = async () => (await fetch(`${ing.url}/t/acme/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status;
+      assert.deepEqual([await get(old), await send()], [200, 202]);
+      if (seenGap) {
+        // What offboarding removes first (the database may stay: on Windows an open one cannot be deleted).
+        for (const f of [".tenant", "api.token"]) rmSync(join(dir, f));
+        ticked.length = 0;
+        rt.tick();
+        assert.deepEqual(ticked, [join(root, "tenants", "globex")], "a removed tenant's schedules stop; others go on");
+        assert.deepEqual([await get(old), await send()], [404, 404]);
+        rt.host.provision("acme");
+      }
+      writeFileSync(join(dir, "api.token"), "f".repeat(48));
+      assert.deepEqual([await get(old), await get("f".repeat(48)), await send()], [404, 404, 404], "neither token: the app in memory is the old tenant's");
+      ticked.length = 0;
+      rt.tick();
+      assert.deepEqual(ticked, [join(root, "tenants", "globex")]);
+      writeFileSync(join(dir, "api.token"), old);
+      assert.equal(await get(old), 404, "once seen as replaced it stays out until a restart");
+      assert.equal((await fetch(`${adm.url}/t/globex/api/hooks`, { headers: { authorization: `Bearer ${readFileSync(join(root, "tenants", "globex", "api.token"), "utf8").trim()}` } })).status, 200);
+    } finally { await ing.close(); await adm.close(); }
+  });
+}

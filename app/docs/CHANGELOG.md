@@ -11,10 +11,71 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A removed tenant no longer stays live in a running server** (80d32c7)
+- After a tenant was removed and created again under the same id, a running server still served the old one: the old
+  token opened it and showed its hooks, and the new token was refused. By reading, its schedules also kept running. The
+  server now stops serving and running a removed tenant. **Restart it after removing one:** until then it still holds
+  the old one in memory, and the id is not served. A new tenant needs no restart. On earlier code, restart after any
+  removal.
+
+**Open: very large whole numbers are rounded** (found by packs and security)
+- An event's JSON whole number above 2^53 loses digits when read, so an action could name the wrong thing, and the
+  approval card shows the same digits. Ids sent as text are not affected
+  ([known gaps](guide/security-model.md#known-gaps-honest-list)).
+
+**One refused alert no longer stops the CrowdStrike puller** (d7bb927)
+- An alert SANTO would not accept, such as one too large for the hook, failed every pass at the same place, so no newer
+  alert arrived. It is now skipped and named; once the saved time passes it, that line is the only record. A refusal
+  for any other reason still stops the pass. Security then found that a hook with a low rate limit could leave the
+  puller stuck, and a stopped pass now keeps what it handed over (5f4dd56)
+  ([connecting](guide/crowdstrike.md#connect-a-real-account)). Tested with stand-ins only.
+
+**More ways of writing a metadata address are refused** (198f579)
+- For callers allowed private addresses, each listed IPv4 metadata or platform address is now also refused in its
+  common IPv6 spellings, and so is Google's IPv6 metadata address, which was written from memory
+  ([egress](guide/security-model.md#5-egress-cannot-reach-inside-and-can-be-narrowed)).
+
+**A very long value no longer gets a shipped page or alert refused** (05787e3)
+- 12 shipped templates now build their keys with `fit_key`, so two long values that differ only at the end keep two
+  keys, and PagerDuty's `source` is now cut to its limit. This covers what quality found; a workflow or pack of your own
+  needs the same two things. **A copy you installed earlier keeps the old version until you replace it.** Tested with
+  fakes, no live service.
+
+**A blank lookup value now opens a case** (eba4f08)
+- In three shipped templates, a lookup value that was blank or missing ended in nothing but a failed run. Each now opens
+  a case saying what was not read or locked. A numeric Jamf computer id is accepted, and 15 more approval cards say
+  `MISSING` when a field is sent blank. **A copy you installed earlier keeps the old version.** Tested with fakes.
+
+**CrowdStrike, end to end: not tested against CrowdStrike** (540ea9f)
+- A new template opens a case for a Falcon endpoint alert and, for severity 60 or higher, asks a person before it
+  contains that host. A new script pulls alerts, so SANTO needs no inbound connection from the internet, and a demo runs
+  the whole path against a stand-in on one computer. Built from public documents; no real CrowdStrike service was used
+  ([CrowdStrike, end to end](guide/crowdstrike.md)).
+- The puller's "handed to SANTO" count includes repeats that SANTO then ignores (read from the code).
+
+**Redacting some very large inputs is faster** (6b9e41e)
+- On five slow shapes at 10 MiB, ai measured 8.6 to 12.5 s before and 1.7 to 8.1 s after, one run each. It still holds
+  up the whole server while it runs. ai's comparisons on made-up and shipped texts showed no change in what is hidden.
+  Quality's own comparison found one kind: the command word `use` in a later `net use` is no longer replaced, and
+  nothing else differed.
+
+**`fit_key` shortens a long key without merging two** (f0db2e6)
+- A new expression function for a key with a length limit: a longer value becomes its start plus a hash of all of it
+  ([expressions](guide/concepts.md#expressions-and-templates)). It refuses secrets. This commit changes no template.
+
 **Cuts are listed before approval, and inside loops** (881484f)
 - An approval's preview now lists which fields of a pack call were cut to a length limit, so a card can say so before
   anyone approves. A `foreach` or `parallel` step now lists the first 20 of its calls that were cut, counted apart from
   the calls a service did not confirm. A screen showing this on the approval card is not part of this commit.
+- Fixed minutes later (eb962d4): twenty long calls in a loop made the step's whole record too big to keep, which lost
+  the cut and unconfirmed marks. Unconfirmed calls could do this before too. A carried call now drops its text, and an
+  unconfirmed one keeps what was asked only when it is short.
+
+**One very long value could stop a page** (found by quality with fakes; the shipped cases are fixed by 05787e3, above)
+- In shipped templates, a value of 5,000 characters that lands in a field with a length limit and no cut, such as a
+  page's source or a de-duplication key, gets the page or alert refused. Quality reproduced it for PagerDuty in 11
+  templates, and for TheHive and Opsgenie in one template each; in the three cases they tried, a case remained and the
+  run said failed, but nobody was paged. Whoever can name a resource chooses its length.
 
 **A number or a list where text is wanted no longer gets a page refused** (605778d)
 - In shipped templates, a sender giving a numeric alert id or account number, or a list, could have a page or alert

@@ -37,7 +37,7 @@
           "summary": "{{ str(default(event.body.title, 'An alert with no title')) }}",
           "source": "{{ str(default(event.body.source, 'not in the event')) }}",
           "severity": "critical",
-          "dedup_key": "{{ str(default(event.body.alert_id, event.id)) }}"
+          "dedup_key": "{{ fit_key(default(event.body.alert_id, event.id), 255) }}"
         }
       },
       {

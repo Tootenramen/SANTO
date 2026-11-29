@@ -11,9 +11,13 @@ const ahead = (label: string, flags: string, ...parts: string[]): [string, RegEx
 const FLAG = String.raw`((?<![\w-])(?:--(?:password|passwd|pass|secret|token|api-?key|client-secret|ftp-password|http-password|proxy-password)|-password)(?:[ \t]{1,8}|=)`;
 /** Inside quotes: anything up to the closing quote, however many backslashes escape it. */
 const inQuotes = (q: string) => String.raw`(?!\{\{)(?:[^${q}\\\r\n\u2004-\u2008]|\\+(?=[^\\${q}\r\n])){4,300}(?=\\*${q})`;
+/** What may stand between a program's name and its switch: up to `max` characters of the same line, and not over
+ *  another mention of the program. That mention is a start of its own and reaches the same switch, so what is hidden is
+ *  the same; without the stop, an event that repeats the name cost `max` steps at every one of them. */
+const upTo = (max: number, program: string) => String.raw`(?:(?!\b${program}(?:\.exe)?\b)[^\r\n]){0,${max}}?`;
 /** A program's own switch for a password: the program, then within one line the switch, then the secret. */
 const tool = (flags: string, program: string, flag: string) =>
-  ahead("CRED", flags, String.raw`(\b${program}(?:\.exe)?\b[^\r\n]{0,300}?[ \t]${flag}(?:\\*["'])?)(?![-$\s"'\\])`, CH, "{3,300}");
+  ahead("CRED", flags, String.raw`(\b${program}(?:\.exe)?\b`, upTo(300, program), String.raw`[ \t]${flag}(?:\\*["'])?)(?![-$\s"'\\])`, CH, "{3,300}");
 const CONTEXT_RULES: [string, RegExp][] = [
   ...['"', "'"].map((q) => ahead("CRED", "gi", String.raw`((?:${NAMES})(?:\\*["'])?\s{0,8}[:=]\s{0,8}\\*${q})`, inQuotes(q))),
   // The rules for command lines take only a space or a tab between words. A command is one line, and the second reading
@@ -22,13 +26,15 @@ const CONTEXT_RULES: [string, RegExp][] = [
   ...['"', "'"].map((q) => ahead("CRED", "gi", FLAG, String.raw`\\*${q})(?!\$)`, inQuotes(q))),
   ahead("CRED", "gi", FLAG, String.raw`)(?![-$<%\[(])`, CH, "{4,300}"),
   ahead("CRED", "gi", String.raw`(ConvertTo-SecureString(?:[ \t]{1,8}-(?:String|AsPlainText|Force)){0,3}[ \t]{1,8}\\*["'])(?!\$)[^"'\\\r\n\u2004-\u2008]{3,300}(?=\\*["'])`),
-  ahead("CRED", "g", String.raw`(\bcurl(?:\.exe)?\b[^\r\n]{0,300}?[ \t](?:-u|--user)(?:[ \t]{1,8}|=)?(?:\\*["'])?[^\s:"'\\]{1,100}:)(?!\$)`, CH, "{1,300}"),
+  ahead("CRED", "g", String.raw`(\bcurl(?:\.exe)?\b`, upTo(300, "curl"), String.raw`[ \t](?:-u|--user)(?:[ \t]{1,8}|=)?(?:\\*["'])?[^\s:"'\\]{1,100}:)(?!\$)`, CH, "{1,300}"),
   ahead("CRED", "g", String.raw`(\bsshpass[ \t]{1,8}-p[ \t]{0,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
-  ahead("CRED", "gi", String.raw`(\bpsexec(?:64)?(?:\.exe)?\b[^\r\n]{0,300}?[ \t]-p[ \t]{1,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
-  ahead("CRED", "g", String.raw`(\bmysql(?:dump|admin)?(?:\.exe)?\b[^\r\n]{0,300}?[ \t]-p)(?![-$\s"'\\])`, CH, "{3,300}"),
+  ahead("CRED", "gi", String.raw`(\bpsexec(?:64)?(?:\.exe)?\b`, upTo(300, "psexec(?:64)?"), String.raw`[ \t]-p[ \t]{1,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
+  ahead("CRED", "g", String.raw`(\bmysql(?:dump|admin)?(?:\.exe)?\b`, upTo(300, "mysql(?:dump|admin)?"), String.raw`[ \t]-p)(?![-$\s"'\\])`, CH, "{3,300}"),
   // net user NAME PASSWORD /add, net use SHARE PASSWORD /user:NAME. Without the switch it reads like prose.
   ahead("CRED", "gi", String.raw`(\bnet1?(?:\.exe)?[ \t]{1,8}user[ \t]{1,8}[^\s"'\\\/]{1,100}[ \t]{1,8}(?:\\*["'])?)(?![\/*$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{1,8}\/[a-z])`),
-  ahead("CRED", "gi", String.raw`(\bnet1?(?:\.exe)?[ \t]{1,8}use\b[^\r\n]{0,200}?[ \t](?:\\*["'])?)(?![\/\\*$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{1,8}\/u(?:ser)?:)`),
+  // net use has no switch between the gap and the value, so its gap stops only at a mention that a space follows: that
+  // one reaches the same value.
+  ahead("CRED", "gi", String.raw`(\bnet1?(?:\.exe)?[ \t]{1,8}use\b`, upTo(200, String.raw`net1?(?:\.exe)?[ \t]{1,8}use(?=[ \t])`), String.raw`[ \t](?:\\*["'])?)(?![\/\\*$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{1,8}\/u(?:ser)?:)`),
   // <Password>x</Password>, <Data Name="Password">x</Data>
   ahead("CRED", "gi", String.raw`((?:password|passwd|passphrase|secret|token)(?:\\*["'])?\s{0,8}>)(?![\s<])[^<\r\n\u2004-\u2008]{3,300}(?=<\\?\/)`),
   // {"name": "password", "value": "x"}
@@ -194,11 +200,26 @@ const CREDENTIAL = new Set(["URLCRED", "CRED", "SECRET", "BEARER", "JWT", "CARD"
 export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
   let count = 0;
   const made = new Map<string, string>(); // placeholder -> what it stands for, as the sender wrote it
+  // The keyed hash was half the cost of a large event that hides much, and most of what such an event hides repeats.
+  // Where little repeats, looking costs time and saves none, so after a fair try it stops.
+  const known = new Map<string, string>(); // label and original -> placeholder
+  let looked = 0, found = 0;
   // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
   const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
   const hide = (label: string, original: string) => {
     count++;
-    const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
+    const of = label + original;
+    const look = looked < 4_000 || found * 4 > looked;
+    let ph: string | undefined;
+    if (look) {
+      looked++;
+      ph = known.get(of);
+      if (ph !== undefined) found++;
+    }
+    if (ph === undefined) {
+      ph = `[${label}:${createHmac("sha256", salt).update(of).digest("hex").slice(0, 8)}]`;
+      if (look && known.size < 2_000) known.set(of, ph);
+    }
     made.set(ph, original);
     map?.set(ph, original);
     return ph;

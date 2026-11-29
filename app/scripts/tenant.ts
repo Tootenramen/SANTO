@@ -1,5 +1,6 @@
 // node --disable-warning=ExperimentalWarning scripts/tenant.ts <list|provision|shred> [id] [--data ./data]
-// Operator action for PAR-10 (docs/security/TENANCY.md). Restart the server afterwards: tenants are loaded at boot.
+// Operator action for PAR-10 (docs/security/TENANCY.md). A running server serves a new tenant from its first request. After a
+// shred, restart it: it stops serving the removed tenant, but holds its app (and on Windows its open database) until then.
 import { join, resolve } from "node:path";
 import { TenantError, TenantHost } from "../server/security/tenancy.ts";
 import { tenantToken } from "../server/tenant_runtime.ts";

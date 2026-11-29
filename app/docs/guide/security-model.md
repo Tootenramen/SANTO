@@ -96,10 +96,11 @@ Outbound requests resolve the host themselves and refuse to connect if **any** r
 loopback, link-local, carrier-grade NAT, multicast/reserved, or the cloud metadata range (`169.254.0.0/16`), for IPv4
 and IPv6 (including IPv4-mapped and bracketed literals). The Azure platform address, `168.63.129.16`, is refused too,
 although it sits in public address space. A caller allowed to reach private addresses (a model on your own network)
-is still refused link-local, AWS's IPv6 metadata address, link-local written through the standard NAT64 prefix, and
-the Azure, Alibaba Cloud and Oracle Cloud platform or metadata addresses. These are lists of known addresses: a cloud
-address that is not listed and is public, or one behind your network's own NAT64 prefix, is not recognised. No cloud
-machine was tried. The address checked is the address dialled, resolved per
+is still refused link-local, the IPv6 metadata addresses of AWS and Google (Google's was written from memory), and the
+Azure, Alibaba Cloud and Oracle Cloud platform or metadata addresses. Each IPv4 one is also refused when written as
+IPv6 (IPv4-mapped, the standard NAT64 prefixes in their `/96` form, IPv4-compatible and 6to4). These are lists of known
+addresses: one that is not listed, or one written through another translation prefix such as your network's own, is
+not recognised. With private addresses off, a private one is still refused. No cloud machine was tried. The address checked is the address dialled, resolved per
 connection, which defeats DNS rebinding. Every redirect hop is checked again; a cross-origin redirect drops
 credentials and will not re-send a body; https never downgrades to http; time and response size are capped.
 
@@ -172,5 +173,6 @@ is failed as `interrupted`, never re-sent. Recorded step data is capped at 200 K
 | A secret has no limit until an admin sets one; master-key re-seal is not in the admin API | a new secret can be used by every workflow, poll source and pack ([limit it](concepts.md#secrets)) | SEC-4 |
 | Admin has no TLS | keep it on loopback (it refuses other hosts); reach it remotely only through an SSH tunnel or similar | SEC-5 |
 | `github` and `bearer` schemes have no replay window | a captured request can be replayed (`x-github-delivery` idempotency stops exact GitHub redeliveries) | not yet filed |
+| A very large whole number in an event is rounded when read | JSON numbers above 2^53 lose digits, so a workflow, an approval card, a lookup or a containment could name the wrong thing, and the card shows the same wrong digits. The stored bytes are right unless the hook uses `redact_paths` (by reading). Ids sent as text are not affected. Security ran the parser alone, not a workflow, and knows of no shipped source that sends such numbers | not yet filed |
 | Pseudonymization is pattern based | names, hostnames and free-text identifiers reach the model unchanged | not yet filed |
-| Pseudonymizing a very large input holds up the listener | an `ai` step redacts its whole input before cutting it to 60,000 characters. On a hook raised to 10 MiB, security measured 6.5 to 9.5 s on five chosen shapes (one run each), during which the server takes nothing else; at the 1 MiB default they stayed under 1 s. Core measured 0.7 to 1.8 s on three other shapes and kept the order, because cutting first could leave half a secret unrecognised. It needs a sender who passes the hook's check | not yet filed |
+| Pseudonymizing a very large input holds up the listener | an `ai` step redacts its whole input before cutting it to 60,000 characters. On a hook raised to 10 MiB, security measured 6.5 to 9.5 s on five chosen shapes (one run each), during which the server takes nothing else; at the 1 MiB default they stayed under 1 s. After 6b9e41e made redaction cheaper, ai measured the same five shapes at 1.7 to 8.1 s (8.6 to 12.5 s before, in the same one-off run). Before that change, core measured 0.7 to 1.8 s on three other shapes and kept the order, because cutting first could leave half a secret unrecognised. It needs a sender who passes the hook's check | not yet filed |

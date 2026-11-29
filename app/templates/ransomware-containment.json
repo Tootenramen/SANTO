@@ -53,7 +53,7 @@
           "summary": "Ransomware behaviour on {{ event.body.hostname }}",
           "source": "{{ str(default(event.body.hostname, 'not in the event')) }}",
           "severity": "critical",
-          "dedup_key": "ransom-{{ default(event.body.device_id, event.id) }}"
+          "dedup_key": "ransom-{{ fit_key(default(event.body.device_id, event.id), 248) }}"
         }
       },
       {

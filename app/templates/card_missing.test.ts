@@ -1,6 +1,6 @@
 // A card with a gap in it ("Text on-call  about ...", "The notice says:  Legal notice failed: false") reads as a question
-// worth saying yes to, and the yes is then refused: nothing is sent, and the person believes it was. So when a field's
-// absence gets an approved write refused, the card shown without it says MISSING.
+// worth saying yes to, and the yes is then refused: nothing is sent, and the person believes it was. So when a field
+// that is absent or blank gets an approved write refused, the card shown then says MISSING.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -14,12 +14,13 @@ type Seen = { steps: string[]; cards: string[] };
 /** A value no card may print: the card says whether the event carries it instead. (outcome() lower-cases the card.) */
 const SAID_ANOTHER_WAY: Record<string, string> = { "lost-device-lock:unlock_pin": "unlock pin in the event: false" };
 
-function without(event: unknown, path: string[]): unknown {
+function changed(event: unknown, path: string[], how: "absent" | "blank"): unknown {
   const copy = structuredClone(event) as Record<string, unknown>;
   let at: Record<string, unknown> | undefined = copy;
   for (const k of path.slice(0, -1)) at = at?.[k] as Record<string, unknown> | undefined;
   if (!at || !(path.at(-1)! in at)) return undefined;
-  delete at[path.at(-1)!];
+  if (how === "absent") delete at[path.at(-1)!];
+  else at[path.at(-1)!] = "";
   return copy;
 }
 
@@ -39,12 +40,12 @@ test("a field whose absence gets an approved write refused is shown as MISSING o
       }
     }
     const base: (Seen | null | undefined)[] = [];
-    for (const [field, ids] of wanted) {
+    for (const [[field, ids], how] of [...wanted].flatMap((w) => (["absent", "blank"] as const).map((h) => [w, h] as const))) {
       const left = new Set(ids);
       for (let i = 0; i < t.fixtures.length && left.size; i++) {
         const fx = t.fixtures[i]!;
         if (!fx.decisions?.includes("approved")) continue;
-        const event = without(fx.event, field.split("."));
+        const event = changed(fx.event, field.split("."), how);
         if (!event) continue;
         if (base[i] === undefined) {
           const o = await outcome(t, fx, fx.event);
@@ -59,12 +60,12 @@ test("a field whose absence gets an approved write refused is shown as MISSING o
         const says = SAID_ANOTHER_WAY[`${t.id}:${field}`] ?? "missing";
         for (const id of here.filter((id) => seen.steps.includes(`${id}:failed`))) {
           refused++;
-          if (!seen.cards.some((c) => c.includes(says))) silent.push(`${t.id} ${id}: without ${field}`);
+          if (!seen.cards.some((c) => c.includes(says))) silent.push(`${t.id} ${id}: ${field} ${how}`);
         }
       }
     }
   }
-  assert.ok(refused >= 30, `only ${refused} refusals seen`);
+  assert.ok(refused >= 60, `only ${refused} refusals seen`);
   assert.deepEqual(silent, []);
 });
 

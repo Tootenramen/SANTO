@@ -405,7 +405,7 @@ object stays an object); otherwise results are inserted as text. `when` fields a
 The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
 `event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
 `>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
-`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`, `chat_safe`. Paths read only an object's own properties;
+`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`, `chat_safe`, `fit_key`. Paths read only an object's own properties;
 `__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.
@@ -417,6 +417,12 @@ may not match what the source meant. `bool(x)` is `true` for `true`, `1`, `"true
 value. A number that cannot be read, such as `"n/a"`, makes the comparisons `<`, `<=`, `>` and `>=` false, so a
 threshold written that way is silently not met. `num()` does not read blank text or `true` and `false` as 0 or 1: they
 are not numbers.
+
+**A long value in a key.** A de-duplication key or an alias has a length limit, and cutting it would merge two alerts
+that differ only at the end. `fit_key(value, length)` leaves a value that fits as it is. A longer one becomes its start,
+`~` and the first 128 bits of the SHA-256 of the whole value, `length` characters at most. `length` is a whole number
+from 48 to 4096. It refuses a secret, because records mask only a whole secret and part of one would show.
+Proof: `server/engine/fit_key.test.ts`.
 
 `secrets.NAME` is available **only** inside `http` steps.
 

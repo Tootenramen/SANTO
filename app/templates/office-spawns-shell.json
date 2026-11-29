@@ -19,10 +19,11 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.parent) && exists(event.body.child)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "bad": "{{ (lower(event.body.parent) == 'winword.exe' || lower(event.body.parent) == 'excel.exe' || lower(event.body.parent) == 'outlook.exe') && (lower(event.body.child) == 'cmd.exe' || lower(event.body.child) == 'powershell.exe' || lower(event.body.child) == 'wscript.exe' || lower(event.body.child) == 'mshta.exe') }}" } },
+      {"id":"unjudged","type":"case","when":"event.body.parent == '' || event.body.child == ''","title":"A process start on {{ event.body.host }}: NOT judged, the event's parent or child is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["endpoint","execution","unjudged"]},
       { "id": "kase", "type": "case", "when": "vars.bad", "title": "{{ event.body.parent }} started {{ event.body.child }} on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "execution"] },
       { "id": "approve", "type": "approval", "when": "vars.bad", "message": "Isolate {{ default(event.body.host, 'MISSING') }}? {{ event.body.parent }} started {{ event.body.child }} for user {{ event.body.user }}." },
       { "id": "isolate", "type": "http", "when": "vars.bad", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
-      { "id": "note", "type": "log", "when": "!vars.bad", "message": "{{ event.body.parent }} started {{ event.body.child }} on {{ event.body.host }}: not a shell launch." }
+      { "id": "note", "type": "log", "when": "(!vars.bad) && !(event.body.parent == '' || event.body.child == '')", "message": "{{ event.body.parent }} started {{ event.body.child }} on {{ event.body.host }}: not a shell launch." }
     ]
   },
   "fixtures": [
@@ -32,7 +33,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
+        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
         "http": ["POST edr-admin-url.example.test/hosts/ws-520/isolate"],
         "cases": [{ "severity": "high" }]
       }
@@ -42,7 +43,7 @@
       "event": { "parent": "excel.exe", "child": "hh.exe", "host": "ws-521", "user": "bo" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
+        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

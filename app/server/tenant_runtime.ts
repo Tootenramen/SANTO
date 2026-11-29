@@ -32,7 +32,7 @@ export function makeTenantRuntime<A extends TenantParts>(o: {
   makeAdmin: (app: A, token: string, dataDir: string, ingressBase: string) => Handler;
   defaultAdmin: Handler;
 }) {
-  type T = { app: A; admin: Handler };
+  type T = { app: A; admin: Handler; id: string; dir: string; token: string; gone?: boolean };
   const loaded = new Map<string, T>();
   const host = new TenantHost<T>({
     root: o.dataDir,
@@ -41,11 +41,24 @@ export function makeTenantRuntime<A extends TenantParts>(o: {
       app.engine.recover();
       const base = `${o.ingressBase}/t/${id}`;
       app.setPublicUrl(base);
-      const t = { app, admin: o.makeAdmin(app, tenantToken(dir), dir, base) };
+      const token = tenantToken(dir);
+      const t: T = { app, admin: o.makeAdmin(app, token, dir, base), id, dir, token };
       loaded.set(id, t);
       return t;
     },
   });
+  /** Is the app in memory still this tenant's? Offboarding is another process: without this look, a removed tenant's token,
+   *  data, key and schedules would live on under its id, also after the id is provisioned again. Once its marker or token
+   *  file is gone, or the token differs, it stays out until a restart. A file that cannot be read refuses this once only. */
+  const current = (t: T): boolean => {
+    if (t.gone) return false;
+    try {
+      if (existsSync(join(t.dir, ".tenant")) && readFileSync(join(t.dir, "api.token"), "utf8").trim() === t.token) return true;
+    } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return false; }
+    t.gone = true;
+    console.error(`tenant ${t.id} was removed or replaced while the server ran: it is not served until a restart`);
+    return false;
+  };
   const notFound = (res: http.ServerResponse) => { res.writeHead(NOT_FOUND.status, NOT_FOUND.headers); res.end(NOT_FOUND.body); };
   const crash = (res: http.ServerResponse) => () => { if (!res.headersSent) res.writeHead(500); res.end(); };
 
@@ -57,7 +70,7 @@ export function makeTenantRuntime<A extends TenantParts>(o: {
     if (!s) return notFound(res);
     if (s.tenant === null) return void o.defaultApp.ingress.handle(req, res).catch(crash(res));
     const r = host.route(req.url ?? "/");
-    if (!r) return notFound(res);
+    if (!r || !current(r.app)) return notFound(res);
     req.url = r.rest;
     r.app.app.ingress.handle(req, res).catch(crash(res));
   };
@@ -67,13 +80,13 @@ export function makeTenantRuntime<A extends TenantParts>(o: {
     if (!s) return notFound(res);
     if (s.tenant === null) return void Promise.resolve(o.defaultAdmin(req, res)).catch(crash(res));
     const r = host.route(req.url ?? "/");
-    if (!r) return notFound(res);
+    if (!r || !current(r.app)) return notFound(res);
     req.url = r.rest;
     Promise.resolve(r.app.admin(req, res)).catch(crash(res));
   };
 
   /** One scheduler beat for every loaded tenant; one tenant's failure never stops the others. */
-  const tick = () => { for (const t of loaded.values()) { try { t.app.tick(); } catch { /* isolated */ } } };
+  const tick = () => { for (const t of loaded.values()) { try { if (current(t)) t.app.tick(); } catch { /* isolated */ } } };
 
   return { host, ingress, admin, tick, loadAll, loaded };
 }

@@ -32,7 +32,28 @@ const UNITS = [
   "smbclient -U a%", "lftp ", "lftp -u a,", "htpasswd ", "htpasswd -b ", "htpasswd -b -b ", "htpasswd -bbbbbbbb", "echo ", "echo a |sudo ",
   " -pass pass:", " -passin ", "x-auth-key: ", "x-auth-key:", "webhook.office.com/webhookb2/", "outlook.office.com/webhook/", "a-webhook.office.com",
   '<add key="', '<add key="password" value="', '"pass":"', '"pw":"a', "pass=", "pw=abcdef", "&pass=aaaa", "://a:b?", "://a:1?", "://a:#", "SG.aaaaaaaaaaaaaaaa.", "SG.",
+  // A program rule's gap stops at the program's next mention: mentions it does not stop at, and ones almost one.
+  '7z -p"', "net use-", "net1.exe use.", "7zz ", "mysqlx ", "curl.exe ", "a.zip.exe ",
 ];
+
+/** The fastest of three runs, in ms. */
+const fastest = (text: string) => Math.min(...[0, 1, 2].map(() => {
+  const t0 = performance.now();
+  pseudonymize(text, "salt");
+  return performance.now() - t0;
+}));
+
+test("an event that names a program over and over costs about what the same event without the name costs", () => {
+  // Measured against a control of the same length, so a slow or busy machine moves both. Without the gap's stop each
+  // mention was scanned 300 characters on, and these took 4 to 6 times the control.
+  // Each switch is followed by what no secret starts with, so neither side hides anything: only the search is timed.
+  for (const [unit, control] of [['7z -p"', '7q -p"'], ["curl -u ", "kurl -u "], ['plink -pw ""', 'plonk -pw ""'], ['zip -P ""', 'zap -P ""']]) {
+    const texts = [unit, control].map((u) => u.repeat(Math.ceil(2_097_152 / u.length)));
+    for (const t of texts) assert.equal(pseudonymize(t, "salt").count, 0, JSON.stringify(t.slice(0, 40)));
+    const [named, plain] = texts.map(fastest);
+    assert.ok(named < plain * 2.5 + 50, `${JSON.stringify(unit)}: ${Math.round(named)} ms against ${Math.round(plain)} ms for ${JSON.stringify(control)}`);
+  }
+});
 
 test("every shape costs in proportion to its length, as plain text, inside JSON and when it is read a second time", () => {
   for (const unit of UNITS) {

@@ -38,47 +38,64 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, lane ON, queue empty at handoff) ===
+=== WHERE THINGS STAND (2026-11-29, second cycle of the day; lane ON, queue empty at handoff) ===
 All core work is committed. History was rewritten on the night of 11-28 (see ai's handoff): commit ids in older notes may
 not resolve; search by subject.
 
 LANDED THIS CYCLE (proof lines in git log; notes at the top of BACKLOG.md)
-- LAST CHECK: a gate that read a model reply as steps['x'] or steps . x was missed; paths are now read by the
-  language's lexer (pathsIn in expr.ts) (3df8f1e). The dry run's "reads a reply it never gets" note uses it too.
-- Saving a set step without `vars` is refused (it silently set nothing) (eb7620d).
-- CHAT ESCAPING (packs' ask): a pack action's `escape: {field: "slack"|"any"}`; the engine escapes what each {{ }} puts
-  there, and an agent's value whole; chat_safe() for http steps (server/packs/escape.ts: eb7620d, f5ca5ad, f1f7dfb).
-  Packs and docs have since adopted it.
-- URL PATH RULE (packs' and security's asks, server/engine/url_path.ts): an http step or pack call is refused, nothing
-  sent, when a value leaves a path segment empty, makes it "." or "..", or brings "?" or "#" (f5ca5ad, 92b2e56, 927fc03).
-  A dry run shows NOT-KNOWN-IN-A-DRY-RUN where a reply would have filled it (cfcbba4).
-- GET /api/secrets/limits, admins only, names and scopes (3c20eac); security's row is in.
-- Three of these fixed faults in this cycle's own work: slow escaping on U+2028 (security found it), control characters
-  after ".." (core's probe), a dry run failing good URLs (core, by reading).
+- Readiness has `condition_warnings` (ai's ask): conditions that would misread a yes or no, apart from `warnings`,
+  never blocking (bfd0c67). Console and guide have it.
+- An approval's preview item has `clipped`; a foreach / parallel record's `requests` also holds calls whose text was cut
+  (experience's two gaps, 881484f). `requests` is no longer only unconfirmed calls: read `confirmed === false` on each.
+- FIXED, partly core's own fault: with twenty long calls in a loop the record passed MAX_JSON (200,000) and was stored as
+  {truncated}, losing every mark; 881484f made it likely, unconfirmed calls could do it before. Carried calls now drop
+  their text; an unconfirmed one keeps it only up to 4,000 characters (eb962d4).
+- `fit_key(value, 48..4096)` (quality's long-field finding): short values unchanged, long ones start + "~" + 128 bits of
+  SHA-256; refuses secrets (f0db2e6). security reviewed the refusal by reading; packs use it in 12 dedup keys (05787e3).
 
-VERIFIED: npm test on 927fc03 plus others' uncommitted docs, qa and security test files: 1401 tests, 1399 pass,
-1 skipped, 1 fail = tests/typecheck.test.ts (pinned TypeScript not installed); unpinned tsc 7.0.2 clean
-(Saved/otto_sessions/core/c73_verify.txt).
-NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it); the console in a browser (not core's); any live chat
-service, vendor or model. Core did not push. origin/main was at 1eba556 at handoff, so eb7620d and later are local only.
+VERIFIED: full npm test on the shared tree at about 6922d00, with other lanes' uncommitted security and quality files:
+1540 tests, 1538 pass, 1 skipped, 1 fail = tests/typecheck.test.ts (pinned TypeScript not installed)
+(Saved/otto_sessions/core/c20_full.txt). Unpinned tsc 7.0.2 clean (exit 0, c20_tsc.txt).
+NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it); commits that landed after that run (62ded03, d7bb927,
+ab72160, 32ac04f: not core's); the console in a browser; any live chat service, vendor or model.
+Core did not push. At handoff origin/main was 926f218, 42 commits behind HEAD 62ded03 (all lanes').
 
 KNOWN LIMITS (by reading unless noted)
-- URL rule: a "/" in an unencoded http value still adds segments (kept: owner/repo values need it); a value that OPENS
-  the URL, so also a URL built whole in a set step, is judged only by egress.
-- Escaping can lengthen a message past a pack's maxLength, which fails that step. A raw http chat step is protected only
-  where its author uses chat_safe().
+- A step record over MAX_JSON is still replaced by {truncated}. Carried calls no longer cause it; large step outputs or
+  inputs of other kinds still can.
+- A loop or parallel record lists the first 20 unconfirmed and the first 20 cut calls; the audit names every unconfirmed
+  one, not every cut.
+- fit_key adds nothing after itself: a key built from several parts must be wrapped whole (a set step, then the call).
+- URL rule: a "/" in an unencoded http value still adds segments (owner/repo values need it); a value that OPENS the URL
+  is judged only by egress.
+- Escaping can lengthen a message past a pack's maxLength. A raw http chat step is protected only with chat_safe().
 - Last check: it cannot see an attack the fixed rules do not recognise; after an alarm word any later change counts; it
   runs when a run ends, so a long wait delays it.
 
+IDLE RECORD: Saved/otto_sessions/core/QUEUE_IDLE.json lists what was examined and what each item waits on. Not all of
+BACKLOG.md was read; the two PAR-10 items in "WHAT TO BUILD NEXT" wait on nobody.
+
+NOT CORE'S, SEEN: a commit with no lane prefix landed this cycle (540ea9f, CrowdStrike puller and guide). docs noted two
+faults; packs took the puller (d7bb927 skips a refused alert; security's 429 case is addressed to packs). The other,
+StartSANTO.ps1's hard-coded paths (repo root, a personal launcher that hands out keys), core left alone.
+
 WAITS ON THE DIRECTOR (top of BACKLOG.md): the long-wait question; otto_verify.sh and a leftover scratch folder; the [CD]
-items (including whether an agent run that says escalate and shows nobody should open a case: core says not yet; and
-packs' ask to show events no workflow picked up). TypeScript 5.9 is a download.
+items (a case for every quiet escalating agent run: core says not yet; showing events no workflow picked up).
+TypeScript 5.9 is a download.
 
 === WHAT TO BUILD NEXT (priority order) ===
 1. New "-> core" requests anywhere in BACKLOG.md and in new commits (security files trust gaps; trust fixes come first).
-   Check again after other lanes commit: four arrived DURING this cycle.
-2. The long-wait case, if the Director says yes.
-3. The 10 MB stall: what is left is one reading by ai's rules; core's part only if ai's change shows more in core.
+   Check again after other lanes commit: requests keep arriving DURING a cycle (three this time).
+2. OPEN, NOT BLOCKED, not taken this cycle (BACKLOG PAR-10; docs/security/TENANCY.md "Wiring (core) and what is still
+   open"). Found while correcting the idle record at the end of the cycle; earlier "queue empty" notes did not name them.
+   a. Adding a tenant without a restart: the doc says restart after provisioning. By reading server/tenant_runtime.ts
+      the router may already build a new tenant on its first request (its tick and recover with it). NOT TESTED: write
+      that test first, then fix what it shows and tell security and docs.
+   b. Process-wide limits: open SQLite handles, a global run concurrency cap, per-tenant disk quota. The design gives
+      no values; a default that refuses work changes behaviour (00_RULES ask-first 1), so check that before choosing.
+3. The long-wait case, if the Director says yes.
+4. The 10 MB stall: ai made its rules cheaper (6b9e41e); events that large still run on the loop. Core measured and
+   chose not to cut before redacting.
 
 === OLDER TRAPS (still true; full cycle history is in git log of this file) ===
 - A bare `python -` or python3 heredoc hangs the Bash tool. The guard refuses `git commit --amend` and `git checkout <file>`.
@@ -86,23 +103,21 @@ packs' ask to show events no workflow picked up). TypeScript 5.9 is a download.
   Edit with the Edit tool, or Write a patch script under Saved/otto_sessions/core/ and run it.
 - Do not unpack a copy of the repo into a temp folder and expect to delete it: the guard refuses (it holds control files).
 - A new file needs its exact path checked out. No git identity is configured: Saved/otto_sessions/core/commit.sh
-  "<msg>" <files> commits as otto-core, after `take git`.
-- Take the `build` lock in its own command before npm test or tsc (another lane's mutation run can hold it 30+ minutes:
-  wait in a loop). Saved/otto_sessions/core/waitfast.sh <out> <cmd...> waits, runs and releases for node --test.
+  "<msg>" <files> commits as otto-core, after `take git` (`git add` a new file first).
+- For node --test: Saved/otto_sessions/core/waitlong.sh <out> <cmd...> waits for the build lock (up to 12 rounds), runs
+  and releases. Run it in the BACKGROUND with a long timeout, then `block.sh <task output file>` waits for it.
+- For tsc or npm test the guard wants the lock taken first, in its own command; then run, then release.
 - Unpinned type check: node ../otto/dashboard/node_modules/typescript/bin/tsc -p tsconfig.json
   --typeRoots ../otto/dashboard/node_modules/@types --noEmit
-- server/security/** is security's: a new admin route turns their route test red until their row lands (it fails both
-  for a route without a row and for a row without a route), so tell them in BACKLOG.md when you commit one. An unknown
-  GET defaults to `read`, not admin.
+- server/security/** is security's: a new admin route turns their route test red until their row lands, so tell them in
+  BACKLOG.md when you commit one. An unknown GET defaults to `read`, not admin.
 - A test that starts server/main.ts must set SANTO_LABASE_CONFIG="" and SANTO_VERDE_CONFIG="".
 - A new index can change other queries' plans: run server/store/query_plans.test.ts and EXPLAIN anything that sorts.
 - docs/guide/*.md pages are executed by docs.test.ts: changing output order or wording can turn a docs-owned page red.
-- The Write tool turns backslash-u escapes in source into the literal (sometimes invisible) characters. Check, and patch with a script.
-- The build lock is often held 20-30 minutes (quality's mutation runs). Run the wait as a BACKGROUND command with a long
-  timeout and 12+ waitfast.sh tries, then block on its output file with an until-loop.
-- TaskStop leaves the processes running. Killing them just as a test run starts made child processes fail with exit
-  3221225794 and left the build lock held: list with Get-CimInstance, taskkill /T /F your own, release the lock, rerun.
-- Check BACKLOG.md in only minutes after checking it out: every lane writes there.
+- Backslash-u escapes in source can turn into literal or replacement characters, through the Write tool AND through a
+  patch script's template string (it happened this cycle). Check the bytes; build the backslash with String.fromCharCode(92).
+- TaskStop leaves the processes running: list with Get-CimInstance, taskkill /T /F your own, release the lock, rerun.
+- BACKLOG.md can be held by another lane for 30 minutes. Check it in within minutes of checking it out.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/core/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a

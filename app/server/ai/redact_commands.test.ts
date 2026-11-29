@@ -36,7 +36,42 @@ test("the secret goes, in plain text and inside a JSON event, and the text still
   }
 });
 
-const SGKEY = "SG." + "abcdefgh12345678abcd" + "." + "abcdefghij0123456789abcdefghij0123456789abc";
+// A program's gap stops at the program's next mention, which must then find the secret itself: here the name comes
+// again in an address, a file name, a path or a second command before the switch.
+const NAMED_TWICE = [
+  "curl https://curl.example/x -u bob:§", "psexec \\\\host -c psexec.exe -p § cmd", "mysql -h mysql.internal -p§",
+  "net use \\\\net\\share & net use z: § /user:bob", "plink -load plink -pw § host", "7z a 7z.zip -p§ in", "7za a -t7z out.7z -p§",
+  "zip -r backup.zip dir -P § ", "unzip -d /tmp/unzip a.zip -P §", "docker login docker.example -u bob -p §",
+  "cmdkey /add:cmdkey.example /user:bob /pass:§", "schtasks /create /tn schtasks /rp § /tr calc.exe", "sqlcmd -S sqlcmd.db -U sa -P §",
+  // The second "net use" has no space after it, so the first one's gap must not stop there.
+  "net use net use-§ /user:bob",
+  "xfreerdp /v:freerdp.example /p:§","winrs -r:winrs.example -p:§ cmd", "lftp -e lftp -u bob,§ ftp.example", "smbclient //smbclient/share -U bob%§",
+];
+
+test("a program named twice before its switch: the secret still goes", () => {
+  for (const line of NAMED_TWICE) {
+    const text = line.replace("§", S);
+    for (const t of [text, JSON.stringify({ cmd: text })]) {
+      const map = new Map<string, string>();
+      const out = pseudonymize(t, "salt", map).text;
+      assert.ok(!out.includes(S), `${t} -> ${out}`);
+      assert.equal(depseudonymize(out, map), t);
+    }
+  }
+});
+
+test("more different values than are remembered: each keeps its own placeholder, and a repeat gets the same one", () => {
+  const lines = Array.from({ length: 25_000 }, (_, i) => `user${i}@corp.example`);
+  const text = [...lines, lines[0], lines[24_999]].join(" ");
+  const map = new Map<string, string>();
+  const out = pseudonymize(text, "salt", map).text.split(" ");
+  assert.equal(out[25_000], out[0]);
+  assert.equal(out[25_001], out[24_999]);
+  assert.equal(map.size, 25_000);
+  assert.equal(depseudonymize(out.join(" "), map), text);
+});
+
+const SGKEY ="SG." + "abcdefgh12345678abcd" + "." + "abcdefghij0123456789abcdefghij0123456789abc";
 
 test("a SendGrid key is known by its shape", () => {
   const out = pseudonymize(`key ${SGKEY} used`, "salt").text;

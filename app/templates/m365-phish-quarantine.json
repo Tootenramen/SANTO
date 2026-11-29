@@ -19,12 +19,13 @@
     "name": "Reported phish in Microsoft 365: read it, then move it to Junk after approval",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.mailbox)" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) }}" } },
+      { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) && event.body.message_id != '' && event.body.mailbox != '' }}" } },
+      { "id": "unread", "type": "case", "when": "!vars.actionable && exists(event.body.message_id)", "title": "A reported message was NOT read: the report's mailbox or message id is empty (mailbox: {{ default(event.body.mailbox, 'MISSING') }}). Find the message and check it.", "severity": "medium", "tags": ["phishing", "m365", "lookup-failed"] },
       { "id": "msg", "type": "action", "action": "m365_mail.get_message", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
       { "id": "kase", "type": "case", "when": "vars.actionable", "title": "Reported message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }}", "severity": "medium", "tags": ["phishing", "m365"] },
       { "id": "approve", "type": "approval", "when": "vars.actionable", "message": "Move the message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }} to Junk? Acts on: message_id {{ default(event.body.message_id, 'MISSING') }}." },
       { "id": "junk", "type": "action", "action": "m365_mail.move_to_junk", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
-      { "id": "note", "type": "log", "when": "!vars.actionable", "message": "Report from {{ event.body.mailbox }} has no message id; nothing to act on." }
+      { "id": "note", "type": "log", "when": "!vars.actionable", "message": "Report from {{ default(event.body.mailbox, '(no mailbox)') }} has no usable mailbox and message id; nothing to act on." }
     ]
   },
   "fixtures": [
@@ -38,7 +39,7 @@
       ],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "msg": "succeeded", "kase": "succeeded", "approve": "succeeded", "junk": "succeeded", "note": "skipped" },
+        "steps": { "flag": "succeeded", "unread": "skipped", "msg": "succeeded", "kase": "succeeded", "approve": "succeeded", "junk": "succeeded", "note": "skipped" },
         "http": ["GET graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D", "POST graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D/move"],
         "cases": [{ "severity": "medium" }]
       }
@@ -48,11 +49,11 @@
       "event": { "mailbox": "bo@example.com" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "msg": "skipped", "kase": "skipped", "approve": "skipped", "junk": "skipped", "note": "succeeded" },
+        "steps": { "flag": "succeeded", "unread": "skipped", "msg": "skipped", "kase": "skipped", "approve": "skipped", "junk": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
     },
-    {"name":"the reply has no data","event":{"mailbox":"dana@example.com","message_id":"AAMk-abc="},"decisions":["rejected"],"mocks":[{"url_contains":"/messages/AAMk-abc%3D?","status":200,"body":{}},{"url_contains":"/move","status":201,"body":{"id":"AAMk-new"}}],"expect":{"status":"rejected","steps":{"flag":"succeeded","msg":"succeeded","kase":"succeeded","approve":"rejected"},"http":["GET graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D"],"cases":[{"severity":"medium"}]}}
+    {"name":"the reply has no data","event":{"mailbox":"dana@example.com","message_id":"AAMk-abc="},"decisions":["rejected"],"mocks":[{"url_contains":"/messages/AAMk-abc%3D?","status":200,"body":{}},{"url_contains":"/move","status":201,"body":{"id":"AAMk-new"}}],"expect":{"status":"rejected","steps":{"flag":"succeeded", "unread": "skipped","unread":"skipped","msg":"succeeded","kase":"succeeded","approve":"rejected"},"http":["GET graph.microsoft.com/v1.0/users/dana%40example.com/messages/AAMk-abc%3D"],"cases":[{"severity":"medium"}]}}
   ]
 }

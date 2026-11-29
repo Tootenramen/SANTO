@@ -2,6 +2,7 @@
 // No eval, no function definitions, no loops, no prototype access. Paths read only OWN properties of the scope.
 // Evaluation records which step outputs were referenced (`refs`) so the engine can enforce taint rules.
 
+import { createHash } from "node:crypto";
 import { ESCAPES, escapeDeep } from "../packs/escape.ts";
 import type { EscapeFormat } from "../packs/escape.ts";
 
@@ -30,7 +31,16 @@ const toB = (x: unknown): boolean | null => {
   const w = typeof x === "string" ? x.trim().toLowerCase() : x;
   return w === true || w === 1 || w === "true" || w === "yes" || w === "1" ? true : w === false || w === 0 || w === "false" || w === "no" || w === "0" ? false : null;
 };
+/** For a key with a length limit (a dedup key, an alias). Cutting one would merge two alerts that differ only at the end, so
+ *  a value past the limit becomes its start, "~" and 128 bits of the SHA-256 of all of it; a shorter one is itself. */
+const fitKey = (x: unknown, max: unknown): string => {
+  if (typeof max !== "number" || !Number.isInteger(max) || max < 48 || max > 4096) throw new ExprError("the length must be a whole number from 48 to 4096");
+  const s = toS(x);
+  if (s.length <= max) return s;
+  return `${s.slice(0, max - 33).replace(/[\uD800-\uDBFF]$/, "")}~${createHash("sha256").update(s, "utf8").digest("hex").slice(0, 32)}`;
+};
 const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
+  fit_key: fitKey,
   len: (x) => (typeof x === "string" || Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : 0),
   lower: (x) => toS(x).toLowerCase(),
   upper: (x) => toS(x).toUpperCase(),
@@ -121,7 +131,7 @@ export type Scope = Record<string, unknown>;
 export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string; escape?: EscapeFormat };
 
 class P {
-  t: Tok[]; i = 0; c: Ctx;
+  t: Tok[]; i = 0; c: Ctx; secretsRead = 0;
   constructor(t: Tok[], c: Ctx) { this.t = t; this.c = c; }
   is(k: Tok["k"], v?: string) { const x = this.t[this.i]; return !!x && x.k === k && (v === undefined || x.v === v); }
   eat(k: Tok["k"], v?: string) { if (!this.is(k, v)) throw new ExprError(`expected ${v ?? k}`); return this.t[this.i++]!; }
@@ -161,11 +171,13 @@ class P {
       if (x.v === "null") return null;
       if (this.is("p", "(")) {
         this.i++;
-        const args: unknown[] = [];
+        const args: unknown[] = [], secretsBefore = this.secretsRead;
         while (!this.is("p", ")")) { args.push(this.or()); if (this.is("p", ",")) this.i++; else break; }
         this.eat("p", ")");
         const f = Object.hasOwn(FUNCS, x.v) ? FUNCS[x.v] : undefined;
         if (!f) throw new ExprError(`unknown function ${x.v}`);
+        // Records mask a secret as a whole value: a shortened one would show its start.
+        if (x.v === "fit_key" && this.secretsRead !== secretsBefore) throw new ExprError("fit_key: not for secrets");
         try { return f(...args); } catch (e) { throw new ExprError(`${x.v}: ${(e as Error).message}`); } // contract: only ExprError escapes
       }
       return this.path(x.v);
@@ -185,6 +197,7 @@ class P {
     if (keys[0] === "secrets") {
       if (!this.c.secretsOk) throw new ExprError("secrets are only available in http steps");
       if (!keys[1] || !this.c.onSecret) throw new ExprError("unknown secret");
+      this.secretsRead++;
       return this.c.onSecret(keys[1]);
     }
     let cur: unknown = Object.hasOwn(this.c.scope, keys[0]!) ? this.c.scope[keys[0]!] : undefined;
