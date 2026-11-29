@@ -134,3 +134,23 @@ html body #stone{background:linear-gradient(180deg,rgba(7,8,12,.93) 0,rgba(7,8,1
 
 /* the video player starts below the fold, so the demo gets the screen to itself */
 @media (min-width:900px) and (orientation:landscape){.reel{margin-top:16vh}}
+
+/* inside SANTO is the one place with the full story: three wide cards a row */
+html body #light{padding-top:5vh;padding-bottom:5vh}
+html body #light .stream{height:clamp(56px,10vh,130px)}
+html body #light ol{grid-template-columns:repeat(3,1fr);gap:14px}
+html body #light li{padding:14px 18px 16px;text-align:left}
+html body #light li b{font-size:1rem}
+html body #light li span,html body #light li i,html body #light li em{display:inline}
+html body #light li{display:block}
+html body #light li b{display:block;margin-bottom:4px}
+html body #light li i{margin:0 7px}
+html body #light li span{font-size:1rem}
+#light li dl{margin:10px 0 0;border-top:1px solid rgba(255,255,255,.14)}
+#light li dt{margin-top:9px;color:var(--c);font:900 .64rem "Segoe UI",Arial,sans-serif;letter-spacing:.2em}
+#light li dd{margin:2px 0 0;color:#e3e8f6;font:600 clamp(.86rem,min(1.05vw,1.85vh),1.05rem)/1.4 "Segoe UI",Arial,sans-serif}
+@media (max-width:900px){html body #light ol{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){html body #light ol{grid-template-columns:1fr}}
+/* heading and all six cards fit one landscape screen */
+@media (min-width:901px) and (orientation:landscape){html body #light{padding-top:3vh;padding-bottom:3vh}html body #light>h2{margin:4px 0 8px}html body #light .stream{height:clamp(56px,12vh,130px)}html body #light ol{margin-top:8px;gap:10px;max-width:1360px}html body #light li{padding:10px 16px 12px}#light li dl{margin-top:6px}#light li dt{margin-top:6px}#light li dd{font-size:clamp(.82rem,min(1.05vw,1.7vh),1.05rem);line-height:1.32}}
+@media (min-width:901px) and (orientation:landscape) and (max-height:760px){html body #light ol{zoom:.82;max-width:1500px}}
