@@ -477,6 +477,11 @@ export const MUTANTS: Mutant[] = [
   {"id":"loop-counts-apart","first":["tests/qa_loop_notes.test.ts"],"rule":"cut calls cannot crowd an unconfirmed call out of a loop's record","file":"server/engine/engine.ts","edits":[["if (into.filter((y) => unsure(y) === unsure(x)).length < 20) into.push(carried(x));","if (into.length < 20) into.push(carried(x));"]]},
   {"id":"loop-carries-short","first":["server/packs/clip.test.ts","server/engine/accepted_when.test.ts"],"rule":"a loop's record stays small enough to be kept: long calls are carried without their text","file":"server/engine/engine.ts","edits":[["if (x.confirmed === false && JSON.stringify(x).length <= MAX_CARRIED) return x;","if (x.confirmed === false) return x;"]]},
   {"id":"loop-keeps-short-ask","first":["server/packs/clip.test.ts","server/engine/accepted_when.test.ts"],"rule":"a short unconfirmed call in a loop still shows what was asked","file":"server/engine/engine.ts","edits":[["  if (x.confirmed === false && JSON.stringify(x).length <= MAX_CARRIED) return x;",""]]},
+  {"id":"fit-key-hashes-all","first":["server/engine/fit_key.test.ts"],"rule":"two long keys that differ only at the end stay two keys","file":"server/engine/expr.ts","edits":[["createHash(\"sha256\").update(s, \"utf8\")","createHash(\"sha256\").update(s.slice(0, max), \"utf8\")"]]},
+  {"id":"fit-key-short-unchanged","first":["server/engine/fit_key.test.ts"],"rule":"a key at its limit is left as it is","file":"server/engine/expr.ts","edits":[["if (s.length <= max) return s;","if (s.length < max) return s;"]]},
+  {"id":"fit-key-no-secrets","first":["server/engine/fit_key.test.ts"],"rule":"a secret is never shortened: part of one would not be masked","file":"server/engine/expr.ts","edits":[["if (x.v === \"fit_key\" && this.secretsRead !== secretsBefore) throw new ExprError(\"fit_key: not for secrets\");",""]]},
+  {"id":"fit-key-whole-characters","first":["server/engine/fit_key.test.ts"],"rule":"a shortened key never holds half a character","file":"server/engine/expr.ts","edits":[[".replace(/[\\uD800-\\uDBFF]$/, \"\")",""]]},
+  {"id":"fit-key-length-floor","first":["server/engine/fit_key.test.ts"],"rule":"a length too short to keep keys apart is refused","file":"server/engine/expr.ts","edits":[["max < 48 || max > 4096","max > 4096"]]},
 ];
 
 const root = join(import.meta.dirname, "..", "..");
