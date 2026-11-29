@@ -42,12 +42,19 @@ async function call(what: string, url: string, init: RequestInit): Promise<any> 
   return r.json();
 }
 
+export type Progress = { delivered: number; since: string; refused: { id: string; status: number }[] };
+/**
+ * A pass that stopped early. What it did hand over is in `progress`: alerts go oldest first, so its time is a safe place
+ * to start again. Without it, a hook's rate limit would be spent on the same repeats every pass.
+ */
+export type PassStopped = Error & { progress: Progress };
+
 /**
  * One pass. Returns how many alerts SANTO accepted, the ones it refused for what is in them, and the time to start the
  * next pass from. A refused alert does not hold the others back. The time moves past it only if something else in the
  * pass was accepted: when nothing was, the hook may be the thing that is wrong, and every alert is asked for again.
  */
-export async function pullOnce(o: PullOptions): Promise<{ delivered: number; since: string; refused: { id: string; status: number }[] }> {
+export async function pullOnce(o: PullOptions): Promise<Progress> {
   checkUrls(o);
   const base = o.baseUrl.replace(/\/+$/, "");
   if (Number.isNaN(Date.parse(o.since))) throw new Error("since is not a time");
@@ -59,8 +66,9 @@ export async function pullOnce(o: PullOptions): Promise<{ delivered: number; sin
   const filter = `product:'epp'+created_timestamp:>='${new Date(o.since).toISOString()}'`;
   let delivered = 0, newest = o.since;
   const refused: { id: string; status: number }[] = [];
+  const progress = (): Progress => ({ delivered, since: delivered ? newest : o.since, refused });
   // oldest first, at most five pages of 100 in one pass; what is left comes in the next pass
-  for (let page = 0; page < 5; page++) {
+  try { for (let page = 0; page < 5; page++) {
     const q = new URLSearchParams({ filter, sort: "created_timestamp|asc", limit: "100", offset: String(page * 100) });
     const ids: unknown = (await call("listing alerts", `${base}/alerts/queries/alerts/v2?${q}`, { headers: auth })).resources;
     if (!Array.isArray(ids) || !ids.length) break;
@@ -82,8 +90,10 @@ export async function pullOnce(o: PullOptions): Promise<{ delivered: number; sin
       if (Date.parse(at) > Date.parse(newest)) newest = at;
     }
     if (ids.length < 100) break;
+  } } catch (e) {
+    throw Object.assign(e as Error, { progress: progress() });
   }
-  return { delivered, since: delivered ? newest : o.since, refused };
+  return progress();
 }
 
 async function main(): Promise<void> {
@@ -93,14 +103,18 @@ async function main(): Promise<void> {
   let since = existsSync(state) ? String(JSON.parse(readFileSync(state, "utf8")).since) : new Date(Date.now() - Number(arg("since-minutes", "60")) * 60_000).toISOString();
   const o = { baseUrl: arg("base-url", "https://api.crowdstrike.com"), hookUrl: arg("hook"), clientId: need("FALCON_CLIENT_ID"), clientSecret: need("FALCON_CLIENT_SECRET"), hookSecret: need("SANTO_HOOK_SECRET") };
   for (;;) {
-    try {
-      const r = await pullOnce({ ...o, since });
+    const report = (r: Progress) => {
       since = r.since;
       writeFileSync(state, JSON.stringify({ since }));
+      console.log(`${new Date().toISOString()}  ${r.delivered} alert(s) handed to SANTO`);
       for (const x of r.refused) console.error(`${new Date().toISOString()}  NOT delivered: SANTO refused alert ${x.id} with HTTP ${x.status}. Check it in Falcon.`);
       if (r.refused.length && process.argv.includes("--once")) process.exitCode = 1;
-      console.log(`${new Date().toISOString()}  ${r.delivered} alert(s) handed to SANTO`);
+    };
+    try {
+      report(await pullOnce({ ...o, since }));
     } catch (e) {
+      const stopped = (e as Partial<PassStopped>).progress;
+      if (stopped) report(stopped);
       console.error(`${new Date().toISOString()}  ${(e as Error).message}`);
       if (process.argv.includes("--once")) process.exitCode = 1;
     }

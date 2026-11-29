@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { makeApp, startIngress } from "../tests/helpers.ts";
 import { crowdstrikeFake } from "./fakes/crowdstrike.ts";
 import { pullOnce } from "../scripts/crowdstrike_pull.ts";
+import type { PassStopped } from "../scripts/crowdstrike_pull.ts";
 
 const serve = (handler: RequestListener): Promise<{ url: string; server: Server }> => new Promise((resolve) => {
   const server = createServer(handler);
@@ -17,12 +18,12 @@ const serve = (handler: RequestListener): Promise<{ url: string; server: Server 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 const alert = (n: number, minutesAgo: number, extra = "") => ({ composite_id: `standin:ind:${n}`, created_timestamp: at(minutesAgo), severity: 30, name: `STAND-IN ${n}${extra}`, device: { device_id: "a".repeat(32), hostname: "H" } });
 
-async function setUp(alerts: ReturnType<typeof alert>[]) {
-  const app = makeApp();
+async function setUp(alerts: ReturnType<typeof alert>[], o: { rate?: number; now?: () => number } = {}) {
+  const app = makeApp(o.now ? { now: o.now } : {});
   const ingress = await startIngress(app);
   const fake = crowdstrikeFake({ clientId: "i", clientSecret: "s", alerts });
   const falcon = await serve(fake.handler);
-  const hook = app.createHook({ name: "small", auth: "bearer", max_body: 2048 });
+  const hook = app.createHook({ name: "small", auth: "bearer", max_body: 2048, ...(o.rate ? { rate_per_min: o.rate } : {}) });
   const options = { baseUrl: falcon.url, clientId: "i", clientSecret: "s", hookUrl: `${ingress.url}/hook/${hook.id}`, hookSecret: hook.secret!, since: at(60), allowLocalStandIn: true };
   const stored = () => (app.db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
   const close = async () => { await ingress.close(); falcon.server.closeAllConnections(); falcon.server.close(); };
@@ -55,5 +56,24 @@ test("a wrong hook secret still stops the pass at once", async () => {
   try {
     await assert.rejects(pullOnce({ ...x.options, hookSecret: "wrong" }), /HTTP 401/);
     assert.equal(x.stored(), 0);
+  } finally { await x.close(); }
+});
+
+// A repeat costs the hook's rate allowance too. If a pass that hits the limit forgot what it had handed over, each next
+// pass would spend the whole allowance on the same alerts and never reach the rest (security's finding).
+test("a pass stopped by the hook's rate limit keeps what it handed over, so later alerts arrive", async () => {
+  let clock = Date.now();
+  const x = await setUp([1, 2, 3, 4, 5, 6].map((n) => alert(n, 40 - n)), { rate: 3, now: () => clock });
+  try {
+    let since = x.options.since;
+    for (let pass = 0; pass < 5; pass++) {
+      try { since = (await pullOnce({ ...x.options, since })).since; }
+      catch (e) {
+        assert.match((e as Error).message, /HTTP 429/);
+        since = (e as PassStopped).progress.since;
+      }
+      clock += 60_000;
+    }
+    assert.equal(x.stored(), 6);
   } finally { await x.close(); }
 });
