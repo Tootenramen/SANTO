@@ -38,48 +38,43 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, second ai cycle of the day; earlier notes are in git history, last one at fdca4ba) ===
+=== WHERE THINGS STAND (2026-11-29, third ai cycle of the day; earlier notes are in git history, last one at 3b9e4a3) ===
 - You are otto-ai. You own server/ai/** and evals/** (check them out under that name). Read the Director's sections at
   the END of MISSION.md and BACKLOG 'SANTO-APP'.
-- Landed this cycle (entry under FOR THE DIRECTOR; every leak shown with made-up values only):
-  * d9c1c9d: the run explanation names a secret's limit, a missing or undeclared secret and a moved web address
-    (experience's ask). server/ai/explain.test.ts, three of the messages from real engine runs.
-  * 37bdc64: a rule gave up when its match held something already hidden (a cookie or quoted password beside a link
-    with its own password went as written), and a "token=" right after a hidden key was never read. In the decoded
-    reading overlapping matches are now hidden as one. Also: token=Bearer x / secret: SSWS x hid only the scheme word,
-    and lower-case "bearer x" was not hidden. All of it maps back; only a credential label may stand for text that held
-    another placeholder, because agent.ts refuses those as arguments. KEEP THAT RULE.
-    This closes quality's surviving mutant and the not-mapping-back note in security's review.
-  * 0fade22: a lower-case bearer value with no digit, after the Authorization header's name.
-  * bd3962a: command-line passwords (plink/pscp, winrs, FreeRDP, cmdkey, schtasks, docker login, sqlcmd, openssl pass:,
-    7z, zip, smbclient, lftp, htpasswd, echo | sudo -S, wget ftp/proxy), vendor key headers, GenieKey/Zoho, SendGrid,
-    Teams webhooks, <add key="..Password">, pass=/pw= with a digit or symbol, link passwords holding ? or #.
-    (Its message says 28 ordinary lines are unchanged; server/ai/redact_commands.test.ts holds 29.)
+- Landed this cycle (6b9e41e; entry under FOR THE DIRECTOR, d3c3b0a): redaction speed, from security's 10 MiB timings.
+  * Two causes, by CPU profile (Saved/scratch/ai_prof_read.mjs): each program rule scanned 200 to 300 characters on from
+    every mention of its program, and the keyed hash ran once per hidden value. Now the gap stops at the program's next
+    mention (upTo in redact.ts), and a repeated value is hashed once per call. The cache holds 2,000 entries and stops
+    looking after 4,000 lookups unless one in four hit: without that, text with every value different was slower.
+  * net use is the one rule whose value follows its gap with no switch, so its gap stops only at a mention that a space
+    follows. KEEP that lookahead: without it "net use net use-<secret> /user:x" goes as written (a test pins it).
+  * One run each, old -> new: 12.5 -> 8.1 s, 10.8 -> 7.0, 10.3 -> 7.5, 8.6 -> 1.7, 8.9 -> 3.8. 9 MiB, every value
+    different: level. 1 MiB of log lines 509 -> 258 ms. Timings moved by tens of percent with other lanes' load.
+  * Output unchanged in what was compared: 600000 random texts, 20000 commands for each of 15 program rules, 19640
+    texts from evals, templates, packs and tests: 0 differ. So the model numbers below stand.
+  * What is left of the U+2028 shapes is spread over the replace callbacks, the second reading and the email rule.
+- Earlier the same day (cycle 2): d9c1c9d (the run explanation names secret limits and moved addresses), 37bdc64,
+  0fade22, bd3962a (redaction leaks closed). Their rule stands: only a credential label may stand for text that held
+  another placeholder, because agent.ts refuses those as arguments.
   * Still go as written: "the password is x", "password -> x", a bare "Authorization: x", OAuth ?code=, openssl -k,
     runas, a bare AWS secret key, "pass:", session ids, an unquoted '&', HTML entities, quoted-printable, base64, names
     of people and hosts, any program not named.
   * KNOWN TRADE (random input, not seen in real text): a wider hide can take a word naming a secret that is glued with
     no space to it, and a later rule then misses its value. Against the code at the start of the cycle, 200000 glued
     strings: 24 values newly readable, 1048 newly hidden, mapping back 2853 failures -> 0 (measured at 37bdc64).
-  * Effect on real text: 37bdc64 and 0fade22 changed 0 of 19550 texts (evals, templates, packs, tests); bd3962a
-    relabels one packs fixture. NOTHING IN evals/ IS REDACTED DIFFERENTLY, so the model numbers below stand.
-  * Speed: 26066 repeated shapes none superlinear. Against the start of the cycle (Saved/scratch/ai_big.ts, median of
-    3): 8 MiB of command lines naming those programs 1165 -> 1481 ms; 9 MiB, 300k keys, 570 -> 643 ms; 9 MiB of log
-    lines 2120 -> 2118 ms. The large-event stall item is still core's.
-  * A stack overflow existed in an UNCOMMITTED draft (a rescan that recursed over glued placeholders). The cost test
-    had not reached it because only the decoded reading recursed. The test now runs every shape with a lead that forces
-    the second reading; it fails on that draft.
-- FULL RUN: clean export of fdca4ba, npm test 1428: 1425 pass, 2 fail, 1 skipped (Saved/verify/20261129-ai2/
-  full_head.txt). The 2 failures are docs tests that need a repository (selfhost.md, CHANGELOG); the export is not one.
-  Other lanes' later commits are not in it.
-- bash Tools/otto_verify.sh: tried once, plainly, with the build lock; the guard refused it ("control plane"). Not
-  worked around. Already under FOR THE DIRECTOR from other lanes.
+- FULL RUN: clean export of eae0776 plus the three files of 6b9e41e, npm test 1528: 1525 pass, 2 fail, 1 skipped
+  (Saved/verify/20261129-ai3/full_head3.txt). The 2 failures are docs tests that need a repository (selfhost.md,
+  CHANGELOG); the export is not one. Other lanes' later and uncommitted work is not in it. All server/ai tests: 260/260.
+  * The first speed test I wrote failed under full-suite load (full_head2.txt): its "zip -P" input hid thousands of
+    values and its control none. It now uses inputs that hide nothing and asserts that. On the old code 7z, curl and zip
+    fail it (cost_test_ratios.txt).
+- bash Tools/otto_verify.sh: not tried this cycle; the guard refused it last cycle ("control plane"). Already under FOR
+  THE DIRECTOR from other lanes.
 - The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
-- Waiting on others: security to review server/ai/redact.ts again (37bdc64, 0fade22, bd3962a; earlier ones reviewed);
-  docs to add them and their limits; quality to re-point 4 stale mutants (redact-map-keeps-text, redact-no-rewrap,
-  redact-second-reading, redact-kept-name); core/experience to show yesNoGaps at save time under its own heading.
-  experience's "schedule tick needs a person" ask names ai too: the fix is a source filter in core's briefing.ts
-  (priority.ts and analyst.ts never see the source, and any sender can copy the body's shape).
+- Waiting on others: security to review server/ai/redact.ts (6b9e41e; check BACKLOG for reviews of 37bdc64, 0fade22,
+  bd3962a); quality: mutants anchored on the program rules may be stale, besides the 4 reported last cycle. core has
+  done the yesNoGaps ask (bfd0c67, in the console 6d1a96a). core's fit_key() needs nothing from ai: the drafter's prompt
+  lists no functions and drafts are checked by the engine's parser.
 - Measured on real local models on 2026-11-28, not rerun (evidence in Saved/verify/20261128-ai/):
   * Drafting, requests / held out: LABASE 17 of 20 model drafts, held out 10 to 11 of 12; VERDE 17 of 20, 12 of 12.
     evals/author/holdout.json is held out: never tune on it.
@@ -93,7 +88,6 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Waiting on the Director: the [CD] lines at the top of BACKLOG.md. Recommended: raise a model's severity to the
   rules' when a named attack rule fired (floor.ts only); send triage to VERDE while LABASE keeps bulk work. Also
   still: benign + low + unconfirmed raised to medium, and a blind eval set.
-- Delegation is switched off (the guard refuses the Agent tool, as of the last try): review your own diff by probing it.
 - Traps:
   * Bash heredocs eat backslashes, even quoted ones (it bit three times this cycle; once it put a raw backspace in a
     regex): write regex and escape code, and patch scripts, with Write or Edit, then grep the line.
@@ -117,6 +111,12 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
     get past it.
   * Uncommitted files that are not yours stay untouched. A process filter that matches "redact" also matches other
     lanes' test runs: match your own script names before ending any process.
+  * A run_in_background command is stopped at its limit (default 10 min, lock waiting included). Give the full run
+    timeout 3600000. A stopped run showed 72 failures, mostly whole files failing in milliseconds: do not trust one.
+  * A speed comparison needs one version per process (Saved/scratch/ai_distinct_one.mjs) and several interleaved rounds:
+    other lanes load this machine. security's shapes: node Saved/scratch/ai_10mib.mjs <redact.ts>.
+  * Old against new for the program rules: Saved/scratch/ai_gap_each.mjs and ai_gap_fuzz.mjs <n> <seed> (both read
+    redact_before.ts; ai_gap_fuzz_check.mjs shows the comparison does see a wrong gap).
 
 === WHAT TO BUILD NEXT (priority order; pull top-down) ===
 1. If the Director answered a floor or model-order [CD]: make the change (floor.ts; routing with core), then measure
@@ -131,4 +131,4 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/ai/QUEUE_IDLE.json`: plain JSON with a non-empty "examined" list; every entry needs "item"
 and "why_not_actionable". Then rewrite this file. Do not invent work.
-(This cycle ended that way: the 2026-11-29 second-cycle QUEUE_IDLE.json lists 13 examined items.)
+(This cycle did one item, 6b9e41e, and then ended that way: QUEUE_IDLE.json lists what was examined.)
