@@ -220,7 +220,7 @@ export const MUTANTS: Mutant[] = [
   { id: "preview-body-capped", rule: "a huge request body cannot swamp the approval record", file: "server/engine/engine.ts", edits: [["return t.length > PREVIEW_BODY_MAX ? ","return false ? "]] },
   { id: "labase-refusal-audited", rule: "a refused LABASE config is on the audit chain, not silent", file: "server/app.ts", edits: [["audit.append(\"system\", \"ai.labase_refused\", { problems, hosted_fallback: !!process.env.ANTHROPIC_API_KEY });",""]] },
   { id: "labase-wiring-routes", rule: "an enabled LABASE config is tried before any other route", file: "server/app.ts", edits: [["new RoutedProvider(local!.routes(fallbacks), ","new RoutedProvider(fallbacks, "]] },
-  { id: "tenant-ingress-base", rule: "S6 a tenant's admin never points hook URLs at the default install", file: "server/tenant_runtime.ts", edits: [["o.makeAdmin(app, tenantToken(dir), dir, base)","o.makeAdmin(app, tenantToken(dir), dir, o.ingressBase)"]] },
+  { id: "tenant-ingress-base", first: ["server/tenant_runtime.test.ts"], rule: "S6 a tenant's admin never points hook URLs at the default install", file: "server/tenant_runtime.ts", edits: [["o.makeAdmin(app, token, dir, base)","o.makeAdmin(app, token, dir, o.ingressBase)"]] },
   { id: "stripfence-linear", rule: "A a model reply cannot stall the process while its fence is stripped", file: "server/ai/structured.ts", edits: [["return t.endsWith(\"```\") ? t.slice(0, -3).trimEnd() : t;","return t.replace(/\\s*```$/g, \"\");"]] },
   { id: "extract-early-stop", rule: "A indicator extraction stops once the list is full", file: "server/ai/hunt.ts", edits: [["if (++added >= MAX_INDICATORS) break;","added++;"]] },
   { id: "shape-capped", rule: "A one wide event cannot make shape learning unbounded", file: "server/hooks/ingress.ts", edits: [["if (paths >= SHAPE_MAX_PATHS) return;","if (false) return;"],["{ if (paths >= SHAPE_MAX_PATHS) break; if (path.length","{ if (path.length"]] },
@@ -500,6 +500,11 @@ export const MUTANTS: Mutant[] = [
   {"id":"pull-stopped-keeps-progress","first":["packs/crowdstrike_pull.test.ts"],"rule":"a pass stopped by a rate limit keeps the time of what it handed over","file":"scripts/crowdstrike_pull.ts","edits":[["throw Object.assign(e as Error, { progress: progress() });","throw e;"]]},
   // No mutant for main()'s `if (stopped) report(stopped);`, which saves a stopped pass: main() never allows a local stand-in,
   // so no test can run it without contacting CrowdStrike. Removing the line leaves every test green (2026-11-29).
+  {"id":"tenant-replaced-token","first":["server/tenant_runtime.test.ts"],"rule":"S1 tenancy: a tenant provisioned again under the same id does not open to the old token","file":"server/tenant_runtime.ts","edits":[[" && readFileSync(join(t.dir, \"api.token\"), \"utf8\").trim() === t.token",""]]},
+  {"id":"tenant-gone-stays-out","first":["server/tenant_runtime.test.ts"],"rule":"S1 tenancy: once a tenant was seen removed, the app in memory is not served again","file":"server/tenant_runtime.ts","edits":[["    if (t.gone) return false;\n",""]]},
+  {"id":"tenant-gone-not-served","first":["server/tenant_runtime.test.ts"],"rule":"S1 tenancy: a removed tenant's app in memory serves no request","file":"server/tenant_runtime.ts","edits":[["if (!r || !current(r.app)) return notFound(res);","if (!r) return notFound(res);"]],"all":true},
+  {"id":"tenant-gone-not-ticked","first":["server/tenant_runtime.test.ts"],"rule":"S1 tenancy: a removed tenant's schedules stop","file":"server/tenant_runtime.ts","edits":[["if (current(t)) t.app.tick();","t.app.tick();"]]},
+  {"id":"tenant-unreadable-refused","first":["tests/qa_tenant_unreadable.test.ts"],"rule":"S1 tenancy: a tenant file that cannot be read refuses, it does not serve","file":"server/tenant_runtime.ts","edits":[["} catch (e) { if ((e as NodeJS.ErrnoException).code !== \"ENOENT\") return false; }","} catch (e) { if ((e as NodeJS.ErrnoException).code !== \"ENOENT\") return true; }"]]},
 ];
 
 const root = join(import.meta.dirname, "..", "..");
