@@ -254,7 +254,7 @@ an indicator, a user or an alert id, searching the newest 20000 events; wildcard
 The watch briefing: what came in and what a person should read first, with no workflow and no model. `?hours=` is the
 window (1 to 168, default 24). It stores and changes nothing.
 `{"since","until","received","read","not_read","by_verdict","without_a_workflow","needs_you","needs_you_total",
-"do_first","approvals_waiting","open_cases","memory_not_checked","markdown","source":"offline-rules"}`. `markdown` is the
+"do_first","approvals_waiting","open_cases","memory_not_checked","quiet_ticks","markdown","source":"offline-rules"}`. `markdown` is the
 report as text.
 
 A row that names something [confirmed](concepts.md#confirmed-facts) as important has `important` (the role labels). In
@@ -274,6 +274,10 @@ again to compare more.
   first and then newest, at most 20 rows. Events that look the same (hook, title, reading, case state) share one row:
   `alike` counts the others and `alike_ids` names up to 10 of them. `needs_you_total` counts all rows and
   `needs_you_events` the events behind them. `routine` is not proof.
+- A [schedule](concepts.md#workflows)'s own tick is not listed, in `needs_you` or in `do_first`, unless it has a case, a
+  run waiting for approval, or a failed run that nobody has [requeued](#post-apidead-lettersidrequeue). With a case, the
+  rule above applies. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
+  `by_verdict` and `without_a_workflow`, so those can be larger than the list suggests. Proof: `server/briefing.test.ts`.
 - The work is bounded because it runs beside the webhook listener. A call reads about 2 MiB of bodies it has not read
   before (always at least one event) and only ever looks at the newest 1000 events in the window. The rest are counted
   in `not_read`, and `by_verdict` covers only what was read. Calling again reads more; events older than the newest
@@ -495,7 +499,8 @@ Failed runs: `run_id, workflow_id, event_id, error, created_at, requeued_run`.
 ### `POST /api/dead-letters/:id/requeue`
 
 Needs `runs.replay`. Starts a fresh run of the same event with the same workflow version. `202 {"ok":true,"run"}`;
-`409` if it was already requeued.
+`409` if it was already requeued. A `case` step in the new run can [join the case](concepts.md#re-runs-and-cases) the
+failed try opened.
 
 ### `GET /api/approvals`
 

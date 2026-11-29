@@ -105,7 +105,7 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
 | `table_upsert` | `table`, `key`, `value`, `ttl_s`? | `{"key","created","tainted"}`; the row expires after `ttl_s` |
 | `table_delete` | `table`, `key` | `{"deleted"}` |
 | `run_workflow` | `workflow` (another workflow's id), `input`? | `{"run_id","workflow"}`; the child runs on its own |
-| `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised` |
+| `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised`; a [re-run](#re-runs-and-cases) that joined one adds `"rejoined": true` |
 | `http` | `url`, `method`? (GET), `headers`?, `body`?, `timeout_ms`? (10000; no wait is longer than 60000), `allow_failure`?, `retry`? | `{"status","body","truncated"}` |
 | `action` | `action`: `"<pack>.<action>"`, `input`, `retry`? | what the pack's action declares |
 | `foreach` | `items` (a template yielding an array), `do` (one inner step, no `id`), `max_items`? (100, at most 1000), `concurrency`? (1 to 10) | `{"count","items":[...]}`; inside, `item` and `index` |
@@ -288,7 +288,19 @@ chooses them, and a proposal is not saved: it cannot run.
 Turning a draft on is not approval for what it later does: its `approval` steps wait for a person on every run. Routes:
 [drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page, and Home lists them. The hook's page also says
 [what can be read from this source](api.md#get-apihooksiddrafts), from its field names. A proposal matched by field names
-does not mean its trigger will fire on your events.
+does not mean its trigger will fire on your events. Once the drafts have been worked out from real events, newer events
+that change the answer do not redraw the page: it offers **Show the update**, looking at most every 30 seconds.
+
+## What the console alerts on
+
+While the console is open it pops up an alert when the audit chain records one of these: an approval requested, a case
+opened, a failed or dead-lettered run, a rejected request, blocked egress, a refused secret, a
+[decoy](api.md#get-apisecretscanaries) secret or webhook address being used, emergency (break-glass) access, a workflow
+that switched itself off or hit its action limit, a failed rollback step, events being refused because the run queue is
+full, an unconfirmed change and a poll source that could not be read. In quiet hours the red alerts still show; the
+approval, case, unconfirmed-change and poll-source ones do not. Repeats of one alert share a box that counts them. These
+are pop-ups in an open page: they send nothing to a phone, mail or chat. Read from `web/src/10_shell.js`; the
+documentation lane has not run them in a browser, and the experience lane says most were not raised one by one in one.
 
 ## ANA, the guide in the console
 
@@ -312,7 +324,8 @@ This is the console as read from its source (`web/src/90_ana.js`); the documenta
 An admin can tell SANTO what some things in your environment are: "this host is a backup server", "this account is an
 executive's". A fact is a host, account, IP address or domain, plus a role from a fixed list. There is no free text, and
 **only a signed-in person writes one**: no model, workflow or API token can. Each expires, after a year at most. In the
-console, admins add and remove them in Settings under **What your team confirmed**; the routes are in the
+console, admins add and remove them in Settings under **What your team confirmed** (with more than eight, it shows the
+newest eight and a search box); the routes are in the
 [API](api.md#get-apimemory). The console parts here are read from the commit (b5aa8aa); the documentation lane has not
 run them in a browser.
 
@@ -344,7 +357,9 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   `>` for look-alike characters and adds an invisible space after an `@` that starts a name (and in `@all`, `@channel`, `@here` and `@everyone` even when
   glued to the text before) and inside markdown links.
   Email addresses and bare URLs stay as they are. The shipped Slack, Teams, Mattermost, Google Chat and Discord
-  packs mark their message fields. A field that is not marked is not escaped (other packs, such as ticketing, are not),
+  packs mark their message fields, and so do some issue descriptions: GitHub's `create_issue` and `comment` `body`,
+  and the `description` of GitLab's and Linear's `create_issue`. A field that is not marked is not escaped (the Jira,
+  ServiceNow, Zendesk, PagerDuty and Opsgenie packs mark none, and neither is a title in the three above),
   and neither format has been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
@@ -510,6 +525,16 @@ new case opens: the new event is pinned to it as evidence, the run is linked, an
 can bring its deadline closer) but is never lowered. The case keeps its title and tags. A key that is blank or comes
 from a missing field groups nothing, and one workflow's keys never match another's.
 
+### Re-runs and cases
+
+When a failed run is [requeued](api.md#post-apidead-lettersidrequeue), a `case` step in the new run first looks for a
+case that an earlier try of that same run opened, on the same event, with the same title, that is still `open`, `triage`
+or `in_progress`. If there is one, the run joins it instead of opening a second one: the case's severity can be raised,
+never lowered, and its timeline gets `rerun_joined`. The step's output says `"rejoined": true` and not `correlated`, on
+purpose: a later step that notifies only for a new case still runs, because the failed try may have told nobody. A case
+that a person resolved is not reopened (the new run opens another). A replay or a second delivery of an event is not a
+requeue and is treated as before. Joining does not show that anything was done. Proof: `server/engine/requeue_case.test.ts`.
+
 ## Secrets
 
 Named values (`POST /api/secrets`) sealed with AES-256-GCM under the master key (`SANTO_KEY`, or `data/master.key`
@@ -525,8 +550,12 @@ with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the 
 secret: a use the list does not cover fails with `out_of_scope`, audited as `secret.denied`. A pack action in a workflow
 is let through when either the pack or that workflow is listed, so a listed workflow may use the secret through a pack
 you left out. A workflow added later is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
-names what a choice would break. The console is not told what a saved limit is, so it cannot show it, and saving
-replaces it with what is ticked.
+names what a choice would break. The Settings list says what each saved limit is, and the dialog opens with it ticked.
+Saving replaces the limit with what is ticked; a workflow or poll source in it that no longer exists is named, and saving
+drops it. **Remove the limit** lets anything use the secret again. A run that a limit stopped says so, on its run page
+and in its [explanation](api.md#get-apirunsidexplain). This console behaviour is taken from the source
+(`web/src/81_secret_limits.js`) and from the experience lane's browser walk (`web/e2e/limits_memory.mjs`), which the
+documentation lane has not run.
 
 ## The audit chain
 

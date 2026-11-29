@@ -11,6 +11,42 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Fixed: more passwords reached a model** (37bdc64, 0fade22, bd3962a)
+- In plain, unencoded text: the rest of a quoted password or cookie was sent when another rule had already hidden a part
+  of it; a `token=` right after a hidden private key was not read; `token=Bearer x` hid `Bearer` and sent `x`; and
+  `"Authorization": "bearer x"` in lower case was not hidden.
+- Also hidden now: the password options of more command-line programs, some key headers, SendGrid keys, Teams webhook
+  addresses, `<add key="..Password">` lines, `pass=` and `pw=` with a digit or symbol, and link passwords holding `?` or
+  `#` (all tested with made-up values). **If a hosted model was configured, assume such values in your events reached
+  it, and consider replacing any keys or passwords among them.** Restart a running server.
+- It is still a list of shapes ([what is sent](guide/models-and-data.md#what-is-sent)). ai's comparison on made-up pieces
+  glued together also found 24 of 200,000 strings where the new code leaves readable a value the old code hid, and
+  1,048 the other way round.
+
+**Schedule ticks no longer ask for a person** (6b0d362, d486ad7)
+- An hourly workflow could fill the [briefing](guide/api.md#get-apibriefing) with its own ticks. A tick is now listed
+  only if it has a case, a run waiting for approval or a failed run nobody requeued. The new `quiet_ticks` field and the
+  briefing text count the rest; the other counts still include them.
+
+**A re-run joins the case its failed try opened** (1ca7f69, 502b90f, d07abcb, d486ad7)
+- Requeueing a failed run no longer opens a second case with the same title on the same event, while the first is still
+  open ([re-runs and cases](guide/concepts.md#re-runs-and-cases)). The step says `rejoined`, not `correlated`. A repeat
+  or re-run whose case step sits inside `parallel` or `foreach` also no longer gets an extra "Rules read an attack, the
+  workflow opened nothing" case. The case says what became of the new run and keeps its failure warning.
+
+**GitHub, GitLab and Linear issue text is escaped** (1943b28)
+- Quoted event text in these packs' marked description fields could notify people or hide a link. It is escaped now
+  ([which fields](guide/concepts.md#packs)); titles are not. Not tried against the live services.
+
+**Console: alerts, secret limits and clearer failures** (dc5ef60, a003f41, 699a3c5, eb96fcf, 738c88e, 2162507, 4d0a55d, d9c1c9d, fa03312, 76f8bc0, 0958e77)
+- More things that stop or fail quietly now [pop up an alert](guide/concepts.md#what-the-console-alerts-on), including a
+  decoy being used and emergency access; repeats share one box.
+- Settings shows each secret's saved limit and the Limit dialog starts from it.
+- A step stopped by a secret limit, a missing secret, a changed web address or the egress list says so, where the run
+  page and its explanation used to point at field names or give the wrong cause.
+- A hook page offers newer drafts instead of redrawing, long lists of confirmed facts can be searched, and an address
+  change while the console starts no longer throws. (The console items were not run in a browser by the docs lane.)
+
 **Chat messages from the shipped packs and templates escape quoted event text** (3ee1e1d)
 - The Slack, Teams, Mattermost, Google Chat and Discord packs now escape what a `{{ }}` puts into a message, in your own
   workflows too: a mention or link you build from a value stops working, while one you type is sent as written. 14

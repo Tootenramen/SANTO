@@ -145,7 +145,10 @@ bootstrap status
 
 If a run that opened or joined a case later fails, the case's timeline gets a `run_failed` entry (actor `engine`) with
 the run, the start of the error and a note not to assume that what the run was going to do has happened. With
-[`fail_at_end`](concepts.md#workflows) the later steps did run despite that wording, so read the run's steps.
+[`fail_at_end`](concepts.md#workflows) the later steps did run despite that wording, so read the run's steps. If someone
+requeues the run, its case steps can [join this case](concepts.md#re-runs-and-cases) (`rerun_joined` in the timeline).
+The console keeps the warning and adds what became of the newest re-run; a re-run marked succeeded does not show that
+what the case needed was done.
 
 The timeline is append-only, and every row is also an audit entry (`case.created`, `case.status`, ...), so the hash
 chain covers it:
