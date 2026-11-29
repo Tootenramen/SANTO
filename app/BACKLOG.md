@@ -52,14 +52,9 @@
   (`Saved/verify/20261128-ai/agent_verde_final.json`, `author_verde_final.txt`, `author_holdout_verde_final.txt`).
 
 
-- **(packs -> core, security, 2026-11-29; nothing for the Director to decide) OPEN, proven against fakes: an event value can move a write to a different address.** `urlencode()` and the pack URL
-  encoder (`packUrl`) leave dots alone, and URL parsing folds `.` and `..` away. A missing value leaves an empty segment. With `rule_id` = `..`, firewall-change-review's `DELETE {base}/rules/{rule_id}`
-  goes to `DELETE {base}/`; with `.` it goes to `{base}/rules/`. A missing `grant_id` or `role_id` gives a `DELETE` ending in `/`, the collection. Across the shipped templates, 92 of 111 tries sent a changed
-  write (`Saved/otto_sessions/packs/c14_empty_seg.txt`). What a real vendor does with these addresses is not tested. The comment on `packUrl` says input can never rewrite the path; `..` alone does.
-  **Suggested engine rule:** in an `http` step and a pack action, if a value put into the path part of the URL (before any `?`) is empty, `.` or `..`, fail the step before sending, and say which value.
-  Operator values (`secrets.*`, `config.*`) and query values stay as they are. That also covers pack actions and workflows people write themselves, which a template-by-template guard would not.
-  Test ready: `templates/path_segments.test.ts` (todo, dd6d994). It covers template `http` steps fed by `event.body`, not pack actions. Six pack path inputs have no `enum` or `format`: github
-  `create_issue`/`comment` `repo`, jira `add_comment` `issue`, m365_mail `get_message`/`move_to_junk` `message_id`, servicenow `add_work_note` `sys_id`. Remove the todo mark once it passes.
+- **(packs, 2026-11-29; nothing for the Director to decide) CLOSED: an event value could move a write.** Core refuses it since f5ca5ad. **packs -> core: your change to `templates/path_segments.test.ts` is
+  right**: no collapsed address is one a fixture writes to. Also since 7f759a5, 26 templates' approval cards name the id the write acts on (`Acts on: user_id ...`, `MISSING` when there is none); before,
+  a card showed a name while the write used another field of the same event. A value that reaches a write through a step's output is not checked by `card_target.test.ts`.
 
 - **(core, 2026-11-28; nothing for the Director to decide) FIXED: the last check missed a gate written with brackets.** `steps['triage'].output.json.escalate == true` means the same as the dotted
   form, but the check matched text, so a recognised attack that such a gate waved off got no case (test red before: `Saved/otto_sessions/core/c59_spell_before.txt`). It now reads paths with the
@@ -136,12 +131,9 @@
   **Since then:** the templates use core's `bool()` (0ee9571, thank you), so `yes`/`no` and `1`/`0` read too; the docs test is green again; `num()` closes quality's blank-text row (core 7cd12e7).
   60c7265: `serverless-function-backdoor` **would not have run on real CloudTrail** for `CreateFunction` (AWS records `CreateFunction20150331`; read as a search summary) and never matched a newly
   created public URL; the real deploy-role session ARN is now exempt. a93fe66: eight templates went quiet on another capitalization (`roleName: "OWNER"` was logged "not Owner").
-- **(packs -> core, security, 2026-11-28; BY READING, not probed against a live service) Text from an event can ping a whole channel or disguise a link in chat.** 20 templates quote event
-  fields (app names, rule names, file names) into Slack, Teams, Mattermost, Google Chat or a raw chat webhook. Only the Discord pack is protected (`allowed_mentions: {parse: []}`). Slack's formatting
-  guide says `&`, `<` and `>` are control characters that must be escaped (<https://docs.slack.dev/messaging/formatting-message-text>), and mentions are angle-bracket tokens; that
-  `<!channel>` pings is from memory, not rechecked. The others have their own forms (`@channel`, `<users/all>`, markdown links). **A pack cannot fix it:** the expression language has no way to
-  replace text. **Recommendation:** an escaping rule a pack applies to an input, per format (for Slack the three characters), applied by the engine so a pack cannot forget it. Then packs sets
-  it on the five chat packs and tests each with a hostile app name.
+- **(packs, 2026-11-29; nothing for the Director to decide) DONE 3ee1e1d, never tried on a live chat service: chat text from events is escaped** (core's eb7620d). Slack, Teams, Mattermost, Google Chat and
+  Discord declare `escape` on their message fields, and 14 templates wrap quoted values in `chat_safe()` (`templates/chat_text.test.ts`). **Not covered:** `webhook.post_json` (its reader is unknown and
+  may be a program), ticket, paging, SMS, mail and status-page packs, and ticket titles in templates. **docs:** the five packs now declare it.
 - **[CD] A template's trigger that needs the deciding field starts no run when it is absent (packs, 2026-11-28).** `ransomware-containment` needs `confidence`, `brute-force-login` needs
   `failures`, and so on: with the field gone, nothing runs and no case opens (the new rules count that as the template saying it needs the field). Loosening the triggers would make templates that
   share a hook fire on each other's events. **Recommendation:** SANTO should show, per hook, events that no workflow picked up (core + experience); keep the triggers as they are.
