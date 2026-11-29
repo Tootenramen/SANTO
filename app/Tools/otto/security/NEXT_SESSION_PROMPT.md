@@ -38,14 +38,20 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, security cycle 94) ===
-- The lane's queue was empty at the end (Saved/otto_sessions/security/QUEUE_IDLE.json). HEAD at the end of the work: b57efb5 plus this handoff.
-- LAST FULL RUN: clean local clone of bbe7fd5, `npm test`: 1402 tests, 1400 pass, 1 skipped, 1 fail = typecheck (TypeScript not installed). c94/full_run_final.txt.
-  b57efb5 came after it (one posture sentence and BACKLOG): security + docs tests 205/205 on an export (c94/posture_wording_tests.txt).
-  The guard REFUSED `bash Tools/otto_verify.sh` twice (plain and wrapped) as "control plane"; recorded for the Director. Do not work around it.
+=== WHERE THINGS STAND (2026-11-29, security cycle 95) ===
+- The lane's queue was empty at the end (Saved/otto_sessions/security/QUEUE_IDLE.json). Security's work reaches 3caacf4, plus this handoff.
+- LAST FULL RUN: clean local clone of 75aaea7, `npm test`: 1492 tests, 1490 pass, 1 skipped, 1 fail = typecheck (TypeScript not installed). c95/full_run.txt.
+  Cycle 94 saw the guard REFUSE `bash Tools/otto_verify.sh` as "control plane" (recorded for the Director; not tried again in 95). Do not work around it.
+- Cycle 95: committed server/security/chat_escape_refs.test.ts (53ebecd) and a THREAT_MODEL A3 bullet on event text in ticket markup (4012b94). Core fixed security's
+  three reference-link spellings and the mention-after-punctuation gap in the general chat escape (be2e8e5) while the test was still being written. The `servicenow`
+  escape's square cost (64,000 spaces 4.6 s) was found by quality first; core fixed it (792dd10). `jira` / `gitlab` formats, the dry-run placeholder (6f47ab6) and
+  `clip` (cbaf098): nothing found by reading.
+- Speed, measured: redaction 696 repeated shapes, slowest 250 ms at 256,000 chars, under 1 s at 1 MiB; at 10 MiB five hostile shapes take 6.5-9.5 s
+  (c95/redact_10mib.txt; sent to ai and core; core had measured 0.7-1.8 s on ordinary-looking shapes and is not changing the ai step). One opening plus a long run of
+  ONE character: 52,488 inputs over 18 functions at 20,000, the five that took 8 ms or more grew no faster than the text at 100,000 (c95/runs_20000.txt).
 - COMMIT IDS: another session replaced local history at 2026-11-28 23:42 ("sync to public history") and docs updated ids (36913b5). Older ids in local
   evidence files may not resolve; THREAT_MODEL's were updated by that commit.
-- Landed by security this cycle: a secret can be limited (vault accepts source:<id>; offline tool server/security/scopesecret.ts); posture finds a stored secret
+- Landed by security in cycle 94: a secret can be limited (vault accepts source:<id>; offline tool server/security/scopesecret.ts); posture finds a stored secret
   sent over plain http (workflow, poll source, pack setting); admin-only rules for GET /api/memory and GET /api/secrets/limits in permissionFor (an unknown GET
   defaults to `read`; only unknown writes default to admin); route rows for the new routes.
 - Reviewed and verified closed: both late run endings (core 2fbf86d + ebe94a8; security found the interrupted-`parallel` case); confirmed facts (APP-11: security
@@ -61,7 +67,8 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Open, core's: a hook raised to 10 MB lets one event stall the loop (worst shape, 600k keys: 4.2 s on 3dadb17, one run; was 4.7 s).
 - Limits written in THREAT_MODEL: A3c (attacks no rule recognises; a reply that reaches a later decision only through a data table; a sender naming a confirmed
   important thing raises its own row in "do first"), A4 (a sender who can set a real field gets no planted-target warning); a `/` in an unencoded http path value
-  still adds segments (use urlencode()); a hand-written chat http step is escaped only if it calls chat_safe().
+  still adds segments (use urlencode()); a hand-written chat or ticket http step is escaped only if it calls chat_safe() (general format only); ticket markup
+  split across two quoted values is not caught.
 - Nothing that acts calls CELIA yet.
 - TRAPS: count cases by run (cases.run_id and case_links kind='run'), never by title. The listener path is /hook/<id>. A regex or   written through a
   heredoc, sed or the Edit tool can arrive changed: build backslashes with String.fromCharCode(92) and read the line back.
@@ -70,10 +77,15 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
   build lock was the bottleneck all cycle (waits up to 35+ min: loop on `take` for up to 2 h in ONE background command). BACKLOG.md is shared: hold it only
   while editing. identity `-c user.name=otto-security -c user.email=otto-security@localhost`. Run tests on `git archive HEAD .` exports with
   SANTO_LABASE_CONFIG, SANTO_VERDE_CONFIG and ANTHROPIC_API_KEY blank. A `cd` into an export moves the shell: cd back.
+  An inline `python - <<EOF` that edits even a scratch file was refused by the guard: use the Edit / Write tools. Never hold `build` in a long job (cap it with
+  `timeout`, under 10 min). A probe that imports from the shared working tree measures others' UNCOMMITTED code: import from an export. Under `--test` a `todo`
+  row that passes and one that fails look alike in the default output: use `--test-reporter=tap` ("ok" = it passes, "not ok" = it still fails).
 
 === WHAT TO BUILD NEXT (top-down) ===
-1. Read BACKLOG.md for anything addressed to security since b57efb5 (search "-> security" and "security:"), then review new security-relevant commits.
-   This cycle's best findings came from timing new regexes on hostile text (include U+2028) and from probing a new guard with the characters it does not name.
+1. Read BACKLOG.md for anything addressed to security since 3caacf4 (search "-> security" and "security:"), then review new security-relevant commits.
+   Best findings so far came from timing new regexes on hostile text and from probing a new guard with the shapes it does not name. Time BOTH shapes: a repeated
+   unit (include U+2028; Saved/scratch/sec95_redact_cost.mjs) and one opening plus a long run of one character (Saved/scratch/sec95_runs.mjs, which needs a
+   new function added to its list).
 2. Any new admin GET route: decide it in admin_routes.test.ts AND permissionFor (the GET default is `read`).
 3. If the Director says yes to a case on `escalate`, check its effect on quiet unrecognised events and add rows.
 4. If core wires CELIA into the engine, review it. IDEAS-security round 3 #3-#5 need files that Tools/otto_categories.json gives core.
