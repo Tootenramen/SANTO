@@ -145,6 +145,7 @@ const NOTABLE = {
   "hook.rejected": ["Request rejected", "A sender failed authentication. Nothing was stored.", "bad", "shield"],
   "egress.denied": ["Egress blocked", "A step tried to reach a host outside its pack.", "bad", "shield"],
   "egress.blocked": ["Egress blocked", null, "bad", "shield"],
+  "secret.denied": ["Secret refused", null, "bad", "key"],
 };
 function ingest(entries, quiet = false) {
   const fresh = entries.filter((e) => e.seq > S.lastSeq).sort((a, b) => a.seq - b.seq);
@@ -224,6 +225,10 @@ const hookName = (id) => (id === "*" ? "any hook" : (S.hooks.find((x) => x.id ==
 const wfName = (id) => (S.workflows.find((x) => x.id === id) || {}).name || id;
 
 const who = (a) => String(a || "").replace(/^(human|user):/, "");
+// A role's id in words ("backup-server" -> "backup server"). The id is from the server's fixed list.
+const roleWords = (id) => String(id || "no role recorded").replace(/-/g, " ");
+const consumerName = (c) => (c && c.pack ? "pack " + c.pack : c && c.workflow ? wfName(c.workflow) : "something unnamed");
+const limitWords = (s) => [[(s.workflows || []).length, "workflow or source", "workflows or sources"], [(s.packs || []).length, "pack", "packs"]].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(" and ") || "nothing";
 // Plain-language narration of one audit entry. Values are shown as text only.
 function describe(e) {
   const d = e.data || {};
@@ -264,6 +269,11 @@ function describe(e) {
     case "login.throttled": return T(`Sign-in throttled for ${d.name}`, "shield", "var(--bad)");
     case "user.role_changed": return T(`Role of ${d.name || d.user} changed to ${d.role || d.to}`, "key", "var(--c-teal)");
     case "secret.used": return T(`Secret ${d.name} used by a step`, "key", "var(--idle)");
+    case "secret.denied": return T(`Secret ${d.name} refused to ${consumerName(d.consumer)}: its limit does not include it`, "key", "var(--bad)", ["settings"]);
+    case "secret.scoped": return T(d.scopes ? `${who(e.actor)} limited secret ${d.name} to ${limitWords(d.scopes)}` : `${who(e.actor)} removed the limit on secret ${d.name}`, "key", "var(--c-teal)", ["settings"]);
+    case "memory.added": return T(`${who(e.actor)} confirmed what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
+    case "memory.reconfirmed": return T(`${who(e.actor)} confirmed again what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
+    case "memory.removed": return T(`${who(e.actor)} removed what was confirmed about ${d.value}: ${roleWords(d.role)}`, "trash", "var(--c-teal)", ["settings"]);
     default: {
       const [obj, verb] = e.action.split(".");
       const nice = (obj + " " + (verb || "")).replace(/_/g, " ").trim();

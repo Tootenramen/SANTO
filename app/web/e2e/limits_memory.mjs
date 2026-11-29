@@ -112,7 +112,12 @@ try {
   await page.locator(".drawer").screenshot({ path: join(OUT, "event-note-1280.png") });
   const bad = await axe();
   check("the opened event with a note: axe 0", bad.length === 0, bad.join(" | "));
-  await page.keyboard.press("Escape");
+  await page.getByTestId("explain-event").click();
+  const walk = page.getByTestId("ana-walk");
+  await walk.waitFor({ timeout: 8000 });
+  const walked = (await walk.innerText()).replace(/\s+/g, " ");
+  check("ANA's explanation of the event says what the team confirmed", /What your team confirmed/i.test(walked) && /that backup-01 is a backup server\. This does not change the reading/.test(walked), walked.slice(0, 700));
+  await page.goto(admin.url + "/#/home"); await page.reload();
   await page.goto(admin.url + "/#/briefing"); await page.reload();
   await page.getByTestId("brief-needs").waitFor({ timeout: 8000 });
   const brief = await text("[data-testid=brief-needs]");
@@ -187,6 +192,10 @@ try {
   await page.getByText("Nothing confirmed yet").waitFor({ timeout: 8000 });
   check("a removed fact leaves no note", (await call(alex, "GET", "/api/events/" + eventId)).json.memory.length === 0);
 
+  await page.goto(admin.url + "/#/audit"); await page.reload();
+  await page.locator("tbody tr").first().waitFor({ timeout: 8000 });
+  const log = await text("tbody");
+  check("the audit view says the confirm, the limit, the refusal and the removal in words", ["alex confirmed what backup-01 is: backup server", "alex limited secret EDR_TOKEN to 1 workflow or source", "Secret EDR_TOKEN refused to wf-other", "alex removed the limit on secret EDR_TOKEN", "alex removed what was confirmed about backup-01: backup server"].every((w) => log.includes(w) || log.includes(w.replace("wf-other", "Writes a log line"))), log.slice(0, 900));
   check("the audit chain verifies", app.audit.verify().ok === true);
   check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {

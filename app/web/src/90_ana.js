@@ -20,7 +20,7 @@ const ANA_PAGES = {
   celia: ["The agent gate decides what an agent such as ANA may ask for. It does not run anything.", "Look at what is allowed without asking."],
   learn: ["Learn has short guided lessons.", "They use made-up data."],
   access: ["People and their roles.", "Give each person only what their job needs. Creating the first admin retires the setup token."],
-  settings: ["Settings holds your tools' keys and other options.", "Keys are sealed once saved. Use test keys while you are still trying SANTO out."],
+  settings: ["Settings holds your tools' keys and other options. An admin can also limit which workflows and packs may use a key, and record what your team knows about its own computers and accounts.", "Keys are sealed once saved. Use test keys while you are still trying SANTO out."],
   claude: ["This is Claude Code, running on your PC. It is the real agent and can change files.", "Read each permission card before you allow it. ANA cannot see or answer them."],
   developer: ["Developer Mode is where SANTO itself is built, by background workers called lanes.", "Lanes change the code. They do nothing until a person starts them."],
   setup: ["This is the first-time setup. Each line turns green from what SANTO actually has.", "You can skip it and come back from More."],
@@ -184,6 +184,7 @@ function anaEvent(e, caseId) {
     anaLine("Why it might matter", !a ? anaText("This server sent no reading of this event, so I will not guess what it means.") : [
       anaText(`${a.headline} Severity: ${a.severity}.`),
       a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
+    e.memory && e.memory.length ? anaLine("What your team confirmed", anaList(e.memory.map((n) => n.text))) : null,
     anaLine("What SANTO did with it", anaList([
       ...(runs.length ? runs.map((r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.`) : ["No run is recorded for it."]),
       caseId ? "A case is open for it." : caseId === null ? "No case is open for it." : "I could not tell whether it has a case."])),
