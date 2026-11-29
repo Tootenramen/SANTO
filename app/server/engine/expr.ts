@@ -19,7 +19,8 @@ const ordered = (l: unknown, r: unknown): boolean => {
   const a = k(l), b = k(r);
   return a !== "x" && b !== "x" && (a === b || (a !== "s" && b !== "s") || (a === "ns" && b === "s") || (a === "s" && b === "ns"));
 };
-const toN = (x: unknown): number => (typeof x === "string" || typeof x === "number" || typeof x === "boolean" ? Number(x) : NaN);
+// Blank text and true/false are not numbers: JavaScript reads them as 0 and 1, so a count nobody sent would compare as 0.
+const toN = (x: unknown): number => (typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" ? Number(x) : NaN);
 /** A yes or no however the source wrote it, and null for anything else: an unclear value is neither. So write
  *  `bool(x) != true` for "not known to be yes" and `bool(x) == false` for "said no"; `!bool(x)` is true for both. */
 const toB = (x: unknown): boolean | null => {
