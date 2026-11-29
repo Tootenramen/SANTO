@@ -231,6 +231,29 @@ test("a run ended by boot recovery or by an internal error gets the last check t
     }
 });
 
+test("a gate on a key of another name is still the model deciding who looks", async () => {
+  const triage = { id: "triage", type: "ai", instruction: "should a person look?", input: "{{ event.body.title }}" };
+  const open = { id: "open", type: "case", title: "alert", severity: "high" };
+  const shapes = {
+    when: [triage, { ...open, when: "steps.triage.output.json.escalate == true" }],
+    text: [triage, { ...open, when: "steps.triage.output.text contains 'ESCALATE'" }],
+    set: [triage, { id: "keep", type: "set", values: { go: "{{ steps.triage.output.json.escalate }}" } }, { ...open, when: "vars.go == true" }],
+    branch: [triage, { id: "both", type: "parallel", branches: [{ ...open, when: "steps.triage.output.json.priority == 'p1'" }] }],
+    // Nothing is decided by this reply: it is only written into a message.
+    told: [triage, { id: "note", type: "log", message: "model said {{ steps.triage.output.text }}" }],
+  };
+  for (const [shape, steps] of Object.entries(shapes))
+    for (const [body, attack] of [[ENCODED, true], [ROUTINE, false]] as const) {
+      const app = makeApp({ ai: says({ escalate: false, priority: "p4" }) });
+      const hook = app.createHook({ name: "h", auth: "none" });
+      assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps }).errors, [], shape);
+      app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "test", source: "test" });
+      await app.engine.idle();
+      assert.equal(app.db.prepare("SELECT status FROM runs").get()!.status, "succeeded", shape);
+      assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, attack && shape !== "told" ? 1 : 0, `${shape} ${attack}`);
+    }
+});
+
 test("a triage inside the group that was cut short counts too, though nothing about it was saved", async () => {
   const triage = { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body.title }}", expect_keys: ["verdict"] };
   const post = { type: "http", method: "POST", url: "https://api.example.test/x" };

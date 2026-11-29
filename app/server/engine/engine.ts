@@ -397,9 +397,16 @@ function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | u
 function noteFailedTriage(s: Step, wf: Workflow, ctx: RunCtx): void {
   if (s.type === "agent" || (s.type === "ai" && (asksVerdict(s) || readsRating(wf, s.id)))) ctx.unseen ??= s.id;
 }
-/** True when some step of the workflow reads this step's verdict or severity: a gate, or a case's severity. */
+/** True when what this step answered decides something: its verdict or severity is read anywhere (a case's severity), or
+ *  anything it said, under any name, is read by a condition or copied by a `set` step a later condition can use. A reply
+ *  that is only written into a message decides nothing. */
 function readsRating(wf: Workflow, id: string): boolean {
-  return new RegExp(`\\bsteps\\.${id.replace(/[^\w-]/g, "\\$&")}\\.output\\.json\\.(verdict|severity)\\b`).test(JSON.stringify(wf.steps));
+  const ref = `\\bsteps\\.${id.replace(/[^\w-]/g, "\\$&")}\\.output`;
+  if (new RegExp(`${ref}\\.json\\.(verdict|severity)\\b`).test(JSON.stringify(wf.steps))) return true;
+  const read = new RegExp(`${ref}\\b`);
+  const decides = (s: Step): boolean => (typeof s.when === "string" && read.test(s.when)) || (s.type === "set" && read.test(JSON.stringify(s))) ||
+    (s.type === "parallel" && (s.branches as Step[]).some(decides)) || (s.type === "foreach" && (decides(s.do as Step) || read.test(String(s.items))));
+  return wf.steps.some(decides);
 }
 /** True when an `ai` step says it wants a verdict or a severity. */
 function asksVerdict(s: Step): boolean {
