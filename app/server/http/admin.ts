@@ -28,6 +28,7 @@ import { answerFor, caseFromEvent } from "../answer.ts";
 import { watchBriefing } from "../briefing.ts";
 import { notesFor } from "../ai/memory.ts";
 import { listFacts } from "../memory_store.ts";
+import { secretScopes } from "../secret_scopes.ts";
 import { packSummary } from "../security/packsign.ts";
 import { openApiToExamples } from "../packs/openapi.ts";
 import { posture } from "../security/posture.ts";
@@ -497,6 +498,15 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       // Canary (decoy) secrets: admin-only both ways (authz pins the GET to users.manage: listing them would reveal the decoys).
       if (path === "/api/secrets/canaries" && req.method === "GET") return send(200, app.secrets.vault.canaries());
       if ((x = m(/^\/api\/secrets\/([A-Za-z0-9_]{1,64})\/canary$/)) && req.method === "POST") { app.secrets.vault.markCanary(x[1]!, `user:${p.name}`); return send(200, { ok: true }); }
+      // SEC-4's limits: which workflows, poll sources (source:<id>) and packs may use a secret. Admin-only (the default).
+      if ((x = m(/^\/api\/secrets\/([A-Za-z0-9_]{1,64})\/scopes$/)) && req.method === "POST") {
+        const made = secretScopes(db, body);
+        if ("error" in made) return send(422, { error: "invalid", detail: made.error });
+        // A deleted secret keeps its rows, so the vault would "limit" it and say nothing.
+        if (!app.secrets.vault.list().some((r) => r.name === x![1])) return send(404, { error: "not_found", detail: `unknown secret ${x[1]}` });
+        app.secrets.vault.setScopes(x[1]!, made.scopes, `user:${p.name}`);
+        return send(200, { ok: true, name: x[1], scopes: made.scopes });
+      }
       if (path === "/api/secrets" && req.method === "POST") { app.secrets.set(String(body.name ?? ""), String(body.value ?? "")); audit.append(actor, "secret.set", { name: body.name }); return send(200, { ok: true }); }
       return send(404, { error: "not_found" });
     } catch (e) {

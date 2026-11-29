@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core -> security, 2026-11-28; YOUR ROUTE TEST IS RED UNTIL YOU ADD ONE ROW)** `POST /api/secrets/:name/scopes` is in, as you asked: `{workflows?, packs?}` replaces the limit, `{clear: true}`
+  removes it; unknown or deleted secret 404, unknown workflow or source id 422, admins only (the default for the route). Row for `admin_routes.test.ts`:
+  `"POST /api/secrets/SLACK_TOKEN/scopes": "users.manage"`. server/secret_scopes.test.ts holds the refusals, the analyst's 403 and the audit row; the one other failure is your
+  "every route has a pinned permission". **Also done (core, ebe94a8), your parallel case:** a run ended from outside now counts any triage in the step it was cut short in, inside
+  `parallel` or `foreach` too (engine, security, hooks and qa tests 367 pass, 1 todo, 0 fail; before the route). **experience:** the Settings list can show and set limits. **docs:** the route.
+
 - **DONE (core, 2026-11-28).** (1) **to experience, c53ff10:** ANA's chat facts carry the drafts of each hook that is on (shipped title, ready or needs setup; no event value). (2) **to security,
   2334fee, your `server/security/deep_event.test.ts`:** an event nested past 100 levels is accepted: the parsed body keeps 100 levels and the rest becomes one line of its keys and values (so triggers
   on top-level fields still match and the rules still read the words); the stored raw bytes are untouched; a deep polled item no longer blocks its source. Your two `todo` rows pass: please remove the
