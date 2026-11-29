@@ -19,7 +19,7 @@ import type { AuthMode } from "./security/signature.ts";
 import { Engine, validateWorkflow, runScope } from "./engine/engine.ts";
 import { evalExpr } from "./engine/expr.ts";
 import { RoutedProvider } from "./ai/router.ts";
-import { draftWorkflow, refGaps } from "./ai/author.ts";
+import { draftWorkflow, refGaps, yesNoGaps } from "./ai/author.ts";
 import type { CallRecord, Route } from "./ai/router.ts";
 import { loadLocalModels, createLocalProvider, LOCAL_SPECS } from "./ai/labase.ts";
 import { makeAnaChat } from "./ana/chat.ts";
@@ -333,14 +333,16 @@ export function createApp(o: AppOpts) {
 
   /** PAR-11: what a workflow still needs (packs installed, secrets set) before it may be enabled. `warnings` name references
    *  that would read as nothing, so an approver would be shown a blank. They never block: a field this source has not sent
-   *  yet may be one it sends only sometimes. */
+   *  yet may be one it sends only sometimes. `condition_warnings` name conditions that would misread a yes or no. */
   function workflowReadiness(wf: { steps?: unknown; trigger?: { hook?: string; when?: string } }, declaredPacks: string[] = []): Readiness {
     const have = new Set(secrets.names());
     const r = readiness(wf, packs, (n) => have.has(n), declaredPacks);
     if (!wf.trigger || !Array.isArray(wf.steps)) return r;
     const row = db.prepare("SELECT shape_json FROM hooks WHERE id=?").get(String(wf.trigger.hook ?? "")) as { shape_json: string | null } | undefined;
-    const warnings = refGaps(wf as Parameters<typeof refGaps>[0], row?.shape_json ? JSON.parse(row.shape_json) : {}).slice(0, 20);
-    return warnings.length ? { ...r, warnings } : r;
+    const shape = row?.shape_json ? JSON.parse(row.shape_json) : {};
+    const warnings = refGaps(wf as Parameters<typeof refGaps>[0], shape).slice(0, 20);
+    const conditions = yesNoGaps(wf as Parameters<typeof yesNoGaps>[0], shape).slice(0, 20);
+    return { ...r, ...(warnings.length ? { warnings } : {}), ...(conditions.length ? { condition_warnings: conditions } : {}) };
   }
 
   /** Enable/disable. Enabling is refused while the workflow is not ready (a run would fail on a missing pack or secret). */

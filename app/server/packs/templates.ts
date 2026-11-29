@@ -76,6 +76,9 @@ export type Readiness = {
   problems: string[];
   /** References that would read as nothing (server/app.ts). Shown, never blocking. */
   warnings?: string[];
+  /** Conditions that would misread a yes or no, given what the source has sent. A list of its own: nothing here comes out
+   *  blank. Shown, never blocking. */
+  condition_warnings?: string[];
 };
 
 /** What still has to be set before a workflow may run for real. `secretSet` must not reveal values. */
