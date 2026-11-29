@@ -35,6 +35,7 @@
           "urgent": "{{ (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high') && event.body.repository.topics contains 'production' }}"
         }
       },
+      {"id":"unjudged","type":"case","when":"(default(event.body.alert.security_advisory.severity, '') == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high'))","title":"{{ event.body.alert.security_advisory.ghsa_id }} in {{ event.body.repository.full_name }}: NOT judged, the event has no advisory severity or no repository topics. Check it by hand, and check the source's field names.","severity":"medium","tags":["dependency","sca","missing-field"]},
       {
         "id": "kase",
         "type": "case",
@@ -65,7 +66,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "!vars.urgent",
+        "when": "!vars.urgent && !((default(event.body.alert.security_advisory.severity, '') == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high')))",
         "message": "{{ event.body.alert.security_advisory.ghsa_id }} ({{ event.body.alert.security_advisory.severity }}) in {{ event.body.repository.full_name }} queued for weekly review."
       }
     ]
@@ -107,6 +108,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "flag": "succeeded",
           "kase": "succeeded",
           "issue": "succeeded",
@@ -157,6 +159,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unjudged": "skipped",
           "flag": "succeeded",
           "kase": "skipped",
           "issue": "skipped",

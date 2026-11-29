@@ -1,0 +1,57 @@
+// Sources rename and drop fields. A template whose deciding field is absent must not end green having shown nobody: it
+// would log a conclusion the event never supported ("does not look like beaconing", "within SLA (12 days, )").
+// Rule: from every fixture that opens a case or asks for approval, remove each event field, one at a time. If a run still
+// happens and succeeds, it opens a case, asks, or writes to a service, or the field is listed below with the reason.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DIR, outcome } from "./fixture_run.ts";
+import type { Template } from "./fixture_run.ts";
+
+/** Fields whose absence may end a run quietly, and why that is not a false clean result. */
+const QUIET_OK: Record<string, string> = {
+  "case-import-row:title": "the log says the row has no title and was not imported",
+  "m365-phish-quarantine:message_id": "the log says the report has no message id, so there is nothing to act on",
+  "serverless-function-backdoor:requestParameters.authType": "CloudTrail leaves it out of calls that set no function URL; opening a case for each would be noise",
+};
+
+const fields = (o: unknown, path: string[] = []): string[][] => Object.entries((o ?? {}) as Record<string, unknown>).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v)
+  ? fields(v, [...path, k])
+  : [[...path, k]]));
+
+function without(event: unknown, path: string[]): unknown {
+  const copy = structuredClone(event);
+  delete (path.slice(0, -1).reduce((x, k) => (x as Record<string, unknown>)[k], copy) as Record<string, unknown>)[path.at(-1)!];
+  return copy;
+}
+
+type Seen = { status: string; calls: string[]; cards: string[]; cases: string[] };
+const shows = (o: Seen) => o.cases.length > 0 || o.cards.length > 0;
+
+const used = new Set<string>();
+const templates = readdirSync(DIR).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(readFileSync(join(DIR, f), "utf8")) as Template);
+for (const t of templates) {
+  test(`${t.id}: a missing event field does not end quietly`, async () => {
+    const wrong: string[] = [];
+    for (const fx of t.fixtures) {
+      if (fx.decisions?.includes("rejected")) continue;
+      const first = await outcome(t, fx, fx.event);
+      if (first === "no run" || !shows(JSON.parse(first) as Seen)) continue;
+      for (const path of fields(fx.event)) {
+        const name = path.join(".");
+        const text = await outcome(t, fx, without(fx.event, path));
+        if (text === "no run") continue; // the trigger asks for the field: that is the template saying it needs it
+        const got = JSON.parse(text) as Seen;
+        if (got.status !== "succeeded" || shows(got) || got.calls.some((c) => !c.startsWith("get "))) continue;
+        if (`${t.id}:${name}` in QUIET_OK) used.add(`${t.id}:${name}`);
+        else wrong.push(`${fx.name}: without ${name}`);
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+}
+
+test("every listed quiet field is still quiet (a stale line would hide a later change)", () => {
+  assert.deepEqual(Object.keys(QUIET_OK).filter((k) => !used.has(k)), []);
+});

@@ -47,6 +47,10 @@ from any vendor's library.
   `{failed: true, status}`. If the lookup decides whether anyone hears about the alert, open a case saying the answer is
   **unknown**. Treat a 404 as an answer only where the API uses it to mean "no record". An approval that cites a lookup
   says whether it failed. Add a fixture for the failure and a row to `SAID` in `gallery.test.ts`.
+- A missing field is not a clean result either. Where an absent or renamed field would decide that nobody hears about an
+  event, add an `unjudged` case step that says which field is missing, make it fire only when that field could have changed
+  the outcome, and keep the log line from stating a conclusion. `missing_fields.test.ts` removes each field from every
+  fixture that opens a case or asks, and a run that then ends green and silent fails it.
 - First-run sample alerts live in [`samples/first-run.json`](samples/first-run.json): all SIMULATED, checked by
   `samples.test.ts`.
 
@@ -129,7 +133,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | identity | [MFA push fatigue](mfa-fatigue.json) | no | yes | 3 |
 | identity | [Admin role granted without a change ticket](new-admin-unticketed.json) | no | yes | 2 |
 | identity | [Repeated failed sign-ins to the team password vault](password-vault-signin-attack.json) | no | yes | 3 |
-| identity | [Stolen session token replayed](token-replay.json) | no | yes | 4 |
+| identity | [Stolen session token replayed](token-replay.json) | no | yes | 5 |
 | identity | [Google Workspace flags a suspicious login](workspace-suspicious-login.json) | no | yes | 2 |
 | intake | [AI incident brief, posted after a human reads it](ai-incident-brief.json) | yes | yes | 3 |
 | intake | [Import one row of another tool's export as a case](case-import-row.json) | no | no | 3 |

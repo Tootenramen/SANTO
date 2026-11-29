@@ -19,10 +19,11 @@
     "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'wmi_consumer_created'" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.consumer_type == 'CommandLineEventConsumer' || event.body.consumer_type == 'ActiveScriptEventConsumer' }}", "known": "{{ event.body.creator_process == 'InventoryAgent.exe' && lower(event.body.signed) == 'true' }}" } },
+      {"id":"unjudged","type":"case","when":"default(event.body.consumer_type, '') == '' && !vars.known","title":"WMI consumer '{{ event.body.name }}' on {{ event.body.host }}: NOT judged, the event has no consumer type. Check it by hand, and check the source's field names.","severity":"medium","tags":["endpoint","persistence","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.rogue && !vars.known", "title": "{{ event.body.consumer_type }} '{{ event.body.name }}' created on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.rogue && !vars.known", "message": "Isolate {{ event.body.host }}? {{ event.body.creator_process }} created WMI consumer '{{ event.body.name }}'." },
       { "id": "isolate", "type": "http", "when": "vars.rogue && !vars.known", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
-      { "id": "note", "type": "log", "when": "!(vars.rogue && !vars.known)", "message": "WMI consumer '{{ event.body.name }}' on {{ event.body.host }} is expected." }
+      { "id": "note", "type": "log", "when": "!(vars.rogue && !vars.known) && !(default(event.body.consumer_type, '') == '' && !vars.known)", "message": "WMI consumer '{{ event.body.name }}' on {{ event.body.host }} is expected." }
     ]
   },
   "fixtures": [
@@ -32,7 +33,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "isolate": "succeeded", "note": "skipped" },
         "http": ["POST edr-admin-url.example.test/hosts/srv-db-2/isolate"],
         "cases": [{ "severity": "high" }]
       }
@@ -42,7 +43,7 @@
       "event": { "event_type": "wmi_consumer_created", "consumer_type": "CommandLineEventConsumer", "name": "InventoryTick", "creator_process": "InventoryAgent.exe", "signed": true, "host": "ws-9" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "isolate": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

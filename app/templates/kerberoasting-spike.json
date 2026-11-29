@@ -19,10 +19,11 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.spn_count)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "roast": "{{ event.body.spn_count >= 10 && lower(event.body.cipher) == 'rc4' }}" } },
+      {"id":"unjudged","type":"case","when":"default(event.body.cipher, '') == '' && event.body.spn_count >= 10","title":"{{ event.body.requester }} ticket requests ({{ event.body.spn_count }}): NOT judged, the event has no cipher. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","credential-access","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.roast", "title": "{{ event.body.requester }} requested {{ event.body.spn_count }} RC4 service tickets", "severity": "high", "tags": ["identity", "credential-access"] },
       { "id": "approve", "type": "approval", "when": "vars.roast", "message": "Force a password reset on service account {{ event.body.top_target }}? {{ event.body.requester }} requested {{ event.body.spn_count }} RC4 tickets." },
       { "id": "reset", "type": "http", "when": "vars.roast", "method": "POST", "url": "{{ secrets.DIRECTORY_ADMIN_URL }}/accounts/{{ urlencode(event.body.top_target) }}/force-reset" },
-      { "id": "note", "type": "log", "when": "!vars.roast", "message": "{{ event.body.requester }} ticket requests ({{ event.body.spn_count }}, {{ event.body.cipher }}) are normal." }
+      { "id": "note", "type": "log", "when": "!vars.roast && !(default(event.body.cipher, '') == '' && event.body.spn_count >= 10)", "message": "{{ event.body.requester }} ticket requests ({{ event.body.spn_count }}, {{ event.body.cipher }}) are normal." }
     ]
   },
   "fixtures": [
@@ -32,7 +33,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "reset": "succeeded", "note": "skipped" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "reset": "succeeded", "note": "skipped" },
         "http": ["POST directory-admin-url.example.test/accounts/svc-sql01/force-reset"],
         "cases": [{ "severity": "high" }]
       }
@@ -42,7 +43,7 @@
       "event": { "requester": "bo.l", "spn_count": 2, "cipher": "aes256", "top_target": "svc-web" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "reset": "skipped", "note": "succeeded" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "reset": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

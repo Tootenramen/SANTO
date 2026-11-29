@@ -19,10 +19,11 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.query_count)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "tunnel": "{{ event.body.query_count >= 500 && event.body.avg_label_length >= 40 }}" } },
+      {"id":"unjudged","type":"case","when":"default(event.body.avg_label_length, '') == '' && event.body.query_count >= 500","title":"{{ event.body.host }} to {{ event.body.zone }}: NOT judged, the event has no average label length. Check it by hand, and check the source's field names.","severity":"medium","tags":["network","exfiltration","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.tunnel", "title": "{{ event.body.host }} sent {{ event.body.query_count }} long queries to {{ event.body.zone }}", "severity": "high", "tags": ["network", "exfiltration"] },
       { "id": "approve", "type": "approval", "when": "vars.tunnel", "message": "Sinkhole zone {{ event.body.zone }}? {{ event.body.host }} sent {{ event.body.query_count }} queries averaging {{ event.body.avg_label_length }} characters." },
       { "id": "sinkhole", "type": "http", "when": "vars.tunnel", "method": "POST", "url": "{{ secrets.DNS_ADMIN_URL }}/sinkhole/{{ urlencode(event.body.zone) }}" },
-      { "id": "note", "type": "log", "when": "!vars.tunnel", "message": "{{ event.body.host }} to {{ event.body.zone }}: {{ event.body.query_count }} queries, average {{ event.body.avg_label_length }} characters, not tunnelling-shaped." }
+      { "id": "note", "type": "log", "when": "!vars.tunnel && !(default(event.body.avg_label_length, '') == '' && event.body.query_count >= 500)", "message": "{{ event.body.host }} to {{ event.body.zone }}: {{ event.body.query_count }} queries, average {{ event.body.avg_label_length }} characters, not tunnelling-shaped." }
     ]
   },
   "fixtures": [
@@ -32,7 +33,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "sinkhole": "succeeded", "note": "skipped" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "sinkhole": "succeeded", "note": "skipped" },
         "http": ["POST dns-admin-url.example.test/sinkhole/t.badzone.example"],
         "cases": [{ "severity": "high" }]
       }
@@ -42,7 +43,7 @@
       "event": { "host": "ws-22", "zone": "cdn.example", "query_count": 3000, "avg_label_length": 12 },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "sinkhole": "skipped", "note": "succeeded" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "sinkhole": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
