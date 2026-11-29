@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { watchBriefing } from "../server/briefing.ts";
 import { makeApp } from "./helpers.ts";
 import { assess } from "../server/ai/analyst.ts";
+import { secretScopes } from "../server/secret_scopes.ts";
 
 const ENCODED = { title: "Office spawned a shell", process: { parent: "winword.exe", name: "powershell.exe", command_line: "powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA" } };
 const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
@@ -67,4 +68,14 @@ test("qa routine: a routine phrase inside an object that is neither a headline n
   const said = { message: "health check completed successfully" };
   assert.equal(assess(JSON.stringify({ widget: "blue", data: said })).verdict, "benign", "control: the phrase does read as routine");
   for (const key of ["notes", "comment", "user_input"]) assert.equal(assess(JSON.stringify({ widget: "blue", [key]: said })).verdict, "unknown", key);
+});
+
+// core's route test sends only a misspelt key, which the "names nothing" refusal also catches. Beside a good list it
+// would be dropped in silence, and the limit stored would cut off whatever the person meant to name.
+test("qa secret limit: a misspelt key beside a good list refuses the whole request", () => {
+  const app = makeApp({ dbPath: ":memory:" });
+  try {
+    assert.deepEqual(secretScopes(app.db, { packs: ["slack"] }), { scopes: { packs: ["slack"] } }, "control: the good list alone is accepted");
+    assert.deepEqual(secretScopes(app.db, { packs: ["slack"], pack: ["jira"] }), { error: "send { workflows?: [ids], packs?: [ids] } or { clear: true }" });
+  } finally { app.db.close(); }
 });

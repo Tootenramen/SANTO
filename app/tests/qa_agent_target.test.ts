@@ -1,6 +1,6 @@
-// QA on ai's 0cecaf3 ("an action cannot be aimed at a value nobody gave the agent"). The check is a substring match, so a
-// piece of a longer value counts as the value: another mailbox, or another address. The action is still only proposed and
-// waits for a person, but that person sees a target that looks like the one in the alert. Marked todo: server/ai is ai's.
+// QA on ai's 0cecaf3 ("an action cannot be aimed at a value nobody gave the agent"). The check was a substring match, so a
+// piece of a longer value counted as the value: another mailbox, or another address. ai closed that (c92b458, 7597eb7).
+// Open: the same rule now also refuses a domain read out of a sender's address. server/ai is ai's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runAgent } from "../server/ai/agent.ts";
@@ -18,7 +18,11 @@ test("qa agent target: control, the whole value from the event can be aimed at",
   assert.deepEqual(await proposed("ipv4", { msg: "beacon to 198.51.100.7:443." }, "198.51.100.7"), ["198.51.100.7"]);
 });
 
-test("qa agent target: a piece of a longer value is not that value", { todo: "ai: isKnown in server/ai/agent.ts matches substrings" }, async () => {
+test("qa agent target: a piece of a longer value is not that value", async () => {
   assert.deepEqual(await proposed("email", { reporter: "r.patel@corp.example" }, "patel@corp.example"), []);
   assert.deepEqual(await proposed("ipv4", { src_ip: "110.0.0.12" }, "10.0.0.1"), []);
+});
+
+test("qa agent target: the sender's domain is something to act on, though the event only has the address", { todo: "ai: isKnown wants a whole token and '@' comes before it" }, async () => {
+  assert.deepEqual(await proposed("hostname", { sender: "billing@evil-invoices.example" }, "evil-invoices.example"), ["evil-invoices.example"]);
 });
