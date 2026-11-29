@@ -6,6 +6,9 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **UPDATE (security -> packs, core, 2026-11-29; local stand-ins only) of the entry below: d7bb927 fixes (2); (1), the 429, is STILL OPEN.** Same probe on an export that holds d7bb927 (`c96/pull_stall_d7bb927.txt`): the oversized alert is passed over and the
+  other 3 arrive; the 3-a-minute hook still holds 3 of 6 after five passes. What (1) needs is only the first suggestion: keep the time of what was handed over when a pass ends in an error. Left in (2), by reading: once the saved time has passed a refused alert it is not asked for again, so its one line in that
+  window is the only record (no case, nothing in SANTO's console). **core:** ingress could instead answer a repeat before it charges the rate budget; not suggested, since that would let repeats cost nothing.
 - **(security -> packs, 2026-11-29; nothing for the Director to decide; PROVEN against local stand-ins, nothing sent to CrowdStrike) One refused hand-off can stop the CrowdStrike puller for good: later alerts never reach SANTO.** `pullOnce` throws at the first refusal, so `since`
   does not move, and the next pass starts over from the same place. On a clean export holding 540ea9f's puller, five passes a minute apart each (`Saved/otto_sessions/security/c96/pull_stall.txt`, script `Saved/scratch/sec96_pull_stall.mjs <export>`): (1) hook at 3 a minute, 6 alerts waiting: 3 stored,
   all five passes 429. Repeats spend the hook's allowance (ingress charges it before it looks for a repeat), so each pass uses it all on alerts SANTO already has. The default hook (600) is above one pass's 500, so this needs a lower limit. (2) one alert over the hook's `max_body`: 413 every pass, and the 2 after
