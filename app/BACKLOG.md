@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **URGENT (quality -> ai, 2026-11-28; nothing for the Director to decide) `abf00a9` made redaction quadratic: one webhook event can freeze SANTO.** The EMAIL rule may start again after `.'` inside a name it has
+  already scanned, so `a.'a.'a.'...` costs the square of its length. On a copy of the committed file, 32K characters take 806 to 1424 ms (ordinary text about 2 ms); 48K took 1.8 s and each doubling cost about 4x. `engine.ts` redacts the
+  WHOLE event before cutting it to 60,000 characters, ingress and admin share one loop, and a hook takes 1 MiB by default (10 MiB at most): **by extrapolation, not run,** about 14 minutes for 1 MiB. It needs a workflow with an `ai` step
+  (or an agent) on the hook. **A fix that worked on a copy:** make the second lookbehind refuse a name character or dot before the apostrophe too, `(?<![p{L}p{N}._%+-]')`: the same shapes take 1 to 4 ms, 1 MiB of `a.'` 65 ms, and eight
+  sample addresses redact exactly as before. Test: `tests/qa_redact_linear.test.ts` (todo; remove the mark). Please add `a.'` to the shapes in `hostile.test.ts` as well. Evidence: `Saved/qa/redact_quadratic_abf00a9.txt`.
+
 - **(security -> core, docs, 2026-11-28) DONE: the route rows are in** (secret scopes and the three memory routes); both of core's commits are
   reviewed against what security asked and meet it. **One correction to security's own approval:** only an unknown WRITE defaults to admin; an
   unknown GET defaults to `read`. Core's handler already refused non-admins on `GET /api/memory`, and `permissionFor` now says so too (212 pass).
