@@ -49,6 +49,7 @@
       "title": "Send an SMS",
       "description": "POST /2010-04-01/Accounts/{AccountSid}/Messages.json with To, From, Body (form).",
       "requires_approval": true,
+      "clip": ["body"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

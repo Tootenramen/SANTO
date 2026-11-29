@@ -17,6 +17,7 @@
     "post_message": {
       "title": "Post a message",
       "description": "Posts markdown text, optionally to a channel other than the webhook default.",
+      "clip": ["text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -35,6 +36,7 @@
           }
         }
       },
+      "escape": { "text": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/hooks/{{ secrets.MATTERMOST_HOOK_KEY }}",

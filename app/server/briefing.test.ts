@@ -154,3 +154,34 @@ test("do first: the highest scores with their reasons, even a row the list cut; 
   send({ ...ENCODED, simulated: true, title: "sample" });
   assert.ok(brief({ newBytes: 50_000_000 }).do_first.every((i) => !i.simulated));
 });
+
+test("a schedule's own tick needs a person only for what came of it", () => {
+  const { app, brief } = setup();
+  const db = app.db;
+  const tick = (n: number) => {
+    const body = Buffer.from(JSON.stringify({ schedule: "0 * * * *", fire_at: n, fired_at: n, missed: 0 }));
+    return app.ingress.store({ id: "schedule", name: "schedule", auth: "none", secret_sealed: null, enabled: 1, rate_per_min: 1, max_body: 4096, idempotency_path: null, shape_json: "{}" },
+      { method: "SCHEDULE", contentType: "application/json", query: {}, headers: { "idempotency-key": `wf@${n}` }, body, authReason: "schedule", source: "schedule" }).event_id;
+  };
+  const run = (id: string, event: string, status: string) => db.prepare("INSERT INTO runs(id,workflow_id,workflow_version,event_id,status,cursor,ctx_json,created_at) VALUES(?,?,?,?,?,?,?,?)").run(id, "wf", 1, event, status, 0, "{}", Date.now());
+  const fine = tick(1), busy = tick(2), waits = tick(3), broke = tick(4), rerun = tick(5), cased = tick(6), done = tick(7);
+  run("run_fine", fine, "succeeded"); run("run_busy", busy, "running"); run("run_waits", waits, "waiting_approval"); run("run_broke", broke, "failed");
+  run("run_old", rerun, "failed"); run("run_new", rerun, "succeeded");
+  db.prepare("INSERT INTO dead_letters(run_id,error,created_at,requeued_run) VALUES(?,?,?,?)").run("run_old", "x", Date.now(), "run_new");
+  db.prepare("INSERT INTO dead_letters(run_id,error,created_at) VALUES(?,?,?)").run("run_broke", "x", Date.now());
+  app.cases.create({ title: "found by the poll", severity: "high", event_id: cased });
+  app.cases.setStatus(app.cases.create({ title: "dealt with", severity: "high", event_id: done }), "resolved", "ana", "handled");
+  const b = brief();
+  const listed = b.needs_you.flatMap((i) => [i.event_id, ...i.alike_ids]).sort();
+  assert.deepEqual(listed, [waits, broke, cased].sort());
+  assert.deepEqual([b.read, b.quiet_ticks, b.needs_you_events], [7, 3, 3]);
+  assert.match(b.markdown, /3 schedule tick\(s\) left nothing for a person/);
+  assert.ok(!b.needs_you.some((i) => i.event_id === done), "a resolved case still leaves the list");
+});
+
+test("an event from a real webhook named schedule is judged like any other", () => {
+  const { app, brief } = setup();
+  const hook = app.createHook({ name: "schedule", auth: "none" });
+  const id = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(ODD)), authReason: "test", source: "schedule" }).event_id;
+  assert.deepEqual([brief().needs_you.map((i) => i.event_id), brief().quiet_ticks], [[id], 0]);
+});

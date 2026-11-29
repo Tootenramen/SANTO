@@ -39,6 +39,7 @@
     "send": {
       "title": "Send an email",
       "description": "POST /email. Requires an approval: email can leave the organisation.",
+      "clip": ["subject", "text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

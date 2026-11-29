@@ -36,7 +36,7 @@ async function run(id: string, fail: string[]) {
     sent.push(url);
     const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
     const failing = fail.some((f) => url.includes(f));
-    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
+    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock && "body" in mock ? mock.body : { ok: true })), truncated: false };
   };
   const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test", now: () => clock });
   const secrets = [...t.secrets, ...(t.packs ?? []).flatMap((p) => (JSON.parse(readFileSync(join(PACKS, `${p}.json`), "utf8")) as { secrets?: string[] }).secrets ?? [])];

@@ -261,9 +261,23 @@ try {
   check("ANA's explanation of the case says it too", /Watch out.*A run on this case did not finish/i.test(warnedByAna), warnedByAna.slice(0, 900));
   await page.keyboard.press("Escape");
   await page.getByTestId("ana-walk").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  check("nobody has run it again, so nothing says so", (await text("[data-testid=case-rerun]")) === "", await text("[data-testid=case-rerun]"));
   await banner.getByRole("link", { name: "Open that run" }).click();
   await page.waitForURL(new RegExp("#/runs/" + gate.run_id), { timeout: 8000 }).catch(() => {});
   check("its link opens that run", page.url().endsWith("#/runs/" + gate.run_id), page.url());
+  const requeued = await asPage("POST", `/api/dead-letters/${gate.run_id}/requeue`);
+  await app.engine.idle();
+  await page.goto(admin.url + "/#/cases"); await page.reload();
+  await page.getByText("Drill on LT-0042").first().click({ timeout: 10000 });
+  await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).waitFor({ timeout: 8000 }).catch(() => {});
+  const afterRerun = await text("[data-testid=case-run-failed]");
+  check("run again: the case still warns, and says what became of the new run", !!requeued.run && /did not finish\. Do not assume/.test(afterRerun) && /It was started again, and the new run is waiting for approval\./.test(afterRerun), JSON.stringify(requeued).slice(0, 200) + " " + afterRerun);
+  const joined = await text(".timeline");
+  check("the new run joined the same case, not a second one, and the timeline says so in words", app.db.prepare("SELECT COUNT(*) AS n FROM cases WHERE title='Drill on LT-0042'").get().n === 1 && /the new run joined this case instead of opening a second one. Joining does not show that anything was done./.test(joined) && !/rerun_joined|{"run"/.test(joined), joined);
+  await look("case-run-again");
+  await page.getByTestId("case-rerun").getByRole("link", { name: "Open the new run" }).click().catch(() => {});
+  await page.waitForURL(new RegExp("#/runs/" + requeued.run), { timeout: 8000 }).catch(() => {});
+  check("its link opens the new run", page.url().endsWith("#/runs/" + requeued.run), page.url());
 
   // 10. a new tool arrives. First on this install, with a tool connected: a hook is drafted for before it has sent
   // anything, and the page has to notice the first event by itself
@@ -321,6 +335,25 @@ try {
     await heard.waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
     await other.waitForTimeout(1500);
     check("another event that changes nothing leaves the folded reading folded, with no reload", (await heard.count()) === 1 && !(await isOpen()), JSON.stringify({ heard: await heard.count(), open: await isOpen().catch(() => null) }));
+    // a source that is already settled: the same fields say nothing new; new fields are offered, not put in place
+    await openHook(known.id);
+    await cover.locator("summary").first().click();
+    const wasShown = await read();
+    const note = other.getByTestId("drafts-update");
+    await send2(known.id, paging);
+    await other.locator("[data-testid=drafts][data-events='2']").waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
+    await other.waitForTimeout(2500);
+    check("settled, the same fields again: no note, and the screen is as it was", (await note.count()) === 0 && (await read()) === wasShown && (await isOpen()), String(await note.count()));
+    await send2(known.id, { ...paging, hostname: "web-02", user: "sam", src_ip: "203.0.113.7", command_line: "whoami" });
+    await note.waitFor({ timeout: 45000 }).catch(() => {}); // the second look is held until 30 s after the first
+    const offered = await read();
+    check("settled, new fields: a note offers the update and nothing else on screen moves", (await note.count()) === 1 && offered.replace(/Newer events changed what SANTO says here\. Show the update ?/, "") === wasShown && (await isOpen()), offered.slice(0, 900));
+    await look("drafts-newer", other);
+    await note.click().catch(() => {});
+    await note.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    await other.waitForTimeout(600);
+    const updated = await read();
+    check("pressing it shows the new answer and takes the note away", (await note.count()) === 0 && updated !== wasShown && !/Newer events changed/.test(updated), updated.slice(0, 900));
     const nothingYet = await openHook(empty.id);
     check("a source that has sent nothing claims nothing", /No drafts yet\. Send this hook/.test(nothingYet) && (await cover.count()) === 0, nothingYet);
     check("looking installed and ran nothing", rows() === was, was + " -> " + rows());
@@ -364,6 +397,8 @@ try {
     await talk.locator("#ana-q").fill("What is SANTO building for me?");
     await talk.locator("#ana-q").press("Enter");
     await panel.getByText(/Stand-in reply/).waitFor({ timeout: 15000 }).catch(() => {});
+    // a panel that is gone is said as such, with what is on screen, instead of a bare timeout
+    if (!(await panel.count())) check("the ANA panel stays open while the model answers", false, JSON.stringify(await talk.evaluate(() => ({ at: location.hash, view: !!document.getElementById("view"), login: !!document.querySelector("main.login"), overlays: document.querySelectorAll("[role=dialog]").length, text: document.body.innerText.slice(0, 400) }))) + " heard " + heardBy.length);
     const said3 = (await panel.innerText()).replace(/\s+/g, " ");
     check("the reply is shown as the model's, as text, and marked as possibly wrong", /written by .* on VERDE · can be wrong/.test(said3) && said3.includes("<img src=x") && (await talk.evaluate(() => !window.__pwned && !document.querySelector("[data-testid=ana] img"))), said3.slice(-300));
     const sentToModel = heardBy.join(" ");

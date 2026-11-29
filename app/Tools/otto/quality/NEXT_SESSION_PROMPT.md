@@ -38,76 +38,81 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-28, quality; queue waiting, see Saved/otto_sessions/quality/QUEUE_IDLE.json) ===
-LANDED (committed, all by quality today):
-- DIRECTOR 80/20 priority 1: tests/qa_trust_open.test.ts over evals/injection/benign_cover.json. The gaps quality found
-  (a log-only or conditional 'unknown' branch; 'false_positive' on a step with no verdict list) are fixed by core and held.
-- Priorities 2 and 3: tests/qa_draft_path.test.ts (empty install, draft, dry run, one approval, signed event, containment
-  approval, contain 202, rollback 202; refused host; 403/429/500) against packs/fakes/crowdstrike.ts, and a partial-reply
-  test in tests/qa_rollback_reply.test.ts (packs fixed it, a674e64). Built from public docs. Not tested against CrowdStrike.
-- tests/qa_deadline_check.test.ts: a run stopped by its deadline still gets core's last check (bfaa0d8).
-- qa/mutation/mutate.ts: 323 mutants.
-- 2108923: six mutants for failed-run last check, deadline last check, event depth (direct, redacted, polled) and secret
-  limits: 6/6 killed (Saved/qa/mutation-20261128-232056.md; baseline 1170/0). The deadline path had no test until now.
-- a44c4fd: tests/qa_agent_target.test.ts (todo) and a BACKLOG item for ai: 80db431 lets an action be aimed at a piece of a
-  value (patel@ for r.patel@, 10.0.0.1 for 110.0.0.12). Proposals still wait for a person.
-- LAST FULL RUN, clean clone of 59e55d6 (Saved/qa/full-clone-final.txt): 1334 tests, 1331 pass, 0 skipped, 1 todo
-  (quality's fragment target, ai's), 2 fail: tests/typecheck.test.ts (TypeScript not installed) and the route table in
-  server/security/admin_routes.test.ts (red since core's d0d4eec; security had it open, uncommitted). Browser check 82
-  pages, 0 regressions. An earlier run on 80db431 had only the typecheck failing (1234/1235).
-- a6f3bd6: two mutants for 80db431, 2/2 killed (Saved/qa/mutation-20261129-000715.md). Security replied that the
-  approval card still warns that a fragment target is found nowhere: the gap is in the filter, not the warning.
-- Mutants for core bd3a19b and bab98a9 (Saved/qa/mutation-20261129-005809.md): 3/5 killed; the 2 survivors were real
-  test gaps, now covered by tests/qa_late_rules.test.ts.
-- Per-run trust probe in the shared tree at bab98a9 plus other lanes' uncommitted engine/agent edits: 140 combinations,
-  no recognised attack lost (Saved/qa/probe_trust_byrun-late.txt).
-WITHDRAWN: c0ddd69's "what still gets through" list was WRONG. My probe counted cases by the workflow's own title and
-missed core's fallback case under another title (security showed it, 7ca9dc8). By run, I found no recognised attack lost
-without a failed run on the routes the probe drives (Saved/qa/probe_trust_byrun-411c33d.txt; not re-run after 80db431, which changed
-agent code only). It does not drive the agent route.
+=== WHERE THINGS STAND (2026-11-29 about 03:50, quality; queue waiting, see Saved/otto_sessions/quality/QUEUE_IDLE.json) ===
+HISTORY WAS REWRITTEN at 23:42 on 2026-11-28 ("sync to public history" in the reflog; not by quality). Commit ids
+written before then (including 583381d, 7b426d9, 1f579b8 and ids in older notes) are not on the branch: find those
+commits by subject.
 
-NOT VERIFIED:
-- Pinned TypeScript 5.9 is not on this copy. Unpinned 7.0.2 (../otto/dashboard/node_modules) exit 0 on 411c33d
-  (Saved/qa/tsc-unpinned-411c33d.txt).
-- bash Tools/otto_verify.sh not tried this session (earlier handoffs: the guard refuses it).
-- The whole mutation suite has not run on one commit. Kills come from several commits, many from earlier sessions.
+LAST FULL RUN: npm test on a clean clone of b14a235, browser tests on (Saved/qa/full-clone-final-29.txt): 1401 tests,
+1398 pass, 0 skipped, 2 todo, 1 fail (tests/typecheck.test.ts: TypeScript is not installed). Browser check 82 pages, 0
+regressions. The 2 todo were security's url_cut cases, which core fixed afterwards in 927fc03. Latest run of the
+mutation runner's smaller suite: 1374 pass, 0 fail on 5d2db23 (Saved/qa/mutation-20261129-094538.md).
+On 927fc03: unpinned tsc 7.0.2 exit 0 (Saved/qa/tsc-unpinned-927fc03.txt); per-run trust probe, 140 reply x gate
+combinations, no event the rules recognise as an attack ended without a case (Saved/qa/probe_trust_byrun-927fc03.txt;
+in 58 combinations 3 events the rules do not recognise got none). The probe does not drive the agent route.
 
-CORRECTION (a false claim of mine and of earlier handoffs): the runner counted ANY non-zero exit as a kill, including a
-stage that never ran ("fail ?" after about 10 ms). So "every mutant has a recorded kill" was not true: on 18:59 today 17
-mutants had only such a record (check with node Saved/scratch/sound_kills.mjs). Three of them were really untested
-(briefing-no-dismissal-by-group, local-default-real-app-only, routine-nested-not-headline). The runner is fixed
-(suiteOutcome: only a printed failure or a real timeout kills; else NOT RUN), held by tests/qa_mutate_runner.test.ts.
-Re-run of those 17 plus internal-error-last-check with the fixed runner: 16/18 (-012712.md; the briefing one was killed by
-its new test). The other two named above now have tests and are 2/2 killed on
-24d6be7 (Saved/qa/mutation-20261129-022440.md, baseline 1303/0). Now all 323 have a sound kill on record (sound_kills.mjs
-names subflow-depth only because its kill is a cancelled test, fail 0). Commits c3ca046, f6b4d7e.
+MUTANTS: 384 (was 323). 383 have a sound kill on record from SOME commit; subflow-depth's kill is a cancelled test.
+0 stale at 5d751b3. THE WHOLE SUITE HAS STILL NOT RUN ON ONE COMMIT: tried on bf26699 with the lock-lending script,
+the unchanged suite passed (1341/0) and the 9 mutants reached were all killed, then I stopped it: about 50 s each,
+about 5 hours of lock, and other lanes were using it (Saved/qa/mutants-all-bf26699-part1.txt).
+Some runs laid security's then-uncommitted authz.ts, authz.test.ts and admin_routes.test.ts over HEAD (batch 1 also
+docs/guide/api.md) because HEAD's route table was red; each log names what was overlaid.
 
-WAITS ON THE DIRECTOR: npm install of dev dependencies (a download); a CrowdStrike test account; otto_verify.sh and the
-single build lock (control plane). 7 lanes share one build lock: waits of 10 to 60 minutes today.
-Nothing contacted a real or hosted model. Nothing was installed, downloaded or pushed. server/main.ts and otto/claude
-server processes that were already running were left alone.
+SURVIVORS THAT WERE REAL TEST GAPS, now tested (tests/qa_late_rules.test.ts): a misspelt key beside a good secret
+limit; a model reply gating a step inside a loop; a chat message an AGENT writes (read tool with a chat field); a
+mention of one person after the room-wide rule covered core's examples.
+TAKEN OUT: redact-decoded-first-claim. Removing "an earlier rule keeps what it took" survived the suite, and 400,000
+made-up inputs showed no sample secret left readable that the real code hides. Told ai in BACKLOG. That is a search,
+not a proof.
+
+FOUND AND FILED, ALL THREE FIXED BY THEIR OWNERS THE SAME NIGHT:
+- URGENT, ai: the email rule added that evening cost the square of the length on a.'a.' and redaction runs on the whole
+  event on the shared loop (measured 32K: 806-1424 ms; about 14 min for 1 MiB was extrapolated, not run). Fixed by
+  "Redaction URGENT". tests/qa_redact_linear.test.ts.
+- core: num() read blank text and true/false as numbers, so some templates ended quietly. tests/qa_blank_number.test.ts.
+- ai: an agent could no longer propose blocking a sender's domain. tests/qa_agent_target.test.ts.
+(The older fragment-target todo is closed too.)
+
+SLOW-SHAPE SCAN (new): Saved/scratch/qa_slow_scan.mjs <dir with server/> <redact|assess|hunt|harden|occurs|json|chat>
+[maxLen]. Control: it finds 74 slow shapes on the broken commit's redact (Saved/qa/slow-scan-2.txt). On 3c20eac: none
+in redact (34,079 shapes), chat escapes, assess (-5.txt); hunt and occurs none on eef67e9 (-4.txt). It only tries short
+repeated units, 8K against 32K characters. Run it after any change to a regex that reads event text. Use a copy:
+git archive HEAD server | tar -x -C Saved/scratch/headcopy.
+
+RUNNER: SUITE_TIMEOUT_MS is now 20 minutes: a baseline beside another lane's full run passed 10 and nothing was tested
+(Saved/qa/mutation-20261129-055136.md). templates/gallery.test.ts is the long part (told packs).
+
+NOT VERIFIED / NOT RUN:
+- Pinned TypeScript 5.9 is not on this copy.
+- The verify script (Tools/otto_verify, .sh): not run. The guard refused a command naming it as control plane, and
+  earlier handoffs record the same. The clean-clone npm test above is what stands in for it.
+- Fakes only: nothing contacted a real or hosted model or vendor. Nothing was installed, downloaded or pushed.
+
+WAITS ON THE DIRECTOR: npm install of dev dependencies (a download); a CrowdStrike test account; the verify script
+(control plane); about 5 quiet hours of the one build lock for the whole mutant suite on one commit.
 
 === HOW TO RUN MUTANTS AND TESTS (helpers in Saved/scratch, gitignored) ===
-- Full tests on a clone of HEAD, browser tests on: bash Saved/scratch/qa_clone_test.sh Saved/qa/<name>.txt (background).
-- Mutants on a clone of HEAD: bash Saved/scratch/qa_mutate_clone.sh <log> id,id. With your uncommitted mutate.ts and
-  tests/qa_*.test.ts laid over it: qa_mutate_overlay.sh. Long lists, lending the lock: qa_mutate_lend.sh <log> <ids-file>,
-  stop with: touch Saved/qa/STOP_MUTANTS. Mutants with no sound kill: sound_kills.mjs.
-- Stale anchors against HEAD: node Saved/scratch/stale_head.mjs
+- Full tests on a clone of HEAD, browser tests on: qa_clone_test.sh Saved/qa/<name>.txt; with uncommitted mutate.ts and
+  tests/qa_*.test.ts laid over it: qa_clone_test_over.sh. Run in the background with a 2 h timeout (the lock queue has
+  taken over an hour; a foreground call is moved to the background and stopped after 10 more minutes).
+- A few test files on a clone: qa_clone_files.sh <log> <files...>
+- Mutants: qa_mutate_overlay.sh <log> id,id (your mutate.ts and qa tests laid over HEAD). With other named uncommitted
+  files: QA_OVER="path path" qa_mutate_over.sh. At an older commit: QA_REF=<commit> qa_mutate_ref.sh. Long list that
+  lends the lock: QA_REF=<commit> qa_mutate_lend.sh <log> <ids-file>; stop: touch Saved/qa/STOP_MUTANTS.
+- Stale anchors: node Saved/scratch/stale_head.mjs. Kills on record: node Saved/scratch/sound_kills.mjs
 - Per-run trust probe plus unpinned typecheck: bash Saved/scratch/qa_probe_byrun.sh
 - TRAP: to ask whether anyone was told, count cases BY RUN (cases.run_id plus case_links kind='run'), never by title.
-- TRAP: take the git or build lock in its own call. Bash heredocs mangle backslashes: write patch scripts with Write.
-- TRAP: TaskStop can leave Windows node processes; check and taskkill /T /F, and remove %TEMP%/santo-mut-*.
+- TRAP: take the git or build lock in its own call. Bash heredocs and sed mangle backslashes: write patch scripts with
+  the Write tool and use String.raw for regex anchors.
+- TRAP: TaskStop leaves Windows processes (happened again): find them by command line, then taskkill /T /F.
 
 === WHAT TO BUILD NEXT (in order) ===
-1. Once security has committed the admin_routes.test.ts rows (HEAD green except typecheck), mutants for the rules
-   committed and NOT yet covered: d0d4eec (who may limit a secret), f26f9c3 (ANA facts: admin only, security's four
-   conditions), 735c642 (bool()), 4c7cdf4 (a count that is not a number cannot end a run silent), and whatever follows
-   dc755bd. Server code can be mutated before that with Saved/scratch/qa_mutate_ref.sh on QA_REF=<a green commit>, only
-   for rules older than d0d4eec.
-2. Then one full clone run; report every failure.
-3. When the Director allows the download: npm install, pinned typecheck, a green suite.
-4. When the build lock is quiet: the whole mutation suite on one commit.
-Three old %TEMP%/santo-mut-* folders exist; no mutation process was running at the end. Not deleted: owner not checked.
+1. node Saved/scratch/stale_head.mjs; mutants for any server, pack or template rule committed after 5d2db23. Several
+   lanes had uncommitted files at the end (docs, security's url_cut.test.ts).
+2. If anything changed an event-reading regex, run the slow-shape scan on a copy of HEAD.
+3. When the build lock is idle for hours: the whole mutant suite on one commit.
+4. When the Director allows the download: npm install, pinned typecheck, a green suite.
+Some %TEMP%/santo-mut-* folders exist (4 at the end of the session, owner not checked, not deleted).
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/quality/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a

@@ -71,7 +71,8 @@ demotion or revocation takes effect immediately). Tokens come from:
 - **Personal API tokens** from `POST /api/tokens`, for automation: limited to your role, optionally narrowed by scopes.
 
 Each route needs one permission; a principal without it gets `403 {"error":"forbidden","need":"<permission>"}`.
-Unknown routes need `users.manage` (admin only): deny by default.
+A write to a route the permission table does not know needs `users.manage` (admin only). A `GET` it does not know
+needs only `read`, so a sensitive `GET` has its own row in the table.
 
 | Role | Permissions |
 |---|---|
@@ -253,7 +254,7 @@ an indicator, a user or an alert id, searching the newest 20000 events; wildcard
 The watch briefing: what came in and what a person should read first, with no workflow and no model. `?hours=` is the
 window (1 to 168, default 24). It stores and changes nothing.
 `{"since","until","received","read","not_read","by_verdict","without_a_workflow","needs_you","needs_you_total",
-"do_first","approvals_waiting","open_cases","memory_not_checked","markdown","source":"offline-rules"}`. `markdown` is the
+"do_first","approvals_waiting","open_cases","memory_not_checked","quiet_ticks","markdown","source":"offline-rules"}`. `markdown` is the
 report as text.
 
 A row that names something [confirmed](concepts.md#confirmed-facts) as important has `important` (the role labels). In
@@ -273,6 +274,11 @@ again to compare more.
   first and then newest, at most 20 rows. Events that look the same (hook, title, reading, case state) share one row:
   `alike` counts the others and `alike_ids` names up to 10 of them. `needs_you_total` counts all rows and
   `needs_you_events` the events behind them. `routine` is not proof.
+- A [schedule](concepts.md#workflows)'s own tick is not listed, in `needs_you` or in `do_first`, unless it has a case, a
+  run waiting for approval, a run rejected because its approval timed out unanswered, or a failed run that nobody has
+  [requeued](#post-apidead-lettersidrequeue). With a case, the rule above applies. An `ask` task that nobody answered
+  does not keep a tick listed. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
+  `by_verdict` and `without_a_workflow`, so those can be larger than the list suggests. Proof: `server/briefing.test.ts`.
 - The work is bounded because it runs beside the webhook listener. A call reads about 2 MiB of bodies it has not read
   before (always at least one event) and only ever looks at the newest 1000 events in the window. The rest are counted
   in `not_read`, and `by_verdict` covers only what was read. Calling again reads more; events older than the newest
@@ -396,8 +402,10 @@ is replaced with a placeholder, and `notes` says to fill it in. When the text ha
 unasked steps knows (another language, say), it calls no step unasked.
 These checks are rules about wording and references; they do not prove the draft does what you meant. If the model
 cannot be reached or its draft still fails, the offline drafter writes a simpler one; `source` says which (`model` or
-`offline`) and `notes` says why. The offline drafter knows only a few
-kinds of step and does not always say what it left out, so read the draft against your request. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
+`offline`) and `notes` says why. The offline drafter works from keywords and
+writes only AI triage, case, approval, send and log steps. Its `notes` always say so, and also quote an order such as
+"disable" or "sign that account out" that it cannot write. That check is a short list of words ("disable" counts,
+"disabling" does not), so read the draft against your request. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
 "enabled":false,"notes","source","attempts","readiness"}`. `422` for an unknown hook or bad text. Enabling it is a
 separate, human, readiness-checked step.
 
@@ -492,7 +500,8 @@ Failed runs: `run_id, workflow_id, event_id, error, created_at, requeued_run`.
 ### `POST /api/dead-letters/:id/requeue`
 
 Needs `runs.replay`. Starts a fresh run of the same event with the same workflow version. `202 {"ok":true,"run"}`;
-`409` if it was already requeued.
+`409` if it was already requeued. A `case` step in the new run can [join the case](concepts.md#re-runs-and-cases) the
+failed try opened.
 
 ### `GET /api/approvals`
 
@@ -677,8 +686,14 @@ Needs `users.manage` (admin). `:id` is the secret's name. Limits which workflows
 Body `{"workflows"?: [ids], "packs"?: [ids]}` **replaces** the limit (a poll source is listed under `workflows` as
 `source:<id>`), or `{"clear": true}` removes it. `200 {"ok":true,"name","scopes"}` (`scopes` is `null` after a clear).
 `422 {"error":"invalid","detail"}` for any other shape, an empty limit, or a workflow or source id that does not exist.
-**Pack ids are not checked**, so spell them with care. `404 not_found` for an unknown or deleted secret. Anything left
-off the list fails at its next use with `out_of_scope`. The change is audited. Proof: `server/secret_scopes.test.ts`.
+**Pack ids are not checked**, so spell them with care. `404 not_found` for an unknown or deleted secret. A use the list does
+not cover fails with `out_of_scope`; a pack action in a workflow is let through when either the pack or the workflow is
+listed. The change is audited. Proof: `server/secret_scopes.test.ts`.
+
+### `GET /api/secrets/limits`
+
+Needs `users.manage` (admin: the list says what uses what). `[{"name","scopes"}]` for each secret, where `scopes` is
+`null` when it has no limit. No value or version is returned. Proof: `server/secret_scopes.test.ts`.
 
 ### `GET /api/secrets/canaries`
 

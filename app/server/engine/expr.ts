@@ -2,6 +2,9 @@
 // No eval, no function definitions, no loops, no prototype access. Paths read only OWN properties of the scope.
 // Evaluation records which step outputs were referenced (`refs`) so the engine can enforce taint rules.
 
+import { ESCAPES, escapeDeep } from "../packs/escape.ts";
+import type { EscapeFormat } from "../packs/escape.ts";
+
 export class ExprError extends Error {}
 
 type Tok = { k: "num" | "str" | "id" | "op" | "p"; v: string };
@@ -39,6 +42,7 @@ const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
   endswith: (a, b) => toS(a).endsWith(toS(b)),
   default: (a, b) => (a === undefined || a === null || a === "" ? b : a),
   urlencode: (x) => encodeURIComponent(toS(x).toWellFormed()), // a lone surrogate would throw URIError
+  chat_safe: (x) => ESCAPES.any(toS(x)), // for a chat message sent by an `http` step: event text cannot ping or hide a link
 };
 
 function lex(s: string): Tok[] {
@@ -113,7 +117,8 @@ export function pathsIn(src: string): string[][] {
 export const templatesIn = (s: string): string[] => [...s.matchAll(TPL)].map((m) => m[1]!);
 
 export type Scope = Record<string, unknown>;
-export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string };
+/** `escape`: what every {{ }} result is held to by `resolve`. The template's own literal text is not touched. */
+export type Ctx = { scope: Scope; refs: Set<string>; secretsOk: boolean; onSecret?: (name: string) => string; escape?: EscapeFormat };
 
 class P {
   t: Tok[]; i = 0; c: Ctx;
@@ -210,8 +215,9 @@ export function resolve(v: unknown, ctx: Ctx, depth = 0): unknown {
   if (depth > 12) throw new ExprError("template nesting too deep");
   if (typeof v === "string") {
     const one = /^\s*\{\{([^{}]*)\}\}\s*$/.exec(v);
-    if (one) return evalExpr(one[1]!, ctx);
-    const out = v.replace(TPL, (_m, e: string) => { const r = evalExpr(e, ctx); return r === undefined || r === null ? "" : typeof r === "string" ? r : JSON.stringify(r); });
+    const esc = ctx.escape;
+    if (one) return esc ? escapeDeep(evalExpr(one[1]!, ctx), esc) : evalExpr(one[1]!, ctx);
+    const out = v.replace(TPL, (_m, e: string) => { const r = evalExpr(e, ctx); if (r === undefined || r === null) return ""; const s = typeof r === "string" ? r : JSON.stringify(r); return esc ? ESCAPES[esc](s) : s; });
     if (out.length > MAX_OUT) throw new ExprError("template output too large");
     return out;
   }

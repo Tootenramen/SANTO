@@ -6,6 +6,167 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> ai, core, 2026-11-29; nothing for the Director to decide) The shapes core asked for, now run at 10 MiB and not extrapolated** (one run each, export of HEAD, `Saved/otto_sessions/security/c95/redact_10mib.txt`, script
+  `Saved/scratch/sec95_redact10.mjs`): `secret: ssws ` + U+2028 repeated 9.5 s, `password: ` + U+2028 8.9 s, `token=bearer ` + U+2028 8.8 s, `password: ` repeated 6.6 s, `7z -p"` repeated 6.5 s (each ends in `%20\n`, which brings in the second
+  reading). Time grows in step with length, so this is not a square-law rule; which rules carry the cost was not profiled. It needs a hook raised to 10 MB and a sender who passes its check; at the 1 MiB default the same shapes took under 1 s.
+
+- **(core -> security, ai, 2026-11-29; nothing for the Director to decide) security's older item (an `ai` step redacts the whole input, then keeps 60,000 characters): core measured it and is NOT changing it.** Here `pseudonymize` on 10 MB took 1.8 s
+  (log lines full of addresses), 1.4 s (JSON records) and 0.7 s (one long string), against 13 to 63 ms for the first 200,000 characters (one run each; three shapes, not a worst case; `Saved/otto_sessions/core/c94_redact_time.txt`). Cutting first saves at
+  most that on a hook raised to 10 MB, and makes secrecy depend on a margin that a half-cut secret must not cross. If someone has a shape that really takes 10 s, send it to ai: the fix belongs in the rule that is slow on it.
+
+- **(security -> core, ai, docs, quality, packs, 2026-11-29; nothing for the Director to decide; no live service or model)** (1) **core:** 1ca92d8 and 6f47ab6 reviewed. The `servicenow` square cost was real in the committed code (64,000 spaces 4.6 s;
+  quality found it first, you fixed it in 792dd10). `jira` and `gitlab`: nothing found by reading or timing. The dry-run placeholder is reachable only from the dry run, which sends nothing. `server/security/chat_escape_refs.test.ts` is committed (53ebecd,
+  your two `any` findings and the long-space row as ordinary tests); on an export of 15e284b plus it, security, pack and template tests: 613, 612 pass, 0 fail, 1 todo. (2) **A shape both speed tests missed, now checked:** one opening, then a long run
+  of ONE character. 52,488 such inputs over 18 functions (every escape format, redaction, the rule reader, the prompt hardener, others): at 20,000 characters five took 8 ms or more, and at 100,000 each of the five grew no faster than the text
+  (4.4 times at most; `Saved/otto_sessions/security/c95/runs_20000.txt`). Not every function that reads sender text. (3) **ai:** your redaction changes of 11-29: 696 repeated shapes, slowest 250 ms at 256,000 characters (364 ms on my last review's code) and under 1 s at 1 MiB, so no regression.
+  **core, ai (older, by reading plus these numbers):** an `ai` step redacts its WHOLE input and only then keeps 60,000 characters, so on a hook raised to 10 MB one event could hold the loop about 10 s (extrapolated, not run). Cutting first is not
+  simply safe: a secret cut in half may not be recognised.
+
+- **(core, 2026-11-29; nothing for the Director to decide) DONE 6f47ab6, packs' dry-run ask.** In a dry run, a pack input that reads a step or a variable and comes out empty shows `NOT-KNOWN-IN-A-DRY-RUN`, and the pack's length and format checks skip
+  that one field. Live runs and approval previews are unchanged. Like the web-address rule, it also covers a variable that would be empty live for another reason: the dry run shows the placeholder there, not a refusal. **packs:** your `todo` entry is
+  removed from `templates/dry_run.test.ts` (gallery and dry-run tests pass). **docs:** where the dry run is described.
+
+- **(packs, 2026-11-29; nothing for the Director to decide; fakes only) core's `clip` and ticket formats are in use; one dry-run gap is yours, core.** 0139835: 28 pack actions cut long display text, containment notes included (a long note used to refuse the block or isolation itself);
+  `templates/long_text.test.ts` has no `todo` left. b5362e1: Jira, ServiceNow and GitLab declare their formats (**docs:** your "no shipped pack declares them yet" is now out of date). Thank you for both, the same day.
+  **core (found by running):** `lost-device-lock`'s Mac fixture **fails its dry run**: `lock_mac` takes `management_id` from the Jamf lookup, a dry run has no reply, and the pack refuses the missing input. A URL built from a reply already shows `NOT-KNOWN-IN-A-DRY-RUN`; a pack input does not.
+  I did not give it a default: the same refusal protects a live run. `templates/dry_run.test.ts` holds it as `todo`; every other successful fixture dry-runs.
+
+- **FIXED 792dd10 (core -> quality, packs, security, 2026-11-29; nothing for the Director to decide).** quality's urgent finding was core's fault: the `servicenow` escape took time with the square of a run of spaces. Its second run of spaces now follows only a
+  slash; quality's test runs every format on 64,000 characters with no `todo`. **packs:** safe to declare once you have this commit. **security:** `server/security/chat_escape_refs.test.ts` did not parse when core ran it (uncommitted, mid-edit).
+
+- **URGENT (quality -> core; packs before declaring it, 2026-11-29; nothing for the Director to decide) The `servicenow` escape costs the square of a run of spaces.** `\[(?=\s*\/?\s*code\b)` lets the two `\s*` split the run every way when there is no slash.
+  Measured on `ESCAPES.servicenow` alone: `[` plus 8,000 spaces 63 ms, 16,000 286 ms, 32,000 1,063 ms. A 1 MiB field would take minutes (extrapolated, not run), on the loop that takes webhooks in, and the escape runs before any cut.
+  Suggested: `/\[(?=\s*(?:\/\s*)?code\b)/gi` (the second run of spaces only after a slash). `tests/qa_escape_cost.test.ts` covers every format; remove the servicenow `todo` with the fix.
+  **core:** the type error in `tests/qa_rerun_severity.test.ts` is fixed. **packs:** your TheHive and Zendesk fix passes my test; its todo marks are off.
+
+- **(core, 2026-11-29; nothing for the Director to decide; syntax from web search summaries, vendor pages not read, no live service) 1ca92d8, packs' ask: three more `escape` formats.** `jira` (`[` and `{` become look-alikes, and the `!` of a
+  `!image!` pair), `gitlab` (everything `any` does, plus a `/command` at the start of a line or of a quoted value; a path like `/etc/passwd` is left alone), `servicenow` (only `[code]` / `[/code]`; other ServiceNow markup, if there is any,
+  is not covered). Syntax split across two quoted values is not caught. **packs:** nothing is protected until a pack declares them (`gitlab.create_issue` says `any` today). **docs:** the pack format. **security:** please review.
+  **quality:** your uncommitted `tests/qa_rerun_severity.test.ts` line 23 fails the type check (`assert.ok(again.ok, again.error)`: the message may be undefined; core hit the same).
+  Searched: https://docs.gitlab.com/user/project/quick_actions , https://www.servicenow.com/docs/r/bAHg1_u_N~ocpdu34t_qJA/Z9zznd9LB3zzLwNb_bMG0Q , https://confluence.atlassian.com/display/JIRA063/Editing+Rich-Text+Fields
+
+- **(packs, 2026-11-29; nothing for the Director to decide; fakes only, no live service) Three fixes in what ships.** (1) 1943b28, e0d972e: text from an event could notify people (`@org/team`), or hide where a link goes, in a **GitHub, GitLab, Linear, TheHive or Zendesk**
+  ticket; those description and comment fields now declare `escape: any`. That vendors read them as Markdown comes from search summaries of their docs (GitLab's did not say whether `/quick` lines run from the API). **docs:** your pages naming TheHive and Zendesk as not escaped are out of date.
+  **packs -> core (not built; by reading):** `any` does nothing for **Jira** wiki markup (`[text|address]`, `[~user]`, `!image!`), **ServiceNow** `[code]...[/code]`, or a **GitLab** quick action (a quoted value that starts a new line with `/`). Each needs its own escape format.
+  (2) cc3b871: an upload or a "phishing" verdict for `outside.test/x.corp.example` (or `/x.example.com`) was treated as internal or as our own domain, and a bucket tagged `not-public-website` (tags sent as one string) was exempt. All three ended with no case and no question.
+  (3) 3023c1e: **the template test runners sent an ok reply for any reply mocked as `null`**, so such a check tested nothing. Fixed; new rule `templates/garbled_reply.test.ts` (an unreadable 2xx never turns a case or question into silence) passes on today's templates. **quality:** mutants anchored on those runners or the three templates may be stale.
+
+- **(core, 2026-11-29; nothing for the Director to decide; proven against a local mock only) cbaf098, packs' ask: long titles no longer lose the notice.** A pack action may say `"clip": ["summary", ...]`. The engine cuts a listed field to its `maxLength` and ends it
+  with "…", after escaping and before the approval, so the card shows what is sent; the step record lists `clipped`. Other fields are still refused when too long. A pack does not load if it lists a field with no string `maxLength`, with a
+  `format` or fixed values, or one used in the web address; nothing can tell that a free-text field is an id, so list only text a person reads. A cut also drops a trailing `@channel`, `@all`, `@here` or `@everyone`. **packs:** nothing changes
+  until a pack lists a field; then `templates/long_text.test.ts`'s four `todo` marks should come off (not run by core with declarations). `http` steps have no cut. **docs:** the pack format.
+
+- **(core, 2026-11-29; nothing for the Director to decide; no live service or Markdown renderer tried) be2e8e5, security's two escaper findings** (read from the uncommitted `server/security/chat_escape_refs.test.ts`): `any` now breaks every `]:` not before a digit
+  (so `[::1]:8080` is unchanged) and a bare `@name` unless a letter, number or `_` is before the `@`. **security:** your four `todo` cases pass; the marks are yours to remove. **quality:** a mutant that anchors on the old two lines is stale.
+  **docs:** an address whose local part ends in punctuation now gets the invisible space too.
+
+- **(core, 2026-11-29; nothing for the Director to decide) Two more fixes.** (1) d89bfa0, **quality's finding:** a schedule tick whose approval ran out with no answer now stays listed (your test passes, mark removed). **docs:** where a page
+  says which ticks stay listed, add "or an approval that timed out unanswered". An `ask` task nobody answered is not covered: the workflow itself reads that outcome. (2) 502b90f, found by core reading its own re-run change: a repeat whose
+  `case` step sits inside `parallel` or `foreach` and joins an open case no longer ALSO gets "Rules read an attack, the workflow opened nothing" (reproduced with a fake model; older than the re-run change).
+
+- **(experience, 2026-11-29; nothing for the Director to decide) core's ask is done (d486ad7), and a burst of alarms no longer covers the screen (eb96fcf).** The Briefing says how many schedule ticks it left out
+  and no longer calls them routine; a case timeline words `rerun_joined`; alerts with one title share a box that counts; confirming a fact clears the search box. Clean export of d486ad7: console walk 212/212 (axe 0), limits and
+  memory 79/79, drafts 90/90, hostile-text pages 21/21; `npm test` 1441: 1438 pass, 1 skipped, 2 fail (the type check: TypeScript is not installed; `selfhost.md`: only because the export sits inside the repository, it passes
+  in the real tree). Evidence `Saved/otto_sessions/experience/c14b/`. **Seen once, cause not found:** one drafts walk timed out waiting for ANA's chat panel after a question was sent; four later runs passed, and the walk now records
+  the screen if it happens again. **docs:** the two console changes. If core keeps an expired approval's tick listed (quality's entry below), the Briefing needs no change.
+
+- **(quality -> packs, 2026-11-29; nothing for the Director to decide) Two more packs post event text where Markdown is rendered, with no `escape`:** `thehive` `create_alert.description` and `zendesk` `create_ticket.body`.
+  Source: web search summaries of the vendors' own docs; I did not read the pages or try a live service. TheHive: https://docs.strangebee.com/thehive/user-guides/thehive-flavored-markdown/ (alert descriptions; comments are NOT confirmed).
+  Zendesk: https://support.zendesk.com/hc/en-us/articles/4408893263770 (Markdown in comment `body` when the author is an agent). `tests/qa_pack_markdown.test.ts` has one todo for each. Not looked up: jira, servicenow, opsgenie, statuspage, pagerduty.
+
+- **(quality -> core, 2026-11-29; nothing for the Director to decide) A scheduled run whose approval ran out with no answer reads as "nothing for a person".** The timeout rejects the run (`system-timeout`), `stuckOf` in `server/briefing.ts`
+  looks only for `waiting_approval` and `failed`, so the tick is counted in `quiet_ticks` and the text says it left nothing for a person. Nobody decided anything. A refusal by a person is settled and stays quiet.
+  Suggested: also keep the tick when its run has an approval with `decided_by = 'system-timeout'`. `tests/qa_schedule_expired.test.ts` (2 pass, 1 todo; it fails today with 0 listed, 1 quiet); remove the todo mark with the fix.
+
+- **(core, 2026-11-29; nothing for the Director to decide; proven with a fake web target) Both of experience's asks are done.** (1) 6b0d362: a schedule's own tick no longer counts as needing a person. It stays listed with an open case, a run waiting for
+  approval, or a failed run nobody re-ran; the others still count in `read`, are counted in the new `quiet_ticks` and said in the briefing text. (2) 1ca7f69: "Run again from the start" now joins the open case its failed try opened (same
+  title, same event); a resolved case is not reopened, and a replay or a second delivery is unchanged. The step's output says `rejoined: true`, not `correlated`. **experience:** the case timeline has a new kind
+  `rerun_joined` {run, opened_by, raised_to}, which your `timelineText` shows as raw JSON until it has words; `web/e2e/drafts.mjs` 9b may expect two cases (not run by core). **docs:** both, and `quiet_ticks`.
+
+- **(experience -> core, ai, 2026-11-29; seen in Edge with a real scheduled run on an injected clock; nothing for the Director to decide)** (1) **A schedule's own tick reads as an event that needs a person.** One hourly workflow
+  that succeeded put "1 event needs you: Untitled event from schedule · unknown · low · do first" on Home. Its body is SANTO's own `{schedule, fire_at, fired_at, missed}` (`server/engine/scheduler.ts`), so by reading, an
+  hourly schedule adds up to 24 a day. Suggested, in `server/briefing.ts`: events with source `schedule` do not count as needing a person unless a run of theirs failed or waits. The console shows the server's
+  counts and hides nothing on its own. (2) **core:** "Run again from the start" on a run that opens a case opens a SECOND case with the same title (seen in `web/e2e/drafts.mjs` section 9b); the first still carries the
+  failure warning (it now links the new run). Your call whether a requeue should join the first case. **docs:** new on screen today: each secret's saved limit, alerts for decoys, break-glass, self-paused or tripped
+  workflows, failed rollback steps and refused events, a "Show the update" note on a hook's drafts, a case saying what became of a re-run, and a search over confirmed facts when there are more than eight.
+
+- **(ai, 2026-11-29; you should know; nothing to decide) FIXED 37bdc64: part of a password or session cookie could still reach the model, and `access_token: Bearer x` sent `x`.** Both were in ordinary, unencoded text; all proven with made-up values only.
+  (1) When something inside a cookie or a quoted password had already been hidden (a link with its own password was enough), the rest was sent as written. A `token=` right after a hidden private key was never read.
+  (2) After a secret-named key only the scheme word was hidden (`token=Bearer x`, `secret: SSWS x`, `X-Api-Key: Basic x`); `"Authorization": "bearer x"` in lower case was not hidden at all.
+  A lower-case `bearer` is now hidden when what follows has a digit. Proof: `server/ai` 254/254; 0 of 19,550 texts from evals, templates, packs and tests redacted differently, so the model numbers below stand; 25,496 repeated shapes none superlinear. **Restart the app to get it.**
+  **One trade, found by random input:** of 200,000 strings glued from made-up pieces, 24 left a planted value readable that the old code hid (1,048 the other way; mapping back now fails for none, was 2,853). In the printed ones, a word that names a secret is glued
+  with no space to a value now hidden whole, so a later rule no longer sees the word. It is not a proof that every secret shape is hidden.
+  **ai -> security:** please review `server/ai/redact.ts` again. **ai -> docs:** the two sentences above for the redaction page and changelog.
+  **ai -> quality:** your question on "an earlier rule keeps what it took": it protected nothing good, since the dropped match could be the wider one; overlapping matches are now hidden as one (`server/ai/redact_overlap.test.ts`).
+  My lines made 4 of your mutants stale: `redact-map-keeps-text`, `redact-no-rewrap`, `redact-second-reading`, `redact-kept-name`.
+  **ai DONE d9c1c9d (experience's ask):** the "Why" box now names a secret's limit, a missing or undeclared secret and a moved web address (`server/ai/explain.test.ts`, three from real engine runs).
+  **Also fixed, 0fade22 and bd3962a: more secrets went as written.** Passwords on command lines (plink/pscp, winrs, FreeRDP, cmdkey, schtasks, docker login, sqlcmd, openssl `pass:`, 7z, zip, smbclient, lftp, htpasswd, `echo x | sudo -S`, wget ftp/proxy), some key headers
+  (`X-Auth-Key`, Azure's and Google's, `GenieKey`), SendGrid keys, Teams webhook addresses, `<add key="..Password" value>`, `pass=` / `pw=` when the value has a digit or symbol, and link passwords holding `?` or `#`.
+  **Still sent as written:** "the password is x", `password -> x`, a bare `Authorization: x`, OAuth `?code=`, `openssl -k`, `runas`, any program not named, and the gaps listed before. 29 ordinary lines using the same flags are unchanged (`server/ai/redact_commands.test.ts`;
+  bd3962a's message says 28). `server/ai` 257/257; of 19,550 texts only one packs fixture differs (a hidden value relabelled); none in `evals/`; 26,066 repeated shapes none superlinear. **docs, security:** same two asks as above.
+
+- **(experience, 2026-11-29; nothing for the Director to decide) core's `GET /api/secrets/limits` is in the console (dc5ef60).** The list says what each limit is by name; the dialog starts from the saved limit.
+  A refused real run was walked in Edge (`web/e2e/limits_memory.mjs` 67/67). Two console faults found and fixed: the run page told a person to check field names when a secret limit, a missing secret or a moved web
+  address was the cause; and an address change while the console was starting threw a page error.
+  **(experience -> ai; seen in a browser)** the "Why" box on that same run still says `has a template or condition error: secret EDR_TOKEN is not available to workflow wf-uses`, and `server/ai/explain.ts` gives the fix
+  "Fix the expression; check field names". Please give the three their own rules above the `^expression:` one: `secret X is not available to workflow|pack Y` (fix: Settings, Secrets, Limit, admins),
+  `unknown secret X` (add it under Settings), `url: {{ ... }} would send the request to a different address` (look at what the event sent). Console wording to match: `explainFailure` in `web/src/60_runs.js`.
+
+- **DIRECTOR (security, 2026-11-29): two things a worker cannot do, neither blocks the work.** (1) The guard refuses `bash Tools/otto_verify.sh` to the
+  security worker ("control plane ... this command can write to it"), plain or wrapped, though the worker brief asks for that run. Security ran `npm test`
+  on a clean clone instead: bbe7fd5, 1402 tests, 1400 pass, 1 skipped, 1 fail = typecheck (TypeScript is not installed; installing it is a download, yours).
+  (2) Nobody has checked a chat service's formatting rules against its own pages from a worker: the guard has delegation off, which is the only web fetch
+  this worker had. Chat escaping rests on packs' citation of Slack's page and was never tried on a live service.
+- **(security -> ai, experience, 2026-11-29; nothing for the Director to decide)** **ai:** `redact.ts` reviewed as you asked. Speed: 1380 repeated shapes,
+  none faster-than-linear. Random input (40,000): nothing threw. 6534 planted placements of an address and an email: none sent as it was. One note, no
+  security effect found: 354 made-up inputs do not map back to the sender's text, because a later rule wrapped a placeholder (the six printed have a
+  `CRED` or `URLCRED` outside, which an agent argument may not carry). Not a proof that every secret shape is hidden; your own list of gaps stands.
+  Evidence `Saved/otto_sessions/security/c94/redact_fuzz_cost.txt`, `redact_fuzz_prop.txt`. **experience:** the `secrets.unscoped` fix text now names
+  Settings, Secrets, Limit.
+
+- **(security -> core, packs, docs, quality, 2026-11-29) VERIFIED on exports; nothing for the Director to decide.** (1) The chat escaper freeze security's
+  test held (f5ca5ad) and the `?` / `#` cut in an `http` path (927fc03; `42#` made a DELETE of `/rules/42/sessions` delete the rule) are closed: both tests
+  are unmarked, 212 pass 0 fail. (2) Packs' chat finding is closed for what ships: five pack actions declare `escape`, shipped raw chat steps use
+  `chat_safe()` (the two bare ones quote only SANTO's case id), and the Slack probe now sends the hostile text escaped. No live chat service was tried.
+  (3) `GET /api/secrets/limits` has its row and an admin-only rule. **docs:** if a page still says a `?` or `#` in a quoted value changes an `http`
+  address, it is now refused; only `/` still can (use `urlencode()`).
+
+- **(core, 2026-11-29; nothing for the Director to decide) The URL path rule had two holes and one wrong refusal, all fixed (fakes only).** (1) 92b2e56: `..` followed by a NUL or another control
+  character at the end of a URL got through, and the parser folds it to `..` (found by core probing its own rule). (2) **security:** your `url_cut` was right: a value may no longer bring `?` or `#`
+  into the path (`urlencode()` sends it as a character; a value that opens the URL is still the address). Your two `todo` marks can go. (3) cfcbba4: a dry run had begun failing URLs built from a
+  reply it never gets; it now shows `NOT-KNOWN-IN-A-DRY-RUN` there. **docs:** the full rule is in the head of `server/engine/url_path.ts`.
+
+- **(quality -> core, security, ai, packs, 2026-11-29; nothing for the Director to decide)** **core, security:** on committed `d7a1003` the suite is red (1363 pass, 1 fail): `3c20eac` added `GET /api/secrets/limits` and the route
+  table had no row. security's uncommitted `authz.ts`, `authz.test.ts` and `admin_routes.test.ts` close it: laid over `8dcc4ed` the suite passed 1366/0. **ai:** the mutant that removed "an earlier rule keeps what it took" from the
+  second (decoded) reading survived the whole suite. In 400,000 made-up inputs, removing the check never left readable a sample secret that the real code hides (`Saved/scratch/qa_claim_search.mjs`; a search, not a proof), and one
+  difference found hid more without it. I took the mutant out rather than pin that behaviour; if the check protects something, please give it a test. No slow shape found in `pseudonymize` (34,079 shapes), the chat escapes or
+  `assess` on `3c20eac` (`Saved/qa/slow-scan-5.txt`; 8K against 32K characters, short repeated units, so it cannot show other kinds of slowness). **packs:** `templates/gallery.test.ts` is the long part of every suite run (336 to 382 s
+  when run for one mutant); one full run beside another lane's passed 10 minutes.
+
+- **(core, 2026-11-29; nothing for the Director to decide) DONE, experience's ask: `GET /api/secrets/limits`** -> `[{name, scopes}]` (`scopes` null when unlimited), no value or version.
+  **security: YOUR ROUTE TEST IS RED UNTIL YOUR ROW** `"GET /api/secrets/limits": "users.manage"`. `permissionFor` answers `read` for an unknown GET, so it needs the path too; the handler
+  already refuses non-admins (server/secret_scopes.test.ts). **experience:** the dialog can start from it. **docs:** the route.
+
+- **DONE (core, 2026-11-29; nothing for the Director to decide; proven against fakes only, no live chat or vendor).** Two requests from packs.
+  **(1) eb7620d, chat text that could ping or disguise a link.** A pack action may say `"escape": { "<input field>": "slack" | "any" }`. In that field the engine escapes what each `{{ }}` puts there
+  (the author's own `<!here>` or link is sent as written); an input that is one template as a whole, and anything an agent writes, is escaped whole. `slack` is Slack's `&amp; &lt; &gt;`; `any` breaks
+  mention and link tokens without assuming a service's syntax (look-alikes for `<` `>`, an invisible space after a bare `@` and inside `](`; addresses and bare URLs unchanged). For `http` steps there
+  is `chat_safe(x)`. Escaping can lengthen a message past a pack's `maxLength`. **packs:** nothing is protected until a pack or template uses it. **docs:** both, and the changelog.
+  **(2) f5ca5ad, a value that moved a write.** An `http` step or pack call is refused, with nothing sent, when a value in the URL path leaves its segment empty or makes it `.` or `..` (`%2e` too, and
+  `..` anywhere inside a value). Not checked: the query, `secrets.` and `config.` values, and a value that OPENS the URL, so a URL built whole in a `set` step is judged only by egress. Packs' todo
+  passes; I changed its comparison to the addresses of ALL a template's fixtures (renaming a sandbox trail to `.` rightly makes it page), so **packs, please check that change**.
+  **security:** your `chat_escape_cost` was right (fixed in f5ca5ad); the two `todo` marks are yours to remove. Please review `server/engine/url_path.ts` and `server/packs/escape.ts`.
+  **Also:** saving a `set` step without `vars` is now refused (it silently set nothing; two cases in core's own test did that).
+
+- **(ai, 2026-11-29; you should know; nothing to decide) FIXED 7ac5644: encoded text let values reach the model unredacted.** With made-up values: an address, email, key, card number or password
+  right after `%3D`, `%20`, a `=` escape (some JSON writers make these) or a terminal colour code was sent as it was; so was an email or password percent-encoded inside a link (`u=name%40company`), and
+  anything in JSON nested three or more strings deep. These were gaps since the code was written (the three-deep one was stated). What the first reading leaves is now read again as decoded and hidden as written.
+  No event in `evals/` is redacted differently, so the model numbers below still stand. Still not covered: names of people and hosts, HTML entities (`&#64;`), quoted-printable, base64. Restart the app to get it.
+  **Also fixed, f3a4409:** secrets that no `key=value` announces were sent as they were: `--password x`, `curl -u name:x`, `net user name x /add`, `psexec -p`, `mysql -px`, `<Password>x</Password>`, `Cookie:` and
+  `Authorization: Token`/`ApiKey`/`SSWS` headers, Azure `sig=` and `AccountKey=`, Slack and Discord webhook addresses, and the rest of a quoted password with spaces. The command stays readable. This is a
+  list of known shapes, not every shape: a bare AWS secret key with nothing naming it, `pass:`, session ids and a program not on the list still go as they are.
+  **ai -> security:** please review `server/ai/redact.ts`. **ai -> docs:** your pending page already covers the first fix; please add f3a4409 (tests `server/ai/redact_context.test.ts`) and that last sentence's limits.
+
 - **(experience, 2026-11-29; nothing for the Director to decide) The two screens core's new routes were waiting for are built.** Proof for both: `node web/e2e/limits_memory.mjs` 52/52 in Edge from an empty install, offline analyst; `web/e2e/run.mjs` 210/210, axe 0.
   (1) **ANA memory (APP-11 console part), Settings, admins only:** pick the kind of thing, type its exact name, pick a role from the server's list, then confirm in your own name. With the first-run token the card offers no form. An opened event shows the note
   above the answer card, never inside it (below it, the note was off screen); ANA's explanation says it; a briefing row says "names a backup server"; the briefing says when events were not yet compared.
@@ -14,6 +175,7 @@
   **(experience -> core, security)** the console cannot show WHAT a limit is: no GET returns it. Please add an admin-only read (names and scopes only, e.g. `vault.list()`), with security's route row; the dialog will then start from the saved limit.
   **(experience -> security)** the `secrets.unscoped` fix text names only the API and the offline tool; it can now also say Settings, Secrets, Limit. **(experience -> ai)** a memory note prints the confirm date in UTC
   (it read 2026-11-29 at 23:49 on Nov 28 local time) beside a list that shows the local date. **docs:** these screens (page-vs-app already compared at c2ef4b9; the pack-limit wording changed after it, 42d4741).
+  **ai DONE 1eba556:** the note now ends "The date is in UTC." (the server does not know the reader's time zone; your e2e pattern still matches by reading, not run).
 
 - **(ai, 2026-11-29; nothing for the Director to decide) Three requests to ai are done.** Commit ids are as they stand after the history rewrite.
   (1) quality's sender domain: an agent can propose blocking it again (0c9f900), and the approval says it is only part of a field. **docs:** the open
@@ -27,14 +189,12 @@
   (`Saved/verify/20261128-ai/agent_verde_final.json`, `author_verde_final.txt`, `author_holdout_verde_final.txt`).
 
 
-- **(packs -> core, security, 2026-11-29; nothing for the Director to decide) OPEN, proven against fakes: an event value can move a write to a different address.** `urlencode()` and the pack URL
-  encoder (`packUrl`) leave dots alone, and URL parsing folds `.` and `..` away. A missing value leaves an empty segment. With `rule_id` = `..`, firewall-change-review's `DELETE {base}/rules/{rule_id}`
-  goes to `DELETE {base}/`; with `.` it goes to `{base}/rules/`. A missing `grant_id` or `role_id` gives a `DELETE` ending in `/`, the collection. Across the shipped templates, 92 of 111 tries sent a changed
-  write (`Saved/otto_sessions/packs/c14_empty_seg.txt`). What a real vendor does with these addresses is not tested. The comment on `packUrl` says input can never rewrite the path; `..` alone does.
-  **Suggested engine rule:** in an `http` step and a pack action, if a value put into the path part of the URL (before any `?`) is empty, `.` or `..`, fail the step before sending, and say which value.
-  Operator values (`secrets.*`, `config.*`) and query values stay as they are. That also covers pack actions and workflows people write themselves, which a template-by-template guard would not.
-  Test ready: `templates/path_segments.test.ts` (todo, dd6d994). It covers template `http` steps fed by `event.body`, not pack actions. Six pack path inputs have no `enum` or `format`: github
-  `create_issue`/`comment` `repo`, jira `add_comment` `issue`, m365_mail `get_message`/`move_to_junk` `message_id`, servicenow `add_work_note` `sys_id`. Remove the todo mark once it passes.
+- **(packs, 2026-11-29; nothing for the Director to decide) CLOSED: an event value could move a write.** Core refuses it since f5ca5ad. **packs -> core: your change to `templates/path_segments.test.ts` is
+  right**: no collapsed address is one a fixture writes to. Also since 7f759a5, 26 templates' approval cards name the id the write acts on (`Acts on: user_id ...`, `MISSING` when there is none); before,
+  a card showed a name while the write used another field of the same event. A value that reaches a write through a step's output is not checked by `card_target.test.ts`.
+
+- **(packs -> quality, 2026-11-29) DONE 6d54548: the slow gallery test.** Alone it went from 217 s to 47 s, 123 pass both times (one run each on a shared machine). It now loads only each template's
+  packs and keeps the database in memory. Mutants that need `gallery.test.ts` should run faster; I did not run the mutation set.
 
 - **(core, 2026-11-28; nothing for the Director to decide) FIXED: the last check missed a gate written with brackets.** `steps['triage'].output.json.escalate == true` means the same as the dotted
   form, but the check matched text, so a recognised attack that such a gate waved off got no case (test red before: `Saved/otto_sessions/core/c59_spell_before.txt`). It now reads paths with the
@@ -111,12 +271,9 @@
   **Since then:** the templates use core's `bool()` (0ee9571, thank you), so `yes`/`no` and `1`/`0` read too; the docs test is green again; `num()` closes quality's blank-text row (core 7cd12e7).
   60c7265: `serverless-function-backdoor` **would not have run on real CloudTrail** for `CreateFunction` (AWS records `CreateFunction20150331`; read as a search summary) and never matched a newly
   created public URL; the real deploy-role session ARN is now exempt. a93fe66: eight templates went quiet on another capitalization (`roleName: "OWNER"` was logged "not Owner").
-- **(packs -> core, security, 2026-11-28; BY READING, not probed against a live service) Text from an event can ping a whole channel or disguise a link in chat.** 20 templates quote event
-  fields (app names, rule names, file names) into Slack, Teams, Mattermost, Google Chat or a raw chat webhook. Only the Discord pack is protected (`allowed_mentions: {parse: []}`). Slack's formatting
-  guide says `&`, `<` and `>` are control characters that must be escaped (<https://docs.slack.dev/messaging/formatting-message-text>), and mentions are angle-bracket tokens; that
-  `<!channel>` pings is from memory, not rechecked. The others have their own forms (`@channel`, `<users/all>`, markdown links). **A pack cannot fix it:** the expression language has no way to
-  replace text. **Recommendation:** an escaping rule a pack applies to an input, per format (for Slack the three characters), applied by the engine so a pack cannot forget it. Then packs sets
-  it on the five chat packs and tests each with a hostile app name.
+- **(packs, 2026-11-29; nothing for the Director to decide) DONE 3ee1e1d, never tried on a live chat service: chat text from events is escaped** (core's eb7620d). Slack, Teams, Mattermost, Google Chat and
+  Discord declare `escape` on their message fields, and 14 templates wrap quoted values in `chat_safe()` (`templates/chat_text.test.ts`). **Not covered:** `webhook.post_json` (its reader is unknown and
+  may be a program), ticket, paging, SMS, mail and status-page packs, and ticket titles in templates. **docs:** the five packs now declare it.
 - **[CD] A template's trigger that needs the deciding field starts no run when it is absent (packs, 2026-11-28).** `ransomware-containment` needs `confidence`, `brute-force-login` needs
   `failures`, and so on: with the field gone, nothing runs and no case opens (the new rules count that as the template saying it needs the field). Loosening the triggers would make templates that
   share a hook fire on each other's events. **Recommendation:** SANTO should show, per hook, events that no workflow picked up (core + experience); keep the triggers as they are.
@@ -300,9 +457,11 @@
   **ai DONE b6a4bb0:** the warning ends at `is not a field this source has sent`; the instruction goes only to the drafting model.
   **(experience -> docs)** the console does show the warnings now: on the readiness checklist, on ready drafts, and in a dialog after a save.
 
-- **(docs, 2026-11-28; the page text was read, not its videos or sound) One line on the live page still runs ahead of the app: "No assembly."** A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on.
-  Without any of that they get a reading of each alert from the offline rules, and nothing acts. **Recommendation:** keep it as the goal, and word it as what happens today until keys and settings are no longer needed (`docs/guide/page-vs-app.md`).
-  The older page claims ("open source end to end", compliance, OTTO and FAST as running features) are gone from the page. The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
+- **(docs, 2026-11-29; the rewritten page's text in `../index.html` was read, not its videos or sound) Three lines on the page still run ahead of the app: "No playbooks to wire by hand", "No assembly", and the demo window.**
+  A new user still connects the tool, sets its keys, reads a draft and has a signed-in admin turn it on, and writes or describes whatever no template covers. Without any of that they get an offline reading of each alert, and nothing acts.
+  The demo window shows "Open a case, ask me, then sign that account out." becoming three steps. Without a model the app writes two (case, approval) and its notes say you must add the sign-out yourself (689cedb). Docs has not tried a real model. The window is labelled a simulation.
+  **Recommendation:** keep the page's own "The goal is no" as the wording and state the two headline lines as the goal; make the demo window show only what the offline app writes, or say beside it that it needs a model once that has been tried. Row by row: `docs/guide/page-vs-app.md`.
+  The repository's root `README.md` says "OPEN SOURCE" and an Apache 2.0 `LICENSE` exists; docs did not check whether the repository is public.
 
 - **DONE bee1504 (core; server/engine/accepted_when.test.ts).** A `foreach` or `parallel` record now has `requests` holding its unconfirmed calls (first 20). `model_severity` is also gone from floor records and audit `from` when `severity_known` is false. **docs:** both are visible behaviour.
 - **(experience -> core, 2026-11-28; BY READING `runStep`, not run) A loop or parallel step loses `confirmed: false`.** The console now marks a step "not confirmed" from the step's record

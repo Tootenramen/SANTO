@@ -35,7 +35,7 @@
       {
         "id": "approve",
         "type": "approval",
-        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}), last day {{ event.body.last_day }}: suspend, revoke sessions, transfer files to {{ event.body.manager }}, request hardware?"
+        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}), last day {{ event.body.last_day }}: suspend, revoke sessions, transfer files to {{ event.body.manager }}, request hardware? Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
       },
       {
         "id": "suspend",

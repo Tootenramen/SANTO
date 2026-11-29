@@ -28,7 +28,7 @@ try {
   browser = await chromium.launch({ channel: "msedge", headless: true });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
   const pageErrors = [];
-  page.on("pageerror", (e) => pageErrors.push(String(e)));
+  page.on("pageerror", (e) => pageErrors.push(String(e) + " " + String(e.stack || "").replace(/\s+/g, " ").slice(0, 700) + " @ " + page.url()));
   const text = async (sel) => (await page.locator(sel).first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
   const axe = async () => { await page.evaluate(AXE); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + String(n.failureSummary).replace(/\s+/g, " ") + "]").join(" ; "))); };
   const look = async (name) => {
@@ -189,7 +189,64 @@ try {
   await look("settings-secrets");
   await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
   await dialog.waitFor();
-  check("a limited secret says saving replaces a limit the console cannot show", /does not show the console what it is/.test(await text("[data-testid=limit-replaces]")));
+  const reopened = async (id) => dialog.locator("[data-limit=" + id + "]").isChecked();
+  check("a limited secret's dialog opens with the saved limit ticked and no talk of a hidden one", (await reopened("wf-uses")) && !(await reopened("wf-other")) && /The ticks show the saved limit/.test(await dialog.innerText()) && (await dialog.getByTestId("limit-replaces").count()) === 0, await dialog.innerText());
+  // the limit is changed elsewhere, to something that is not what uses the secret: the dialog must follow the server
+  await page.keyboard.press("Escape");
+  await call(alex, "POST", "/api/secrets/EDR_TOKEN/scopes", { workflows: ["wf-other"] });
+  await page.reload();
+  await page.locator("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]").waitFor({ timeout: 8000 });
+  const summary = await text("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]");
+  check("the list says what the limit is, by name", summary === "Only: Writes a log line.", summary);
+  await look("settings-secrets-limited");
+  await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
+  await dialog.waitFor();
+  check("the ticks follow the saved limit, not the use", !(await reopened("wf-uses")) && (await reopened("wf-other")));
+  const refusedNow = await text("[data-testid=limit-breaks]");
+  check("a user the saved limit leaves out is named as not named by it", /saved limit does not name them: Asks the EDR/.test(refusedNow) && !/would stop/.test(refusedNow), refusedNow);
+  // 7a. a poll source is a user too, and a real run that the limit leaves out is refused and says so
+  await page.keyboard.press("Escape");
+  const source = await call(alex, "POST", "/api/sources", { name: "Polls the EDR", url: "https://edr.example.com/alerts", interval_s: 3600, egress_allow: ["edr.example.com"], headers: { authorization: "Bearer {{ secrets.EDR_TOKEN }}" } });
+  check("a poll source that reads the secret is saved", source.status === 201, JSON.stringify(source.json).slice(0, 300));
+  const on = await call(alex, "PATCH", "/api/workflows/wf-uses", { enabled: true });
+  await page.reload();
+  await page.locator("li[data-secret=EDR_TOKEN]").waitFor({ timeout: 8000 });
+  await page.waitForTimeout(3000); // the live feed takes its starting point before anything new happens
+  const fired = await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: { hostname: "web-02", title: "A second event" } });
+  await app.engine.idle();
+  const delivered = fired.json;
+  let run = null;
+  for (let i = 0; i < 80 && !(run && run.status === "failed"); i++) {
+    await page.waitForTimeout(150);
+    for (const id of delivered.runs || []) { const one = (await call(alex, "GET", "/api/runs/" + id)).json; if (one.workflow_id === "wf-uses" || /EDR_TOKEN/.test(one.error || "")) run = one; }
+  }
+  check("a real run outside the limit fails, naming the secret and the workflow", on.status === 200 && !!run && run.status === "failed" && /secret EDR_TOKEN is not available to workflow wf-uses/.test(run.error || ""), JSON.stringify({ on: on.status, delivered, run: run && [run.status, run.error] }).slice(0, 500));
+  const toastSeen = await page.getByText(/Secret EDR_TOKEN refused to/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  check("the console says the refusal while a person is on another screen", toastSeen);
+  if (toastSeen) await page.screenshot({ path: join(OUT, "refused-toast-1280.png") });
+  if (run) {
+    await page.goto(admin.url + "/#/runs/" + run.id); await page.reload();
+    await page.getByText(/EDR_TOKEN is not available/).first().waitFor({ timeout: 8000 }).catch(() => {});
+    const runPage = await text("main, #view");
+    check("the failed run's page says which secret and which workflow", /secret EDR_TOKEN is not available to workflow wf-uses/.test(runPage), runPage.slice(0, 600));
+    check("the failed step says the limit is the cause and where to change it, not the field names", /limit on the secret EDR_TOKEN does not include this workflow.*Settings, Secrets, Limit/.test(runPage) && !/field names|template or condition error/.test(runPage), runPage.slice(0, 900));
+    await page.screenshot({ path: join(OUT, "refused-run-1280.png"), fullPage: true });
+  }
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
+  await dialog.waitFor();
+  const sourceBox = dialog.locator('[data-limit="source:' + source.json.id + '"]');
+  const withSource = await text("[data-testid=limit-breaks]");
+  check("the poll source is offered, unticked under this limit, and named", (await sourceBox.count()) === 1 && !(await sourceBox.isChecked()) && /does not name them: .*Polls the EDR/.test(withSource), withSource);
+  await sourceBox.check();
+  await dialog.getByTestId("limit-save").click();
+  await dialog.waitFor({ state: "detached", timeout: 8000 });
+  await page.locator("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]").getByText(/Polls the EDR/).waitFor({ timeout: 8000 }).catch(() => {});
+  const both = await text("li[data-secret=EDR_TOKEN] [data-testid=limit-summary]");
+  check("a limit naming a source lists it by its name", both === "Only: Writes a log line, Polls the EDR.", both);
+  await call(alex, "PATCH", "/api/workflows/wf-uses", { enabled: false });
+  await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
+  await dialog.waitFor();
   await dialog.getByTestId("limit-clear").click();
   await dialog.waitFor({ state: "detached", timeout: 8000 });
   await page.locator("li[data-secret=EDR_TOKEN]").getByText("no limit").waitFor({ timeout: 8000 });
@@ -227,6 +284,67 @@ try {
   const log = await text("tbody");
   check("the audit view says the confirm, the limit, the refusal and the removal in words", ["alex confirmed what backup-01 is: backup server", "alex limited secret EDR_TOKEN to 1 workflow or source", "Secret EDR_TOKEN refused to wf-other", "alex removed the limit on secret EDR_TOKEN", "alex removed what was confirmed about backup-01: backup server"].every((w) => log.includes(w) || log.includes(w.replace("wf-other", "Writes a log line"))), log.slice(0, 900));
   check("the audit chain verifies", app.audit.verify().ok === true);
+  // hundreds of facts: a few are shown, the rest are found, and what is under the card stays within reach
+  const made = [];
+  for (let i = 0; i < 300; i++) made.push((await call(alex, "POST", "/api/memory", { subject: "host", value: "node-" + String(i).padStart(3, "0"), role: "backup-server" })).status);
+  check("300 facts confirmed", made.every((x) => x === 201), JSON.stringify([...new Set(made)]));
+  const started = Date.now();
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.locator("#mem-find").waitFor({ timeout: 8000 }).catch(() => {});
+  const facts = page.locator("[data-testid=memory-list] > li");
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  check("with 300 facts the card shows 8 and says so", (await facts.count()) === 8 && /Showing 8 of 300, newest first\./.test(await text("[data-testid=memory-count]")) && tall < 4000, JSON.stringify({ rows: await facts.count(), tall, ms: Date.now() - started }));
+  await page.locator("#mem-find").fill("node-007");
+  check("typing a name finds it, and the show-all button goes away", (await facts.count()) === 1 && /node-007/.test(await text("[data-testid=memory-list]")) && /1 of 300 match\./.test(await text("[data-testid=memory-count]")) && !(await page.getByTestId("memory-all").isVisible()), await text("[data-testid=memory-count]"));
+  // a redraw of the page keeps what was typed
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+  await page.waitForTimeout(1200);
+  check("a redraw keeps the search", (await page.locator("#mem-find").inputValue()) === "node-007" && (await facts.count()) === 1);
+  await page.locator("#mem-find").fill("zzz");
+  check("a search with no match says so", (await facts.count()) === 0 && /None of the 300 matches\./.test(await text("[data-testid=memory-count]")));
+  await page.locator("#mem-find").fill("");
+  await page.getByTestId("memory-all").click();
+  check("show all shows all of them", (await facts.count()) === 300 && /All 300, newest first\./.test(await text("[data-testid=memory-count]")), String(await facts.count()));
+  await page.getByTestId("memory-all").click();
+  await look("settings-many-facts");
+
+  // a decoy that something reaches for: said at once, on whatever screen a person is on, and a case is there
+  app.secrets.set("OLD_ADMIN_KEY", "made-up-decoy-value");
+  const marked = await call(alex, "POST", "/api/secrets/OLD_ADMIN_KEY/canary", {});
+  const bait = await call(alex, "POST", "/api/workflows", { id: "wf-bait", name: "Reads the old key", trigger: { hook: hook.id, when: "event.body.host == 'bait'" }, steps: [{ id: "use", type: "http", method: "GET", url: "https://edr.example.com/x", headers: { authorization: "Bearer {{ secrets.OLD_ADMIN_KEY }}" } }] });
+  // limit it to nothing that runs, so the reach is refused and no request leaves this walk
+  await call(alex, "POST", "/api/secrets/OLD_ADMIN_KEY/scopes", { workflows: ["wf-other"] });
+  await call(alex, "PATCH", "/api/workflows/wf-bait", { enabled: true });
+  await page.goto(admin.url + "/#/runs"); await page.reload();
+  await page.waitForTimeout(3000);
+  await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: { host: "bait" } });
+  await app.engine.idle();
+  const alarm = page.locator("#toasts").getByText(/Decoy secret OLD_ADMIN_KEY was reached for by/).first();
+  const alarmed = await alarm.waitFor({ timeout: 8000 }).then(() => true, () => false);
+  if (alarmed) await page.screenshot({ path: join(OUT, "decoy-toast-1280.png") });
+  const opened = (await call(alex, "GET", "/api/cases?limit=50")).json;
+  check("a decoy secret reached for raises its own alert on screen, and a case is open", marked.status < 300 && bait.status === 201 && alarmed && opened.some((c) => /decoy|canary/i.test(c.title + c.tags_json)), JSON.stringify({ marked: marked.status, bait: bait.status, alarmed, cases: opened.map((c) => c.title) }).slice(0, 600));
+  // a burst: six at once. Each alarm keeps its own box and counts; none of them is pushed off by another
+  await page.waitForTimeout(5600); // the first alarms have gone
+  for (let i = 0; i < 6; i++) await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: { host: "bait", n: i } });
+  await app.engine.idle();
+  await page.locator("#toasts").getByText("Run failed (6)").waitFor({ timeout: 8000 }).catch(() => {});
+  const titles = await page.locator("#toasts .toast b").allInnerTexts();
+  const plain = titles.map((x) => x.replace(/ \(\d+\)$/, ""));
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(OUT, "burst-toasts-1280.png") });
+  check("six trips at once: one box per kind of alarm, each counting six, the decoy among them", new Set(plain).size === plain.length && titles.includes("Decoy secret used (6)") && titles.includes("Run failed (6)") && titles.includes("Secret refused (6)"), JSON.stringify(titles));
+  await call(alex, "PATCH", "/api/workflows/wf-bait", { enabled: false });
+
+  // the address changes while the console is still starting (a bookmark, Back): no error, and the new page shows
+  const errorsBefore = pageErrors.length;
+  await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(300);
+  const early = await page.evaluate(() => { const starting = !document.getElementById("view"); location.hash = "#/settings"; return starting; });
+  await page.getByTestId("secret-list").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.unroute("**/api/me");
+  check("an address change while starting raises no error and lands on that page", early && pageErrors.length === errorsBefore && (await page.getByTestId("secret-list").count()) === 1, JSON.stringify({ early, errors: pageErrors.slice(errorsBefore) }));
   check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {
   results.failed = true;

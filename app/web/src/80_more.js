@@ -108,6 +108,7 @@ function timelineText(t) {
     case "merged": return `Merged into ${d.into}`;
     case "absorbed": return `Absorbed case ${d.from}`;
     case "sla_breached": return "SLA breached";
+    case "rerun_joined": return `A failed run was started again, and the new run joined this case instead of opening a second one.${d.raised_to ? ` Severity raised to ${d.raised_to}.` : ""} Joining does not show that anything was done.`;
     case "run_failed": return `A run did not finish. Do not assume anything it was going to do has happened.${d.error ? "\nWhy: " + d.error : ""}`;
     default: return t.kind + (Object.keys(d).length ? " " + JSON.stringify(d) : "");
   }
@@ -116,13 +117,39 @@ function timelineText(t) {
 // never happened for one that did, so it is said at the top as well as in its place on the timeline.
 const failedRuns = (c) => [...new Set((c.timeline || []).filter((t) => t.kind === "run_failed").map((t) => (t.data || {}).run).filter(Boolean))];
 const failedRunsText = (n) => `${n === 1 ? "A run" : n + " runs"} on this case did not finish. Do not assume anything ${n === 1 ? "it was" : "they were"} going to do has happened.`;
+// Someone may have run it again since. The warning stands (a rerun that is marked succeeded does not show that what this
+// case needed was done), and this adds what became of it. A rerun of a rerun is followed to the newest one.
+function newestRerun(letters, run) {
+  const next = new Map((letters || []).filter((x) => x.requeued_run).map((x) => [x.run_id, x.requeued_run]));
+  let at = run;
+  for (let i = 0; i < 20 && next.has(at); i++) at = next.get(at);
+  return at === run ? null : at;
+}
+function rerunText(status, only) {
+  const how = status === "succeeded" ? "and the new run is marked succeeded. Read it before treating this case as handled."
+    : status === "failed" ? "and the new run failed too."
+    : status === "rejected" ? "and a person rejected the new run."
+    : status === "waiting_approval" ? "and the new run is waiting for approval."
+    : "and the new run has not finished.";
+  return `${only ? "It" : "The latest one"} was started again, ${how}`;
+}
+async function sayRerun(slot, run, only, close) {
+  try {
+    const again = newestRerun(await api("GET", "/api/dead-letters?limit=500"), run);
+    if (!again) return;
+    const now = await api("GET", "/api/runs/" + encodeURIComponent(again));
+    add(slot, [". " + rerunText(now.status, only) + " ", h("a", { href: "#/runs/" + encodeURIComponent(again), onclick: () => close() }, "Open the new run")]);
+  } catch { /* not read: the warning above stands by itself */ }
+}
 function failedRunsBanner(c, close) {
   const runs = failedRuns(c);
   if (!runs.length) return null;
   const last = runs[runs.length - 1];
+  const slot = h("span", { "data-testid": "case-rerun" });
+  sayRerun(slot, last, runs.length === 1, close);
   return h("div", { class: "warnline", role: "note", "data-testid": "case-run-failed" }, icon("alert"),
     h("span", { style: "flex:1" }, failedRunsText(runs.length) + " ",
-      h("a", { href: "#/runs/" + encodeURIComponent(last), onclick: () => close() }, runs.length === 1 ? "Open that run" : "Open the latest one")));
+      h("a", { href: "#/runs/" + encodeURIComponent(last), onclick: () => close() }, runs.length === 1 ? "Open that run" : "Open the latest one"), slot));
 }
 function slaBadge(c) {
   if (!c.sla_due_at || ["resolved", "closed", "merged"].includes(c.status)) return null;
@@ -177,8 +204,8 @@ async function openCase(c0) {
       c.run_id ? h("a", { class: "btn", href: "#/runs/" + c.run_id, onclick: () => close() }, icon("run"), "Run that opened it") : null,
       h("button", { class: "btn ghost", type: "button", "data-testid": "explain-case", onclick: () => anaCase(c) }, icon("ai"), "Explain this")),
     c.timeline ? h("section", { class: "stack", style: "gap:8px" }, h("div", { class: "lab" }, "Timeline"),
-      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
-        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
+      h("ol", { class: "timeline" }, c.timeline.map((t) => h("li", { class: "tl " + (t.kind === "comment" || t.kind === "rerun_joined" ? "" : t.kind === "run_failed" ? "failed" : "succeeded") },
+        h("span", { class: "ic", "aria-hidden": "true" }, icon(t.kind === "comment" ? "log" : t.kind === "rerun_joined" ? "run" : t.kind === "assigned" ? "dot" : t.kind === "evidence" ? "event" : t.kind === "run_failed" ? "alert" : "check")),
         h("div", { class: "body", style: "gap:2px" }, h("div", null, h("b", null, String(t.actor || "").replace(/^(user|human):/, "")), " ", h("span", { class: "muted", style: "font-size:12px" }, ago(t.ts))), h("div", { style: "overflow-wrap:anywhere;white-space:pre-wrap" }, timelineText(t))))))) : null,
     c.timeline && w ? h("div", { class: "stack", style: "gap:8px" }, comment, h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: () => { if (comment.value.trim()) refreshCase(api("POST", `/api/cases/${c.id}/comments`, { text: comment.value.trim() })); } }, icon("plus"), "Add comment")) : null,
     c.timeline && w && !c.merged_into ? caseActions(c, others, refreshCase) : null,
@@ -410,8 +437,9 @@ ROUTES.settings = {
   async render() {
     const names = await api("GET", "/api/secrets");
     const decoys = can("users.manage") ? await api("GET", "/api/secrets/canaries").catch(() => null) : undefined;
-    // admin only, like the routes: which secrets have no limit (from the security check) and what the team confirmed
-    const posture = can("users.manage") ? await api("GET", "/api/posture").catch(() => null) : null;
+    // admin only, like the routes: each secret's limit and what the team confirmed. The names are read only when a limit needs them.
+    const limits = can("users.manage") ? await api("GET", "/api/secrets/limits").catch(() => null) : null;
+    const facts = (limits || []).some((r) => r.scopes) ? await limitFacts().catch(() => null) : null;
     const memory = can("users.manage") ? await api("GET", "/api/memory").catch(() => null) : undefined;
     const ingIn = h("input", { class: "input mono", id: "set-ing", value: ingressBase(), onchange: () => { store.set(INGRESS_KEY, ingIn.value.trim()); toast("Saved", "Hook URLs now use " + ingressBase(), "ok", "check"); } });
     const sn = h("input", { class: "input mono", id: "sec-name", placeholder: "EDR_TOKEN", pattern: "[A-Za-z0-9_]{1,64}", required: true });
@@ -427,7 +455,7 @@ ROUTES.settings = {
             h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, "Dark theme"), enableSwitch(S.theme === "dark", "Dark theme", async (v) => applyTheme(v ? "dark" : "light")))),
           h("section", { class: "card flat stack" }, h("h2", null, "Secrets"),
             h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Sealed with AES-GCM. Values are never shown again, masked in every run record, and usable only inside HTTP steps as {{ secrets.NAME }}."),
-            secretList(names, posture),
+            secretList(names, limits, facts),
             !can("secrets.write") ? null : h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); try { await api("POST", "/api/secrets", { name: sn.value.trim(), value: sv.value }); sv.value = ""; toast("Secret stored", sn.value + " is sealed.", "ok", "key"); render(true); } catch (x) { fail(x); } } },
               h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "sec-name" }, "Name"), sn), h("div", { class: "field" }, h("label", { for: "sec-val" }, "Value"), sv)),
               h("button", { class: "btn", type: "submit", style: "align-self:flex-start" }, icon("plus"), "Store secret")))),

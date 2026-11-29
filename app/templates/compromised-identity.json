@@ -56,7 +56,7 @@
         "id": "approve",
         "type": "approval",
         "when": "steps.triage.output.json.severity == 'high'",
-        "message": "Suspend {{ event.body.user }}, revoke all sessions and tell their manager {{ event.body.manager }}?"
+        "message": "Suspend {{ event.body.user }}, revoke all sessions and tell their manager {{ event.body.manager }}? Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
       },
       {
         "id": "suspend",
@@ -83,7 +83,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "{{ event.body.manager }}: the account of {{ event.body.user }} was suspended as a precaution. Security will contact you."
+          "text": "{{ chat_safe(event.body.manager) }}: the account of {{ chat_safe(event.body.user) }} was suspended as a precaution. Security will contact you."
         }
       }
     ]

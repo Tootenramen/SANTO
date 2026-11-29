@@ -118,6 +118,37 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   the triage step fails inside the step's own error handling and the case still opens (security's probe, fake model). Tests:
   `server/security/deep_event.test.ts :: deep event: control, an ordinarily nested event runs every workflow once, and the retry is a duplicate`;
   `server/hooks/deep_body.test.ts :: a plain hook: an event nested 100,000 deep is stored raw, runs, and reads back`.
+- CLOSED for what ships (found by packs by reading, 2026-11-28; closed by core eb7620d and packs): text from an event reached
+  chat messages as the sender wrote it, so `<!channel>` and `<https://other.example|a false label>` in an event field were in a
+  shipped template's Slack request, sent before any approval. All five chat pack actions now declare `escape`, and the shipped
+  raw chat steps wrap event text in `chat_safe()`; the two that do not quote only SANTO's own case id. Security's probe on
+  an export of cfcbba4 shows the same text sent as `&lt;!channel&gt;`, and its scan found no other bare quote
+  (`Saved/otto_sessions/security/c94/chat_probe.ts`, `chat_templates.mjs`, fake vendor, local evidence). Tests:
+  `server/packs/escape.test.ts :: on the wire: what the event put in a message is escaped, what the author wrote is sent as written`.
+  Limits: no live chat service was tried, and security has not checked any service's formatting rules (packs cites Slack's). A
+  raw `http` chat step an author writes is escaped only if it calls `chat_safe()`.
+- FIXED (found by security 2026-11-29 in eb7620d, fixed by core f5ca5ad): the general escaper's reference-link pattern cost
+  the square of the length on `[` followed by U+2028, repeated: 128,000 characters took 9.4 s on the loop ingress shares
+  (`Saved/otto_sessions/security/c94/escape_cost.ts`, local evidence). No shipped pack or template reached it when found.
+  Now only CR and LF start a line. Tests:
+  `server/security/chat_escape_cost.test.ts :: chat escape cost: control, ordinary lines of "[" are quick and a reference definition is still broken`,
+  with the two repeated-character cases in the same file.
+- CLOSED for the fields packs declare (packs 1943b28, e0d972e, b5362e1; core be2e8e5, 1ca92d8): text from an event in a ticket's
+  description or comment could notify people, hide a link's address or, in GitLab, start a `/command`. Security also found
+  three reference-link spellings and a mention after punctuation that the general format let through (fixed in be2e8e5). The
+  `servicenow` format first cost the square of a run of spaces (quality's finding, fixed in 792dd10). Tests:
+  `templates/ticket_text.test.ts :: every ticket pack escapes the fields read as markup`;
+  `server/security/chat_escape_refs.test.ts :: chat escape: a mention right after punctuation is broken`;
+  `server/security/chat_escape_refs.test.ts :: chat escape: "[" before a long stretch of spaces does not cost the square of its length`.
+  Limits: each product's syntax comes from search summaries or memory, and no live service or renderer was tried. Syntax split
+  across two quoted values is not caught. A field a pack does not declare, and a hand-written `http` step, are not escaped
+  unless the author calls `chat_safe()`, which is the general format only.
+- FIXED (found by security 2026-11-29 after core f5ca5ad, fixed by core 927fc03): in an `http` step, whose path values are not
+  encoded, a value holding `?` or `#` dropped the rest of the author's path. A `DELETE` of `/v1/rules/{id}/sessions` with the id
+  `42#` was sent as `DELETE /v1/rules/42`. Such a value is now refused and nothing is sent. Not refused, by design: a `/` in an
+  unencoded value, which can add path segments (`urlencode()` stops that). Pack calls encode their values. Tests:
+  `server/security/url_cut.test.ts :: url cut: control, a plain id is sent to the path the author wrote and ".." is refused`,
+  with the `#` and `?` cases in the same file.
 
 ### A3b. Forged mail-authentication verdicts (PAR-8 email trigger, core 7d0ffdf)
 - Phishing workflows branch on `event.body.email.auth.{spf,dkim,dmarc}`. Only the receiving server's own Authentication-Results may set

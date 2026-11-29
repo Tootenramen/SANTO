@@ -43,6 +43,7 @@
       "description": "POST /client/v4/accounts/{account}/firewall/access_rules/rules with mode block or challenge. A run rollback removes the rule this call created, found by the id in the reply.",
       "undo": {"action":"delete_rule","input":{"rule_id":"{{ response.body.result.id }}"}},
       "requires_approval": true,
+      "clip": ["note"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

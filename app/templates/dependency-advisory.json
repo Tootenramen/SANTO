@@ -56,7 +56,7 @@
           "owner": "{{ event.body.repository.owner.login }}",
           "repo": "{{ event.body.repository.name }}",
           "title": "Upgrade {{ event.body.alert.dependency.package.name }}: {{ event.body.alert.security_advisory.ghsa_id }}",
-          "body": "{{ event.body.alert.security_advisory.summary }}. Patched in {{ event.body.alert.security_vulnerability.first_patched_version.identifier }}.",
+          "body": "{{ event.body.alert.security_advisory.summary }}. Patched version: {{ default(event.body.alert.security_vulnerability.first_patched_version.identifier, 'none named in the alert') }}.",
           "labels": [
             "security",
             "dependencies"

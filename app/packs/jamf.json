@@ -72,6 +72,7 @@
       "title": "Lock a computer (MDM DEVICE_LOCK)",
       "description": "POST /api/v2/mdm/commands with commandType DEVICE_LOCK. The 6-digit PIN unlocks it; it is recorded in the run, so rotate it after use.",
       "requires_approval": true,
+      "clip": ["message"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

@@ -2,7 +2,7 @@
 
 The [SANTO page](https://tootenramen.github.io/SANTO/) states the concept and calls itself pre-release. This page says
 what the app in this folder does about each claim. It was compared with the **text** of the repository's `index.html`
-and the code at `b5aa8aa` on 2026-11-29, after the page was largely rewritten. Claims made only inside the page's
+and the code at `b5aa8aa` on 2026-11-29, after the page was largely rewritten (the drafter rows: `eb7620d`, same day). Claims made only inside the page's
 videos, images, sound or animation were not read, and the published copy was not fetched. Work is in progress, so check
 the [changelog](../CHANGELOG.md) for what landed since.
 
@@ -39,7 +39,7 @@ settings are needed, a draft may not fit your events, and what no template cover
 | "An alert goes in. An answer comes out." A verdict, a case, a briefing | **Built,** except that the case is not automatic: you open one from the alert or the briefing, or an enabled workflow opens it. |
 | "Open a case straight from the alert, with its notes." | **Built** ([`POST /api/cases`](api.md#post-apicases)): the briefing text is the first comment. |
 | "Say it. SANTO drafts the automation." / "Say what you want in plain words" | **Partly,** and the largest gap today. See POWER below. |
-| The window that plays one alert through, marked "SANTO simulation · made-up data" | It is labelled an illustration. It shows POWER turning "Open a case, ask me, then sign that account out." into three steps. **Without a model the app does not do that:** for that sentence the offline drafter returns only the case step, with no approval, no sign-out and no note that it left them out (tried on `b5aa8aa`). The documentation lane has not tried it with a model. |
+| The window that plays one alert through, marked "SANTO simulation · made-up data" | It is labelled an illustration. It shows POWER turning "Open a case, ask me, then sign that account out." into three steps. **Without a model the app gets two of the three:** for that sentence the offline drafter returns the case and approval steps and no sign-out, with notes saying it cannot write that action and that you must add it after the approval (tried on `eb7620d`). The documentation lane has not tried it with a model. |
 | "You approve before a draft runs" / "Drafts wait for a person before they run." | **Built.** A drafted automation does not run until a person turns it on. |
 | "It teaches you while you use it." Guided setup, plain explanations | **Built** ([ANA](concepts.md#ana-the-guide-in-the-console)). |
 | "Check the chain with one click." | **Built:** the console's Audit chain screen has a verify button. A chain alone cannot show it was cut off or rewritten whole ([security model](security-model.md)). |
@@ -55,7 +55,7 @@ settings are needed, a draft may not fit your events, and what no template cover
 | ANA "explains the screen, the draft and what's waiting on you" and walks you through it | **Built** as fixed explanations from the server's records, with a setup checklist and a walkthrough ([ANA](concepts.md#ana-the-guide-in-the-console)). |
 | "Ask her in chat with a local model." | **Built,** with local models only ([`POST /api/ana/chat`](api.md#post-apianachat)). Tested with fake model servers; the documentation lane has not tried a real one. The chat's text can be wrong, and what you type is not pseudonymized. |
 | "She advises. You decide." | **Built.** The chat model gets no tools and nothing reads its answer but you; ANA has no button that acts or approves. |
-| POWER "is built to draft" automation from plain words; "Test it. Approve it. Then it can run." | **Partly.** The POWER screen drafts a workflow from a sentence and a hook's learned fields, saves it switched off, dry-runs it on a stored event and unlocks Enable after a test and your review. Without a model, the offline drafter knows only a few kinds of step. A draft that sends something may carry a placeholder address you must replace. "Enable after review" is the console's rule: the API enables a ready workflow for any user with `workflows.write`. |
+| POWER "is built to draft" automation from plain words; "Test it. Approve it. Then it can run." | **Partly.** The POWER screen drafts a workflow from a sentence and a hook's learned fields, saves it switched off, dry-runs it on a stored event and unlocks Enable after a test and your review. Without a model, the offline drafter writes only AI triage, case, approval, send and log steps, and says so in its notes. A draft that sends something may carry a placeholder address you must replace. "Enable after review" is the console's rule: the API enables a ready workflow for any user with `workflows.write`. |
 | "Read it. Try it. Say yes or say no. That call is yours." | **Built** for drafts: read the exact steps, dry-run on a sample, and only a signed-in admin turns it on. A dry run has no reply from the real service, so it cannot show what depends on one. |
 | "Every move into proof. It all goes on a trail you can check." | **Built.** A hash-chained audit log, with signed exports and run receipts ([Proving what ran](receipts.md)). A chain alone cannot show that it was cut off or rewritten whole: keep a signed export or the chain head elsewhere. |
 

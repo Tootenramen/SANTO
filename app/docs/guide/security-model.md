@@ -108,7 +108,8 @@ Proof: `server/security/egress.test.ts` "egress: DNS rebinding - the checked add
 
 A pack declares its actions, the secrets it may use and the hosts it may reach. Its templates see only the validated
 action input, its configuration and its own declared secrets, never the event or other steps; values in URLs are
-percent-encoded. An invalid pack is not loaded; a missing pack fails the run closed. Every loaded pack is recorded by
+percent-encoded (except `config.*`), and one that would leave a path segment empty, `.` or `..` is refused. The query
+and a value that opens the URL are not checked this way ([URL values](concepts.md#url-values)). An invalid pack is not loaded; a missing pack fails the run closed. Every loaded pack is recorded by
 SHA-256, in the audit log and in each step that used it.
 Proof: `server/packs/packs.test.ts` "pack action: input schema, egress allowlist, redirects and approval rules fail closed";
 `server/packs/packs.test.ts` "removing the pack fails the run closed and sends nothing".
@@ -120,7 +121,8 @@ Ingress and admin are different servers on different ports. Admin binds to `127.
 own loopback names (`421`, against DNS rebinding from a browser), and serves the console under a strict
 Content-Security-Policy. The console renders event data as text, never as HTML.
 
-Every request is authenticated afresh and authorized by role; an unknown route needs admin (deny by default). Tokens
+Every request is authenticated afresh and authorized by role; a write to a route the table does not know needs admin, and a
+`GET` it does not know needs only `read`. Tokens
 are stored as SHA-256 hashes and shown once; passwords use scrypt; logins are throttled per name and per address, and
 an unknown name costs the same time as a known one. The bootstrap token stops working once a user exists. The last
 admin cannot be demoted or disabled. An approval is recorded under the signed-in identity, and a workflow can demand
@@ -166,3 +168,4 @@ is failed as `interrupted`, never re-sent. Recorded step data is capped at 200 K
 | Admin has no TLS | keep it on loopback (it refuses other hosts); reach it remotely only through an SSH tunnel or similar | SEC-5 |
 | `github` and `bearer` schemes have no replay window | a captured request can be replayed (`x-github-delivery` idempotency stops exact GitHub redeliveries) | not yet filed |
 | Pseudonymization is pattern based | names, hostnames and free-text identifiers reach the model unchanged | not yet filed |
+| Pseudonymizing a very large input holds up the listener | an `ai` step redacts its whole input before cutting it to 60,000 characters. On a hook raised to 10 MiB, security measured 6.5 to 9.5 s on five chosen shapes (one run each), during which the server takes nothing else; at the 1 MiB default they stayed under 1 s. Core measured 0.7 to 1.8 s on three other shapes and kept the order, because cutting first could leave half a secret unrecognised. It needs a sender who passes the hook's check | not yet filed |

@@ -11,6 +11,10 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { id, Audit, canon, auditScope } from "../store/db.ts";
 import { checkExpr, checkTemplates, evalExpr, resolve, orArms, pathsIn, templatesIn, ExprError } from "./expr.ts";
 import type { Ctx } from "./expr.ts";
+import { buildUrl } from "./url_path.ts";
+import { escapeFields } from "../packs/escape.ts";
+import { clipText } from "../packs/clip.ts";
+import type { EscapeFormat } from "../packs/escape.ts";
 import { pseudonymize } from "../ai/redact.ts";
 import { DISMISSALS, floorTriage } from "../ai/floor.ts";
 import type { TriageFloor } from "../ai/floor.ts";
@@ -157,6 +161,8 @@ export function validateWorkflow(w: unknown, packs?: PackRegistry): string[] {
     }
     if (s.type === "run_workflow" && (typeof s.workflow !== "string" || !/^[a-z0-9_-]{1,64}$/.test(s.workflow))) errs.push(`${at}.workflow must be a workflow id`);
     if (s.type === "run_workflow" && s.workflow === x.id) errs.push(`${at}.workflow cannot call itself`);
+    // Any other key is ignored, so a misspelled one would set nothing and every later read of it would be empty.
+    if (s.type === "set" && (!s.vars || typeof s.vars !== "object" || Array.isArray(s.vars))) errs.push(`${at}.vars required: an object of names and values`);
     if (s.type === "http" && typeof s.url !== "string") errs.push(`${at}.url required`);
     if (s.type === "http" && typeof s.url === "string" && !s.url.includes("{{") && Array.isArray(allow)) {
       try { checkUrl(new URL(s.url), { allowPrivate: true, allowHosts: allow }); } catch { errs.push(`${at}.url host is not in egress.allow`); }
@@ -209,7 +215,9 @@ function withNested(v: unknown, parent?: string, depth = 0): NestedStep[] {
   return [{ ...s, id }, ...inner.flatMap((n) => withNested(n, id, depth + 1))];
 }
 
-type RunCtx = { unset?: Set<string>; event: EventScope; steps: Record<string, { status: string; output?: unknown }>; vars: Record<string, unknown>; taint: Record<string, number>; approvals: number[]; dry?: boolean;
+type RunCtx = { unset?: Set<string>;
+  /** Set by a dry run only (never by an approval's preview): no request gets a reply, see `NO_REPLY`. */
+  replyless?: boolean; event: EventScope; steps: Record<string, { status: string; output?: unknown }>; vars: Record<string, unknown>; taint: Record<string, number>; approvals: number[]; dry?: boolean;
   /** Capability tokens this run minted (ask links), SEALED with the install's capability key: a copied database holds no
    *  working link. Step outputs carry a placeholder (CAP_REF) that only the scope a step resolves against has opened. */
   caps?: ({ task: string; sealed: string } | string)[];
@@ -296,14 +304,22 @@ class HttpStatusError extends Error {
 }
 /**
  * Resolve a pack's url template. Every interpolated value is percent-encoded EXCEPT `config.*` (operator-set base URLs),
- * so workflow-supplied input like "abc/../admin" or "x?y=z" can never rewrite the path or query.
+ * so workflow-supplied input like "abc/../admin" or "x?y=z" cannot add segments or a query. Dots are not encoded: a
+ * value that would leave a path segment empty, "." or ".." is refused (url_path.ts).
  */
-function packUrl(tpl: string, c: Ctx): string {
-  return tpl.replace(/\{\{([^{}]*)\}\}/g, (_m, e: string) => {
-    const v = evalExpr(e, c);
-    const s = v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v);
+function packUrl(tpl: string, c: Ctx, blank = ""): string {
+  return checkedUrl(tpl, (e) => {
+    const s = templateText(evalExpr(e, c)) || blank;
     return /^\s*config\.[A-Za-z0-9_]+\s*$/.test(e) ? s : encodeURIComponent(s.toWellFormed());
   });
+}
+const templateText = (v: unknown): string => (v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+/** The URL of an `http` step or a pack call, or an error naming the value that would have moved the request. The value
+ *  itself is not repeated: it may be a secret's neighbour, and which one it was is enough to find it. */
+function checkedUrl(tpl: string, put: (expr: string) => string): string {
+  const made = buildUrl(tpl, put);
+  if ("url" in made) return made.url;
+  throw new ExprError(`url: {{ ${made.moved} }} would send the request to a different address (in the path it is empty, "." or "..", or holds "?" or "#"), so nothing was sent`);
 }
 
 /**
@@ -354,6 +370,19 @@ function targetsOf(undo: string, inputJson: string): { key: string; lists: Set<s
   fields.sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
   const lists = fields.filter(([, v]) => Array.isArray(v)).map(([, v]) => new Set((v as unknown[]).map((m) => canon(m))));
   return { key: canon([undo, fields.map(([k, v]) => (Array.isArray(v) ? [k] : [k, v]))]), lists };
+}
+
+/** In a dry run no reply arrives, so a URL part taken from one is empty for no fault of the workflow: this stands in,
+ *  where the value came from a step or a variable. An empty or dot value taken from the event is refused there too. */
+const NO_REPLY = "NOT-KNOWN-IN-A-DRY-RUN";
+const fromRun = (path: string[]): boolean => path[0] === "steps" || path[0] === "vars";
+/** In a dry run: the input fields that read a step or a variable and came out empty. Each gets `NO_REPLY` in place. */
+function unfilled(raw: unknown, input: unknown): string[] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !input || typeof input !== "object") return [];
+  const got = input as Record<string, unknown>;
+  const empty = Object.entries(raw).filter(([k, v]) => (got[k] === undefined || got[k] === null || got[k] === "") && someRead(v, fromRun)).map(([k]) => k);
+  for (const k of empty) got[k] = NO_REPLY;
+  return empty;
 }
 
 /** A pack's `accepted_when` over the reply and the input that asked for it. A rule that cannot be evaluated accepts nothing. */
@@ -420,6 +449,14 @@ function asksVerdict(s: Step): boolean {
   const o = s as { expect_keys?: unknown; output_schema?: { properties?: { verdict?: unknown } } };
   const props = o.output_schema?.properties as { verdict?: unknown; severity?: unknown } | undefined;
   return (Array.isArray(o.expect_keys) && (o.expect_keys.includes("verdict") || o.expect_keys.includes("severity"))) || props?.verdict !== undefined || props?.severity !== undefined;
+}
+
+/** A pack action's input. In a field the pack says is a chat message, what a {{ }} puts there is escaped. An input
+ *  that is one template as a whole has no text of the author's to keep, so those fields are escaped whole. */
+function actionInput(raw: unknown, base: Ctx, chat: Record<string, EscapeFormat> | undefined): unknown {
+  if (!chat) return resolve(raw, base);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return escapeFields(resolve(raw, base), chat);
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v, Object.hasOwn(chat, k) ? { ...base, escape: chat[k] } : base, 1)]));
 }
 
 /** The error of a run that went on past a `fail_at_end` step. */
@@ -814,7 +851,7 @@ export class Engine {
    * adds a case, and only where the run put nothing in front of anyone. Repeats join the open one.
    */
   private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, step: string, alarmed: RunCtx["alarmed"]): void {
-    const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' LIMIT 1").get(runId, runId, runId);
+    const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' UNION ALL SELECT 1 FROM case_links WHERE kind='run' AND ref=? LIMIT 1").get(runId, runId, runId, runId);
     if (shown) return;
     if (alarmed && this.actedOn(wf, runId, alarmed)) return;
     // The rules are read only now: on a large event that is real work, and most runs have already shown the event.
@@ -891,7 +928,7 @@ export class Engine {
    * Every step reports its would-be input/output, with secrets masked, so an author sees exactly what a real run would do.
    */
   async dryRun(w: Workflow, ev: EventScope, o: { standIns?: boolean } = {}): Promise<{ outcome: string; error?: string; missing_secrets?: string[]; steps: { id: string; type: string; status: string; input?: unknown; output?: unknown; error?: string; note?: string }[] }> {
-    const ctx: RunCtx = { event: ev, steps: {}, vars: {}, taint: {}, approvals: [], dry: true };
+    const ctx: RunCtx = { event: ev, steps: {}, vars: {}, taint: {}, approvals: [], dry: true, replyless: true };
     const missing = new Set<string>();
     const unsent = new Set<string>(); // steps whose request was built and not sent: there is no reply for a later `when` to read
     const out: { id: string; type: string; status: string; input?: unknown; output?: unknown; error?: string; note?: string }[] = [];
@@ -1101,6 +1138,13 @@ export class Engine {
         const kstr = kraw === undefined || kraw === null ? "" : String(kraw).trim();
         const ckey = kstr && kstr !== "undefined" && kstr !== "null" ? `${wf.id}|${kstr.slice(0, 200)}` : "";
         if (ctx.dry) return { output: { case_id: "dry_run", title, severity, correlation_key: ckey || undefined }, input: spec, masks: [] };
+        // A re-run joins what its earlier try opened. Not reported as `correlated`: a workflow may read that as "someone was
+        // already told about this", and the failed try may have told nobody.
+        const again = this.d.cases?.rejoinRerun(runId, { event_id: ctx.event.id, title, severity });
+        if (again) {
+          if (ckey) this.d.cases!.setCorrelationKey(again.case_id, ckey);
+          return { output: { case_id: again.case_id, title, severity: again.severity, rejoined: true }, input: spec, masks: [] };
+        }
         if (corr && ckey && this.d.cases) {
           const existing = this.d.cases.findCorrelated(ckey, (corr.window_s ?? 86_400) * 1000);
           if (existing) {
@@ -1162,7 +1206,9 @@ export class Engine {
             // PAR-4 built-in tools are local and read-only (counts and event ids, never bodies); everything else is a pack action.
             if (isBuiltinTool(tool)) return relatedEvents(this.d.db, String((args as { indicator?: unknown })?.indicator ?? ""), { now: this.now(), excludeEventId: ctx.event.id });
             if (!ctx.dry) this.spendAction(wf, runId); // agent tool calls are actions too
-            const x = await this.invokeAction(tool, args, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }); masks.push(...x.masks); requests.push(x.record); return x.output;
+            // The model wrote these arguments and may have copied the event into them: a chat message is escaped whole.
+            const chat = this.d.packs?.action(tool)?.action.escape;
+            const x = await this.invokeAction(tool, chat ? escapeFields(args, chat) : args, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }); masks.push(...x.masks); requests.push(x.record); return x.output;
           } });
         ctx.taint[s.id] = idx;
         // The same last check as a plain triage: a conclusion that does not raise the alarm, or none, cannot leave a
@@ -1268,7 +1314,7 @@ export class Engine {
           used.push(v); names.add(n); return v;
         } };
         const req: HttpReq = {
-          url: String(resolve(s.url, c)),
+          url: checkedUrl(String(s.url), (e) => templateText(evalExpr(e, c)) || (ctx.replyless && pathsIn(e).some(fromRun) ? NO_REPLY : "")),
           headers: Object.fromEntries(Object.entries((resolve(s.headers ?? {}, c) as Record<string, unknown>)).map(([k, v]) => [k, String(v)])),
           method: String(resolve(s.method ?? "GET", c)).toUpperCase(),
           body: s.body === undefined ? undefined : resolve(s.body, c),
@@ -1291,11 +1337,13 @@ export class Engine {
         const found = this.d.packs?.action(ref);
         if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
         if (found.action.requires_approval && !ctx.approvals.some((a) => a < idx)) throw new Error(`action_requires_approval: "${ref}" needs a human approval earlier in the run`);
-        const input = s.input === undefined ? {} : resolve(s.input, base);
+        // Cut before the approval is asked for, so the card shows what will be sent.
+        const { input, clipped } = clipText(s.input === undefined ? {} : actionInput(s.input, base, found.action.escape), found.action);
         this.requireApprovalForTaint(refs, ctx);
         this.checkBinding(ctx, bindKeyOf(s, base), actionDigest(this.bindKey, ref, input), () => ({ step: bindKeyOf(s, base), type: "action", digest: actionDigest(this.bindKey, ref, input), action: ref, input }));
         if (!ctx.dry) this.spendAction(wf, runId);
-        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id }));
+        const unknown = ctx.replyless ? unfilled(s.input, input) : undefined;
+        const r = await this.withRetry(s, runId, () => this.invokeAction(ref, input, { unknown, run: runId, step: s.id, dry: ctx.dry, unset: ctx.unset, workflow: wf.id, blank: ctx.replyless && someRead(s.input, fromRun) ? NO_REPLY : undefined, clipped }));
         return { output: r.output, input: r.record, masks: r.masks };
       }
     }
@@ -1307,11 +1355,14 @@ export class Engine {
    * The CALLER owns the approval and taint policy; this owns schema validation, secrets, egress and the request itself.
    * `masks` lists the secret values used, so the caller can scrub its own records.
    */
-  async invokeAction(ref: string, input: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
+  async invokeAction(ref: string, given: unknown, where: { run: string; step: string; dry?: boolean; unset?: Set<string>; workflow?: string; compensate?: boolean; blank?: string; clipped?: string[]; unknown?: string[] }): Promise<{ output: unknown; record: unknown; masks: string[] }> {
     const found = this.d.packs?.action(ref);
     if (!found) throw new Error(`unknown_action: no loaded pack provides "${ref}" (fail closed)`);
     const { pack, action } = found;
-    const bad = validate(input, action.input_schema);
+    const fit = clipText(given, action), input = fit.input;
+    const clipped = [...new Set([...(where.clipped ?? []), ...fit.clipped])];
+    // A dry run's placeholder is not held to the field's length or format: the real value is not known there.
+    const bad = validate(input, action.input_schema).filter((m) => !(where.dry && where.unknown?.some((k) => m.startsWith(`input.${k}:`))));
     if (bad.length) throw new Error(`input_invalid: ${bad.join("; ")}`);
     const pc = this.d.packConfig?.(pack.id) ?? {};
     const config = { ...(pack.config ?? {}), ...(pc.config ?? {}) };
@@ -1330,7 +1381,7 @@ export class Engine {
     } };
     const h = action.http;
     const req: HttpReq = {
-      url: packUrl(h.url, pctx),
+      url: packUrl(h.url, pctx, where.dry ? where.blank : ""),
       headers: Object.fromEntries(Object.entries((resolve(h.headers ?? {}, pctx) as Record<string, unknown>)).map(([k, v]) => [k, String(v)])),
       method: String(resolve(h.method ?? "GET", pctx)).toUpperCase(),
       body: h.body === undefined ? undefined : resolve(h.body, pctx),
@@ -1383,7 +1434,7 @@ export class Engine {
     // (and keeps its undo) while the record and the audit say it is not confirmed. A rollback judges its undo itself.
     const unconfirmed = !where.dry && where.compensate !== false && action.accepted_when !== undefined && !acceptedBy(action.accepted_when, output, input);
     if (unconfirmed) this.d.audit.append("engine", "action.unconfirmed", { run: where.run, step: where.step, action: ref });
-    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
+    return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, ...(clipped.length ? { clipped } : {}), request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
   }
 
   /**

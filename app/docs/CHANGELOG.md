@@ -9,6 +9,149 @@ imported (2026-11-21), and when the repository was started again under the SANTO
 entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
 older entries were written under the engine's earlier name.
 
+## 2026-11-29
+
+**A missing event field no longer stops a page or merges unrelated alerts** (a123bea, c320999)
+- In shipped templates, an event without a source or alert id could get a page refused, and a key such as `deletion-`
+  was shared by every such event, so a vendor would likely fold them into one open alert (from vendors' documented
+  behaviour; no live service). Keys now fall back to the event's own id. Where a template's trigger needs the field, no
+  run starts and nothing is sent, as before. A dependency advisory with no patched version now says the alert names
+  none. **A copy you installed earlier keeps the old version until you replace it.**
+
+**A dry run no longer fails for want of a reply** (6f47ab6)
+- A pack input read from an earlier step's reply made a dry run fail as missing. It now shows
+  `NOT-KNOWN-IN-A-DRY-RUN`. The same shows for a variable that would be empty live too, so a passing dry run does not
+  show that such a field will be filled. Live runs are unchanged.
+
+**Jira and ServiceNow ticket text is escaped, and GitLab quick actions are broken** (b5362e1, 792dd10)
+- The shipped packs now declare the new formats on Jira descriptions and comments, ServiceNow descriptions and work
+  notes, and GitLab descriptions ([what each covers](guide/concepts.md#packs)). Titles and summaries are not marked.
+  Not tried against a live service.
+- Fixed before this was written up (792dd10): the first `servicenow` format could take seconds or longer on a value with
+  a long run of spaces after `[`, holding up the webhook listener. A server running a copy between b5362e1 and 792dd10
+  should be updated.
+
+**New escape formats for Jira, GitLab and ServiceNow** (1ca92d8)
+- Pack authors can declare `jira`, `gitlab` or `servicenow` on a field ([what each breaks](guide/concepts.md#packs)).
+  **When this landed no shipped pack declared one**, so Jira and ServiceNow text and GitLab quick actions were not
+  covered by it.
+
+**Long titles and notes are cut instead of stopping the step** (cbaf098, 0139835)
+- A long alert title or file path could make a pack refuse the whole call, so nobody was paged and nothing was filed.
+  A pack action may now list text fields in [`clip`](guide/packs.md); the engine cuts those to the pack's length limit,
+  ending in `…`, before any approval. 28 shipped actions do, **including message, email and SMS bodies: the end of a long
+  one is not sent.** The step record lists what was cut. `http` steps have no cut. No live service was tried.
+
+**TheHive and Zendesk text is escaped** (e0d972e)
+- Quoted event text in TheHive's alert description and case comment and in Zendesk's ticket body is now escaped. Not
+  tried against either service. Still not covered ([what is escaped](guide/concepts.md#packs)): Jira and ServiceNow
+  markup, and possibly GitLab quick actions in an escaped description.
+
+**Two more ways quoted text could link or mention** (be2e8e5)
+- In the `any` chat format (used by several chat packs and the GitHub, GitLab and Linear descriptions), a Markdown
+  reference definition inside a list, over two lines or with an escaped `]` still worked, and so did a bare `@name` after
+  some punctuation. Both are broken now. An email address whose part before the `@` ends in punctuation now gets an
+  invisible space. Tested on text only, with no live service or Markdown renderer.
+
+**Fixed: part of a string could reach three templates' exemptions** (cc3b871)
+- `dlp-large-upload` and `phishing-url-block` treated an outside address that ended in an internal or own domain (after a
+  `/`, `?` or `#`) as inside, and `public-storage-bucket` exempted any tag that merely contained `public-website`. Those
+  events ended with no case and no question. In the bucket template, `tags` must now be a list that holds exactly
+  `public-website`: a plain text value is no longer exempt. **A copy you installed earlier keeps the old rule until you
+  replace it.**
+
+**Fixed: more passwords reached a model** (37bdc64, 0fade22, bd3962a)
+- In plain, unencoded text: the rest of a quoted password or cookie was sent when another rule had already hidden a part
+  of it; a `token=` right after a hidden private key was not read; `token=Bearer x` hid `Bearer` and sent `x`; and
+  `"Authorization": "bearer x"` in lower case was not hidden.
+- Also hidden now: the password options of more command-line programs, some key headers, SendGrid keys, Teams webhook
+  addresses, `<add key="..Password">` lines, `pass=` and `pw=` with a digit or symbol, and link passwords holding `?` or
+  `#` (all tested with made-up values). **If a hosted model was configured, assume such values in your events reached
+  it, and consider replacing any keys or passwords among them.** Restart a running server.
+- It is still a list of shapes ([what is sent](guide/models-and-data.md#what-is-sent)). ai's comparison on made-up pieces
+  glued together also found 24 of 200,000 strings where the new code leaves readable a value the old code hid, and
+  1,048 the other way round.
+
+**Schedule ticks no longer ask for a person** (6b0d362, d486ad7)
+- An hourly workflow could fill the [briefing](guide/api.md#get-apibriefing) with its own ticks. A tick is now listed
+  only if it has a case, a run waiting for approval, an approval that timed out unanswered (d89bfa0) or a failed run
+  nobody requeued. The new `quiet_ticks` field and the
+  briefing text count the rest; the other counts still include them.
+
+**A re-run joins the case its failed try opened** (1ca7f69, 502b90f, d07abcb, d486ad7)
+- Requeueing a failed run no longer opens a second case with the same title on the same event, while the first is still
+  open ([re-runs and cases](guide/concepts.md#re-runs-and-cases)). The step says `rejoined`, not `correlated`. A repeat
+  or re-run whose case step sits inside `parallel` or `foreach` also no longer gets an extra "Rules read an attack, the
+  workflow opened nothing" case. The case says what became of the new run and keeps its failure warning.
+
+**GitHub, GitLab and Linear issue text is escaped** (1943b28)
+- Quoted event text in these packs' marked description fields could notify people or hide a link. It is escaped now
+  ([which fields](guide/concepts.md#packs)); titles are not. Not tried against the live services.
+
+**Console: alerts, secret limits and clearer failures** (dc5ef60, a003f41, 699a3c5, eb96fcf, 738c88e, 2162507, 4d0a55d, d9c1c9d, fa03312, 76f8bc0, 0958e77)
+- More things that stop or fail quietly now [pop up an alert](guide/concepts.md#what-the-console-alerts-on), including a
+  decoy being used and emergency access; repeats share one box.
+- Settings shows each secret's saved limit and the Limit dialog starts from it.
+- A step stopped by a secret limit, a missing secret, a changed web address or the egress list says so, where the run
+  page and its explanation used to point at field names or give the wrong cause.
+- A hook page offers newer drafts instead of redrawing, long lists of confirmed facts can be searched, and an address
+  change while the console starts no longer throws. (The console items were not run in a browser by the docs lane.)
+
+**Chat messages from the shipped packs and templates escape quoted event text** (3ee1e1d)
+- The Slack, Teams, Mattermost, Google Chat and Discord packs now escape what a `{{ }}` puts into a message, in your own
+  workflows too: a mention or link you build from a value stops working, while one you type is sent as written. 14
+  templates that post with a raw `http` step wrap quoted values in `chat_safe()`. A template copy you installed earlier,
+  and your own `http` steps, change only if you edit them. Not tried against a live chat service.
+
+**Fixed: passwords and tokens inside commands and headers reached a model** (f3a4409)
+- Secrets with no `key=value` to announce them were sent as written: command-line passwords (`--password x`,
+  `curl -u`, `net user`, `psexec -p`, `mysql -p` and others), XML `<Password>`, `Cookie` and token `Authorization`
+  headers, Azure `sig=` and `AccountKey=`, Slack and Discord webhook addresses, and the rest of a quoted password with
+  spaces (tested with made-up values). The advice in the next entry about hosted models applies here too. The fix covers
+  known shapes only: a bare AWS secret key, `pass:`, session IDs and programs not on its list still go as written
+  ([what is sent](guide/models-and-data.md#what-is-sent)). Restart a running server.
+
+**Admins can read secret limits** (3c20eac)
+- [`GET /api/secrets/limits`](guide/api.md#get-apisecretslimits) returns names and limits, never values.
+
+**Fixed: encoded text let values reach a model unhidden** (7ac5644)
+- A value right after `%3D`, `%20`, a `\u003d` escape or a terminal colour code, an email or password percent-encoded
+  inside a link, and anything in JSON nested three or more strings deep was sent as written (tested with made-up
+  values). This had been so since the redaction code was written. **If a hosted model was configured on an earlier
+  commit, assume such values in your events reached it, and consider replacing any keys or passwords among them.**
+  Restart a running server. HTML entities, quoted-printable and base64 are still not decoded.
+
+**Fixed: a value could move a write to a different address** (f5ca5ad, 92b2e56, 927fc03)
+- Also refused now: a `?` or `#` brought by a value in an `http` step's path, which cut off the rest of the path (a
+  delete of an item's sessions became a delete of the item, security's probe), and `..` followed by a control character.
+  A dry run shows a stand-in for a part it cannot know instead of failing (cfcbba4).
+- A value in a URL path that was missing, `.` or `..` could turn, for example, a rule delete into a call on the list of
+  rules or the level above (shown against fake vendors). Such a step or pack call is now refused with nothing sent.
+  **Check your workflows:** one that relied on an empty value in a path now fails. The query and a value at the start of
+  a URL are not checked ([URL values](guide/concepts.md#url-values)).
+
+**Approval cards name the target** (7f759a5)
+- In 26 shipped templates, where the card showed a name but the action used an ID, the card now adds "Acts on:" with the
+  ID, or `MISSING`. A copy you installed earlier keeps its old wording until you replace it.
+
+**The offline drafter says what it cannot do** (689cedb)
+- "Ask me" now counts as asking for an approval. Before, "Open a case, ask me, then sign that account out." became a
+  case step only, with no note.
+- Its notes now always say it was written from keywords and which kinds of step it knows, and they quote an order to
+  block, disable or sign out that it cannot write. It still does not write that step.
+
+**Event text quoted into chat messages can be escaped** (eb7620d)
+- A pack can mark input fields as chat messages. In a workflow, what each `{{ }}` puts into such a field is escaped
+  and your own words are sent as written; an agent's value is escaped whole. For `http` steps there is `chat_safe()`.
+  Not tried against a live chat service.
+- **Check your workflows:** a `set` step with no `vars` is now refused. Before, it was accepted and set nothing.
+
+**Console: secret limits and confirmed facts** (e612ebc, debee14, 42d4741)
+- Home's security check links the unlimited-secrets finding to Settings, where **Limit…** is.
+- The audit view and live feed say in words when a secret was limited or refused and when a fact was confirmed or
+  removed. **Explain this** on an event lists what your team confirmed about it.
+- The limit dialog now says a pack you leave out can still use the secret inside a workflow you tick.
+
 ## 2026-11-28
 
 **Known gaps today**
@@ -20,12 +163,8 @@ older entries were written under the engine's earlier name.
   set a real field of the event, and an approval after a plain `ai` step has none.
 
 **Open gaps filed late today**
-- Without a model, POWER's drafter can drop part of what you asked and not say so: "Open a case, ask me, then sign
-  that account out." becomes a case step only. Read every draft against your sentence
-  ([page and app](guide/page-vs-app.md)).
-- Many shipped templates quote event text, such as an app or file name, into a chat message. Only the Discord pack
-  stops such text from pinging people; in other chat tools it might ping a channel or disguise a link (found by reading
-  the packs, not tried against a live service).
+- In an `http` step (not a pack), a `/` inside a quoted value still adds parts to the path. Wrap such values in
+  `urlencode()` ([URL values](guide/concepts.md#url-values)). Shipped templates are checked for it.
 - Fixed since (0c9f900): for a few hours an agent could not propose an action on a sender's domain that appeared only
   inside an email address.
 

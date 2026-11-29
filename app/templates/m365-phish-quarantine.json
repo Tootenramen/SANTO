@@ -22,7 +22,7 @@
       { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) }}" } },
       { "id": "msg", "type": "action", "action": "m365_mail.get_message", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
       { "id": "kase", "type": "case", "when": "vars.actionable", "title": "Reported message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }}", "severity": "medium", "tags": ["phishing", "m365"] },
-      { "id": "approve", "type": "approval", "when": "vars.actionable", "message": "Move the message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }} to Junk?" },
+      { "id": "approve", "type": "approval", "when": "vars.actionable", "message": "Move the message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }} to Junk? Acts on: message_id {{ default(event.body.message_id, 'MISSING') }}." },
       { "id": "junk", "type": "action", "action": "m365_mail.move_to_junk", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
       { "id": "note", "type": "log", "when": "!vars.actionable", "message": "Report from {{ event.body.mailbox }} has no message id; nothing to act on." }
     ]

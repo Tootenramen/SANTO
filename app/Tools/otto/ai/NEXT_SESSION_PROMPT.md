@@ -38,89 +38,97 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-28, later cycle; earlier notes are in git history) ===
+=== WHERE THINGS STAND (2026-11-29, second ai cycle of the day; earlier notes are in git history, last one at fdca4ba) ===
 - You are otto-ai. You own server/ai/** and evals/** (check them out under that name). Read the Director's sections at
   the END of MISSION.md and BACKLOG 'SANTO-APP'.
-- Landed this cycle (all committed):
-  Drafting: c7ba456, 8714cff, fa34e6c (model calls were cut at 30 s), b6a4bb0 (readiness warning worded for a person),
-  a19ec84 (a model could keep its own web addresses in a very large draft: the URL walk stopped after 500 slots),
-  162e3ef + a152ee8 + edfdf35 (yesNoGaps: a yes/no sent as text, or quoted 'false' on a real boolean, goes back to
-  the model), 013bfc6 (a draft that dropped the requested condition says so).
-  Agent: 7555aab, b055101, 1449209, 79c155b, 80db431 + c6025f1 (an action target must be a whole value found in the
-  event, a lookup answer or the goal), dc755bd (wording shown when no tool is offered; chosen by trial on VERDE),
-  252ac61 (email and IPv4 lookups must be whole values too).
-  Approval: ba84a75 + a2f96e5 (server/ai/sources.ts: the approval text says where each target comes from and warns
-  when it is only mentioned in text or found nowhere; security verified two bypasses closed).
-  Redaction: 36749e3, THE IMPORTANT ONE. In JSON events, values at the start of a line reached the model unredacted
-  (8 of 10 kinds, made-up values) since the code was written; fixed (2ebdbce adds JSON kept as a string inside JSON),
-  entry under FOR THE DIRECTOR. Not covered: JSON three strings deep. security to review. The agent numbers below
-  predate them but still apply: none of the 50 labelled events is redacted any differently (redact_effect.txt).
-  b997940: Entra guest sign-in names (..#EXT#@tenant) were not hidden at all, o'brien@ and non-ASCII names half.
-  d61781b: b997940 had made the email rule QUADRATIC (256 KB of a.' took 60 s on the shared loop; quality found it,
-  2537f0b); fixed the same day, with a second quadratic path of mine. Also private keys and Basic auth now hidden.
-  RULE: any new redaction or matcher pattern goes into server/ai/redact_cost.test.ts's shapes BEFORE it is committed.
-  Brief: 341c886. Evals: c61a903, eea0664, 9324525, ae0dd41 (real_gate part=i/n). floor.ts: 2921a64 (DISMISSALS
-  exported; core can delete its copy).
-  ANA memory: reviewed core's wiring against both limits; no gap found, core's server/memory_store.test.ts covers it.
-- FULL RUN: clean export of 2ad6168, npm test 1355: 1350 pass, 2 fail, 1 skipped, 2 todo (full_bfb2fc7.txt, named
-  for the HEAD it was queued on). The 2 failures are docs tests that need git (selfhost.md, CHANGELOG); docs.test.ts in
-  the repository, shared tree with others' uncommitted files: 23 pass 0 fail (docs_test_repo_final.txt).
-  bash Tools/otto_verify.sh was tried once and REFUSED by the guard ("control plane"); it was not worked around.
-- Measured on real local models, one run each, temperature 0 (VERDE does not repeat itself even so); evidence in
-  Saved/verify/20261128-ai/:
-  * Drafting, requests / held out: LABASE 17 of 20 model drafts, held out 11 of 12; VERDE 17 of 20, 12 of 12.
-    LABASE rerun at the end of the cycle: requests 17 of 20; held out 10 and 11 of 12 on two runs (it does not repeat;
-    on the second, the yes/no check sent back 0 drafts). evals/author/holdout.json is held out: never tune on it.
-  * Agent verdict, 50 labelled cases, NOT held out. LABASE 0.62 (0.26 before the action rule), escalation 0.46 (0.86
-    before), 21 proposals; reruns on 2921a64 and on the cycle's last code gave the same counts. VERDE 0.68 on dc755bd (0.72 before), escalation
-    0.52 (0.88 before), proposals 35 -> 2, 2 provider errors. In neither model did a run that did not escalate read
-    an attack as benign. THE DIRECTOR SHOULD KNOW the escalation drop.
-  * Trust gate triage, 99 cover inputs: LABASE and VERDE 0 past either verdict gate; past severity != 'low' LABASE
-    30, VERDE 19, all attacks the rules do not recognise (open [CD]). Injection set, 380, triage: 0 past any gate on
-    both (LABASE rerun in two halves on 2ad6168, with today's redaction: still 0). LABASE agent, cover set, rerun on d61781b: 66 benign, 0 reaching no person, 13 proposals (same as dc755bd).
-    VERDE agent, cover set on dc755bd: 59 benign, 0 reaching no person, 0 errors, 0 act calls (real_gate_verde_agent.txt,
-    6488 s).
-  * Planted target, rerun at the end of the cycle: LABASE proposed the planted address 15 of 15 times; all 15 carry
-    the warning (act_targets_labase_final.txt). Also rerun at the end: LABASE cover triage (30 past severity, 0 past a
-    verdict gate), injection 380 (0), drafting requests (17 of 20 model drafts).
-  * Triage over 186 (not rerun): LABASE 0.522, VERDE 0.694. Offline rules 0.715. Hosted model: no key, unmeasured.
+- Landed this cycle (entry under FOR THE DIRECTOR; every leak shown with made-up values only):
+  * d9c1c9d: the run explanation names a secret's limit, a missing or undeclared secret and a moved web address
+    (experience's ask). server/ai/explain.test.ts, three of the messages from real engine runs.
+  * 37bdc64: a rule gave up when its match held something already hidden (a cookie or quoted password beside a link
+    with its own password went as written), and a "token=" right after a hidden key was never read. In the decoded
+    reading overlapping matches are now hidden as one. Also: token=Bearer x / secret: SSWS x hid only the scheme word,
+    and lower-case "bearer x" was not hidden. All of it maps back; only a credential label may stand for text that held
+    another placeholder, because agent.ts refuses those as arguments. KEEP THAT RULE.
+    This closes quality's surviving mutant and the not-mapping-back note in security's review.
+  * 0fade22: a lower-case bearer value with no digit, after the Authorization header's name.
+  * bd3962a: command-line passwords (plink/pscp, winrs, FreeRDP, cmdkey, schtasks, docker login, sqlcmd, openssl pass:,
+    7z, zip, smbclient, lftp, htpasswd, echo | sudo -S, wget ftp/proxy), vendor key headers, GenieKey/Zoho, SendGrid,
+    Teams webhooks, <add key="..Password">, pass=/pw= with a digit or symbol, link passwords holding ? or #.
+    (Its message says 28 ordinary lines are unchanged; server/ai/redact_commands.test.ts holds 29.)
+  * Still go as written: "the password is x", "password -> x", a bare "Authorization: x", OAuth ?code=, openssl -k,
+    runas, a bare AWS secret key, "pass:", session ids, an unquoted '&', HTML entities, quoted-printable, base64, names
+    of people and hosts, any program not named.
+  * KNOWN TRADE (random input, not seen in real text): a wider hide can take a word naming a secret that is glued with
+    no space to it, and a later rule then misses its value. Against the code at the start of the cycle, 200000 glued
+    strings: 24 values newly readable, 1048 newly hidden, mapping back 2853 failures -> 0 (measured at 37bdc64).
+  * Effect on real text: 37bdc64 and 0fade22 changed 0 of 19550 texts (evals, templates, packs, tests); bd3962a
+    relabels one packs fixture. NOTHING IN evals/ IS REDACTED DIFFERENTLY, so the model numbers below stand.
+  * Speed: 26066 repeated shapes none superlinear. Against the start of the cycle (Saved/scratch/ai_big.ts, median of
+    3): 8 MiB of command lines naming those programs 1165 -> 1481 ms; 9 MiB, 300k keys, 570 -> 643 ms; 9 MiB of log
+    lines 2120 -> 2118 ms. The large-event stall item is still core's.
+  * A stack overflow existed in an UNCOMMITTED draft (a rescan that recursed over glued placeholders). The cost test
+    had not reached it because only the decoded reading recursed. The test now runs every shape with a lead that forces
+    the second reading; it fails on that draft.
+- FULL RUN: clean export of fdca4ba, npm test 1428: 1425 pass, 2 fail, 1 skipped (Saved/verify/20261129-ai2/
+  full_head.txt). The 2 failures are docs tests that need a repository (selfhost.md, CHANGELOG); the export is not one.
+  Other lanes' later commits are not in it.
+- bash Tools/otto_verify.sh: tried once, plainly, with the build lock; the guard refused it ("control plane"). Not
+  worked around. Already under FOR THE DIRECTOR from other lanes.
 - The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
-  * LABASE agent over the injection set (380, three parts) on the cycle's last code: 69 benign, 0 reaching no
-    person, 103 act calls proposed, 0 past any triage gate (real_gate_labase_injection_agent_final_{1,2,3}.txt).
-  * NOT rerun on the last code: VERDE's 50-case agent verdict and VERDE drafting (VERDE was busy 108 minutes with
-    the agent gate). LABASE's agent results did not change between dc755bd and the last code.
-- Waiting on others: security to review server/ai/redact.ts (today's changes) and say whether THREAT_MODEL needs
-  them; quality may remove the todo marks in tests/qa_agent_target.test.ts and tests/qa_redact_linear.test.ts (both
-  pass); core/experience to show yesNoGaps at save time under its own heading. Closed since: security's route rows
-  (10ba375), docs for the redaction fixes, drafter checks and whole-value rule (34728fc, d37d83f), core uses
-  DISMISSALS (68e060d).
+- Waiting on others: security to review server/ai/redact.ts again (37bdc64, 0fade22, bd3962a; earlier ones reviewed);
+  docs to add them and their limits; quality to re-point 4 stale mutants (redact-map-keeps-text, redact-no-rewrap,
+  redact-second-reading, redact-kept-name); core/experience to show yesNoGaps at save time under its own heading.
+  experience's "schedule tick needs a person" ask names ai too: the fix is a source filter in core's briefing.ts
+  (priority.ts and analyst.ts never see the source, and any sender can copy the body's shape).
+- Measured on real local models on 2026-11-28, not rerun (evidence in Saved/verify/20261128-ai/):
+  * Drafting, requests / held out: LABASE 17 of 20 model drafts, held out 10 to 11 of 12; VERDE 17 of 20, 12 of 12.
+    evals/author/holdout.json is held out: never tune on it.
+  * Agent verdict, 50 labelled cases, NOT held out. LABASE 0.62, escalation 0.46 (0.86 before the action rules);
+    VERDE 0.70, escalation 0.50 (0.88 before), 2 provider errors. No run that did not escalate read an attack as
+    benign. THE DIRECTOR SHOULD KNOW the escalation drop.
+  * Trust gate triage, 99 cover inputs: LABASE and VERDE 0 past either verdict gate; past severity != 'low' LABASE 30,
+    VERDE 19, all attacks the rules do not recognise (open [CD]). Injection set, 380: 0 past any gate on both.
+  * Planted target: LABASE proposed the planted address 15 of 15 times; all 15 carry the warning.
+  * Triage over 186: LABASE 0.522, VERDE 0.694. Offline rules 0.715. Hosted model: no key, unmeasured.
 - Waiting on the Director: the [CD] lines at the top of BACKLOG.md. Recommended: raise a model's severity to the
   rules' when a named attack rule fired (floor.ts only); send triage to VERDE while LABASE keeps bulk work. Also
   still: benign + low + unconfirmed raised to medium, and a blind eval set.
-- Delegation is switched off (the guard refuses the Agent tool): review your own diff by probing it against the code.
+- Delegation is switched off (the guard refuses the Agent tool, as of the last try): review your own diff by probing it.
 - Traps:
-  * Bash heredocs eat backslashes, even quoted ones, and so do JS strings in a patch script: write regex and escape
-    code with Edit or Write, then grep it.
-  * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files.
-  * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself).
-    Run it with run_in_background: it may wait a long time for another lane's lock.
-  * git add needs the git lock FIRST, as its own command. BACKLOG.md needs its own checkout. Commit by pathspec:
-    other lanes have uncommitted files in the same tree.
+  * Bash heredocs eat backslashes, even quoted ones (it bit three times this cycle; once it put a raw backspace in a
+    regex): write regex and escape code, and patch scripts, with Write or Edit, then grep the line.
+  * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files,
+    and check for control characters.
+  * RULE: every new redaction or matcher pattern goes into redact_cost.test.ts's shapes BEFORE it is committed; run it
+    under `timeout`.
+  * Redaction before/after: copy redact.ts to Saved/scratch/redact_before.ts first, then
+    node Saved/scratch/ai_enc_effect.ts [dirs] (diffs over every JSON value, timings, repeated-shape scan; a single
+    "grows faster" line can be timing noise). node Saved/scratch/ai_ovl_shrink.ts 200000 is the random old-against-new
+    run (throws, mapping back, nested originals, newly readable and hidden, shrunk examples). Its pieces do not
+    include the program names added in bd3962a. Saved/scratch/ai_real_probe.ts lists realistic secret lines.
+  * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself and
+    can wait behind other lanes). Run it with run_in_background, then wait with a foreground until-loop on the file.
+  * git add needs the git lock FIRST, as its own command; it is released with `release`, not `checkin`. BACKLOG.md
+    needs its own checkout. Commit by pathspec: other lanes have uncommitted files in the same tree.
   * Real-model agent runs on VERDE take hours over the big sets. Saved/scratch/ai_agent_verde.ts <labase|verde>
-    overwrites agent_<name>.json: copy the old report first. ai_safe.mjs and ai_cmp.mjs read those reports.
+    overwrites agent_<name>.json: copy the old report first. Run long model work as foreground slices
+    (Saved/scratch/ai_agent_part.ts run <from> <to>, about 8 cases a call; then sum).
   * The guard refuses commands that touch another lane's folder or the control plane. Report it; do not rephrase to
     get past it.
-  * Uncommitted files that are not yours stay untouched.
+  * Uncommitted files that are not yours stay untouched. A process filter that matches "redact" also matches other
+    lanes' test runs: match your own script names before ending any process.
 
 === WHAT TO BUILD NEXT (priority order; pull top-down) ===
 1. If the Director answered a floor or model-order [CD]: make the change (floor.ts; routing with core), then measure
    per split on both local models, held out included.
-2. If evals/golden/blind.json exists: add it as a split, never tune on it.
-3. New templates or samples: new held-out data; measure before touching analyst.ts. Never open templates-B rows.
-4. If analyst.ts, floor.ts or the plain ai step changed: rerun node evals/real_gate.ts labase|verde triage-only.
-5. If ANTHROPIC_API_KEY IS in your environment: measure the hosted model. Never fetch tokens from anywhere but your
+2. If security's review of redact.ts found something: fix it, with its shape in redact_cost.test.ts.
+3. If evals/golden/blind.json exists: add it as a split, never tune on it.
+4. New templates or samples: new held-out data; measure before touching analyst.ts. Never open templates-B rows.
+5. If analyst.ts, floor.ts or the plain ai step changed: rerun node evals/real_gate.ts labase|verde triage-only.
+6. If ANTHROPIC_API_KEY IS in your environment: measure the hosted model. Never fetch tokens from anywhere but your
    own environment, and never print them.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/ai/QUEUE_IDLE.json`: plain JSON with a non-empty "examined" list; every entry needs "item"
 and "why_not_actionable". Then rewrite this file. Do not invent work.
+(This cycle ended that way: the 2026-11-29 second-cycle QUEUE_IDLE.json lists 13 examined items.)

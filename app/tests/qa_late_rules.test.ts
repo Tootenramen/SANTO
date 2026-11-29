@@ -3,9 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { watchBriefing } from "../server/briefing.ts";
-import { makeApp } from "./helpers.ts";
+import { makeApp, listen } from "./helpers.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assess } from "../server/ai/analyst.ts";
 import { secretScopes } from "../server/secret_scopes.ts";
+import { ESCAPES } from "../server/packs/escape.ts";
 
 const ENCODED = { title: "Office spawned a shell", process: { parent: "winword.exe", name: "powershell.exe", command_line: "powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA" } };
 const ROUTINE = { message: "scheduled backup completed successfully", status: "ok" };
@@ -100,4 +104,32 @@ test("qa floor: a reply that gates a step inside a loop, or is the loop's list, 
         assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cases").get()!.n, cases, `${shape}, ${cases ? "attack" : "routine"}`);
       } finally { app.db.close(); }
     }
+});
+
+// core's chat-escape tests drive workflow steps only. An agent runs a pack action itself when it is a read tool, so a
+// pack whose sending request is a GET reaches that line with arguments the model wrote.
+test("qa chat escape: what an agent puts in a chat field of a tool it runs itself is escaped whole", async () => {
+  const seen: (string | null)[] = [];
+  const mock = await listen((req, res) => { seen.push(new URL(req.url!, "http://x").searchParams.get("text")); res.end("{}"); });
+  const dir = mkdtempSync(join(tmpdir(), "santo-packs-"));
+  writeFileSync(join(dir, "chat.json"), JSON.stringify({ id: "chat", name: "chat", version: "1", egress_hosts: [`127.0.0.1:${mock.port}`], actions: {
+    say: { input_schema: { type: "object", required: ["text"], properties: { text: { type: "string" } } }, escape: { text: "slack" },
+      http: { method: "GET", url: `${mock.url}/say?text={{ input.text }}` } },
+  } }));
+  let asked = 0;
+  const replies = [{ call: { tool: "chat.say", args: { text: "<!channel>" } } }, { final: { verdict: "unknown", severity: "low", confidence: 0.5, summary: "s", citations: ["event"] } }];
+  const app = makeApp({ packsDir: dir, ai: { name: "m", async complete() { return { text: JSON.stringify(replies[Math.min(asked++, 1)]), model: "m", provider: "m" }; } } });
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "a", type: "agent", goal: "Investigate.", tools: [{ action: "chat.say", kind: "read" }] }] }).errors, []);
+    send(app, hook.id, { note: "<!channel>" });
+    await app.engine.idle();
+    assert.deepEqual(seen, ["&lt;!channel&gt;"]);
+  } finally { await mock.close(); app.db.close(); }
+});
+
+// The room-wide rule now covers every name core's examples use (@all, @here), so one person's mention had no test.
+test("qa chat escape: a mention of one person in event text is broken, and an address is left alone", () => {
+  assert.equal(ESCAPES.any("ask @alice or (@U024BE7LH)"), "ask @​alice or (@​U024BE7LH)");
+  assert.equal(ESCAPES.any("bob@evil.example"), "bob@evil.example");
 });

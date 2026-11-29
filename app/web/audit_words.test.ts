@@ -28,3 +28,35 @@ test("a fact confirmed, confirmed again and removed", () => {
   assert.equal(say("memory.reconfirmed", fact, "alex"), "alex confirmed again what backup-01 is: backup server");
   assert.equal(say("memory.removed", fact, "alex"), "alex removed what was confirmed about backup-01: backup server");
 });
+
+test("a tripped decoy says what was reached for and by whom, and where to look", () => {
+  assert.equal(say("secret.canary_tripped", { name: "OLD_KEY", consumer: { workflow: "wf-a" } }, "engine"), "Decoy secret OLD_KEY was reached for by Isolate. Nothing real should use it: find out who set that up");
+  assert.equal(say("hook.canary_hit", { hook: "hk_1", method: "POST", source: "203.0.113.9" }, "ingress"), "A decoy webhook address was called (POST from 203.0.113.9)");
+  assert.equal(say("secret.canary_set", { ref: "abc" }), "alex marked a secret as a decoy");
+  for (const action of ["secret.canary_tripped", "hook.canary_hit"]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(describe({ action, actor: "engine", data: {} }).link)), ["cases"], action);
+    // a toast of tone "bad" is the one quiet hours do not mute
+    assert.match(src, new RegExp('"' + action.replace(".", "\\.") + '": \\["[^"]+", null, "bad"'), action);
+  }
+});
+
+test("what stopped, was let in the long way round or may not have happened is said in words and alerts", () => {
+  const cases: [string, Record<string, unknown>, RegExp][] = [
+    ["auth.break_glass", { role: "admin", reason: "pager, 3am" }, /^alex took emergency access as admin\. Reason given: pager, 3am$/],
+    ["workflow.auto_paused", { workflow: "wf-a", limit: 30 }, /^Isolate switched itself off at its limit of 30 runs a minute\./],
+    ["workflow.breaker_tripped", { workflow: "wf-a", cap: 5, run: "run_1" }, /^Isolate reached its limit of 5 actions an hour/],
+    ["compensation.failed", { run: "run_1", undo: "edr.release", error: "http 500" }, /^Undoing with edr\.release failed: http 500\. What it was undoing may still be in place$/],
+    ["hook.backpressure", { hook: "hk_1" }, /^hk_1 is refusing events because the run queue is full/],
+    ["action.unconfirmed", { action: "edr.isolate", run: "run_1" }, /^The reply to edr\.isolate does not show/],
+    ["source.failed", { source: "src_1", error: "HTTP 401", retry_in_s: 120 }, /^A poll source could not be read: HTTP 401\. Next try in 120 s$/],
+  ];
+  for (const [action, data, words] of cases) {
+    assert.match(say(action, data), words, action);
+    assert.ok(src.includes('"' + action + '": ["'), action + " has no alert");
+  }
+});
+
+test("a schedule that fired names the workflow, and says when one run stood for several times", () => {
+  assert.equal(say("schedule.fired", { workflow: "wf-a", missed: 0, event: "evt_1" }, "scheduler"), "Isolate started on its schedule");
+  assert.equal(say("schedule.fired", { workflow: "wf-a", missed: 3, event: "evt_1" }, "scheduler"), "Isolate started on its schedule. 3 more of its times had passed too; it ran once for all of them");
+});

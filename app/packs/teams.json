@@ -18,6 +18,7 @@
     "post_card": {
       "title": "Post a card",
       "description": "Posts a single Adaptive Card with a title and text.",
+      "clip": ["title", "text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -38,6 +39,7 @@
           }
         }
       },
+      "escape": { "title": "any", "text": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig={{ secrets.TEAMS_WEBHOOK_SIG }}",

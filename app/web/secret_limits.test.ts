@@ -8,23 +8,21 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "81_secret_limits.js"), "utf8").replace(/\r\n/g, "\n");
-const from = src.indexOf("const NO_LIMIT_FINDING"), to = src.indexOf("const LIMIT_BADGE");
+const from = src.indexOf("function limitState"), to = src.indexOf("const LIMIT_BADGE");
 type Choice = { kind: string; id: string; label: string; uses: boolean };
-const { limitState, mentionsSecret, limitChoices, limitBreaks, limitBody, limitWarnings } = vm.runInNewContext(`${src.slice(from, to)}\n({ limitState, mentionsSecret, limitChoices, limitBreaks, limitBody, limitWarnings })`, {}) as {
-  limitWarnings: (n: string, lost: Choice[]) => string[];
+const { limitState, mentionsSecret, limitChoices, limitStart, limitBreaks, limitBody, limitWarnings, limitSummary } = vm.runInNewContext(`${src.slice(from, to)}\n({ limitState, mentionsSecret, limitChoices, limitStart, limitBreaks, limitBody, limitWarnings, limitSummary })`, {}) as {
+  limitWarnings: (n: string, lost: Choice[], scopes?: Scopes | null) => string[];
+  limitStart: (c: Choice[], s: Scopes | null) => { choices: Choice[]; picked: Set<string>; gone: string[] }; limitSummary: (s: Scopes, labels: Map<string, string>) => string;
   limitState: (p: unknown, n: string) => string; mentionsSecret: (v: unknown, n: string) => boolean;
   limitChoices: (n: string, w: unknown[], s: unknown[], p: unknown[]) => Choice[]; limitBreaks: (c: Choice[], p: Set<string>) => Choice[]; limitBody: (c: Choice[], p: Set<string>) => unknown;
 };
+type Scopes = { workflows?: string[]; packs?: string[] };
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 
-test("a secret has no limit only when the security check names it, and nothing is claimed when the check did not run", () => {
-  const posture = { checked: ["secrets.scopes"], skipped: [], findings: [{ id: "secrets.unscoped", subjects: ["EDR_TOKEN"] }] };
-  assert.equal(limitState(posture, "EDR_TOKEN"), "none");
-  assert.equal(limitState(posture, "OTHER"), "set");
-  assert.equal(limitState({ checked: ["secrets.scopes"], skipped: [], findings: [] }, "OTHER"), "set");
-  assert.equal(limitState(null, "EDR_TOKEN"), "unknown");
-  assert.equal(limitState({ checked: [], skipped: [], findings: [] }, "EDR_TOKEN"), "unknown");
-  assert.equal(limitState({ checked: ["secrets.scopes"], skipped: [{ id: "secrets.scopes" }], findings: [] }, "EDR_TOKEN"), "unknown");
+test("a secret's state is what the server says its limit is, and nothing is claimed when that was not read", () => {
+  const limits = [{ name: "OPEN", scopes: null }, { name: "HELD", scopes: { packs: ["edr"] } }, { name: "SHUT", scopes: {} }];
+  assert.deepEqual(["OPEN", "HELD", "SHUT", "MISSING"].map((n) => limitState(limits, n)), ["none", "set", "set", "unknown"]);
+  assert.equal(limitState(null, "OPEN"), "unknown");
 });
 
 test("a use is the whole name, in either spelling, anywhere inside; a longer name is another secret", () => {
@@ -58,4 +56,36 @@ test("a pack left out is not said to break a ticked workflow: the server accepts
     ["These packs read EDR_TOKEN and are not ticked: EDR. Their actions can then use it only inside a workflow that is ticked."]);
   assert.deepEqual(plain(limitWarnings("EDR_TOKEN", limitBreaks(c, new Set(["packs edr", "workflows wf-a"])))), ["These use EDR_TOKEN and would stop being able to: EDR poll."]);
   assert.equal(limitWarnings("EDR_TOKEN", []).length, 0);
+});
+
+test("with a saved limit the ticks are the saved limit, not what uses the secret", () => {
+  const start = limitStart(choices(), { workflows: ["wf-b"] });
+  assert.deepEqual([...start.picked], ["workflows wf-b"]);
+  assert.deepEqual(plain(limitBody(start.choices, start.picked)), { workflows: ["wf-b"] });
+  assert.equal(start.gone.length, 0);
+  assert.deepEqual([...limitStart(choices(), null).picked], ["workflows wf-a", "workflows source:src_0123456789abcdef", "packs edr"]);
+  assert.equal(limitStart(choices(), {}).picked.size, 0);
+});
+
+test("saving what the dialog opened with keeps a pack the console would not offer, and names what cannot be kept", () => {
+  const saved = { workflows: ["wf-b", "wf-deleted"], packs: ["edr", "not_loaded"] };
+  const start = limitStart(choices(), saved);
+  assert.deepEqual(plain(limitBody(start.choices, start.picked)), { workflows: ["wf-b"], packs: ["edr", "not_loaded"] });
+  assert.deepEqual(plain(start.gone), ["wf-deleted"]);
+});
+
+test("a user the saved limit already leaves out is not said to be cut off by saving", () => {
+  const start = limitStart(choices(), { workflows: ["wf-a"] });
+  const lost = limitBreaks(start.choices, new Set<string>()).filter((c) => c.kind === "workflows");
+  assert.deepEqual(plain(limitWarnings("EDR_TOKEN", lost, { workflows: ["wf-a"] })), [
+    "These use EDR_TOKEN and would stop being able to: Isolate.",
+    "These use EDR_TOKEN and the saved limit does not name them: EDR poll. Tick them to name them.",
+  ]);
+});
+
+test("a saved limit in one line uses names where known, ids where not, and stops after four", () => {
+  const labels = new Map([["workflows wf-a", "Isolate"], ["packs edr", "EDR pack"]]);
+  assert.equal(limitSummary({ workflows: ["wf-a", "wf-gone"], packs: ["edr", "other"] }, labels), "Only: Isolate, wf-gone, EDR pack, other pack.");
+  assert.equal(limitSummary({ workflows: ["a", "b", "c", "d", "e", "f"] }, labels), "Only: a, b, c, d and 2 more.");
+  assert.equal(limitSummary({}, labels), "Nothing may use it.");
 });

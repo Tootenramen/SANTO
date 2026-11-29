@@ -65,15 +65,16 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-28**, `npm test` on a clean clone of `e48c946` (committed work only), Windows:
-**1356 tests: 1352 pass, 1 fail, 1 skipped, 2 `todo`**, 507 s (evidence `Saved/otto_sessions/docs/c15_full.txt`, local;
+**Measured 2026-11-29**, `npm test` on a clean clone of `038afc1` (committed work only), Windows:
+**1448 tests: 1443 pass, 1 fail, 1 skipped, 3 `todo`**, 321 s (evidence `Saved/otto_sessions/docs/c16_full_a.txt`, local;
 other work was running on the machine). Not passing:
 
 - Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.
 - Skipped, the browser check of every console screen: its browser tools are not part of a clone.
 - `todo`: tests marked as describing an open gap. They run and do not turn the suite red, so a passing suite does not
-  mean there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md). In this run both passed, with their
-  marks still on.
+  mean there are no known gaps; see the changelog's [known gaps](../CHANGELOG.md). This run had three: TheHive's alert
+  description and Zendesk's ticket body are not escaped, and a timed-out approval on a schedule tick (fixed after this
+  run, d89bfa0).
 
 The counts are a snapshot, not a promise: rerun `npm test` for today's.
 

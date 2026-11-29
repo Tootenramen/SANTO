@@ -71,7 +71,11 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
   that errors is audited as `trigger_error` and the workflow does not run. A schedule fire is stored as an event like
   any other, under the pseudo hook `schedule`; after downtime a missed window fires once, never as a burst.
 - **Dry run.** `POST /api/workflows/dry-run` runs a draft or saved workflow against a stored event with every outside
-  effect built and checked but not sent, so you can see what it would do before you enable it.
+  effect built and checked but not sent, so you can see what it would do before you enable it. It never gets the real
+  service's reply. A pack input that reads a step or variable and comes out empty shows as `NOT-KNOWN-IN-A-DRY-RUN`,
+  and the pack's length and format checks skip that one field. That also happens where a variable would be empty in a
+  live run for another reason, so a dry run can pass a step that a live run refuses. Live runs and approval previews
+  still refuse it. Proof: `server/engine/dry_unknown.test.ts`.
 - **Steps** run top to bottom, at most 50. Each has a unique `id` (`[a-z0-9][a-z0-9_-]{0,39}`), a `type`, an optional
   `when` guard (false means the step is recorded as `skipped`), and `continue_on_error` (a failure is recorded and
   the run goes on). A top-level step with `continue_on_error` may add `"fail_at_end": true`: the later steps still run,
@@ -97,7 +101,7 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
 
 | `type` | Fields | Output (`steps.<id>.output`) |
 |---|---|---|
-| `set` | `vars`: object of values | the resolved `vars`, also merged into `vars.*` |
+| `set` | `vars`: object of values (required) | the resolved `vars`, also merged into `vars.*` |
 | `log` | `message` | `{"message"}` |
 | `ai` | `instruction`, `input`?, `expect_keys`?, `output_schema`? (closed schema; one repair attempt), `redact`? (default true) | `{"text","json","model","provider","untrusted":true,"redactions","attempts"}` |
 | `approval` | `message`, `form`? (an object schema the approver fills in), `timeout_s`? (rejects at the deadline) | `{"approved_by"}` once approved, plus `"input"` (the answers) with a form |
@@ -105,7 +109,7 @@ A workflow is a JSON document: an id, a name, a trigger, and a flat list of step
 | `table_upsert` | `table`, `key`, `value`, `ttl_s`? | `{"key","created","tainted"}`; the row expires after `ttl_s` |
 | `table_delete` | `table`, `key` | `{"deleted"}` |
 | `run_workflow` | `workflow` (another workflow's id), `input`? | `{"run_id","workflow"}`; the child runs on its own |
-| `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised` |
+| `case` | `title` (if it resolves to a missing or blank value or an object, the case takes the event's own title, or `Event <id>`), `severity` (`low`/`medium`/`high`/`critical` in any letter case; anything else becomes `medium`, audited as `case.severity_replaced`), `tags`? (up to 10), `correlate`? (`{key, window_s?}`, see [grouping repeats](#cases)) | `{"case_id","title","severity"}`; a repeat that joined a case adds `"correlated": true` and `raised`; a [re-run](#re-runs-and-cases) that joined one adds `"rejoined": true` |
 | `http` | `url`, `method`? (GET), `headers`?, `body`?, `timeout_ms`? (10000; no wait is longer than 60000), `allow_failure`?, `retry`? | `{"status","body","truncated"}` |
 | `action` | `action`: `"<pack>.<action>"`, `input`, `retry`? | what the pack's action declares |
 | `foreach` | `items` (a template yielding an array), `do` (one inner step, no `id`), `max_items`? (100, at most 1000), `concurrency`? (1 to 10) | `{"count","items":[...]}`; inside, `item` and `index` |
@@ -288,14 +292,26 @@ chooses them, and a proposal is not saved: it cannot run.
 Turning a draft on is not approval for what it later does: its `approval` steps wait for a person on every run. Routes:
 [drafts](api.md#get-apihooksiddrafts). In the console they are on the hook's page, and Home lists them. The hook's page also says
 [what can be read from this source](api.md#get-apihooksiddrafts), from its field names. A proposal matched by field names
-does not mean its trigger will fire on your events.
+does not mean its trigger will fire on your events. Once the drafts have been worked out from real events, newer events
+that change the answer do not redraw the page: it offers **Show the update**, looking at most every 30 seconds.
+
+## What the console alerts on
+
+While the console is open it pops up an alert when the audit chain records one of these: an approval requested, a case
+opened, a failed or dead-lettered run, a rejected request, blocked egress, a refused secret, a
+[decoy](api.md#get-apisecretscanaries) secret or webhook address being used, emergency (break-glass) access, a workflow
+that switched itself off or hit its action limit, a failed rollback step, events being refused because the run queue is
+full, an unconfirmed change and a poll source that could not be read. In quiet hours the red alerts still show; the
+approval, case, unconfirmed-change and poll-source ones do not. Repeats of one alert share a box that counts them. These
+are pop-ups in an open page: they send nothing to a phone, mail or chat. Read from `web/src/10_shell.js`; the
+documentation lane has not run them in a browser, and the experience lane says most were not raised one by one in one.
 
 ## ANA, the guide in the console
 
 **Ask ANA** explains the screen you are on, and **Explain this** (on a draft, an event, a case and a waiting approval)
 walks through that one thing: what it is, why it matters, what happens either way, what to check and what is not known.
 No model writes these explanations; the sentences are fixed or come from the server's records, and text that arrived
-from outside is shown as quoted text. ANA has no button that acts or approves.
+from outside is shown as quoted text. For an event, that includes any [confirmed facts](#confirmed-facts) about it. ANA has no button that acts or approves.
 
 - **Chat** appears only with a [local model](#a-model-on-your-own-network-labase) connected, and needs `cases.write`. It
   is the one part a model writes, says so on each answer, and can be wrong. What it sends is listed under
@@ -312,7 +328,8 @@ This is the console as read from its source (`web/src/90_ana.js`); the documenta
 An admin can tell SANTO what some things in your environment are: "this host is a backup server", "this account is an
 executive's". A fact is a host, account, IP address or domain, plus a role from a fixed list. There is no free text, and
 **only a signed-in person writes one**: no model, workflow or API token can. Each expires, after a year at most. In the
-console, admins add and remove them in Settings under **What your team confirmed**; the routes are in the
+console, admins add and remove them in Settings under **What your team confirmed** (with more than eight, it shows the
+newest eight and a search box); the routes are in the
 [API](api.md#get-apimemory). The console parts here are read from the commit (b5aa8aa); the documentation lane has not
 run them in a browser.
 
@@ -333,8 +350,30 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
 
 - The input is validated against the action's schema before anything is sent.
 - The pack's template sees only its validated input, its configuration and the secrets it declares; never the event,
-  other steps or other secrets. Values interpolated into the URL are percent-encoded, so input cannot rewrite the path.
+  other steps or other secrets. Values placed into the URL are
+  percent-encoded (except `config.*`), so a value with a `/` or `?` in it stays one piece. Encoding leaves dots alone,
+  so such values are [refused instead](#url-values).
 - The request may only reach the pack's declared hosts, on every redirect hop.
+- A pack can mark an input field as a chat message with `"escape": {"content": "slack"}` (formats: `slack`, `any`, and
+  the ticket formats below), so
+  that quoted event text cannot ping a channel or hide where a link goes. In a workflow, what each `{{ }}` puts into
+  that field is escaped and the text you typed is sent as written. If one template supplies the whole input, the marked
+  field is escaped whole, and so is a value an agent proposes. `slack` escapes `&`, `<` and `>`; `any` swaps `<` and
+  `>` for look-alike characters, breaks markdown links (and every `]:` not before a digit, so a reference definition
+  cannot supply a link) and adds an invisible space after an `@` that starts a name: any `@` without a letter, number or
+  `_` before it (and in `@all`, `@channel`, `@here` and `@everyone` even when glued to the text before).
+  Bare URLs stay as they are, and so do ordinary email addresses; one whose part before the `@` ends in punctuation gets
+  the invisible space too. The shipped Slack, Teams, Mattermost, Google Chat and Discord
+  packs mark their message fields, and so do some ticket texts: GitHub's `create_issue` and `comment` `body`; the
+  `description` of GitLab's `create_issue` (format `gitlab`) and Linear's; TheHive's alert `description` and case
+  comment `message`; Zendesk's `create_ticket` `body`; Jira's `create_issue` `description` and `add_comment` `body`
+  (`jira`); and ServiceNow's `create_incident` `description` and `add_work_note` `note` (`servicenow`). A field that is
+  not marked is not escaped: the PagerDuty and Opsgenie packs mark none, and the ticket packs do not mark titles or
+  summaries. `any` does nothing against Jira wiki markup, ServiceNow `[code]` blocks or a GitLab quick action, so
+  `jira` breaks links, user mentions, macros and images only; `servicenow` breaks `[code]` tags only; and `gitlab` does
+  everything `any` does and also breaks a `/command` at the start of a line or of a quoted value. Markup split across two
+  quoted values is not caught, the ticket syntax comes from web search summaries of vendor documents, and no format has
+  been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack
@@ -344,6 +383,20 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   derived tokens and signatures are masked like secrets. `"body_encoding": "form"` sends form-urlencoded bodies.
 - Packs are labelled `"verified": false` until tested against the real service with a real credential.
 
+### URL values
+
+**An `http` step does not encode what you quote into its `url`; a pack does** (all but `config.*`). In an `http` step a
+`/` inside a value adds parts to the path, so **wrap every value after the base address in `urlencode()`.**
+
+A value you quote into the **path** of a URL, in an `http` step or a pack's `url`, must name something. If it leaves its
+part of the path empty, makes it `.` or `..` (`%2e` too), or brings an unencoded `?` or `#` (which would cut off the
+rest of your path), the step fails before anything is sent, with an error that
+starts `url:` and names the expression. So does a `..` anywhere inside a value that holds slashes. This stops a missing
+ID from turning `DELETE .../rules/{id}` into a call on the list of rules. **Not checked:** the query, text you or the
+operator wrote (including `config.*` and `secrets.*`), and a value at the very **start** of the URL. A URL built whole
+in a `set` step is therefore held only to the allowed hosts. In a dry run no reply arrives, so a missing part taken
+from a step or variable shows as `NOT-KNOWN-IN-A-DRY-RUN` and does not fail the step. Proof: `server/engine/url_path.test.ts`.
+
 ### Expressions and templates
 
 Any string field may contain `{{ expression }}`. A field that is exactly one template keeps the value's type (an
@@ -352,7 +405,7 @@ object stays an object); otherwise results are inserted as text. `when` fields a
 The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
 `event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
 `>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
-`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`. Paths read only an object's own properties;
+`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`, `chat_safe`. Paths read only an object's own properties;
 `__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.
@@ -485,6 +538,16 @@ new case opens: the new event is pinned to it as evidence, the run is linked, an
 can bring its deadline closer) but is never lowered. The case keeps its title and tags. A key that is blank or comes
 from a missing field groups nothing, and one workflow's keys never match another's.
 
+### Re-runs and cases
+
+When a failed run is [requeued](api.md#post-apidead-lettersidrequeue), a `case` step in the new run first looks for a
+case that an earlier try of that same run opened, on the same event, with the same title, that is still `open`, `triage`
+or `in_progress`. If there is one, the run joins it instead of opening a second one: the case's severity can be raised,
+never lowered, and its timeline gets `rerun_joined`. The step's output says `"rejoined": true` and not `correlated`, on
+purpose: a later step that notifies only for a new case still runs, because the failed try may have told nobody. A case
+that a person resolved is not reopened (the new run opens another). A replay or a second delivery of an event is not a
+requeue and is treated as before. Joining does not show that anything was done. Proof: `server/engine/requeue_case.test.ts`.
+
 ## Secrets
 
 Named values (`POST /api/secrets`) sealed with AES-256-GCM under the master key (`SANTO_KEY`, or `data/master.key`
@@ -497,10 +560,15 @@ not in the admin API.
 [posture check](api.md#get-apiposture) reports that as `secrets.unscoped`. An admin can name the ones that may use it,
 with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the service runs, or with
 `server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c). List everything that uses the
-secret: anything left out fails at its next use with `out_of_scope`, audited as `secret.denied`. A workflow added later
-is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
-names what a choice would break. The console is not told what a saved limit is, so it cannot show it, and saving
-replaces it with what is ticked.
+secret: a use the list does not cover fails with `out_of_scope`, audited as `secret.denied`. A pack action in a workflow
+is let through when either the pack or that workflow is listed, so a listed workflow may use the secret through a pack
+you left out. A workflow added later is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which
+names what a choice would break. The Settings list says what each saved limit is, and the dialog opens with it ticked.
+Saving replaces the limit with what is ticked; a workflow or poll source in it that no longer exists is named, and saving
+drops it. **Remove the limit** lets anything use the secret again. A run that a limit stopped says so, on its run page
+and in its [explanation](api.md#get-apirunsidexplain). This console behaviour is taken from the source
+(`web/src/81_secret_limits.js`) and from the experience lane's browser walk (`web/e2e/limits_memory.mjs`), which the
+documentation lane has not run.
 
 ## The audit chain
 

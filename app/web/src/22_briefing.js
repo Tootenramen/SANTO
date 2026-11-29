@@ -52,6 +52,15 @@ function briefingRow(i, first = false) {
       i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
 
+// Ticks of SANTO's own timer that left nothing to do are counted by the server and not listed: said, so the counts and the
+// list are not read as disagreeing, and so "every event read as routine" is never claimed over ticks that did not.
+const quietTicksText = (n) => `${plural(n, "schedule tick")} left nothing for a person and ${n === 1 ? "is" : "are"} not listed. ${n === 1 ? "It is" : "They are"} still in the counts above.`;
+function briefNothingText(b) {
+  if (b.not_read !== 0) return "Nothing needs a person among the events read so far. Others have not been read.";
+  if (!b.quiet_ticks) return "Nothing needs a person: every event read as routine or has a resolved case. Routine is not proof.";
+  if (b.quiet_ticks >= b.read) return "Nothing needs a person: only schedule ticks came in, and they left nothing to do.";
+  return "Nothing needs a person: apart from the schedule ticks, every event read as routine or has a resolved case. Routine is not proof.";
+}
 ROUTES.briefing = {
   title: "Briefing", live: true,
   async render() {
@@ -70,6 +79,7 @@ ROUTES.briefing = {
           : [h("section", { class: "card flat stack", "aria-labelledby": "brief-sum-h", style: "gap:10px" },
             h("h2", { id: "brief-sum-h" }, `${plural(b.received, "event")} came in; ${b.read} read`), counts,
             h("p", { class: "muted", style: "margin:0;font-size:13.5px" }, `${plural(b.without_a_workflow, "event")} had no workflow and still got an answer. `, h("a", { href: "#/approvals" }, plural(b.approvals_waiting, "approval") + " waiting"), " · ", h("a", { href: "#/cases" }, plural(b.open_cases, "open case"))),
+            b.quiet_ticks ? h("p", { class: "muted", style: "margin:0;font-size:13.5px", "data-testid": "brief-quiet-ticks" }, quietTicksText(b.quiet_ticks)) : null,
             all ? null : h("div", { class: "warnline", "data-testid": "brief-not-read" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `${plural(b.not_read, "event")} not in this briefing yet. Anything could be among them. Only the newest 1000 are ever read.`),
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
           // facts are compared with a bounded amount per request, like the reading itself
@@ -78,7 +88,7 @@ ROUTES.briefing = {
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
             b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i)))
-              : h("p", { class: "muted", style: "margin:0" }, all ? "Nothing needs a person: every event read as routine or has a resolved case. Routine is not proof." : "Nothing needs a person among the events read so far. Others have not been read."),
+              : h("p", { class: "muted", style: "margin:0" }, briefNothingText(b)),
             b.needs_you_total > b.needs_you.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${plural(b.needs_you_total - b.needs_you.length, "more row")} not listed here. Opening and resolving cases brings them up.`) : null)],
         h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Read by fixed offline rules, not a model. Nothing left this server and nothing was changed or closed.")));
   },

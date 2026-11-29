@@ -33,6 +33,8 @@
     "create_alert": {
       "title": "Create an alert",
       "description": "POST /api/v1/alert. sourceRef deduplicates (TheHive refuses a second alert with the same type+source+sourceRef).",
+      "escape": { "description": "any" },
+      "clip": ["title", "description"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -97,6 +99,8 @@
     "comment_case": {
       "title": "Comment on a case",
       "description": "POST /api/v1/case/{id}/comment.",
+      "escape": { "message": "any" },
+      "clip": ["message"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

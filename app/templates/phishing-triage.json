@@ -86,7 +86,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "Thanks {{ event.body.reporter }}: your report was received and triaged."
+          "text": "Thanks {{ chat_safe(event.body.reporter) }}: your report was received and triaged."
         }
       }
     ]

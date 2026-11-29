@@ -33,6 +33,8 @@
     "create_incident": {
       "title": "Create an incident",
       "description": "POST /api/now/table/incident.",
+      "clip": ["short_description", "description"],
+      "escape": { "description": "servicenow" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -95,6 +97,8 @@
     "add_work_note": {
       "title": "Add a work note",
       "description": "PATCH /api/now/table/incident/{sys_id} with work_notes.",
+      "clip": ["note"],
+      "escape": { "note": "servicenow" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

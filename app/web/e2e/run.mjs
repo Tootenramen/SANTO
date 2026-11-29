@@ -15,6 +15,12 @@ const NM = process.env.HF_E2E_NODE_MODULES || join(ROOT, "Tools", "otto_dashboar
 const require = createRequire(join(NM, "x.js"));
 const { chromium } = require("playwright-core");
 const AXE = readFileSync(join(NM, "axe-core", "axe.min.js"), "utf8");
+// axe reads colours as they are at that instant, and a view or dialog that is still fading in fails contrast on a busy
+// machine. Wait for every animation that ends (the endless ones never will; give up after 3 s), then load axe.
+const axeReady = async (pg) => {
+  await pg.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 3000 }).catch(() => {});
+  await pg.evaluate(AXE);
+};
 
 // the console is served from the committed bundle: refuse to test a stale one
 { const { spawnSync } = await import("node:child_process"); const c = spawnSync(process.execPath, [join(ROOT, "web", "build.mjs"), "--check"], { encoding: "utf8" }); if (c.status !== 0) { console.error(c.stderr || c.stdout); process.exit(1); } }
@@ -72,7 +78,7 @@ try {
   // ---------- the SANTO identity: the jewel greets at sign-in, served here; nothing is fetched from anywhere else ----------
   const offSite = [];
   ctx.on("request", (r) => { const u = r.url(); if (!u.startsWith(base) && !/^(data|blob|about):/.test(u)) offSite.push(u); });
-  const axeIds = async (pg) => { await pg.evaluate(AXE); return pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", "))); };
+  const axeIds = async (pg) => { await axeReady(pg); return pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", "))); };
   for (const [w, hgt] of [[375, 812], [1280, 860], [2560, 1300]]) {
     await page.setViewportSize({ width: w, height: hgt });
     await page.goto(base + "/");
@@ -777,7 +783,7 @@ try {
       await page.evaluate((x) => localStorage.setItem("hf.theme", x), theme);
       await openDrawer(); await page.waitForTimeout(250);
       await page.screenshot({ path: join(OUT, `event-answer-${w}-${theme}.png`) });
-      await page.evaluate(AXE);
+      await axeReady(page);
       const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")) })));
       results.axe[`event-answer-${w}-${theme}`] = r;
       check(`event answer drawer: axe 0 (${w} ${theme})`, r.length === 0, JSON.stringify(r).slice(0, 300));
@@ -1049,7 +1055,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto(base + "/#/home"); await page.reload();
     await page.locator("[data-testid=home-needs]").waitFor({ timeout: 8000 }).catch(() => {});
-    await page.evaluate(AXE);
+    await axeReady(page);
     const homeViolations = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + (n.any[0]?.message || "") + "]").join(", ")));
     check("home with a briefing: axe 0", homeViolations.length === 0, homeViolations.join(" | "));
     const errorsBefore = consoleErrors.length;
@@ -1082,7 +1088,7 @@ try {
     const shown = await card.innerText().catch(() => "");
     check("approvals shows a run waiting on a link sent outside, apart from your own decisions, with no link or token", !!mine && /E2E was this you/.test(shown) && /link expires/.test(shown) && !/#t=|\/task\//.test(await page.content()), `${made.status} ${JSON.stringify(sent).slice(0, 120)} ${shown.replace(/\s+/g, " ").slice(0, 200)}`);
     await page.screenshot({ path: join(OUT, "waiting-others-1280.png"), fullPage: true });
-    await page.evaluate(AXE);
+    await axeReady(page);
     const bad = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")));
     check("waiting on someone else: axe 0", bad.length === 0, bad.join(" | "));
     await page.setViewportSize({ width: 320, height: 800 });
@@ -1146,7 +1152,7 @@ try {
     const note = await page.locator("[role=dialog]").first().innerText().catch(() => "");
     await page.waitForTimeout(700);
     await page.screenshot({ path: join(OUT, "pack-settings-again-1280.png") });
-    await page.evaluate(AXE);
+    await axeReady(page);
     const bad = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")));
     check("pack settings: reopened, the saved address is shown, not the shipped default; axe 0", again === "https://hive.corp.example.net" && !/does not show them|no saved values/.test(note) && bad.length === 0, JSON.stringify({ again, bad }));
     await page.keyboard.press("Escape");
@@ -1259,7 +1265,7 @@ try {
     const row = await page.locator("[data-decoy=E2E_DECOY]").innerText().catch(() => "");
     check("decoy: the confirm says every use opens a case and it cannot be unmarked; cancel marks nothing; then it is listed, quiet", /critical case/.test(asked) && /no way to unmark/.test(asked) && !kept.includes("E2E_DECOY") && (await marked()).includes("E2E_DECOY") && /never used/.test(row) && !(await page.content()).includes("fake-decoy-value"), JSON.stringify({ kept, row }));
     await page.screenshot({ path: join(OUT, "decoys-1280.png"), fullPage: true });
-    await page.evaluate(AXE);
+    await axeReady(page);
     const bad = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")));
     check("decoy: settings axe 0", bad.length === 0, bad.join(" | "));
   }
@@ -1268,7 +1274,7 @@ try {
   {
     const auth = { authorization: "Bearer " + token, "content-type": "application/json" };
     const get = async (p) => (await fetch(base + p, { headers: auth })).json();
-    const axe = async () => { await page.evaluate(AXE); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", "))); };
+    const axe = async () => { await axeReady(page); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", "))); };
     await page.goto(base + "/#/hooks"); await page.reload();
     const before = (await get("/api/hooks")).length;
     await page.locator("#decoy-new").click({ timeout: 8000 }).catch(() => {});
@@ -1339,8 +1345,8 @@ try {
     // the key here comes from inside the file, so this proves the download is whole and self-consistent, not who signed it
     check("audit: the console downloads a signed export that the offline verifier accepts", !!file && !!exported && exported.format === "santo.audit-export/1" && exported.entries.length > 10 && !out.startsWith("FAILED"), (file ? file.suggestedFilename() : "no download") + " " + out.replace(/\s+/g, " ").slice(0, 200));
     await page.screenshot({ path: join(OUT, "audit-export-1280.png") });
-    await page.evaluate(AXE);
-    const bad = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")));
+    await axeReady(page);
+    const bad = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + (n.any[0] ? n.any[0].message : "") + "]").join(", ")));
     await page.setViewportSize({ width: 320, height: 800 });
     await page.waitForTimeout(200);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -1418,7 +1424,7 @@ try {
         await page.screenshot({ path: join(OUT, file), fullPage: true });
         await strayText(page, file);
         results.screens.push(file);
-        await page.evaluate(AXE);
+        await axeReady(page);
         const r = await page.evaluate(async () => {
           const res = await window.axe.run(document, { resultTypes: ["violations"] });
           return res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 5).map((n) => ({ target: n.target.join(" "), summary: n.failureSummary })) }));
@@ -1435,7 +1441,7 @@ try {
     await page.evaluate((t) => { localStorage.setItem("hf.theme", t); sessionStorage.clear(); }, theme);
     await page.reload(); await page.getByLabel("API token").waitFor();
     await page.screenshot({ path: join(OUT, `login-1280-${theme}.png`) });
-    await page.evaluate(AXE);
+    await axeReady(page);
     const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")) })));
     results.axe[`login-1280-${theme}`] = r; axeTotal += r.length;
   }
@@ -1521,7 +1527,7 @@ try {
       await page.goto(base + "/#/cases"); await page.reload(); await page.locator("[data-queue] .li").first().waitFor();
       await page.screenshot({ path: join(OUT, `case-queue-${w}-${theme}.png`), fullPage: true });
       results.screens.push(`case-queue-${w}-${theme}.png`);
-      await page.evaluate(AXE);
+      await axeReady(page);
       const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")) })));
       results.axe[`case-queue-${w}-${theme}`] = r; axeTotal += r.length;
       if (r.length) log("AXE", "case-queue", w, theme, r.map((v) => v.id).join(","));
@@ -1535,7 +1541,7 @@ try {
       await page.reload(); await page.locator("tr[data-user=sam]").waitFor();
       await page.screenshot({ path: join(OUT, `access-admin-${w}-${theme}.png`), fullPage: true });
       results.screens.push(`access-admin-${w}-${theme}.png`);
-      await page.evaluate(AXE);
+      await axeReady(page);
       const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")) })));
       results.axe[`access-admin-${w}-${theme}`] = r; axeTotal += r.length;
       if (r.length) log("AXE", "access-admin", w, theme, r.map((v) => v.id).join(","));
@@ -1571,7 +1577,7 @@ try {
         await page.reload(); await page.locator("tr[data-grant]").first().waitFor();
         await page.screenshot({ path: join(OUT, `celia-${w}-${theme}.png`), fullPage: true });
         results.screens.push(`celia-${w}-${theme}.png`);
-        await page.evaluate(AXE);
+        await axeReady(page);
         const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")) })));
         results.axe[`celia-${w}-${theme}`] = r; axeTotal += r.length;
         if (r.length) log("AXE", "celia", w, theme, r.map((v) => v.id).join(","));
@@ -1700,6 +1706,24 @@ try {
     check("tenant sign-in is stored apart from the default install's", await tp.evaluate(() => !!sessionStorage.getItem("hf-token/t/acme") && !sessionStorage.getItem("hf-token")));
     await tp.screenshot({ path: join(OUT, "tenant-hook-1280-light.png") });
     await tctx.close();
+    // a tenant's own person signs in by name and password, in a browser that has never held a token
+    const secretWords = "correct horse battery staple";
+    const madeUser = await fetch(base + "/t/acme/api/users", { method: "POST", headers: { authorization: "Bearer " + acmeToken, "content-type": "application/json" }, body: JSON.stringify({ name: "acme-admin", role: "admin", password: secretWords }) });
+    const pctx = await browser.newContext(); const pp = await pctx.newPage();
+    const sentTo = []; pp.on("request", (r) => { const p = new URL(r.url()).pathname; if (p.includes("/api/")) sentTo.push(p); });
+    await pp.goto(base + "/t/acme/");
+    const byPassword = pp.getByRole("button", { name: "Name and password" });
+    await byPassword.click({ timeout: 8000 }).catch(() => {});
+    await pp.locator("#lg-name").fill("acme-admin", { timeout: 8000 }).catch(() => {});
+    await pp.locator("#lg-pass").fill(secretWords, { timeout: 8000 }).catch(() => {});
+    await pp.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 8000 }).catch(() => {});
+    const signedIn = await pp.locator('[title^="acme-admin · admin"]').first().waitFor({ state: "attached", timeout: 10000 }).then(() => true, () => false);
+    const kept = await pp.evaluate(() => ({ tenant: !!sessionStorage.getItem("hf-token/t/acme"), other: !!sessionStorage.getItem("hf-token") }));
+    check("tenant console: its own person signs in with a password, every request under the tenant's prefix", madeUser.status === 201 && signedIn && kept.tenant && !kept.other && sentTo.includes("/t/acme/api/login") && sentTo.every((p) => p.startsWith("/t/acme/api/")),
+      JSON.stringify({ made: madeUser.status, signedIn, kept, outside: [...new Set(sentTo.filter((p) => !p.startsWith("/t/acme/")))].slice(0, 4) }));
+    const elsewhere = await fetch(base + "/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "acme-admin", password: secretWords }) });
+    check("that name and password do not open the default install", elsewhere.status === 401, String(elsewhere.status));
+    await pctx.close();
   }
   // ---------- agent gate: a failed request is not an empty answer ----------
   {

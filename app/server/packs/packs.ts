@@ -10,12 +10,15 @@ import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { checkTemplates, checkExpr } from "../engine/expr.ts";
 import { checkSchema } from "./schema.ts";
+import { ESCAPES } from "./escape.ts";
+import type { EscapeFormat } from "./escape.ts";
 import { validateHostPatterns } from "../security/ssrf.ts";
 import type { Schema } from "./schema.ts";
 import { validateAuth } from "./auth.ts";
 import { checkPack, mayLoad, pin } from "../security/packsign.ts";
 import type { TrustFile, Pins, ProvenanceStatus } from "../security/packsign.ts";
 import type { PackAuth } from "./auth.ts";
+import { checkClip } from "./clip.ts";
 
 export type PackHttp = { method?: string; url: string; headers?: Record<string, string>; body?: unknown; body_encoding?: "json" | "form"; timeout_ms?: number };
 export type PackAction = { title?: string; description?: string; input_schema: Schema; http: PackHttp; output?: unknown; requires_approval?: boolean;
@@ -24,7 +27,12 @@ export type PackAction = { title?: string; description?: string; input_schema: S
   /** An expression over { output, input }. When it is not true, the service did not accept the change even though the
    *  request succeeded (a 202 that lists its own errors, or names fewer targets than asked): on an undo the rollback is
    *  recorded as failed, on any other call the step's record says confirmed: false and the audit says action.unconfirmed. */
-  accepted_when?: string };
+  accepted_when?: string;
+  /** Input fields that are a chat message, and the format (packs/escape.ts) the engine holds quoted values in them to: in
+   *  a workflow, what each {{ }} puts there (the author's own text is sent as written); from an agent, the whole value. */
+  escape?: Record<string, EscapeFormat>;
+  /** Display-text input fields (a title, a summary) the engine may cut to their maxLength (packs/clip.ts). */
+  clip?: string[] };
 export type Pack = {
   id: string; name: string; version: string; description?: string; vendor?: string; category?: string;
   verified?: boolean; docs_url?: string;
@@ -94,6 +102,16 @@ export function validatePack(p: unknown): string[] {
       if (typeof a.accepted_when !== "string" || !a.accepted_when || secretRefs(a.accepted_when).size) errs.push(`${at}.accepted_when must be an expression over output and input`);
       else try { checkExpr(a.accepted_when); } catch (e) { errs.push(`${at}.accepted_when: ${(e as Error).message}`); }
     }
+    if (a.escape !== undefined) {
+      const fields = (a.input_schema as { properties?: object } | undefined)?.properties ?? {};
+      if (!a.escape || typeof a.escape !== "object" || Array.isArray(a.escape)) errs.push(`${at}.escape must be an object`);
+      else for (const [k, f] of Object.entries(a.escape)) {
+        // A misspelled field or format would leave the message unescaped while the pack reads as protected.
+        if (!Object.hasOwn(fields, k)) errs.push(`${at}.escape.${k} is not a field of input_schema`);
+        if (typeof f !== "string" || !Object.hasOwn(ESCAPES, f)) errs.push(`${at}.escape.${k} must be one of ${Object.keys(ESCAPES).join(", ")}`);
+      }
+    }
+    if (a.clip !== undefined) errs.push(...checkClip(a.clip, a.input_schema, a.http.url, at));
     if (a.undo !== undefined) {
       const u = a.undo as { action?: unknown; input?: unknown };
       if (!u || typeof u !== "object" || typeof u.action !== "string" || !Object.hasOwn(x.actions, u.action) || u.action === n) errs.push(`${at}.undo.action must name another action of this pack`);

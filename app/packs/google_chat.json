@@ -18,6 +18,7 @@
     "post_message": {
       "title": "Post a message",
       "description": "Creates a text message in the webhook's space.",
+      "clip": ["text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -32,6 +33,7 @@
           }
         }
       },
+      "escape": { "text": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/v1/{{ config.space }}/messages?key={{ secrets.GOOGLE_CHAT_KEY }}&token={{ secrets.GOOGLE_CHAT_TOKEN }}",

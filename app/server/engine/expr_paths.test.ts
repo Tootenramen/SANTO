@@ -13,6 +13,14 @@ test("a path is the same path with dots, brackets or spaces, and text inside a s
   assert.deepEqual(templatesIn("x {{ vars.a }} y {{ steps['b'].status }}").map((e) => pathsIn(e)[0]), [["vars", "a"], ["steps", "b", "status"]]);
 });
 
+test("a set step that would set nothing is refused when it is saved", () => {
+  const app = makeApp({});
+  const hook = app.createHook({ name: "h", auth: "none" });
+  const save = (set: object) => app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "s", type: "set", ...set }] }).errors.join();
+  for (const bad of [{ values: { a: 1 } }, { vars: "a" }, { vars: [1] }, {}]) assert.match(save(bad), /vars required: an object of names and values/, JSON.stringify(bad));
+  assert.equal(save({ vars: { a: 1 } }), "");
+});
+
 test("a dry run says a condition reads a reply it never gets, in either spelling", async () => {
   const app = makeApp({});
   const hook = app.createHook({ name: "h", auth: "none" });

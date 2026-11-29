@@ -34,6 +34,7 @@
       "accepted_when": "output.ok == true",
       "title": "Post a message",
       "description": "chat.postMessage to a channel id or name. Slack can answer HTTP 200 and still refuse the message: read the ok output.",
+      "clip": ["text"],
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -58,6 +59,7 @@
           }
         }
       },
+      "escape": { "text": "slack" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/api/chat.postMessage",

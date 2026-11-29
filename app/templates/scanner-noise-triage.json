@@ -55,7 +55,7 @@
         "input": {
           "title": "{{ event.body.signature }} from {{ event.body.src_ip }}",
           "description": "Perimeter alert on {{ event.body.sensor }}; GreyNoise classification: {{ default(steps.intel.output.classification, \"none (never seen, or the lookup failed)\") }}.",
-          "source_ref": "{{ event.body.alert_id }}",
+          "source_ref": "{{ default(event.body.alert_id, event.id) }}",
           "severity": 3,
           "tags": [
             "perimeter",

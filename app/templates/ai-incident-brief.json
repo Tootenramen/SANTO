@@ -54,7 +54,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "[{{ event.body.incident_id }}] {{ steps.draft.output.json.summary }}"
+          "text": "[{{ chat_safe(event.body.incident_id) }}] {{ chat_safe(steps.draft.output.json.summary) }}"
         }
       }
     ]

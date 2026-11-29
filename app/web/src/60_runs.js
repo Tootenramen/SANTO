@@ -61,12 +61,20 @@ const parseJ = (s) => { if (s === null || s === undefined) return undefined; try
 function explainFailure(err) {
   const e = String(err || "");
   if (e.includes("tainted_input_requires_approval")) return "Blocked by the taint rule: this step tried to send data derived from an AI answer without a human approving it first. Add an approval step after the AI step.";
-  if (e.includes("egress_denied")) return "Blocked by egress control: the host is not allowed for this pack.";
-  if (/private|metadata|blocked address|ssrf/i.test(e)) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
+  const out = /egress_blocked \(([a-z_]+)\): ([^[]*)/.exec(e);
+  if (out && /^(private|metadata)_address$/.test(out[1])) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
+  if (out && out[1] === "not_allowlisted") return `Blocked by egress control: ${out[2].trim()}. If that destination is right, add its host to the workflow's allowed hosts, or to the pack's for a pack action.`;
+  if (out) return `Blocked by egress control: ${out[2].trim()}.`;
   if (e.includes("ai_output_invalid")) return "The AI answer did not include the required keys, so the step failed rather than passing on a malformed answer.";
+  // The engine reports these three as expression errors too, and the field names are not what is wrong with them.
+  const held = /^expression: secret (\w+) is not available to (workflow|pack) /.exec(e);
+  if (held) return `The limit on the secret ${held[1]} does not include this ${held[2] === "pack" ? "pack or workflow" : "workflow"}, so this step sent nothing. An admin can change the limit under Settings, Secrets, Limit.`;
+  const absent = /^expression: unknown secret (\w+)/.exec(e);
+  if (absent) return `The secret ${absent[1]} that this step uses does not exist. Add it under Settings.`;
+  const moved = /^expression: url: (\{\{[\s\S]*?\}\}) would send the request to a different address/.exec(e);
+  if (moved) return `Nothing was sent: what ${moved[1]} put into the web address would have changed where the request goes (in the path it was empty, "." or "..", or held "?" or "#"). Look at what the event sent in that field.`;
   if (e.startsWith("expression")) return "A {{ field }} or condition could not be evaluated. Check the field names in the builder.";
   if (/^http \d+/.test(e)) return `The remote API answered ${e.slice(5)}. Turn on "keep going on a non-2xx response" if that is expected.`;
-  if (e.includes("unknown secret")) return "A secret this step uses does not exist. Add it under Settings.";
   return e;
 }
 function stepWhy(s, def, run) {

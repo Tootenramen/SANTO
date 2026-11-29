@@ -66,7 +66,13 @@ function failure(err: string, s: WfStep, idx: number, wf: Wf): { text: string; f
     [/^input_invalid: (.*)/, (m) => ({ text: `sent input the pack rejected: ${m[1]}.`, fix: "Fix the step's input mapping to match the pack's input schema." })],
     [/^ai_output_invalid/, () => ({ text: "got a model reply without the required keys.", fix: "Use an output schema with a repair attempt, or loosen expect_keys." })],
     [/^agent_tools_invalid: (.*)/, (m) => ({ text: `declared tools that cannot be used: ${m[1]}.` , fix: "Fix the agent's tool list (read tools must be GET or read-only and not approval-gated)." })],
-    [/^expression: (.*)/, (m) => ({ text: `has a template or condition error: ${m[1]}.`, fix: "Fix the expression; check field names against the hook's learned shape." })],
+    // The engine reports a refused secret and a moved address as expression errors too; the field names are not what is
+    // wrong with those, so they come before the general rule.
+    [/^expression: secret (\w+) is not available to (workflow|pack) ([\w.-]+)/, (m) => ({ text: `could not use the secret ${m[1]}: its limit does not include ${m[2]} "${m[3]}".`, fix: `If this ${m[2]} should have it, an admin can add it under Settings, Secrets, Limit on ${m[1]}.` })],
+    [/^expression: unknown secret (\w+)(?: \(set it for pack ([\w.-]+)\))?/, (m) => ({ text: `uses the secret ${m[1]}${m[2] ? `, which pack "${m[2]}" needs` : ""}, and no secret has that name.`, fix: `Add the secret ${m[1]} under Settings, or correct the name.` })],
+    [/^expression: pack ([\w.-]+) did not declare secret (\w+)/, (m) => ({ text: `uses a pack that asks for the secret ${m[2]} without declaring it.`, fix: `Fix pack "${m[1]}": list ${m[2]} among the secrets it declares.` })],
+    [/^expression: url: (\{\{[\s\S]{0,300}?\}\}) would send the request to a different address/, (m) => ({ text: `sent nothing: what ${m[1]} put into the web address would have changed where the request goes.`, fix: `Look at what the event sent for ${m[1]}: in the path it was empty, "." or "..", or held "?" or "#".` })],
+    [/^expression: (.*)/,(m) => ({ text: `has a template or condition error: ${m[1]}.`, fix: "Fix the expression; check field names against the hook's learned shape." })],
     [/run deadline exceeded/, () => ({ text: "ran past the run deadline.", fix: "Split the workflow or lower timeouts." })],
   ];
   for (const [re, f] of rules) { const m = err.match(re); if (m) return f(m); }

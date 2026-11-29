@@ -33,8 +33,19 @@ test("the admin route sets, replaces and clears a secret's limit, which the vaul
     const login = async (name: string) => String((await call("/api/login", { name, password: "correct horse battery" })).json.token);
     const admin = await login("root");
     assert.equal((await call("/api/users", { name: "ann", role: "analyst", password: "correct horse battery" }, admin)).status, 201);
-    assert.equal((await call(route, { clear: true }, await login("ann"))).status, 403);
+    const analyst = await login("ann");
+    assert.equal((await call(route, { clear: true }, analyst)).status, 403);
     assert.deepEqual(limit(), { workflows: ["w"], packs: ["slack"] });
+    // Reading the limits: names and scopes only, and admins only.
+    const read = async (token: string) => { const r = await fetch(`${s.url}/api/secrets/limits`, { headers: { authorization: `Bearer ${token}` } }); return { status: r.status, text: await r.text() }; };
+    app.secrets.set("OPEN_ONE", "value-never-returned");
+    const seen = await read(admin);
+    assert.deepEqual([seen.status, JSON.parse(seen.text)], [200, [{ name: "OPEN_ONE", scopes: null }, { name: "SLACK_TOKEN", scopes: { workflows: ["w"], packs: ["slack"] } }]]);
+    assert.ok(!seen.text.includes("value-never-returned") && !seen.text.includes("xoxb-1"));
+    for (const [who, token] of [["analyst", analyst], ["nobody", "wrong-token"]] as const) {
+      const r = await read(token);
+      assert.ok((r.status === 403 || r.status === 401) && !r.text.includes("SLACK_TOKEN"), `${who}: ${r.status} ${r.text}`);
+    }
     assert.equal((await call(route, { clear: true }, admin)).status, 200);
     assert.equal(limit(), null);
     assert.deepEqual(app.db.prepare("SELECT actor FROM audit WHERE action='secret.scoped' ORDER BY seq").all().map((r) => r.actor).at(-1), "user:root");

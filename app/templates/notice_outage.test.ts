@@ -52,7 +52,7 @@ async function run(id: string, notices: string[], down: boolean) {
     (decided ? after : before).push(url);
     const mock = fx.mocks?.find((m) => url.includes(m.url_contains));
     const failing = down && !decided;
-    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
+    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock && "body" in mock ? mock.body : { ok: true })), truncated: false };
   };
   const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test", now: () => clock });
   const secrets = [...t.secrets, ...(t.packs ?? []).flatMap((p) => (JSON.parse(readFileSync(join(PACKS, `${p}.json`), "utf8")) as { secrets?: string[] }).secrets ?? [])];
@@ -135,7 +135,7 @@ async function replay(id: string, fixture: string, change: object, down: string[
     const lookup = url.includes("api.greynoise.io");
     const failing = !lookup && down.length > 0;
     urls.push(url);
-    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock?.body ?? { ok: true })), truncated: false };
+    return { status: failing ? 500 : mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(failing ? {} : mock && "body" in mock ? mock.body : { ok: true })), truncated: false };
   };
   const app = makeApp({ key: Buffer.alloc(32, 7), fetcher: fetcher as never, packsDir: PACKS, publicUrl: "https://hooks.example.test" });
   const secrets = [...t.secrets, ...(t.packs ?? []).flatMap((p) => (JSON.parse(readFileSync(join(PACKS, `${p}.json`), "utf8")) as { secrets?: string[] }).secrets ?? [])];
