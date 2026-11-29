@@ -95,3 +95,26 @@ test("neither a lookup that quotes the planted text nor JSON typed into a text i
   // A step given exactly one value (input: the source address field) is not a mention.
   assert.deepEqual(await doubts(BAD, {}, false), { warned: false, line: "- ip: the whole of what the agent was given" });
 });
+
+test("an action's target is a whole value, never a piece of one; text is matched as written, not as JSON writes it", async () => {
+  const proposed = async (format: "email" | "ipv4" | "uri", context: unknown, to: string) => {
+    const tools: ToolSpec[] = [{ name: "act_on", description: "d", kind: "act", args: { to: { type: "string", format } }, required: ["to"] }];
+    const r = await runAgent({ goal: "Investigate.", context, tools, salt: "s", redact: false, exec: async () => ({}), provider: says({ call: { tool: "act_on", args: { to } } }, DONE) });
+    return r.proposed_actions.length === 1;
+  };
+  for (const [format, context, to] of [
+    ["email", { reporter: "r.patel@corp.example" }, "patel@corp.example"],
+    ["email", { reporter: "r+patel@corp.example" }, "patel@corp.example"],
+    ["email", { reporter: "patel@corp.example.attacker.net" }, "patel@corp.example"],
+    ["ipv4", { src_ip: "110.0.0.12" }, "10.0.0.1"],
+    ["uri", { link: "https://a.example/login?u=1" }, "https://a.example"],
+    ["uri", { link: "https://a.example/login?u=1" }, "https://a.example/login"],
+  ] as const) assert.equal(await proposed(format, context, to), false, `${to} in ${JSON.stringify(context)}`);
+  for (const [format, context, to] of [
+    ["ipv4", { log: "failed login\n10.0.0.1\tdenied" }, "10.0.0.1"],
+    ["ipv4", { msg: "beacon to 198.51.100.7:443." }, "198.51.100.7"],
+    ["ipv4", "src=10.0.0.1, dst=10.0.0.2", "10.0.0.2"],
+    ["email", { from: "<mailto:R.Patel@corp.example>" }, "r.patel@corp.example"],
+    ["uri", { text: "see (https://a.example/login). Thanks" }, "https://a.example/login"],
+  ] as const) assert.equal(await proposed(format, context, to), true, `${to} in ${JSON.stringify(context)}`);
+});

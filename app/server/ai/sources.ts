@@ -36,8 +36,10 @@ function pathOf(n: Node): string {
   return parts.reverse().reduce((s, p) => (s && !p.startsWith("[") ? `${s}.${p}` : s + p), "");
 }
 
-/** The value as a whole token: 10.9.9.9 is not in 10.9.9.90, nor admin@a.example in sysadmin@a.example. */
-const tokenOf = (value: string) => new RegExp(`(?<![A-Za-z0-9_@.-])${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "i");
+/** An address that carries on past the value is another address: https://a.example is not https://a.example/login. */
+const URL_GOES_ON = "(?![/?#&=%])";
+/** The value as a whole token: 10.9.9.9 is not in 10.9.9.90, nor patel@a.example in r.patel@a.example. */
+const tokenOf = (value: string) => new RegExp(`(?<![A-Za-z0-9_@.+%-])${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])${/^https?:/i.test(value) ? URL_GOES_ON : ""}`, "i");
 
 /** Identifiers only: a message the model composed has spaces and is nobody's "target". */
 const isIdentifier = (v: unknown): v is string => typeof v === "string" && v.length >= 3 && v.length <= 256 && !/\s/.test(v);
@@ -65,6 +67,13 @@ function find(root: unknown, lower: string, re: RegExp): { whole: string[]; insi
   // In no value, but part of a field name: still only text its sender wrote.
   if (!whole.length && !inside.length && named) inside.push("a field name");
   return { whole, inside };
+}
+
+/** Whether data (structured, or one piece of text) holds this value whole: as a field, or as a whole token inside one.
+ *  A piece of a longer value is not that value. */
+export function occurs(root: unknown, value: string): boolean {
+  const hit = find(root, value.toLowerCase(), tokenOf(value));
+  return hit.whole.length > 0 || hit.inside.length > 0;
 }
 
 /** `context` is what the agent was given: structured data is searched field by field, a string is one piece of text. */

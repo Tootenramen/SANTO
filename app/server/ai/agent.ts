@@ -12,7 +12,7 @@
 //   * The conclusion must cite the event or observation ids; low confidence, no citations, refusals or a forced stop
 //     escalate to a human. The whole result is untrusted data to the engine.
 import { stripFence } from "./structured.ts";
-import { valueSources } from "./sources.ts";
+import { occurs, valueSources } from "./sources.ts";
 import type { Looked, ValueSource } from "./sources.ts";
 import type { AIProvider } from "./provider.ts";
 import { createHash } from "node:crypto";
@@ -261,8 +261,9 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
   const evidence = [rawContext];
   const seenInData = (v: string) => v.length > 0 && evidence.some((e) => e.includes(v));
   // What an action may be aimed at: the data, or what the workflow's author wrote in the goal (a team mailbox, say).
-  const isKnown = (v: string) => v.length > 0 && [...evidence, o.goal].some((e) => e.toLowerCase().includes(v.toLowerCase()));
+  // Matched as a whole value in the decoded data: a piece of a longer one (patel@ in r.patel@) is a different target.
   const looked: Looked[] = [];
+  const isKnown = (v: string) => v.length > 0 && [o.context, o.goal, ...looked.map((l) => l.answer)].some((root) => occurs(root, v));
   const stop = (why: NonNullable<AgentResult["stop_reason"]>) => { res.status = "stopped"; res.stop_reason = why; };
 
   for (let n = 1; ; n++) {
