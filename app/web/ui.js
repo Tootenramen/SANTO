@@ -1622,22 +1622,44 @@ function draftsCard(hook) {
   // The page redraws itself when something is recorded, and a dry run is recorded: keep the card that is already on
   // screen, or the result a person is reading disappears a moment after it arrives. One that is still waiting (nothing
   // drafted, or drafted before any event arrived) asks again, in place, once the hook has received more: the event it was
-  // waiting for may be the one. Never while a result is on it.
+  // waiting for may be the one. Never while a result is on it. One that is settled also asks, but only to find out: a
+  // newer answer is offered, never put in place of what is being read.
   const standing = document.querySelector(`[data-testid=drafts][data-hook="${CSS.escape(hook.id)}"]`);
   if (standing) {
     const reading = [...standing.querySelectorAll("[data-draft-out]")].some((x) => x.childNodes.length);
-    if (standing.dataset.settled !== "yes" && !reading && standing.dataset.events !== String(hook.events)) { standing.dataset.events = String(hook.events); standing.ask(); }
+    if (standing.dataset.events !== String(hook.events)) {
+      if (standing.dataset.settled === "yes") { standing.dataset.events = String(hook.events); standing.peek(); }
+      else if (!reading) { standing.dataset.events = String(hook.events); standing.ask(); }
+    }
     return standing;
   }
   const body = h("div", { class: "stack", role: "status", "aria-live": "polite" }, h("p", { class: "muted", style: "margin:0" }, "Looking for what SANTO can build…"));
-  let drawn = "";
+  // a busy source asks often and mostly hears the same answer. How many events were counted is not shown anywhere, so it
+  // alone is not a change.
+  const saying = (r) => JSON.stringify({ ...r, coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
+  const newer = h("div", { style: "display:contents", "data-drafts-newer": "" });
+  let drawn = "", lookedAt = 0, waiting = null;
+  // At most one look every 30 s, and one that comes too soon is made later rather than dropped: it may be about the last event.
+  const peek = () => {
+    if (waiting) return;
+    waiting = setTimeout(async () => {
+      waiting = null;
+      if (!card.isConnected) return;
+      lookedAt = Date.now();
+      let r;
+      try { r = await api("GET", `/api/hooks/${hook.id}/drafts`); } catch { return; /* what is on screen stands; the next event looks again */ }
+      if (saying(r) === drawn) return newer.replaceChildren();
+      if (!newer.childNodes.length) newer.append(h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, "Newer events changed what SANTO says here."),
+        h("button", { class: "btn sm", type: "button", "data-testid": "drafts-update", onclick: () => load() }, "Show the update")));
+    }, Math.max(0, lookedAt + 30000 - Date.now()));
+  };
   const load = async () => {
     try {
       const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
       card.dataset.settled = r.drafts.length && r.coverage && r.coverage.events_seen ? "yes" : "no";
-      // a busy source asks often and mostly hears the same answer: leave the screen, and what is unfolded on it, alone.
-      // How many events were counted is not shown anywhere, so it alone is not a change.
-      const says = JSON.stringify({ ...r, coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
+      newer.replaceChildren();
+      // the same answer: leave the screen, and what is unfolded on it, alone
+      const says = saying(r);
       if (says === drawn) return;
       drawn = says;
       add((body.replaceChildren(), body), [
@@ -1650,8 +1672,9 @@ function draftsCard(hook) {
     } catch (e) { drawn = ""; body.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "Drafts could not be loaded: " + e.message)); }
   };
   const card = h("section", { class: "card flat stack", "data-testid": "drafts", "data-hook": hook.id, "data-events": String(hook.events) }, h("h2", null, "SANTO built these for you"),
-    h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), body);
+    h("p", { class: "muted", style: "margin:0" }, "Nothing here is saved or running. Read one, try it on a sample, then turn it on if you agree."), newer, body);
   card.ask = load;
+  card.peek = peek;
   load();
   return card;
 }

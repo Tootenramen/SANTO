@@ -321,6 +321,25 @@ try {
     await heard.waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
     await other.waitForTimeout(1500);
     check("another event that changes nothing leaves the folded reading folded, with no reload", (await heard.count()) === 1 && !(await isOpen()), JSON.stringify({ heard: await heard.count(), open: await isOpen().catch(() => null) }));
+    // a source that is already settled: the same fields say nothing new; new fields are offered, not put in place
+    await openHook(known.id);
+    await cover.locator("summary").first().click();
+    const wasShown = await read();
+    const note = other.getByTestId("drafts-update");
+    await send2(known.id, paging);
+    await other.locator("[data-testid=drafts][data-events='2']").waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
+    await other.waitForTimeout(2500);
+    check("settled, the same fields again: no note, and the screen is as it was", (await note.count()) === 0 && (await read()) === wasShown && (await isOpen()), String(await note.count()));
+    await send2(known.id, { ...paging, hostname: "web-02", user: "sam", src_ip: "203.0.113.7", command_line: "whoami" });
+    await note.waitFor({ timeout: 45000 }).catch(() => {}); // the second look is held until 30 s after the first
+    const offered = await read();
+    check("settled, new fields: a note offers the update and nothing else on screen moves", (await note.count()) === 1 && offered.replace(/Newer events changed what SANTO says here\. Show the update ?/, "") === wasShown && (await isOpen()), offered.slice(0, 900));
+    await look("drafts-newer", other);
+    await note.click().catch(() => {});
+    await note.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    await other.waitForTimeout(600);
+    const updated = await read();
+    check("pressing it shows the new answer and takes the note away", (await note.count()) === 0 && updated !== wasShown && !/Newer events changed/.test(updated), updated.slice(0, 900));
     const nothingYet = await openHook(empty.id);
     check("a source that has sent nothing claims nothing", /No drafts yet\. Send this hook/.test(nothingYet) && (await cover.count()) === 0, nothingYet);
     check("looking installed and ran nothing", rows() === was, was + " -> " + rows());
