@@ -1,0 +1,201 @@
+// Two admin screens in a real browser, from an empty install: the facts a person confirms about their environment (and
+// where they then show), and the limit on a stored secret (and that the server then enforces it).
+//   HF_E2E_NODE_MODULES=<dir with playwright-core and axe-core> node web/e2e/limits_memory.mjs
+// The analyst is the offline one and the events are made up. Nothing leaves this machine.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeApp, startAdmin } from "../../tests/helpers.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const NM = process.env.HF_E2E_NODE_MODULES || join(ROOT, "Tools", "otto_dashboard", "node_modules");
+const require = createRequire(join(NM, "x.js"));
+const { chromium } = require("playwright-core");
+const AXE = readFileSync(join(NM, "axe-core", "axe.min.js"), "utf8");
+const OUT = join(ROOT, "Saved", "screens", "limits-memory-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19));
+mkdirSync(OUT, { recursive: true });
+const results = { checks: [], failed: false };
+const check = (name, ok, detail = "") => { results.checks.push({ name, ok, detail }); console.log("[limits-memory]", ok ? "PASS" : "FAIL", name, detail); if (!ok) results.failed = true; };
+
+const BOOT = "bootstrap-token-for-this-walk-only";
+const PASS = "correct horse battery staple";
+const app = makeApp();
+const admin = await startAdmin(app, BOOT);
+
+let browser;
+try {
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  const pageErrors = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+  const text = async (sel) => (await page.locator(sel).first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
+  const axe = async () => { await page.evaluate(AXE); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " [" + String(n.failureSummary).replace(/\s+/g, " ") + "]").join(" ; "))); };
+  const look = async (name) => {
+    for (const theme of ["dark", "light"]) for (const w of [1280, 375]) {
+      await page.setViewportSize({ width: w, height: 860 });
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await page.waitForTimeout(700);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await page.screenshot({ path: join(OUT, `${name}-${w}-${theme}.png`), fullPage: true });
+      const bad = await axe();
+      check(`${name} at ${w} ${theme}: axe 0 and no sideways scroll`, bad.length === 0 && over <= 1, (over > 1 ? "overflow " + over + "px " : "") + bad.join(" | "));
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+  };
+  const call = async (token, method, path, body) => { const r = await fetch(admin.url + path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+
+  await page.goto(admin.url + "/");
+  await page.getByLabel("API token").fill(BOOT);
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.locator(".nav").waitFor();
+
+  // 1. the first-run token is not a person: it can read the facts, and the console offers it no way to write one
+  await page.goto(admin.url + "/#/settings");
+  await page.getByTestId("memory").waitFor({ timeout: 8000 });
+  check("with the first-run token the card says to sign in as a person, and offers no form", /sign in with your own account/.test(await text("[data-testid=memory-needs-person]")) && (await page.locator("#mem-value").count()) === 0);
+
+  // 2. the first admin, signed in through the console
+  await page.goto(admin.url + "/#/access");
+  await page.locator("#fa-name").fill("alex");
+  await page.locator("#fa-pass").fill(PASS);
+  await page.getByRole("button", { name: "Create admin and sign in" }).click();
+  await page.locator('.side-foot .who[title^="alex · admin"], [title^="alex · admin"]').first().waitFor({ timeout: 8000, state: "attached" });
+  const alex = (await call("", "POST", "/api/login", { name: "alex", password: PASS })).json.token;
+
+  // 3. events that name a computer; nothing is confirmed yet
+  const hook = (await call(alex, "POST", "/api/hooks", { name: "Endpoint source" })).json;
+  const attack = { hostname: "backup-01", description: "ransomware encrypted files; vssadmin delete shadows /all /quiet", title: "Encryption on a server" };
+  const sent = await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: attack });
+  await app.engine.idle();
+  const eventId = app.db.prepare("SELECT id FROM events ORDER BY received_at DESC LIMIT 1").get().id;
+  const before = (await call(alex, "GET", "/api/events/" + eventId)).json;
+  check("the event is in, with no note yet", sent.status < 300 && before.memory.length === 0, JSON.stringify(sent.json).slice(0, 200));
+
+  // 4. confirm a fact through the form
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.locator("#mem-value").waitFor({ timeout: 8000 });
+  const roleOptions = () => page.locator("#mem-role option").evaluateAll((l) => l.map((o) => o.value));
+  await page.locator("#mem-subject").selectOption("account");
+  const forAccount = await roleOptions();
+  await page.locator("#mem-subject").selectOption("host");
+  const forHost = await roleOptions();
+  check("the role list follows the kind of thing", forAccount.includes("service-account") && !forAccount.includes("backup-server") && forHost.includes("backup-server") && !forHost.includes("service-account"), forAccount.join() + " / " + forHost.join());
+  check("there is no free-text box for a role", (await page.locator("[data-testid=memory] input[type=text], [data-testid=memory] textarea, [data-testid=memory] input:not([type])").count()) === 1);
+  await page.locator("#mem-value").fill("not a host name!");
+  await page.locator("#mem-role").selectOption("backup-server");
+  await page.getByTestId("memory-confirm").click();
+  await page.getByRole("button", { name: "I confirm this" }).click();
+  await page.waitForTimeout(600);
+  check("a refused value is said in the server's words and nothing is stored", /not a host name/.test(await text("[data-testid=memory-error]")) && app.db.prepare("SELECT COUNT(*) AS n FROM memory_facts").get().n === 0, await text("[data-testid=memory-error]"));
+  await page.locator("#mem-value").fill("Backup-01");
+  await page.getByTestId("memory-confirm").click();
+  const asked = await text("[role=dialog]");
+  check("before anything is stored the person is told what they confirm, in their own name", /You, alex, confirm that Backup-01 is a backup server/.test(asked) && /365 days/.test(asked) && app.db.prepare("SELECT COUNT(*) AS n FROM memory_facts").get().n === 0, asked);
+  await page.getByRole("button", { name: "I confirm this" }).click();
+  await page.getByTestId("memory-list").waitFor({ timeout: 8000 });
+  const listed = await text("[data-testid=memory-list]");
+  check("the fact is listed with who confirmed it and until when", /backup-01 is a backup server/.test(listed) && /confirmed by alex on .+ until /.test(listed), listed);
+  await look("settings-memory");
+
+  // 5. it stands beside the reading, which is unchanged
+  const after = (await call(alex, "GET", "/api/events/" + eventId)).json;
+  check("the reading is the same with the fact as without it", JSON.stringify(after.answer) === JSON.stringify(before.answer));
+  await page.goto(admin.url + "/#/events/" + eventId); await page.reload();
+  const notes = page.getByTestId("memory-notes");
+  await notes.waitFor({ timeout: 8000 });
+  const outside = await page.evaluate(() => !document.querySelector("[data-testid=answer] [data-testid=memory-notes]") && !!document.querySelector("[data-testid=answer]"));
+  const noteText = await text("[data-testid=memory-notes]");
+  check("the opened event shows the note outside the answer card", outside && /alex confirmed on \d{4}-\d\d-\d\d that backup-01 is a backup server\. This does not change the reading/.test(noteText), noteText);
+  const inView = await notes.evaluate((n) => n.getBoundingClientRect().bottom <= window.innerHeight);
+  check("the note is in view when the event opens, without scrolling", inView);
+  await page.locator(".drawer").screenshot({ path: join(OUT, "event-note-1280.png") });
+  const bad = await axe();
+  check("the opened event with a note: axe 0", bad.length === 0, bad.join(" | "));
+  await page.keyboard.press("Escape");
+  await page.goto(admin.url + "/#/briefing"); await page.reload();
+  await page.getByTestId("brief-needs").waitFor({ timeout: 8000 });
+  const brief = await text("[data-testid=brief-needs]");
+  check("the briefing row says it names a backup server", (await page.getByTestId("brief-important").count()) >= 1 && /names a backup server/.test(brief), brief.slice(0, 300));
+  await look("briefing-important");
+
+  // 6. a viewer is shown neither card
+  await call(alex, "POST", "/api/users", { name: "vi", role: "viewer", password: "a viewer only password" });
+  const vi = (await call("", "POST", "/api/login", { name: "vi", password: "a viewer only password" })).json.token;
+  const second = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  second.on("pageerror", (e) => pageErrors.push(String(e)));
+  await second.goto(admin.url + "/#token=" + vi);
+  await second.locator(".nav").waitFor();
+  app.secrets.set("EDR_TOKEN", "made-up-value-for-this-walk");
+  await second.goto(admin.url + "/#/settings"); await second.reload();
+  await second.getByRole("heading", { name: "Secrets" }).waitFor();
+  check("a viewer sees secret names only: no facts, no limit buttons", (await second.getByTestId("memory").count()) === 0 && (await second.getByTestId("secret-list").count()) === 0 && /EDR_TOKEN/.test(await second.locator("main, #view").first().innerText()));
+  await second.close();
+
+  // 7. limit a secret: what uses it is ticked, what would break is named, and the server then enforces it
+  app.secrets.set("SPARE_TOKEN", "another-made-up-value");
+  const step = (id, url) => ({ id, type: "http", method: "GET", url, headers: { authorization: "Bearer {{ secrets.EDR_TOKEN }}" } });
+  const uses = await call(alex, "POST", "/api/workflows", { id: "wf-uses", name: "Asks the EDR", trigger: { hook: hook.id }, steps: [step("ask", "https://edr.example.com/hosts")] });
+  const other = await call(alex, "POST", "/api/workflows", { id: "wf-other", name: "Writes a log line", trigger: { hook: hook.id }, steps: [{ id: "note", type: "log", message: "seen" }] });
+  check("two workflows saved", uses.status === 201 && other.status === 201, JSON.stringify([uses.json, other.json]).slice(0, 300));
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  const row = page.locator("li[data-secret=EDR_TOKEN]");
+  await row.waitFor({ timeout: 8000 });
+  check("a secret with no limit says so", /no limit/.test(await row.innerText()));
+  await row.getByRole("button", { name: "Set the limit for EDR_TOKEN" }).click();
+  const dialog = page.getByRole("dialog", { name: "Limit EDR_TOKEN" });
+  await dialog.waitFor();
+  check("what uses the secret is ticked and the other is not", (await dialog.locator("[data-limit=wf-uses]").isChecked()) && !(await dialog.locator("[data-limit=wf-other]").isChecked()));
+  await dialog.locator("[data-limit=wf-uses]").uncheck();
+  check("unticking a user of the secret names what would stop working", /would stop being able to: Asks the EDR/.test(await text("[data-testid=limit-breaks]")), await text("[data-testid=limit-breaks]"));
+  await dialog.getByTestId("limit-save").click();
+  check("an empty limit is refused in words", /Choose at least one/.test(await text("[data-testid=limit-error]")), await text("[data-testid=limit-error]"));
+  await dialog.locator("[data-limit=wf-uses]").check();
+  check("ticked again, the warning and the old refusal are gone", (await text("[data-testid=limit-breaks]")) === "" && (await text("[data-testid=limit-error]")) === "");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(OUT, "limit-dialog-1280.png") });
+  const badDialog = await axe();
+  check("the limit dialog: axe 0", badDialog.length === 0, badDialog.join(" | "));
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.waitForTimeout(500);
+  const fits = await dialog.evaluate((d) => d.getBoundingClientRect().right <= window.innerWidth + 1 && document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1);
+  await page.screenshot({ path: join(OUT, "limit-dialog-375.png") });
+  check("the limit dialog fits a phone", fits);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await dialog.getByTestId("limit-save").click();
+  await dialog.waitFor({ state: "detached", timeout: 8000 });
+  await page.locator("li[data-secret=EDR_TOKEN]").getByText("limited", { exact: true }).waitFor({ timeout: 8000 });
+  const saved = app.secrets.vault.list().find((r) => r.name === "EDR_TOKEN").scopes;
+  check("the server holds exactly what was ticked", JSON.stringify(saved) === JSON.stringify({ workflows: ["wf-uses"] }), JSON.stringify(saved));
+  let allowed = false, refused = "";
+  try { allowed = !!app.secrets.get("EDR_TOKEN", { workflow: "wf-uses" }); } catch { /* checked below */ }
+  try { app.secrets.get("EDR_TOKEN", { workflow: "wf-other" }); } catch (e) { refused = e.message; }
+  check("the listed workflow may use it and the other may not", allowed && /not available to workflow wf-other/.test(refused), refused);
+  check("the other secret still says it has no limit", /no limit/.test(await page.locator("li[data-secret=SPARE_TOKEN]").innerText()));
+  await look("settings-secrets");
+  await page.locator("li[data-secret=EDR_TOKEN]").getByRole("button").click();
+  await dialog.waitFor();
+  check("a limited secret says saving replaces a limit the console cannot show", /does not show the console what it is/.test(await text("[data-testid=limit-replaces]")));
+  await dialog.getByTestId("limit-clear").click();
+  await dialog.waitFor({ state: "detached", timeout: 8000 });
+  await page.locator("li[data-secret=EDR_TOKEN]").getByText("no limit").waitFor({ timeout: 8000 });
+  check("removing the limit removes it on the server", app.secrets.vault.list().find((r) => r.name === "EDR_TOKEN").scopes === null);
+
+  // 8. removing a fact takes its note away
+  await page.getByRole("button", { name: "Remove: backup-01 is a backup server" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByText("Nothing confirmed yet").waitFor({ timeout: 8000 });
+  check("a removed fact leaves no note", (await call(alex, "GET", "/api/events/" + eventId)).json.memory.length === 0);
+
+  check("the audit chain verifies", app.audit.verify().ok === true);
+  check("no page error", pageErrors.length === 0, pageErrors.join(" | "));
+} catch (e) {
+  results.failed = true;
+  console.log("[limits-memory] ERROR", e.stack || e);
+} finally {
+  await browser?.close();
+  await admin.close();
+}
+writeFileSync(join(OUT, "limits-memory.json"), JSON.stringify(results, null, 2));
+console.log("[limits-memory]", results.failed ? "RED" : "GREEN", `${results.checks.filter((c) => c.ok).length}/${results.checks.length} checks ->`, OUT);
+process.exit(results.failed ? 1 : 0);

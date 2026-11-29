@@ -1203,6 +1203,7 @@ function briefingRow(i, first = false) {
     h("div", { class: "brow-top" }, h("span", { class: "state " + tone }, i.verdict), h("span", { class: "meta" }, "severity " + i.severity),
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
+      i.important ? h("span", { class: "meta strong", "data-testid": "brief-important" }, "names " + i.important.join(", ")) : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
     h("b", { class: "brow-title" }, rowName(i)),
     h("span", { class: "brow-line" }, i.why.length ? plain(i.why[0]) : "No known pattern matched. That does not make it safe."),
@@ -1235,6 +1236,8 @@ ROUTES.briefing = {
             h("p", { class: "muted", style: "margin:0;font-size:13.5px" }, `${plural(b.without_a_workflow, "event")} had no workflow and still got an answer. `, h("a", { href: "#/approvals" }, plural(b.approvals_waiting, "approval") + " waiting"), " · ", h("a", { href: "#/cases" }, plural(b.open_cases, "open case"))),
             all ? null : h("div", { class: "warnline", "data-testid": "brief-not-read" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `${plural(b.not_read, "event")} not in this briefing yet. Anything could be among them. Only the newest 1000 are ever read.`),
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
+          // facts are compared with a bounded amount per request, like the reading itself
+          b.memory_not_checked ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "brief-memory-unchecked" }, `${plural(b.memory_not_checked, "event")} not yet compared with what your team confirmed, so a row can be missing its note or its place.`) : null,
           firstSection(b),
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
@@ -1744,6 +1747,7 @@ async function openEvent(id) {
     close = drawer("Event", h("div", { class: "stack" },
       h("div", { class: "row" }, h("span", { class: "b info" }, hookName(e.hook)), h("span", { class: "b" }, e.content_type), h("span", { class: "muted" }, fmtTime(e.received_at)),
         h("button", { class: "btn ghost sm", type: "button", "data-testid": "explain-event", onclick: () => anaEvent(e, caseOfEvent(cases, id)) }, icon("ai"), "Explain this")),
+      memoryNotes(e.memory), // above the answer card, whose output list would push it out of sight
       answerCard(id, e.answer, () => close(), { runs: e.runs, caseId: caseOfEvent(cases, id) }),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Payload (as received, rendered as text)"), h("pre", { class: "code" }, pretty(e.body))),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "SHA-256 of the raw body"), h("pre", { class: "code" }, e.raw_sha256)),
@@ -3422,6 +3426,9 @@ ROUTES.settings = {
   async render() {
     const names = await api("GET", "/api/secrets");
     const decoys = can("users.manage") ? await api("GET", "/api/secrets/canaries").catch(() => null) : undefined;
+    // admin only, like the routes: which secrets have no limit (from the security check) and what the team confirmed
+    const posture = can("users.manage") ? await api("GET", "/api/posture").catch(() => null) : null;
+    const memory = can("users.manage") ? await api("GET", "/api/memory").catch(() => null) : undefined;
     const ingIn = h("input", { class: "input mono", id: "set-ing", value: ingressBase(), onchange: () => { store.set(INGRESS_KEY, ingIn.value.trim()); toast("Saved", "Hook URLs now use " + ingressBase(), "ok", "check"); } });
     const sn = h("input", { class: "input mono", id: "sec-name", placeholder: "EDR_TOKEN", pattern: "[A-Za-z0-9_]{1,64}", required: true });
     const sv = h("input", { class: "input", id: "sec-val", type: "password", autocomplete: "off", required: true });
@@ -3436,11 +3443,12 @@ ROUTES.settings = {
             h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, "Dark theme"), enableSwitch(S.theme === "dark", "Dark theme", async (v) => applyTheme(v ? "dark" : "light")))),
           h("section", { class: "card flat stack" }, h("h2", null, "Secrets"),
             h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Sealed with AES-GCM. Values are never shown again, masked in every run record, and usable only inside HTTP steps as {{ secrets.NAME }}."),
-            names.length ? h("div", { class: "chips" }, names.map((n) => h("span", { class: "b" }, icon("key"), n))) : h("p", { class: "muted", style: "margin:0" }, "No secrets yet."),
+            secretList(names, posture),
             !can("secrets.write") ? null : h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); try { await api("POST", "/api/secrets", { name: sn.value.trim(), value: sv.value }); sv.value = ""; toast("Secret stored", sn.value + " is sealed.", "ok", "key"); render(true); } catch (x) { fail(x); } } },
               h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "sec-name" }, "Name"), sn), h("div", { class: "field" }, h("label", { for: "sec-val" }, "Value"), sv)),
               h("button", { class: "btn", type: "submit", style: "align-self:flex-start" }, icon("plus"), "Store secret")))),
         decoys === undefined ? null : decoyCard(decoys, names),
+        memory === undefined ? null : memoryCard(memory),
         h("section", { class: "card flat stack", "data-quiet": "" }, h("h2", null, "Quiet hours"),
           h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Rest is part of the job. During quiet hours this browser stops popping up live notifications (failures still show). Nothing is lost: events stay on the feed and the audit chain. This is a preference for this browser only; it does not pause any workflow."),
           h("div", { class: "row" }, h("span", { style: "flex:1;font-weight:650;font-size:13px" }, "Mute live notifications"), enableSwitch(store.get("quiet.on", "") === "1", "Mute live notifications in quiet hours", async (v) => store.set("quiet.on", v ? "1" : ""))),
@@ -3450,6 +3458,184 @@ ROUTES.settings = {
           h("button", { class: "btn danger", type: "button", style: "align-self:flex-start", onclick: () => logout("Disconnected.") }, "Disconnect"))));
   },
 };
+
+// ---- 81_memory.js ----
+// ===== What your team confirmed about this environment (APP-11) =====
+// A person picks what kind of thing it is, types its exact name or address and picks a role from the server's list.
+// There is no box for a role or a note: nothing free-form can become knowledge. Admins only, the list too (it is a map
+// of the network). A confirmed fact stands beside a reading and never changes it.
+
+const SUBJECTS = [["host", "A computer (host name)", "backup-01"], ["account", "An account", "svc_backup"], ["ip", "An IP address", "10.0.0.5"], ["domain", "A domain", "example.com"]];
+const FACT_DAYS_MAX = 365;
+
+// The notes the server found for one event. They are drawn outside the answer card: they are not part of the reading.
+function memoryNotes(notes) {
+  if (!notes || !notes.length) return null;
+  return h("section", { class: "card flat stack", "data-testid": "memory-notes", "aria-label": "What your team confirmed", style: "gap:6px" },
+    h("b", null, "What your team confirmed"),
+    h("ul", { style: "margin:0;padding-left:18px;font-size:13.5px;overflow-wrap:anywhere" }, notes.map((n) => h("li", { "data-note-role": n.role }, n.text))),
+    h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Matched on whole values in common field names. No note does not mean nothing is known."));
+}
+
+const rolesFor = (roles, subject) => Object.entries(roles).filter(([, r]) => r.subjects.includes(subject));
+
+const factError = (e) => e.body && e.body.error === "human_session_required"
+  ? "Only a signed-in person can do this. An API token or the first-run token cannot: sign in with your own account."
+  : (e.body && e.body.detail) || e.message;
+
+function memoryCard(data) {
+  const head = [h("h2", { id: "memory-h" }, "What your team confirmed"),
+    h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Tell SANTO what something here is. Events that name it get a note beside the reading, and important things can move an event into “Do first” on the Briefing. It never changes a verdict or severity, and no model writes it or is given it.")];
+  const wrap = (...kids) => h("section", { class: "card flat stack", "data-testid": "memory", "aria-labelledby": "memory-h" }, ...head, ...kids);
+  if (!data) return wrap(notLoaded("The confirmed facts"));
+  const { facts, roles } = data;
+  const roleLabel = (id) => (roles[id] ? roles[id].label : id);
+  const err = h("p", { role: "alert", style: "margin:0;color:var(--bad);overflow-wrap:anywhere", "data-testid": "memory-error" });
+  const person = !(S.me && S.me.bootstrap);
+
+  const value = h("input", { class: "input mono", id: "mem-value", required: true, autocomplete: "off", spellcheck: "false" });
+  const role = h("select", { class: "input", id: "mem-role" });
+  const subject = h("select", { class: "input", id: "mem-subject", onchange: () => fill() }, SUBJECTS.map(([k, l]) => h("option", { value: k }, l)));
+  const days = h("input", { class: "input", id: "mem-days", type: "number", min: "1", max: String(FACT_DAYS_MAX), step: "1", value: String(FACT_DAYS_MAX), required: true });
+  const fill = () => {
+    role.replaceChildren(...rolesFor(roles, subject.value).map(([id, r]) => h("option", { value: id }, r.label)));
+    value.placeholder = SUBJECTS.find(([k]) => k === subject.value)[2];
+  };
+  fill();
+
+  const confirmFact = async (e) => {
+    e.preventDefault(); err.textContent = "";
+    const body = { subject: subject.value, value: value.value.trim(), role: role.value, days: Number(days.value) };
+    if (!(await confirmDialog("Confirm this?", `You, ${me()}, confirm that ${shown(body.value)} is ${roleLabel(body.role)}. It stands for ${plural(body.days, "day")}, under your name, on the audit chain. Confirm only what you know: an attacker can use this thing too.`, "I confirm this"))) return;
+    try {
+      const r = await api("POST", "/api/memory", body);
+      toast("Confirmed", `${r.fact.value} is ${roleLabel(r.fact.role)}.`, "ok", "check"); render(true);
+    } catch (x) { err.textContent = factError(x); }
+  };
+  const remove = async (f) => {
+    err.textContent = "";
+    if (!(await confirmDialog("Remove this?", `SANTO will stop saying that ${shown(f.value)} is ${roleLabel(f.role)}. The audit chain keeps who confirmed it and who removed it.`, "Remove", true))) return;
+    try { await api("DELETE", "/api/memory/" + encodeURIComponent(f.id)); toast("Removed", f.value, "ok", "trash"); render(true); }
+    catch (x) { err.textContent = factError(x); }
+  };
+
+  const day = (t) => new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  const list = facts.length ? h("ul", { class: "light-samples", "data-testid": "memory-list" }, facts.map((f) => {
+    const expired = f.expires_at <= Date.now();
+    return h("li", { "data-fact": f.id }, h("span", null, h("b", { style: "display:block" }, h("span", { class: "mono" }, f.value), " is " + roleLabel(f.role)),
+      h("span", { class: "muted", style: "font-size:13px" }, `confirmed by ${f.confirmed_by} on ${day(f.confirmed_at)} · ${expired ? "expired " : "until "}${day(f.expires_at)}`)),
+      h("div", { class: "row", style: "gap:8px" }, expired ? h("span", { class: "b warn" }, "expired: not used") : null,
+        person ? h("button", { class: "btn sm", type: "button", "aria-label": `Remove: ${f.value} is ${roleLabel(f.role)}`, onclick: () => remove(f) }, icon("trash"), "Remove") : null));
+  })) : h("p", { class: "muted", style: "margin:0" }, "Nothing confirmed yet. SANTO works without this: it only adds notes.");
+
+  return wrap(list,
+    !person ? h("div", { class: "warnline", "data-testid": "memory-needs-person" }, icon("shield"), h("span", { style: "flex:1;min-width:180px" }, "You are signed in with the first-run token. A fact is a person confirming something, so sign in with your own account to add or remove one."))
+      : h("form", { class: "stack", onsubmit: confirmFact },
+        h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "mem-subject" }, "What is it?"), subject), h("div", { class: "field" }, h("label", { for: "mem-value" }, "Exact name or address"), value)),
+        h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "mem-role" }, "What is it here?"), role), h("div", { class: "field" }, h("label", { for: "mem-days" }, "Stands for (days, 1 to 365)"), days)),
+        h("button", { class: "btn", type: "submit", style: "align-self:flex-start", "data-testid": "memory-confirm" }, icon("check"), "Confirm…")),
+    err);
+}
+
+// ---- 81_secret_limits.js ----
+// ===== Secret limits: which workflows, poll sources and packs may use a stored secret (admins only) =====
+// The server enforces the limit. It does not send the console WHAT a limit is: only the security check says which
+// secrets have none. So the dialog never claims to show a saved limit, and says that saving replaces whatever is there.
+
+const NO_LIMIT_FINDING = "secrets.unscoped";
+
+// "none" (anything may use it), "set" (it has a limit) or "unknown" (the security check could not say).
+function limitState(posture, name) {
+  if (!posture || !(posture.checked || []).includes("secrets.scopes") || (posture.skipped || []).some((x) => x.id === "secrets.scopes")) return "unknown";
+  const f = (posture.findings || []).find((x) => x.id === NO_LIMIT_FINDING);
+  return f && (f.subjects || []).includes(name) ? "none" : "set";
+}
+
+// Does this text use secrets.NAME? A name that only starts the same (EDR_TOKEN_OLD for EDR_TOKEN) is another secret.
+function mentionsSecret(value, name) {
+  if (typeof value === "string") {
+    return new RegExp("\\bsecrets\\s*(?:\\.\\s*" + name + "(?![A-Za-z0-9_])|\\[\\s*[\"']" + name + "[\"']\\s*\\])").test(value);
+  }
+  return !!value && typeof value === "object" && Object.values(value).some((v) => mentionsSecret(v, name));
+}
+
+// Everything a limit can name. `uses` means it refers to the secret now, so leaving it out would break it. A pack is
+// listed only when it declares the secret: it cannot read any other.
+function limitChoices(name, workflows, sources, packs) {
+  return [
+    ...workflows.map((w) => ({ kind: "workflows", id: w.id, label: (w.workflow && w.workflow.name) || w.id, note: "workflow", uses: mentionsSecret(w.workflow, name) })),
+    ...sources.map((s) => ({ kind: "workflows", id: "source:" + s.id, label: (s.def && s.def.name) || s.id, note: "poll source", uses: mentionsSecret(s.def, name) })),
+    ...packs.filter((k) => (k.secrets || []).includes(name)).map((k) => ({ kind: "packs", id: k.id, label: k.name || k.id, note: "pack: any workflow that uses it can then use this secret through it", uses: true })),
+  ];
+}
+
+// What would stop working: things that use the secret and are not allowed. A workflow that reaches it only through an
+// allowed pack never mentions it, so it is not in this list.
+const limitBreaks = (choices, picked) => choices.filter((c) => c.uses && !picked.has(c.kind + " " + c.id));
+
+function limitBody(choices, picked) {
+  const body = {};
+  for (const c of choices) if (picked.has(c.kind + " " + c.id)) (body[c.kind] = body[c.kind] || []).push(c.id);
+  return body;
+}
+
+const LIMIT_BADGE = { none: ["warn", "no limit"], set: ["ok", "limited"], unknown: ["", "limit not known"] };
+
+async function secretLimitDialog(name, state) {
+  let workflows, sources, packs;
+  try {
+    [workflows, sources, packs] = await Promise.all([api("GET", "/api/workflows"), api("GET", "/api/sources"), api("GET", "/api/packs")]);
+  } catch (e) { return fail(e); }
+  const choices = limitChoices(name, workflows, sources, packs.packs || []);
+  const picked = new Set(choices.filter((c) => c.uses).map((c) => c.kind + " " + c.id));
+  const err = h("p", { role: "alert", style: "margin:0;color:var(--bad);overflow-wrap:anywhere", "data-testid": "limit-error" });
+  const warn = h("div", { role: "status", "data-testid": "limit-breaks" });
+  const draw = () => {
+    const lost = limitBreaks(choices, picked);
+    warn.replaceChildren();
+    add(warn, [lost.length ? h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `These use ${name} and would stop being able to: ${lost.map((c) => c.label).join(", ")}.`)) : null]);
+  };
+  let close;
+  const send = async (body, done) => {
+    err.textContent = "";
+    try {
+      await api("POST", `/api/secrets/${encodeURIComponent(name)}/scopes`, body);
+      close(); toast(done, name, "ok", "key"); render(true);
+    } catch (e) { err.textContent = (e.body && e.body.detail) || e.message; }
+  };
+  const save = () => {
+    if (!picked.size) { err.textContent = "Choose at least one, or remove the limit."; return; }
+    send(limitBody(choices, picked), "Limit saved");
+  };
+  const rows = choices.map((c, n) => {
+    const key = c.kind + " " + c.id;
+    const box = h("input", { type: "checkbox", id: "lim-" + n, "data-limit": c.id, checked: picked.has(key), onchange: (e) => { if (e.target.checked) picked.add(key); else picked.delete(key); err.textContent = ""; draw(); } });
+    return h("li", null, h("label", { class: "row", style: "gap:10px;flex-wrap:nowrap;align-items:flex-start;cursor:pointer" }, box,
+      h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("b", null, c.label), h("span", { class: "muted", style: "display:block;font-size:12.5px" }, c.note + (c.uses && c.kind === "workflows" ? " · uses this secret now" : "")))));
+  });
+  draw();
+  close = modal("Limit " + name, h("div", { class: "stack" },
+    h("p", { style: "margin:0" }, "Only what you tick can use this secret. What uses it now is already ticked."),
+    state === "none" ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "It has no limit now: every workflow and pack can use it.")
+      : h("div", { class: "warnline", "data-testid": "limit-replaces" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, (state === "set" ? "It already has a limit, and SANTO does not show the console what it is." : "Whether it has a limit now could not be checked.") + " Saving replaces it with what is ticked here.")),
+    rows.length ? h("ul", { style: "list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:40vh;overflow:auto" }, rows) : h("p", { class: "muted", style: "margin:0" }, "There is no workflow, poll source or pack that could be named yet."),
+    warn, err,
+    h("div", { class: "row", style: "justify-content:flex-end" },
+      state === "none" ? null : h("button", { class: "btn danger", type: "button", "data-testid": "limit-clear", onclick: () => send({ clear: true }, "Limit removed") }, "Remove the limit"),
+      h("button", { class: "btn primary", type: "button", "data-testid": "limit-save", disabled: !rows.length, onclick: save }, "Save limit"))));
+}
+
+// The stored secrets, by name. An admin also sees which have no limit, and can set one.
+function secretList(names, posture) {
+  if (!names.length) return h("p", { class: "muted", style: "margin:0" }, "No secrets yet.");
+  if (!can("users.manage")) return h("div", { class: "chips" }, names.map((n) => h("span", { class: "b" }, icon("key"), n)));
+  return h("ul", { class: "light-samples", "data-testid": "secret-list" }, names.map((n) => {
+    const state = limitState(posture, n), [tone, words] = LIMIT_BADGE[state];
+    return h("li", { "data-secret": n, style: "align-items:center" }, h("span", null, h("b", { class: "mono" }, n)),
+      h("div", { class: "row", style: "gap:8px" }, h("span", { class: "b " + tone }, words),
+        h("button", { class: "btn sm", type: "button", "aria-label": "Set the limit for " + n, onclick: () => secretLimitDialog(n, state) }, "Limit…")));
+  }));
+}
 
 // ---- 82_gallery.js ----
 // ---------- playbook gallery: the server's template catalog (templates/*.json) ----------

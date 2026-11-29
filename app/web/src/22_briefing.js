@@ -39,6 +39,7 @@ function briefingRow(i, first = false) {
     h("div", { class: "brow-top" }, h("span", { class: "state " + tone }, i.verdict), h("span", { class: "meta" }, "severity " + i.severity),
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
+      i.important ? h("span", { class: "meta strong", "data-testid": "brief-important" }, "names " + i.important.join(", ")) : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
     h("b", { class: "brow-title" }, rowName(i)),
     h("span", { class: "brow-line" }, i.why.length ? plain(i.why[0]) : "No known pattern matched. That does not make it safe."),
@@ -71,6 +72,8 @@ ROUTES.briefing = {
             h("p", { class: "muted", style: "margin:0;font-size:13.5px" }, `${plural(b.without_a_workflow, "event")} had no workflow and still got an answer. `, h("a", { href: "#/approvals" }, plural(b.approvals_waiting, "approval") + " waiting"), " · ", h("a", { href: "#/cases" }, plural(b.open_cases, "open case"))),
             all ? null : h("div", { class: "warnline", "data-testid": "brief-not-read" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, `${plural(b.not_read, "event")} not in this briefing yet. Anything could be among them. Only the newest 1000 are ever read.`),
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
+          // facts are compared with a bounded amount per request, like the reading itself
+          b.memory_not_checked ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "brief-memory-unchecked" }, `${plural(b.memory_not_checked, "event")} not yet compared with what your team confirmed, so a row can be missing its note or its place.`) : null,
           firstSection(b),
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
