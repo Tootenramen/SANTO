@@ -284,6 +284,30 @@ try {
   const log = await text("tbody");
   check("the audit view says the confirm, the limit, the refusal and the removal in words", ["alex confirmed what backup-01 is: backup server", "alex limited secret EDR_TOKEN to 1 workflow or source", "Secret EDR_TOKEN refused to wf-other", "alex removed the limit on secret EDR_TOKEN", "alex removed what was confirmed about backup-01: backup server"].every((w) => log.includes(w) || log.includes(w.replace("wf-other", "Writes a log line"))), log.slice(0, 900));
   check("the audit chain verifies", app.audit.verify().ok === true);
+  // hundreds of facts: a few are shown, the rest are found, and what is under the card stays within reach
+  const made = [];
+  for (let i = 0; i < 300; i++) made.push((await call(alex, "POST", "/api/memory", { subject: "host", value: "node-" + String(i).padStart(3, "0"), role: "backup-server" })).status);
+  check("300 facts confirmed", made.every((x) => x === 201), JSON.stringify([...new Set(made)]));
+  const started = Date.now();
+  await page.goto(admin.url + "/#/settings"); await page.reload();
+  await page.locator("#mem-find").waitFor({ timeout: 8000 }).catch(() => {});
+  const facts = page.locator("[data-testid=memory-list] > li");
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  check("with 300 facts the card shows 8 and says so", (await facts.count()) === 8 && /Showing 8 of 300, newest first\./.test(await text("[data-testid=memory-count]")) && tall < 4000, JSON.stringify({ rows: await facts.count(), tall, ms: Date.now() - started }));
+  await page.locator("#mem-find").fill("node-007");
+  check("typing a name finds it, and the show-all button goes away", (await facts.count()) === 1 && /node-007/.test(await text("[data-testid=memory-list]")) && /1 of 300 match\./.test(await text("[data-testid=memory-count]")) && !(await page.getByTestId("memory-all").isVisible()), await text("[data-testid=memory-count]"));
+  // a redraw of the page keeps what was typed
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+  await page.waitForTimeout(1200);
+  check("a redraw keeps the search", (await page.locator("#mem-find").inputValue()) === "node-007" && (await facts.count()) === 1);
+  await page.locator("#mem-find").fill("zzz");
+  check("a search with no match says so", (await facts.count()) === 0 && /None of the 300 matches\./.test(await text("[data-testid=memory-count]")));
+  await page.locator("#mem-find").fill("");
+  await page.getByTestId("memory-all").click();
+  check("show all shows all of them", (await facts.count()) === 300 && /All 300, newest first\./.test(await text("[data-testid=memory-count]")), String(await facts.count()));
+  await page.getByTestId("memory-all").click();
+  await look("settings-many-facts");
+
   // the address changes while the console is still starting (a bookmark, Back): no error, and the new page shows
   const errorsBefore = pageErrors.length;
   await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });

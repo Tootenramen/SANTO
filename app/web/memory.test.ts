@@ -34,3 +34,26 @@ test("a refusal is said in words: the server's own, or why a token cannot confir
   assert.equal(factError({ body: { error: "invalid", detail: "that is not a host name" }, message: "invalid" }), "that is not a host name");
   assert.equal(factError({ message: "offline" }), "offline");
 });
+
+const found = vm.runInNewContext(`${slice("const FACTS_SHOWN", "function memoryCard")}\n({ factsMatching, factsCountText })`, {}) as {
+  factsMatching: (f: { value: string; role: string; confirmed_by: string }[], r: typeof ROLES, q: string) => { value: string }[];
+  factsCountText: (shown: number, matched: number, total: number) => string;
+};
+
+test("a fact is found by its name, by what it is in words, or by who confirmed it, with every word needed", () => {
+  const facts = [{ value: "backup-01", role: "backup-server", confirmed_by: "alex" }, { value: "DC-07", role: "domain-controller", confirmed_by: "sam" }];
+  const names = (q: string) => JSON.parse(JSON.stringify(found.factsMatching(facts, ROLES, q).map((f) => f.value)));
+  assert.deepEqual(names("  "), ["backup-01", "DC-07"]);
+  assert.deepEqual(names("dc-07"), ["DC-07"]);
+  assert.deepEqual(names(ROLES["domain-controller"].label.toUpperCase()), ["DC-07"]);
+  assert.deepEqual(names("backup alex"), ["backup-01"]);
+  assert.deepEqual(names("backup sam"), []);
+});
+
+test("the count says what is not on screen", () => {
+  assert.equal(found.factsCountText(8, 300, 300), "Showing 8 of 300, newest first.");
+  assert.equal(found.factsCountText(8, 20, 300), "Showing 8 of 20 that match (of 300), newest first.");
+  assert.equal(found.factsCountText(3, 3, 300), "3 of 300 match.");
+  assert.equal(found.factsCountText(300, 300, 300), "All 300, newest first.");
+  assert.equal(found.factsCountText(0, 0, 300), "None of the 300 matches.");
+});
