@@ -11,6 +11,19 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Egress refuses more cloud platform addresses** (1427abf)
+- The Azure platform address `168.63.129.16` sits in public address space and was reached like any public host. It is
+  now refused to every caller. A caller allowed private addresses, such as a local model's, is also refused it,
+  Alibaba Cloud's and Oracle Cloud's metadata addresses and link-local written through the NAT64 prefix. It is a list
+  of known addresses, and no cloud machine was tried ([egress](guide/security-model.md#5-egress-cannot-reach-inside-and-can-be-narrowed)).
+
+**Approval cards say MISSING instead of showing a gap** (1457a20)
+- In 20 shipped templates, an event lacking the target of an action could show a card such as "Isolate ?". Approving it
+  led to a refusal and nothing was sent, which the approver might not notice. The card now says `MISSING` where the
+  value should be. A Mac lock's card says whether the event has an unlock PIN without printing it, and the
+  customer-data template's ticket opens even when the event has no summary. **A copy you installed earlier keeps the
+  old version until you replace it.** Tested with fakes, no live service.
+
 **The console says when text was cut, or could not be known** (732e378)
 - A run page and a dry run's results name the fields cut to a service's length limit. A dry run that shows
   `NOT-KNOWN-IN-A-DRY-RUN` now explains it: the value depends on an earlier step, and the note says this does not show
