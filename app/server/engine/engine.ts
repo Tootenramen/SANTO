@@ -1129,6 +1129,13 @@ export class Engine {
         const kstr = kraw === undefined || kraw === null ? "" : String(kraw).trim();
         const ckey = kstr && kstr !== "undefined" && kstr !== "null" ? `${wf.id}|${kstr.slice(0, 200)}` : "";
         if (ctx.dry) return { output: { case_id: "dry_run", title, severity, correlation_key: ckey || undefined }, input: spec, masks: [] };
+        // A re-run joins what its earlier try opened. Not reported as `correlated`: a workflow may read that as "someone was
+        // already told about this", and the failed try may have told nobody.
+        const again = this.d.cases?.rejoinRerun(runId, { event_id: ctx.event.id, title, severity });
+        if (again) {
+          if (ckey) this.d.cases!.setCorrelationKey(again.case_id, ckey);
+          return { output: { case_id: again.case_id, title, severity: again.severity, rejoined: true }, input: spec, masks: [] };
+        }
         if (corr && ckey && this.d.cases) {
           const existing = this.d.cases.findCorrelated(ckey, (corr.window_s ?? 86_400) * 1000);
           if (existing) {

@@ -55,6 +55,7 @@ CREATE INDEX IF NOT EXISTS irreversible_run ON irreversible(run_id);
 CREATE TABLE IF NOT EXISTS action_log (workflow_id TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS action_log_wf_at ON action_log(workflow_id, at);
 CREATE TABLE IF NOT EXISTS dead_letters (run_id TEXT PRIMARY KEY, error TEXT NOT NULL, created_at INTEGER NOT NULL, requeued_run TEXT);
+CREATE INDEX IF NOT EXISTS dead_letters_requeued ON dead_letters(requeued_run);
 CREATE TABLE IF NOT EXISTS pack_configs (pack_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, sealed TEXT NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS memory_facts (id TEXT PRIMARY KEY, subject TEXT NOT NULL, value TEXT NOT NULL, role TEXT NOT NULL,

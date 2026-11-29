@@ -156,6 +156,40 @@ export class Cases {
     for (const c of linked) this.log(c.id, "run_failed", "engine", { run: runId, error: error.slice(0, 500), note: "This run did not finish. Do not assume anything it was going to do has happened." });
   }
 
+  /**
+   * "Run again from the start" repeats a failed run's case steps. The open case an earlier try of THIS run opened, with the
+   * same title on the same event, is that case: the new run joins it instead of opening a twin. Only requeues count (not a
+   * replay or a second delivery), a case a person resolved is not reopened, and each case is joined once per run.
+   */
+  rejoinRerun(runId: string, a: { event_id: string; title: string; severity: string }): { case_id: string; severity: string; raised: boolean } | undefined {
+    const before = this.db.prepare("SELECT run_id FROM dead_letters WHERE requeued_run=?");
+    const mine = this.db.prepare(`SELECT id FROM cases c WHERE run_id=? AND event_id=? AND title=? AND status IN ('open','triage','in_progress')
+      AND NOT EXISTS (SELECT 1 FROM case_links l WHERE l.case_id=c.id AND l.kind='run' AND l.ref=?) ORDER BY created_at, rowid LIMIT 1`);
+    let at = runId;
+    for (let i = 0; i < 20; i++) {
+      const prev = (before.get(at) as { run_id: string } | undefined)?.run_id;
+      if (!prev) return undefined;
+      const found = mine.get(prev, a.event_id, a.title.slice(0, 200), runId) as { id: string } | undefined;
+      if (found) return this.tx(() => {
+        this.db.prepare("INSERT OR IGNORE INTO case_links(case_id,kind,ref,at) VALUES(?,?,?,?)").run(found.id, "run", runId, this.now());
+        const r = this.raise(found.id, a.severity);
+        this.log(found.id, "rerun_joined", "engine", { run: runId, opened_by: prev, raised_to: r.raised ? a.severity : undefined });
+        return { case_id: found.id, ...r };
+      });
+      at = prev;
+    }
+    return undefined;
+  }
+
+  /** Raise a case's severity, never lower it. The SLA re-arms to the new severity if that is sooner. */
+  private raise(caseId: string, severity: string | undefined): { severity: string; raised: boolean } {
+    const c = this.row(caseId);
+    const rank = (x: string) => (SEVERITIES as readonly string[]).indexOf(x);
+    const raised = !!severity && rank(severity) > rank(c.severity);
+    if (raised) this.db.prepare("UPDATE cases SET severity=?, sla_due_at=MIN(COALESCE(sla_due_at, ?), ?) WHERE id=?").run(severity!, this.now() + SLA_MS[severity!]!, this.now() + SLA_MS[severity!]!, caseId);
+    return { severity: raised ? severity! : c.severity, raised };
+  }
+
   findCorrelated(key: string, windowMs: number): string | undefined {
     const r = this.db.prepare("SELECT id FROM cases WHERE corr_key=? AND status IN ('open','triage','in_progress') AND created_at>? ORDER BY created_at DESC LIMIT 1").get(key, this.now() - windowMs) as { id: string } | undefined;
     return r?.id;
@@ -165,14 +199,12 @@ export class Cases {
   /** Attach a repeat alert to an open case: its event as evidence, its run as a link, severity raised (never lowered). */
   attach(caseId: string, a: { event_id?: string; run_id?: string; severity?: string; key: string }): { severity: string; raised: boolean } {
     return this.tx(() => {
-      const c = this.row(caseId);
+      this.row(caseId);
       if (a.event_id) this.linkEvidenceIn(caseId, a.event_id, "correlated alert", "engine");
       if (a.run_id) this.db.prepare("INSERT OR IGNORE INTO case_links(case_id,kind,ref,at) VALUES(?,?,?,?)").run(caseId, "run", a.run_id, this.now());
-      const rank = (x: string) => (SEVERITIES as readonly string[]).indexOf(x);
-      const raised = !!a.severity && rank(a.severity) > rank(c.severity);
-      if (raised) this.db.prepare("UPDATE cases SET severity=?, sla_due_at=MIN(COALESCE(sla_due_at, ?), ?) WHERE id=?").run(a.severity!, this.now() + SLA_MS[a.severity!]!, this.now() + SLA_MS[a.severity!]!, caseId);
-      this.log(caseId, "correlated", "engine", { run: a.run_id, event: a.event_id, key: a.key.slice(0, 64), raised_to: raised ? a.severity : undefined });
-      return { severity: raised ? a.severity! : c.severity, raised };
+      const r = this.raise(caseId, a.severity);
+      this.log(caseId, "correlated", "engine", { run: a.run_id, event: a.event_id, key: a.key.slice(0, 64), raised_to: r.raised ? a.severity : undefined });
+      return r;
     });
   }
 
