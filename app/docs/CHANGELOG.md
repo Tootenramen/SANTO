@@ -11,6 +11,10 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Redacting some very large inputs is faster** (6b9e41e)
+- On five slow shapes at 10 MiB, ai measured 8.6 to 12.5 s before and 1.7 to 8.1 s after, one run each. It still holds
+  up the whole server while it runs. In ai's comparisons on made-up and shipped texts, what is hidden did not change.
+
 **`fit_key` shortens a long key without merging two** (f0db2e6)
 - A new expression function for a key with a length limit: a longer value becomes its start plus a hash of all of it
   ([expressions](guide/concepts.md#expressions-and-templates)). It refuses secrets. This commit changes no template.
