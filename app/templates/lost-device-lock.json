@@ -22,11 +22,11 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "mac": "{{ lower(event.body.platform) == 'macos' }}", "named": "{{ event.body.device_id != null && event.body.device_id != '' }}" } },
       { "id": "nameless", "type": "case", "when": "!vars.named", "title": "Lost {{ event.body.platform }} device reported by {{ event.body.reported_by }}: NOT looked up and NOT locked, the report names no device_id. Find the device and lock it in your MDM.", "severity": "medium", "tags": ["lost-device", "lookup-failed"] },
-      { "id": "win_info", "type": "action", "action": "intune.get_device", "when": "vars.named && !vars.mac", "input": { "device_id": "{{ str(event.body.device_id) }}" } },
+      { "id": "win_info", "type": "action", "action": "intune.get_device", "when": "vars.named && !vars.mac", "input": { "device_id": "{{ event.body.device_id }}" } },
       { "id": "mac_info", "type": "action", "action": "jamf.get_computer", "when": "vars.named && vars.mac", "input": { "computer_id": "{{ str(event.body.device_id) }}" } },
       { "id": "kase", "type": "case", "when": "vars.named", "title": "Lost {{ event.body.platform }} device {{ default(default(steps.win_info.output.name, steps.mac_info.output.name), \"(name not returned)\") }} reported by {{ event.body.reported_by }}", "severity": "medium", "tags": ["lost-device"] },
       { "id": "approve", "type": "approval", "when": "vars.named", "message": "Remote-lock {{ default(default(steps.win_info.output.name, steps.mac_info.output.name), \"(name not returned)\") }} ({{ event.body.platform }}, user {{ default(steps.win_info.output.user, event.body.reported_by) }})? Reported: {{ event.body.circumstances }}. Acts on: device_id {{ default(event.body.device_id, 'MISSING') }}. A Mac lock needs a PIN. Unlock PIN in the event: {{ event.body.unlock_pin != null && event.body.unlock_pin != '' }}." },
-      { "id": "lock_win", "type": "action", "action": "intune.remote_lock", "when": "vars.named && !vars.mac", "input": { "device_id": "{{ str(event.body.device_id) }}" } },
+      { "id": "lock_win", "type": "action", "action": "intune.remote_lock", "when": "vars.named && !vars.mac", "input": { "device_id": "{{ event.body.device_id }}" } },
       { "id": "lock_mac", "type": "action", "action": "jamf.lock_computer", "when": "vars.named && vars.mac", "input": { "management_id": "{{ steps.mac_info.output.management_id }}", "pin": "{{ event.body.unlock_pin }}", "message": "This Mac is locked by IT security. If found, call the help desk." } }
     ]
   },
