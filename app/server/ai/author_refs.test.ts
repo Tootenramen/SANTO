@@ -162,7 +162,7 @@ test("a yes or no that a source sends as text is not compared as a boolean: the 
     assert.equal(found(w, true), 1, `${w} on a step`);
   }
   // A presence check on a field that was never a boolean, bool() itself, other comparisons and quoted text are fine.
-  for (const w of ["!event.body.name", "event.body.blocked", "bool(event.body.blocked) == true", "bool(event.body.managed) != true", "exists(event.body.managed)", "event.body.managed == 'yes'", "lower(event.body.blocked) == 'true'", "event.body.name == 'event.body.blocked == true'", "event.body.ghost == true"]) assert.equal(found(w), 0, w);
+  for (const w of ["!(event.body.managed && bool(event.body.managed) != false)", "event.body.managed && bool(event.body.managed) != false", "!event.body.name", "event.body.blocked","bool(event.body.blocked) == true", "bool(event.body.managed) != true", "exists(event.body.managed)", "event.body.managed == 'yes'", "lower(event.body.blocked) == 'true'", "event.body.name == 'event.body.blocked == true'", "event.body.ghost == true"]) assert.equal(found(w), 0, w);
   // A source that only ever sent real booleans, or nothing learned yet: nothing to say.
   assert.deepEqual(yesNoGaps({ trigger: { when: "event.body.a == true && !event.body.b" }, steps: [] }, inferShape({ a: true, b: false })), []);
   assert.deepEqual(yesNoGaps({ trigger: { when: "event.body.a == true" }, steps: [] }, {}), []);

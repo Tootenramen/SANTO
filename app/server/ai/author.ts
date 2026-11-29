@@ -213,7 +213,8 @@ export function yesNoGaps(w: { trigger: { when?: string }; steps: DraftStep[] },
       const compared = /^[=!]=\s*(?:true|false)\b/.test(after) || /\b(?:true|false)\s*[=!]=$/.test(before);
       // On its own: joined or negated on the left (a "(" after a name is a function's), and not compared on the right.
       const alone = /(?:^|&&|\|\||!|(?<![A-Za-z0-9_]\s*)\()$/.test(before) && /^(?:$|&&|\|\||\))/.test(after);
-      if (compared || (alone && types.includes("boolean"))) gaps.add(`${m[0]} also arrives as text or a number: write bool(${m[0]}) == true, == false or != true`);
+      // A bare field beside bool() of the same field is a presence check by someone who knows: `x && bool(x) != false`.
+      if (compared || (alone && types.includes("boolean") && !src.includes(`bool(${m[0]})`))) gaps.add(`${m[0]} also arrives as text or a number: write bool(${m[0]}) == true, == false or != true`);
     }
   }
   return [...gaps];
