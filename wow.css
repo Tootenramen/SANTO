@@ -2,17 +2,6 @@
 .wrgb{font-style:normal;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;background:linear-gradient(90deg,#22d3ee,#3b6bff,#b14dff,#ff3fb5,#ffb454,#f6e84a,#38e08a,#22d3ee);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:wltr 3s linear infinite}
 @keyframes wltr{from{background-position:200% 0}to{background-position:0 0}}
 
-/* floating facets beside the jewel */
-.facets{display:none}
-@media (min-width:1100px) and (orientation:landscape){
-  .facets{display:block;position:absolute;inset:0;pointer-events:none;z-index:3}
-  .facets span{position:absolute;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:14px;background:rgba(10,12,20,.74);border:1px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 14px 50px -14px var(--c);backdrop-filter:blur(10px);font:800 .92rem "Segoe UI",Arial,sans-serif;color:#fff;white-space:nowrap;opacity:0;animation:wpop .8s cubic-bezier(.2,1.4,.4,1) var(--d) forwards,wfloat 6s ease-in-out var(--d) infinite}
-  .facets i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c)}
-  .facets b{color:var(--c);letter-spacing:.14em;font-size:.76rem}
-}
-@keyframes wpop{from{opacity:0;scale:.6}to{opacity:1;scale:1}}
-@keyframes wfloat{0%,100%{translate:0 0}50%{translate:0 -14px}}
-
 /* ribbons */
 .ribbon{position:relative;z-index:2;overflow:hidden;background:#07080c;border-block:1px solid rgba(255,255,255,.16);padding:16px 0}
 .ribbon div{display:flex;width:max-content;animation:wribbon 38s linear infinite}
@@ -73,7 +62,7 @@
 #faq summary{cursor:pointer;padding:19px 22px;font:900 clamp(1.05rem,1.7vw,1.35rem) "Segoe UI",Arial,sans-serif;color:#fff}
 #faq details p{margin:0;padding:0 22px 20px;font-size:1.05rem;line-height:1.6;color:#d5dbea}
 
-@media (prefers-reduced-motion:reduce){.ribbon div,.frame,.wrgb,.yesno button,.facets span{animation:none}.facets span{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ribbon div,.frame,.wrgb,.yesno button{animation:none}}
 
 /* wide screens: the first screen's words stay left of the jewel */
 @media (min-width:900px) and (orientation:landscape){
