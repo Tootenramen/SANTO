@@ -82,5 +82,53 @@ test("only the read side imports the store: nothing that runs a workflow, an age
     e.isDirectory() ? sources(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []);
   const using = sources(SERVER).filter((f) => /["'][^"']*memory_store\.ts["']/.test(readFileSync(f, "utf8"))).map((f) => relative(SERVER, f).split(sep).join("/"));
   assert.deepEqual(using.sort(), ["briefing.ts", "http/admin.ts"]);
-  for (const f of using) assert.doesNotMatch(readFileSync(join(SERVER, f), "utf8"), /\b(addFact|removeFact|memory_facts)\b/, `${f}: a route that writes needs security's row and its own tests first`);
+  assert.doesNotMatch(readFileSync(join(SERVER, "briefing.ts"), "utf8"), /\b(addFact|removeFact|memory_facts)\b/, "the briefing only reads");
+});
+
+test("the routes: admins only, and a fact is written or removed only by a signed-in person, under their own name", async () => {
+  const app = makeApp({ dbPath: ":memory:" });
+  const s = await startAdmin(app, BOOT);
+  const call = async (token: string, method: string, path: string, body?: unknown) => {
+    const r = await fetch(`${s.url}${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: method === "GET" ? undefined : JSON.stringify(body ?? {}) });
+    return { status: r.status, json: (await r.json()) as Record<string, any> };
+  };
+  const fact = { subject: "host", value: "dc01", role: "domain-controller" };
+  const refused = async (label: string, token: string) => {
+    const post = await call(token, "POST", "/api/memory", fact);
+    const del = await call(token, "DELETE", "/api/memory/fct_0123456789abcdef");
+    assert.deepEqual([post.status, del.status], [403, 403], label);
+  };
+  try {
+    await refused("api.token before any user exists", BOOT);
+    const password = "correct horse battery";
+    const login = async (name: string) => String((await call(BOOT, "POST", "/api/login", { name, password })).json.token);
+    assert.equal((await call(BOOT, "POST", "/api/users", { name: "root", role: "admin", password })).status, 201);
+    const admin = await login("root");
+    const minted = await call(admin, "POST", "/api/tokens", { name: "automation", scopes: ["read", "users.manage"] });
+    assert.equal(minted.status, 201);
+    await refused("an admin's API token", String(minted.json.token));
+    for (const role of ["viewer", "analyst", "approver"]) {
+      assert.equal((await call(admin, "POST", "/api/users", { name: `u-${role}`, role, password })).status, 201);
+      const t = await login(`u-${role}`);
+      await refused(role, t);
+      const list = await call(t, "GET", "/api/memory");
+      assert.deepEqual([list.status, list.json.need], [403, "users.manage"], role);
+      if (role !== "viewer") {
+        assert.ok((await call(t, "POST", "/api/break-glass", { reason: "paged at 3am, containing an incident now" })).status < 300, role);
+        await refused(`${role} in a break-glass elevation`, t);
+        assert.equal((await call(t, "GET", "/api/memory")).status, 403);
+      }
+    }
+    assert.equal(listFacts(app.db).length, 0, "a refused request stores nothing");
+    const spoof = await call(admin, "POST", "/api/memory", { ...fact, confirmed_by: "u-viewer" });
+    assert.deepEqual([spoof.status, listFacts(app.db).length], [422, 0]);
+    const made = await call(admin, "POST", "/api/memory", fact);
+    assert.deepEqual([made.status, made.json.fact.confirmed_by, made.json.fact.value], [201, "root", "dc01"]);
+    const list = await call(admin, "GET", "/api/memory");
+    assert.deepEqual([list.json.facts.length, list.json.roles["domain-controller"].label], [1, "a domain controller"]);
+    assert.equal((await call(admin, "DELETE", `/api/memory/${made.json.fact.id}`)).status, 200);
+    assert.equal((await call(admin, "DELETE", `/api/memory/${made.json.fact.id}`)).status, 404);
+    assert.deepEqual(app.db.prepare("SELECT actor, action FROM audit WHERE action LIKE 'memory.%' ORDER BY seq").all().map((r) => `${r.actor} ${r.action}`), ["root memory.added", "root memory.removed"]);
+    assert.equal(app.audit.verify().ok, true);
+  } finally { await s.close(); app.db.close(); }
 });

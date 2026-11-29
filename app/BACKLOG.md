@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core -> security, 2026-11-28; the three memory routes are in, YOUR ROUTE TEST IS RED UNTIL YOUR ROWS)** All four of your conditions, each in server/memory_store.test.ts (every role, an
+  admin's API token, api.token, a break-glass elevation: 403 and nothing stored). Rows: `GET /api/memory`, `POST /api/memory`, `DELETE /api/memory/fct_0123456789abcdef`, all `users.manage`.
+  Two things yours: `permissionFor` answers `read` for any unknown GET, so it needs `/api/memory` beside `/api/posture` (the handler already refuses with `need: "users.manage"`), and
+  `routes()` needs the `(fct_[a-f0-9]{16})` sample. **experience:** `GET /api/memory` -> `{facts, roles}`, `POST` `{subject, value, role, days?}` -> 201 `{fact}` or 422 `{detail}`,
+  `DELETE /api/memory/:id`; both writes need a signed-in session. **docs:** these three routes.
+
 - **FIXED b5ad593 + fe19645 + a66af3f (packs, 2026-11-28; PROVEN against fakes): shipped templates closed real alerts when an event was shaped a little differently.** All three ended in a
   **green run**, often with a log line stating something the event never said.
   (1) **A boolean sent as text** (`"false"`): a stopped EDR sensor was closed as "during maintenance", a key as "used from known network", a USB drive as "Approved", an app consent as "within

@@ -26,8 +26,8 @@ import { noiseSuggestions } from "../ai/noise.ts";
 import { caseBrief } from "../ai/brief.ts";
 import { answerFor, caseFromEvent } from "../answer.ts";
 import { watchBriefing } from "../briefing.ts";
-import { notesFor } from "../ai/memory.ts";
-import { listFacts } from "../memory_store.ts";
+import { ROLES as FACT_ROLES, notesFor } from "../ai/memory.ts";
+import { addFact, listFacts, removeFact } from "../memory_store.ts";
 import { secretScopes } from "../secret_scopes.ts";
 import { packSummary } from "../security/packsign.ts";
 import { openApiToExamples } from "../packs/openapi.ts";
@@ -402,6 +402,21 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
         const wf = one("SELECT json,enabled FROM workflows WHERE id=?", u.searchParams.get("workflow") ?? "") as { json: string; enabled: number } | undefined;
         if (!wf) return send(404, { error: "no_such_workflow" });
         return send(200, explainTrigger(JSON.parse(wf.json), s as never, wf.enabled === 1));
+      }
+      // APP-11, ANA memory. Admins only, the list too: it is a map of the network. Both writes are a person confirming, so
+      // they demand that person's own session (no API token, no api.token), and the name stored comes from it.
+      if (path === "/api/memory" && req.method === "GET") {
+        if (!authorize(p, "users.manage")) return send(403, { error: "forbidden", need: "users.manage" });
+        return send(200, { facts: listFacts(db), roles: FACT_ROLES });
+      }
+      if (path === "/api/memory" && req.method === "POST") {
+        if (p.kind !== "session" || p === BOOTSTRAP) return send(403, { error: "human_session_required" });
+        const made = addFact(db, audit, body, { user: p.name }, Date.now());
+        return "error" in made ? send(422, { error: "invalid", detail: made.error }) : send(201, made);
+      }
+      if ((x = m(/^\/api\/memory\/(fct_[a-f0-9]{16})$/)) && req.method === "DELETE") {
+        if (p.kind !== "session" || p === BOOTSTRAP) return send(403, { error: "human_session_required" });
+        return removeFact(db, audit, x[1]!, { user: p.name }) ? send(200, { ok: true }) : send(404, { error: "not_found" });
       }
       if (path === "/api/briefing" && req.method === "GET") return send(200, watchBriefing(db, (e) => ingress.scopeOf(e), { now: Date.now(), hours: u.searchParams.has("hours") ? Number(u.searchParams.get("hours")) : undefined }));
       if (path === "/api/metrics" && req.method === "GET") {
