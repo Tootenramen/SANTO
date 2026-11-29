@@ -723,6 +723,7 @@ function describe(e) {
     case "hook.backpressure": return T(`${hookName(d.hook)} is refusing events because the run queue is full. A refused event is not stored`, "alert", "var(--bad)", ["runs"]);
     case "action.unconfirmed": return T(`The reply to ${d.action} does not show that the service accepted the change. Check in the other system`, "alert", "var(--warn)", ["runs", d.run]);
     case "source.failed": return T(`A poll source could not be read: ${d.error}. Next try in ${d.retry_in_s} s`, "alert", "var(--warn)");
+    case "schedule.fired": return T(`${wfName(d.workflow)} started on its schedule${d.missed ? `. ${d.missed} more of its times had passed too; it ran once for all of them` : ""}`, "clock", "var(--c-blue)", ["events", d.event]);
     case "secret.scoped": return T(d.scopes ? `${who(e.actor)} limited secret ${d.name} to ${limitWords(d.scopes)}` : `${who(e.actor)} removed the limit on secret ${d.name}`, "key", "var(--c-teal)", ["settings"]);
     case "memory.added": return T(`${who(e.actor)} confirmed what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
     case "memory.reconfirmed": return T(`${who(e.actor)} confirmed again what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);

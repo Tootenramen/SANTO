@@ -55,3 +55,8 @@ test("what stopped, was let in the long way round or may not have happened is sa
     assert.ok(src.includes('"' + action + '": ["'), action + " has no alert");
   }
 });
+
+test("a schedule that fired names the workflow, and says when one run stood for several times", () => {
+  assert.equal(say("schedule.fired", { workflow: "wf-a", missed: 0, event: "evt_1" }, "scheduler"), "Isolate started on its schedule");
+  assert.equal(say("schedule.fired", { workflow: "wf-a", missed: 3, event: "evt_1" }, "scheduler"), "Isolate started on its schedule. 3 more of its times had passed too; it ran once for all of them");
+});
