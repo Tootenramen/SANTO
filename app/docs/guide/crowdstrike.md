@@ -42,11 +42,12 @@ Use only an account you are allowed to use for this, with a **test host** you ca
      one is fetched again. SANTO recognises it by its alert id and starts nothing, but the line still counts it: "1
      alert(s) handed to SANTO" every minute does not mean new alerts (read from the code).
    - **An alert SANTO refuses.** If SANTO answers `400`, `413` or `422` for one alert (for example, it is larger than
-     the hook accepts), the script names it as **NOT delivered** and goes on to the others: check that alert in
-     Falcon. The saved time moves past it only if something else in that pass was accepted. Any other failure, such
-     as `401`, `429` or a server error, stops the pass and the next one starts from the same time. Security showed
-     with stand-ins, before this change, that a hook with a low rate limit can then stay stuck: repeats use up the
-     allowance. Keep the hook's rate limit above what one pass can send (500).
+     the hook accepts), the script names it as **NOT delivered** and goes on to the others. The saved time moves past it
+     only if something else in that pass was accepted. Once it has, that alert is not asked for again, and the line in
+     this window is the only record of it (read from the code and security's review): check it in Falcon. Any other
+     failure, such as `401`, `404`, `429` or a server error, stops the pass. What was handed over before the stop is
+     kept, so a hook with a low rate limit catches up over later passes and does not start over each time (5f4dd56;
+     tested with a stand-in).
    - The script sends to `http://127.0.0.1:4781`, SANTO's default listener. If yours is elsewhere, run
      `scripts/crowdstrike_pull.ts` yourself with `--hook` (its first lines say what it needs). It sends the hook secret
      only to this computer or over https, and the CrowdStrike keys only to the CrowdStrike addresses listed in it.

@@ -13,9 +13,10 @@ older entries were written under the engine's earlier name.
 
 **One refused alert no longer stops the CrowdStrike puller** (d7bb927)
 - An alert SANTO would not accept, such as one too large for the hook, failed every pass at the same place, so no newer
-  alert arrived. It is now skipped and named. A refusal for any other reason still stops the pass, and security found
-  that a hook with a low rate limit can leave the puller stuck ([connecting](guide/crowdstrike.md#connect-a-real-account)).
-  Tested with stand-ins only.
+  alert arrived. It is now skipped and named; once the saved time passes it, that line is the only record. A refusal
+  for any other reason still stops the pass. Security then found that a hook with a low rate limit could leave the
+  puller stuck, and a stopped pass now keeps what it handed over (5f4dd56)
+  ([connecting](guide/crowdstrike.md#connect-a-real-account)). Tested with stand-ins only.
 
 **More ways of writing a metadata address are refused** (198f579)
 - For callers allowed private addresses, each listed IPv4 metadata or platform address is now also refused in its
