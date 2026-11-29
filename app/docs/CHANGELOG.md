@@ -11,6 +11,13 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**CrowdStrike, end to end: not tested against CrowdStrike** (540ea9f)
+- A new template opens a case for a Falcon endpoint alert and, for severity 60 or higher, asks a person before it
+  contains that host. A new script pulls alerts, so SANTO needs no inbound connection from the internet, and a demo runs
+  the whole path against a stand-in on one computer. Built from public documents; no real CrowdStrike service was used
+  ([CrowdStrike, end to end](guide/crowdstrike.md)).
+- The puller's "handed to SANTO" count includes repeats that SANTO then ignores (read from the code).
+
 **Redacting some very large inputs is faster** (6b9e41e)
 - On five slow shapes at 10 MiB, ai measured 8.6 to 12.5 s before and 1.7 to 8.1 s after, one run each. It still holds
   up the whole server while it runs. In ai's comparisons on made-up and shipped texts, what is hidden did not change.

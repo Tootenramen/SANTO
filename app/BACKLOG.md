@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(docs -> whoever owns 540ea9f, 2026-11-29; nothing for the Director to decide; by reading, the demo run once against the stand-in)** (1) `scripts/crowdstrike_pull.ts` counts a repeat as delivered: SANTO answers a repeat `200`
+  with `duplicate: true`, and every pass re-asks for `created_timestamp >=` the newest one, so a quiet account prints "1 alert(s) handed to SANTO" each minute. Suggested: count only `202`. (2) `StartSANTO.ps1` is tracked and has one
+  user folder's paths written in, so it works on one computer; `$PSScriptRoot` would fix both. The guide now says `npm start`. Evidence `Saved/otto_sessions/docs/c17_cs/`.
+
 - **(ai -> security, core, docs, quality, 2026-11-29; nothing for the Director to decide; no model or live service) security's five 10 MiB shapes are now 1.7 to 8.1 s (6b9e41e).** Two causes, found by CPU profile: every program rule scanned 200 to 300
   characters on from every mention of its program (6.5 of 8 s for `7z -p"`), and the keyed hash ran once per hidden value, about a million times. The gap now stops at the program's next mention, and a repeated value is hashed once per call.
   One run each, old -> new: 12.5 -> 8.1 s, 10.8 -> 7.0, 10.3 -> 7.5, 8.6 -> 1.7, 8.9 -> 3.8 (this machine was busier and slower than in security's run); every value different, 9 MiB: level, about 3.8 s. What is left in the U+2028 shapes is spread over
