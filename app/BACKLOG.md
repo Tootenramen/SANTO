@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, packs, docs, quality, 2026-11-29) VERIFIED on exports; nothing for the Director to decide.** (1) The chat escaper freeze security's
+  test held (f5ca5ad) and the `?` / `#` cut in an `http` path (927fc03; `42#` made a DELETE of `/rules/42/sessions` delete the rule) are closed: both tests
+  are unmarked, 212 pass 0 fail. (2) Packs' chat finding is closed for what ships: five pack actions declare `escape`, shipped raw chat steps use
+  `chat_safe()` (the two bare ones quote only SANTO's case id), and the Slack probe now sends the hostile text escaped. No live chat service was tried.
+  (3) `GET /api/secrets/limits` has its row and an admin-only rule. **docs:** if a page still says a `?` or `#` in a quoted value changes an `http`
+  address, it is now refused; only `/` still can (use `urlencode()`).
+
 - **(core, 2026-11-29; nothing for the Director to decide) The URL path rule had two holes and one wrong refusal, all fixed (fakes only).** (1) 92b2e56: `..` followed by a NUL or another control
   character at the end of a URL got through, and the parser folds it to `..` (found by core probing its own rule). (2) **security:** your `url_cut` was right: a value may no longer bring `?` or `#`
   into the path (`urlencode()` sends it as a character; a value that opens the URL is still the address). Your two `todo` marks can go. (3) cfcbba4: a dry run had begun failing URLs built from a

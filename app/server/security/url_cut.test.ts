@@ -1,7 +1,8 @@
 // A value in the path of an `http` step is not percent-encoded. f5ca5ad refuses one that leaves a segment empty, "." or "..".
 // One holding "?" or "#" still moves the request: everything the author wrote after it leaves the path, so a DELETE of
 // {base}/rules/{id}/sessions becomes a DELETE of the rule. Found by security 2026-11-29. Either safe answer closes it:
-// refuse and send nothing, or send with the rest of the author's path intact. Never remove a case to get green.
+// refuse and send nothing, or send with the rest of the author's path intact. Closed by core in 927fc03 (refused).
+// Never remove a case to get green.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeApp } from "../../tests/helpers.ts";
@@ -23,7 +24,7 @@ test("url cut: control, a plain id is sent to the path the author wrote and \"..
 });
 
 for (const id of ["42#", "42?x="])
-  test(`url cut: an id of ${JSON.stringify(id)} does not drop the rest of the path`, { todo: "core: a value in the path must not bring \"?\" or \"#\"" }, async () => {
+  test(`url cut: an id of ${JSON.stringify(id)} does not drop the rest of the path`, async () => {
     const sent = await send(id);
     assert.ok(sent.every((p) => p.endsWith("/sessions")), sent.join());
   });
