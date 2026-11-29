@@ -34,6 +34,7 @@
       "accepted_when": "output.success == true",
       "title": "Create an issue",
       "description": "issueCreate mutation in a team. A GraphQL API can answer HTTP 200 with errors and create nothing: read the success output.",
+      "escape": { "description": "any" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

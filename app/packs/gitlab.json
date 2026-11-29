@@ -33,6 +33,7 @@
     "create_issue": {
       "title": "Open an issue",
       "description": "POST /api/v4/projects/{id}/issues using the numeric project id.",
+      "escape": { "description": "any" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

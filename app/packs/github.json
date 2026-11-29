@@ -33,6 +33,7 @@
     "create_issue": {
       "title": "Open an issue",
       "description": "POST /repos/{owner}/{repo}/issues.",
+      "escape": { "body": "any" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -95,6 +96,7 @@
     "comment": {
       "title": "Comment on an issue or pull request",
       "description": "POST /repos/{owner}/{repo}/issues/{number}/comments.",
+      "escape": { "body": "any" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

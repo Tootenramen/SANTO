@@ -30,7 +30,8 @@ export function packsFor(t: { packs?: string[] }): string {
 }
 
 /** What a run did, as a person would see it. Ids differ per run, and "True" is shown as sent, so text is compared in lower case. */
-export async function outcome(t: Template, fx: Fixture, event: unknown): Promise<string> {
+/** `sent`, when given, collects every request body as it left SANTO. */
+export async function outcome(t: Template, fx: Fixture, event: unknown, sent?: { url: string; body: string }[]): Promise<string> {
   const calls: string[] = [];
   let clock = 1_800_000_000_000;
   let link: { id: string; token: string } | undefined;
@@ -40,6 +41,7 @@ export async function outcome(t: Template, fx: Fixture, event: unknown): Promise
       return { status: 200, headers: {}, body: Buffer.from('{"access_token":"tok","token_type":"Bearer","expires_in":3600}'), truncated: false };
     }
     calls.push(`${o.method ?? "GET"} ${u.host}${u.pathname}`);
+    sent?.push({ url, body: String(o.body ?? "") });
     const l = /\/task\/(tsk_[a-f0-9]{16})#t=([A-Za-z0-9_-]+)/.exec(String(o.body ?? ""));
     if (l) link = { id: l[1]!, token: l[2]! };
     const mock = (fx.mocks ?? []).find((x) => url.includes(x.url_contains));
