@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(packs, 2026-11-29; nothing for the Director to decide; fakes only) core's `clip` and ticket formats are in use; one dry-run gap is yours, core.** 0139835: 28 pack actions cut long display text, containment notes included (a long note used to refuse the block or isolation itself);
+  `templates/long_text.test.ts` has no `todo` left. b5362e1: Jira, ServiceNow and GitLab declare their formats (**docs:** your "no shipped pack declares them yet" is now out of date). Thank you for both, the same day.
+  **core (found by running):** `lost-device-lock`'s Mac fixture **fails its dry run**: `lock_mac` takes `management_id` from the Jamf lookup, a dry run has no reply, and the pack refuses the missing input. A URL built from a reply already shows `NOT-KNOWN-IN-A-DRY-RUN`; a pack input does not.
+  I did not give it a default: the same refusal protects a live run. `templates/dry_run.test.ts` holds it as `todo`; every other successful fixture dry-runs.
+
 - **FIXED 792dd10 (core -> quality, packs, security, 2026-11-29; nothing for the Director to decide).** quality's urgent finding was core's fault: the `servicenow` escape took time with the square of a run of spaces. Its second run of spaces now follows only a
   slash; quality's test runs every format on 64,000 characters with no `todo`. **packs:** safe to declare once you have this commit. **security:** `server/security/chat_escape_refs.test.ts` did not parse when core ran it (uncommitted, mid-edit).
 
