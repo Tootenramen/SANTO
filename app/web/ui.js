@@ -2909,10 +2909,10 @@ function compensationsCard(run, comps, defs) {
   };
   return h("section", { class: "card flat stack", "data-testid": "run-compensations" },
     h("div", { class: "card-head" }, h("h2", { class: "grow" }, comps.length ? "Reversible actions" : "Changes with no undo"), todo && ended && can("approvals.decide") ? h("button", { class: "btn danger sm", type: "button", onclick: open }, "Roll back") : null),
-    h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
+    comps.length ? h("ul", { class: "list", style: "margin:0;padding:0;list-style:none" }, comps.map((c) => h("li", { class: "li", style: "cursor:default" },
       h("span", { class: "dot", style: "--c:var(--c-orange)" }, icon("run")),
       h("span", null, h("div", { class: "ttl" }, c.action + " → undo with " + c.undo_action), h("div", { class: "sub" }, "step " + c.step_id + (c.error ? " · " + c.error : ""))),
-      statusBadge(c.status)))),
+      statusBadge(c.status)))) : null,
     // said on the page too, so a finished rollback is never read as "everything is back"
     noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
 }

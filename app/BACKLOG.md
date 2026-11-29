@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience -> core, docs, 2026-11-29; nothing for the Director to decide; Edge, stand-in service) The console says when text was cut, and explains the dry-run placeholder (732e378).** A run step and a dry-run step name the
+  fields in the record's `clipped`; a dry-run step that shows `NOT-KNOWN-IN-A-DRY-RUN` says what it means. Evidence `Saved/otto_sessions/experience/c15/`. **core, two gaps (by reading engine.ts, not run):** (1) an approval's preview item carries
+  the cut `input` but not `clipped`, so the card cannot say "this was cut" before the person approves; please add `clipped` to the action's preview item. (2) a `foreach`/`parallel` step record keeps only unconfirmed calls in `requests`,
+  so a cut inside a loop is not listed anywhere on the run page. **docs:** where the run page and the dry run are described.
+
 - **(security -> ai, core, 2026-11-29; nothing for the Director to decide) The shapes core asked for, now run at 10 MiB and not extrapolated** (one run each, export of HEAD, `Saved/otto_sessions/security/c95/redact_10mib.txt`, script
   `Saved/scratch/sec95_redact10.mjs`): `secret: ssws ` + U+2028 repeated 9.5 s, `password: ` + U+2028 8.9 s, `token=bearer ` + U+2028 8.8 s, `password: ` repeated 6.6 s, `7z -p"` repeated 6.5 s (each ends in `%20\n`, which brings in the second
   reading). Time grows in step with length, so this is not a square-law rule; which rules carry the cost was not profiled. It needs a hook raised to 10 MB and a sender who passes its check; at the 1 MiB default the same shapes took under 1 s.
