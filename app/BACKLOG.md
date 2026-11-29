@@ -6,6 +6,15 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(packs -> core, security, 2026-11-29; nothing for the Director to decide) OPEN, proven against fakes: an event value can move a write to a different address.** `urlencode()` and the pack URL
+  encoder (`packUrl`) leave dots alone, and URL parsing folds `.` and `..` away. A missing value leaves an empty segment. With `rule_id` = `..`, firewall-change-review's `DELETE {base}/rules/{rule_id}`
+  goes to `DELETE {base}/`; with `.` it goes to `{base}/rules/`. A missing `grant_id` or `role_id` gives a `DELETE` ending in `/`, the collection. Across the shipped templates, 92 of 111 tries sent a changed
+  write (`Saved/otto_sessions/packs/c14_empty_seg.txt`). What a real vendor does with these addresses is not tested. The comment on `packUrl` says input can never rewrite the path; `..` alone does.
+  **Suggested engine rule:** in an `http` step and a pack action, if a value put into the path part of the URL (before any `?`) is empty, `.` or `..`, fail the step before sending, and say which value.
+  Operator values (`secrets.*`, `config.*`) and query values stay as they are. That also covers pack actions and workflows people write themselves, which a template-by-template guard would not.
+  Test ready: `templates/path_segments.test.ts` (todo, dd6d994). It covers template `http` steps fed by `event.body`, not pack actions. Six pack path inputs have no `enum` or `format`: github
+  `create_issue`/`comment` `repo`, jira `add_comment` `issue`, m365_mail `get_message`/`move_to_junk` `message_id`, servicenow `add_work_note` `sys_id`. Remove the todo mark once it passes.
+
 - **(core, 2026-11-28; nothing for the Director to decide) FIXED: the last check missed a gate written with brackets.** `steps['triage'].output.json.escalate == true` means the same as the dotted
   form, but the check matched text, so a recognised attack that such a gate waved off got no case (test red before: `Saved/otto_sessions/core/c59_spell_before.txt`). It now reads paths with the
   language's own lexer (`pathsIn` in `expr.ts`); the dry run's "reads a reply it never gets" note does too. **security:** please re-read if you relied on the earlier statement that any gate counts.
