@@ -207,3 +207,19 @@ test("egress: allowPrivate does not open other clouds' metadata addresses either
     await assert.rejects(safeFetch("http://model.internal.example/v1", { allowPrivate: true, resolver }), (e: unknown) => e instanceof SsrfError && e.code === "metadata_address", u);
   }
 });
+
+test("egress: a metadata address written in a translated IPv6 form is metadata too, and Google's IPv6 one", async () => {
+  // quality's finding (2026-11-29): both NAT64 prefixes, IPv4-compatible and 6to4 spellings of every IPv4 metadata address.
+  const refused = ["64:ff9b::6464:64c8", "64:ff9b::a83f:8110", "64:ff9b::c000:c0", "64:ff9b:1::a9fe:a9fe", "64:ff9b:1::6464:64c8",
+    "::a9fe:a9fe", "::a83f:8110", "2002:a9fe:a9fe::1", "2002:6464:64c8::", "2002:a83f:8110:1::2", "2002:c000:c0::", "fd20:ce::254"];
+  for (const ip of refused) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+    assert.equal(isMetadataAddress(ip), true, ip);
+  }
+  // The same forms of ordinary private and neighbouring addresses are not called metadata.
+  for (const ip of ["::1", "64:ff9b::a00:1", "64:ff9b::6464:64c9", "64:ff9b:1::c0a8:105", "::a00:1", "2002:a00:1::1", "2002:6464:64c9::", "2002:a9ff::1", "fd20:ce::253"])
+    assert.equal(isMetadataAddress(ip), false, ip);
+  for (const ip of refused) {
+    await assert.rejects(safeFetch(`http://[${ip}]/`, { allowPrivate: true }), (e: unknown) => e instanceof SsrfError && e.code === "metadata_address", ip);
+  }
+});

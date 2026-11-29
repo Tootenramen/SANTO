@@ -32,12 +32,18 @@ export function isPrivateAddress(ip: string): boolean {
 }
 
 const METADATA = new net.BlockList();
-METADATA.addSubnet("169.254.0.0", 16, "ipv4"); // link-local: cloud instance metadata (169.254.169.254) lives here
+// IPv4: link-local (cloud instance metadata, 169.254.169.254, lives there), then the platform or metadata address of Azure,
+// Alibaba Cloud and Oracle Cloud. Single addresses: their neighbours (100.64/10 holds Tailscale) stay usable.
+for (const [a, p] of [["169.254.0.0", 16], ["168.63.129.16", 32], ["100.100.100.200", 32], ["192.0.0.192", 32]] as const) {
+  METADATA.addSubnet(a, p, "ipv4"); // BlockList applies this to the IPv4-mapped spelling too
+  // The same address written as IPv6: both NAT64 prefixes (in their /96 form), IPv4-compatible, and 6to4.
+  for (const prefix of ["64:ff9b::", "64:ff9b:1::", "::"]) METADATA.addSubnet(`${prefix}${a}`, 96 + p, "ipv6");
+  const [w, x, y, z] = a.split(".").map((n) => Number(n).toString(16).padStart(2, "0"));
+  METADATA.addSubnet(`2002:${w}${x}:${y}${z}::`, 16 + p, "ipv6");
+}
 METADATA.addSubnet("fe80::", 10, "ipv6");
 METADATA.addAddress("fd00:ec2::254", "ipv6"); // AWS IMDS over IPv6
-METADATA.addSubnet("64:ff9b::a9fe:0", 112, "ipv6"); // 169.254/16 written through the NAT64 prefix
-// Platform and metadata addresses outside link-local. Single addresses: their neighbours (100.64/10 holds Tailscale) stay usable.
-for (const a of ["168.63.129.16" /* Azure */, "100.100.100.200" /* Alibaba Cloud */, "192.0.0.192" /* Oracle Cloud */]) METADATA.addAddress(a, "ipv4");
+METADATA.addAddress("fd20:ce::254", "ipv6"); // Google Cloud metadata over IPv6
 /** Link-local and cloud-metadata addresses. Refused even when a caller opts into private ranges (allowPrivate): a self-hosted
  *  model on loopback or a LAN is legitimate, a redirect or DNS answer pointing at the instance credentials never is. */
 export function isMetadataAddress(ip: string): boolean {
