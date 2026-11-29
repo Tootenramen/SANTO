@@ -16,13 +16,14 @@
   "workflow": {
     "id": "serverless-function-backdoor",
     "name": "Cloud function created or changed with a public trigger",
-    "trigger": { "hook": "$HOOK", "when": "event.body.eventName == 'CreateFunction' || event.body.eventName == 'UpdateFunctionUrlConfig'" },
+    "trigger": { "hook": "$HOOK", "when": "startswith(lower(event.body.eventName), 'createfunction') || startswith(lower(event.body.eventName), 'updatefunctionurlconfig')" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.requestParameters.authType == 'NONE' && !endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') }}" } },
+      { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.requestParameters.authType == 'NONE' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/') }}" } },
+      {"id":"unjudged","type":"case","when":"startswith(lower(event.body.eventName), 'createfunctionurlconfig') && default(event.body.requestParameters.authType, '') == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/')","title":"Function URL created for {{ event.body.requestParameters.functionName }}: NOT judged, the event has no authType. Check it by hand, and check the source's field names.","severity":"medium","tags":["cloud","persistence","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.rogue", "title": "Public function {{ event.body.requestParameters.functionName }} by {{ event.body.userIdentity.arn }}", "severity": "high", "tags": ["cloud", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.rogue", "message": "Remove the public trigger from function {{ event.body.requestParameters.functionName }}? Changed by {{ event.body.userIdentity.arn }}." },
       { "id": "close", "type": "http", "when": "vars.rogue", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/functions/{{ urlencode(event.body.requestParameters.functionName) }}/require-auth" },
-      { "id": "note", "type": "log", "when": "!vars.rogue", "message": "Function {{ event.body.requestParameters.functionName }} change by {{ event.body.userIdentity.arn }} is not public or came through the pipeline." }
+      { "id": "note", "type": "log", "when": "!vars.rogue && !(startswith(lower(event.body.eventName), 'createfunctionurlconfig') && default(event.body.requestParameters.authType, '') == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/'))", "message": "Function {{ event.body.requestParameters.functionName }} change by {{ event.body.userIdentity.arn }} is not public or came through the pipeline." }
     ]
   },
   "fixtures": [
@@ -32,7 +33,7 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "close": "succeeded", "note": "skipped" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "close": "succeeded", "note": "skipped" },
         "http": ["POST cloud-admin-url.example.test/functions/report-export/require-auth"],
         "cases": [{ "severity": "high" }]
       }
@@ -42,10 +43,13 @@
       "event": { "eventName": "CreateFunction", "userIdentity": { "arn": "arn:aws:sts::111122223333:assumed-role/x:role/deploy-pipeline" }, "requestParameters": { "functionName": "webhook-in", "authType": "NONE" } },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "kase": "skipped", "approve": "skipped", "close": "skipped", "note": "succeeded" },
+        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "close": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
-    }
+    },
+    {"name":"public function URL created by a person","event":{"eventName":"CreateFunctionUrlConfig","userIdentity":{"arn":"arn:aws:iam::111122223333:user/contractor"},"requestParameters":{"functionName":"report-export","authType":"NONE"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "flag":"succeeded","kase":"succeeded","approve":"succeeded","close":"succeeded","note":"skipped"},"http":["POST cloud-admin-url.example.test/functions/report-export/require-auth"],"cases":[{"severity":"high"}]}},
+    {"name":"function created, logged under its versioned name","event":{"eventName":"CreateFunction20150331","userIdentity":{"arn":"arn:aws:iam::111122223333:user/contractor"},"requestParameters":{"functionName":"report-export"}},"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "flag":"succeeded","kase":"skipped","approve":"skipped","close":"skipped","note":"succeeded"},"http":[],"cases":[]}},
+    {"name":"pipeline role session publishes a function URL","event":{"eventName":"CreateFunctionUrlConfig","userIdentity":{"arn":"arn:aws:sts::111122223333:assumed-role/deploy-pipeline/build-5512"},"requestParameters":{"functionName":"webhook-in","authType":"NONE"}},"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "flag":"succeeded","kase":"skipped","approve":"skipped","close":"skipped","note":"succeeded"},"http":[],"cases":[]}}
   ]
 }

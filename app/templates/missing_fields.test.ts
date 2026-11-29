@@ -14,7 +14,7 @@ import type { Template } from "./fixture_run.ts";
 const QUIET_OK: Record<string, string> = {
   "case-import-row:title": "the log says the row has no title and was not imported",
   "m365-phish-quarantine:message_id": "the log says the report has no message id, so there is nothing to act on",
-  "serverless-function-backdoor:requestParameters.authType": "CloudTrail leaves it out of calls that set no function URL; opening a case for each would be noise",
+  "serverless-function-backdoor:requestParameters.authType": "an update may leave the auth type unchanged and out of the record; a create without it does open a case",
 };
 
 const fields = (o: unknown, path: string[] = []): string[][] => Object.entries((o ?? {}) as Record<string, unknown>).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v)

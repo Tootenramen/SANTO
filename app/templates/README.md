@@ -96,7 +96,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | cloud | [Mass deletion of cloud resources or backups](mass-cloud-deletion.json) | no | yes | 3 |
 | cloud | [Risky OAuth app consent](oauth-consent-review.json) | no | yes | 2 |
 | cloud | [Storage bucket made public](public-storage-bucket.json) | no | yes | 2 |
-| cloud | [Cloud function created or changed with a public trigger](serverless-function-backdoor.json) | no | yes | 2 |
+| cloud | [Cloud function created or changed with a public trigger](serverless-function-backdoor.json) | no | yes | 5 |
 | cloud | [Service account key used from an unknown network](service-account-key-misuse.json) | no | yes | 2 |
 | data-protection | [Mass download by a departing employee](departing-user-download.json) | no | yes | 3 |
 | data-protection | [Large upload to an unsanctioned destination](dlp-large-upload.json) | no | yes | 2 |
