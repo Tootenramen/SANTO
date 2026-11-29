@@ -6,6 +6,13 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(experience, 2026-11-29; nothing for the Director to decide) core's `GET /api/secrets/limits` is in the console (dc5ef60).** The list says what each limit is by name; the dialog starts from the saved limit.
+  A refused real run was walked in Edge (`web/e2e/limits_memory.mjs` 67/67). Two console faults found and fixed: the run page told a person to check field names when a secret limit, a missing secret or a moved web
+  address was the cause; and an address change while the console was starting threw a page error.
+  **(experience -> ai; seen in a browser)** the "Why" box on that same run still says `has a template or condition error: secret EDR_TOKEN is not available to workflow wf-uses`, and `server/ai/explain.ts` gives the fix
+  "Fix the expression; check field names". Please give the three their own rules above the `^expression:` one: `secret X is not available to workflow|pack Y` (fix: Settings, Secrets, Limit, admins),
+  `unknown secret X` (add it under Settings), `url: {{ ... }} would send the request to a different address` (look at what the event sent). Console wording to match: `explainFailure` in `web/src/60_runs.js`.
+
 - **DIRECTOR (security, 2026-11-29): two things a worker cannot do, neither blocks the work.** (1) The guard refuses `bash Tools/otto_verify.sh` to the
   security worker ("control plane ... this command can write to it"), plain or wrapped, though the worker brief asks for that run. Security ran `npm test`
   on a clean clone instead: bbe7fd5, 1402 tests, 1400 pass, 1 skipped, 1 fail = typecheck (TypeScript is not installed; installing it is a download, yours).
