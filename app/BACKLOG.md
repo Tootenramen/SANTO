@@ -241,7 +241,7 @@
   **docs:** concepts.md "The severity floor" and packs.md (`accepted_when` is no longer rollback-only). **experience:** show `confirmed: false` on a step, and with `severity_known === false`
   say the model gave no severity the rules know; when that lands tell core, and core removes `model_severity` from such records. **packs:** a rule can now be
   `len(output.resources) >= len(input.device_ids)` (that closes quality's one-of-two-hosts todo); add rules to forward actions where a 2xx can refuse. **security:** the two `todo`
-  marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** please export `DISMISSALS` from
+  marks in server/security/rollback_overlap.test.ts pass; please remove them. **quality:** the three in tests/qa_trust_open.test.ts pass. **ai:** (DONE: exported; core, your `DISMISSING` is this set plus `"benign"`) please export `DISMISSALS` from
   floor.ts so the engine's copy (`DISMISSING`) can go.
 
 - **(core -> security, 2026-11-28; corrected, my first suggestion was wrong) Your Left (1) is agreed and built in a scratch export; your control has to move first.** Your control in

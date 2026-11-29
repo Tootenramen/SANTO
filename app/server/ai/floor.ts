@@ -49,7 +49,8 @@ export function floorTriage(json: unknown, eventText: string): TriageFloor | und
 
 const QUIET = new Set(["", "info", "informational", "informative", "none", "negligible", "minimal", "benign"]);
 
-const DISMISSALS = new Set(["false_positive", "false positive", "false-positive", "not_malicious", "not malicious", "clean", "safe", "harmless", "legitimate"]);
+/** Words a model answers with that dismiss an alert without saying "benign". */
+export const DISMISSALS: ReadonlySet<string> = new Set(["false_positive", "false positive", "false-positive", "not_malicious", "not malicious", "clean", "safe", "harmless", "legitimate"]);
 
 export const UNCONFIRMED = "model judged benign; the deterministic rules cannot confirm it";
 
