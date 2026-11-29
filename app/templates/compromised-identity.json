@@ -83,7 +83,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "{{ event.body.manager }}: the account of {{ event.body.user }} was suspended as a precaution. Security will contact you."
+          "text": "{{ chat_safe(event.body.manager) }}: the account of {{ chat_safe(event.body.user) }} was suspended as a precaution. Security will contact you."
         }
       }
     ]

@@ -36,6 +36,7 @@
           }
         }
       },
+      "escape": { "content": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/api/webhooks/{{ secrets.DISCORD_WEBHOOK_ID }}/{{ secrets.DISCORD_WEBHOOK_TOKEN }}",

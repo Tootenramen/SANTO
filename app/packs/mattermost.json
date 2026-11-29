@@ -35,6 +35,7 @@
           }
         }
       },
+      "escape": { "text": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/hooks/{{ secrets.MATTERMOST_HOOK_KEY }}",

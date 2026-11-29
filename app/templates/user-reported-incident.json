@@ -60,7 +60,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "Thanks {{ event.body.reporter }}. We received '{{ event.body.headline }}' and will follow up."
+          "text": "Thanks {{ chat_safe(event.body.reporter) }}. We received '{{ chat_safe(event.body.headline) }}' and will follow up."
         }
       }
     ]

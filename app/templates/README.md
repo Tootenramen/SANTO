@@ -28,6 +28,9 @@ from any vendor's library.
 - Call a vendor through its pack (`action` step) when one exists; raw `http` is for operator endpoints (`*_URL` secrets).
 - In a raw `http` URL every value after the base goes through `urlencode()` (checked): the engine encodes pack URLs but not raw
   ones, and an event value such as `u/../../admin` must not change the path the approver read.
+- In a raw `http` message to a chat or a person (`CHAT_WEBHOOK_URL`, `NOTIFY_USER_URL`), wrap every quoted value in
+  `chat_safe()`, so an app or file name cannot ping a channel or hide a link. Leave SANTO's own `case_id` and an `ask` step's
+  link as they are. A chat pack does this itself, with `escape` on its message fields. `chat_text.test.ts` checks both.
 - Anything that **acts** (suspend, revoke, block, contain, delete, purge, grant) sits behind an `approval` step. Notifying, ticketing, paging and enrichment do not need one.
 - AI output decides nothing that acts without a later approval; the engine enforces it, and `ai-incident-brief` teaches it.
 - The approval card names what will be acted on. Where the card says `{{ event.body.user }}` and the write uses `user_id`, add

@@ -63,7 +63,7 @@
         "url": "{{ secrets.NOTIFY_USER_URL }}",
         "body": {
           "to": "{{ event.body.requester }}",
-          "text": "Did you request '{{ event.body.role }}' on {{ event.body.resource }}? Answer here: {{ steps.ask.output.url }}"
+          "text": "Did you request '{{ chat_safe(event.body.role) }}' on {{ chat_safe(event.body.resource) }}? Answer here: {{ steps.ask.output.url }}"
         }
       },
       {
@@ -109,7 +109,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "{{ event.body.requester }}: '{{ event.body.role }}' on {{ event.body.resource }} was granted for 30 days."
+          "text": "{{ chat_safe(event.body.requester) }}: '{{ chat_safe(event.body.role) }}' on {{ chat_safe(event.body.resource) }} was granted for 30 days."
         }
       }
     ]

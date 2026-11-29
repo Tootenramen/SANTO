@@ -49,7 +49,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "WAF spike on {{ event.body.zone }}: rule {{ event.body.rule }} blocked {{ event.body.blocked }} requests in {{ event.body.window_minutes }} min."
+          "text": "WAF spike on {{ chat_safe(event.body.zone) }}: rule {{ chat_safe(event.body.rule) }} blocked {{ chat_safe(event.body.blocked) }} requests in {{ chat_safe(event.body.window_minutes) }} min."
         }
       },
       {

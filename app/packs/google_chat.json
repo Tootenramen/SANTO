@@ -32,6 +32,7 @@
           }
         }
       },
+      "escape": { "text": "any" },
       "http": {
         "method": "POST",
         "url": "{{ config.base_url }}/v1/{{ config.space }}/messages?key={{ secrets.GOOGLE_CHAT_KEY }}&token={{ secrets.GOOGLE_CHAT_TOKEN }}",

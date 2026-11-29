@@ -84,7 +84,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "{{ event.body.user }}: we reset your sign-in factors after a burst of prompts you did not start. Please re-enrol."
+          "text": "{{ chat_safe(event.body.user) }}: we reset your sign-in factors after a burst of prompts you did not start. Please re-enrol."
         }
       }
     ]

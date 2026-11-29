@@ -85,7 +85,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "Sessions of {{ event.body.user }} were revoked after an impossible-travel alert. Case {{ steps.kase.output.case_id }}."
+          "text": "Sessions of {{ chat_safe(event.body.user) }} were revoked after an impossible-travel alert. Case {{ steps.kase.output.case_id }}."
         }
       }
     ]

@@ -64,7 +64,7 @@
         "url": "{{ secrets.NOTIFY_USER_URL }}",
         "body": {
           "to": "{{ event.body.manager }}",
-          "text": "Who should receive the files of {{ event.body.name }}? Answer here: {{ steps.ask.output.url }}"
+          "text": "Who should receive the files of {{ chat_safe(event.body.name) }}? Answer here: {{ steps.ask.output.url }}"
         }
       },
       {

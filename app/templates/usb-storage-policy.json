@@ -48,7 +48,7 @@
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
-          "text": "Hi {{ event.body.user }}, a USB drive that is not on the approved list was connected to {{ event.body.hostname }}. Please use an approved encrypted drive; see the removable media policy."
+          "text": "Hi {{ chat_safe(event.body.user) }}, a USB drive that is not on the approved list was connected to {{ chat_safe(event.body.hostname) }}. Please use an approved encrypted drive; see the removable media policy."
         }
       },
       {
