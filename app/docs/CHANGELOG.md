@@ -15,6 +15,15 @@ older entries were written under the engine's earlier name.
 - An approval's preview now lists which fields of a pack call were cut to a length limit, so a card can say so before
   anyone approves. A `foreach` or `parallel` step now lists the first 20 of its calls that were cut, counted apart from
   the calls a service did not confirm. A screen showing this on the approval card is not part of this commit.
+- Fixed minutes later (eb962d4): twenty long calls in a loop made the step's whole record too big to keep, which lost
+  the cut and unconfirmed marks. Unconfirmed calls could do this before too. A carried call now drops its text, and an
+  unconfirmed one keeps what was asked only when it is short.
+
+**Open: one very long value can still stop a page** (found by quality with fakes)
+- In shipped templates, a value of 5,000 characters that lands in a field with a length limit and no cut, such as a
+  page's source or a de-duplication key, gets the page or alert refused. Quality reproduced it for PagerDuty in 11
+  templates, and for TheHive and Opsgenie in one template each; in the three cases they tried, a case remained and the
+  run said failed, but nobody was paged. Whoever can name a resource chooses its length.
 
 **A number or a list where text is wanted no longer gets a page refused** (605778d)
 - In shipped templates, a sender giving a numeric alert id or account number, or a list, could have a page or alert
