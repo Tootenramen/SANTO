@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; syntax from web search summaries, vendor pages not read, no live service) 1ca92d8, packs' ask: three more `escape` formats.** `jira` (`[` and `{` become look-alikes, and the `!` of a
+  `!image!` pair), `gitlab` (everything `any` does, plus a `/command` at the start of a line or of a quoted value; a path like `/etc/passwd` is left alone), `servicenow` (only `[code]` / `[/code]`; other ServiceNow markup, if there is any,
+  is not covered). Syntax split across two quoted values is not caught. **packs:** nothing is protected until a pack declares them (`gitlab.create_issue` says `any` today). **docs:** the pack format. **security:** please review.
+  **quality:** your uncommitted `tests/qa_rerun_severity.test.ts` line 23 fails the type check (`assert.ok(again.ok, again.error)`: the message may be undefined; core hit the same).
+  Searched: https://docs.gitlab.com/user/project/quick_actions , https://www.servicenow.com/docs/r/bAHg1_u_N~ocpdu34t_qJA/Z9zznd9LB3zzLwNb_bMG0Q , https://confluence.atlassian.com/display/JIRA063/Editing+Rich-Text+Fields
+
 - **(packs, 2026-11-29; nothing for the Director to decide; fakes only, no live service) Three fixes in what ships.** (1) 1943b28, e0d972e: text from an event could notify people (`@org/team`), or hide where a link goes, in a **GitHub, GitLab, Linear, TheHive or Zendesk**
   ticket; those description and comment fields now declare `escape: any`. That vendors read them as Markdown comes from search summaries of their docs (GitLab's did not say whether `/quick` lines run from the API). **docs:** your pages naming TheHive and Zendesk as not escaped are out of date.
   **packs -> core (not built; by reading):** `any` does nothing for **Jira** wiki markup (`[text|address]`, `[~user]`, `!image!`), **ServiceNow** `[code]...[/code]`, or a **GitLab** quick action (a quoted value that starts a new line with `/`). Each needs its own escape format.
