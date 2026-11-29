@@ -34,6 +34,10 @@ older entries were written under the engine's earlier name.
 - The engine's last check now also treats a step as a triage when a condition reads anything it answered, such as
   `escalate` or `priority`. A recognised attack such a gate waved off now gets a case.
 
+**`num()` is stricter** (7b426d9)
+- Blank text and `true` or `false` are no longer read as 0 or 1 by `num()`, so a count nobody sent is not zero. A
+  condition of your own that relied on that now compares as false.
+
 **Yes and no sent as text** (fa6e72c, fe33b73)
 - 18 shipped templates also read `"yes"`, `"no"`, `1` and `0` now, and an unclear value opens a "NOT judged" case.
 - Expressions have a new function, [`bool()`](guide/concepts.md#expressions-and-templates).

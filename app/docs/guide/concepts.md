@@ -357,7 +357,8 @@ may not match what the source meant. `bool(x)` is `true` for `true`, `1`, `"true
 `false`, `0`, `"false"`, `"no"` and `"0"` (case and outer spaces ignored), and `null` for anything else. Write
 `bool(x) == false` for "said no" and `bool(x) != true` for "not known to be yes"; `!bool(x)` is also true for an unclear
 value. A number that cannot be read, such as `"n/a"`, makes the comparisons `<`, `<=`, `>` and `>=` false, so a
-threshold written that way is silently not met.
+threshold written that way is silently not met. `num()` does not read blank text or `true` and `false` as 0 or 1: they
+are not numbers.
 
 `secrets.NAME` is available **only** inside `http` steps.
 
