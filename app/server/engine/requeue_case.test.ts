@@ -64,3 +64,19 @@ test("a re-run whose case step has a correlation key joins and keeps the key for
   assert.equal(cases(app).length, 1);
   assert.equal(outOf(app, later, "open").correlated, true);
 });
+
+// The run showed the event: it joined a case. It must not also get SANTO's own "opened nothing" case, wherever the step sits.
+const ENCODED = { title: "Office spawned a shell", process: { parent: "winword.exe", name: "powershell.exe", command_line: "powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA" } };
+test("a case joined from inside a parallel step counts as shown", async () => {
+  const app = makeApp({ ai: { name: "quiet", async complete() { return { text: JSON.stringify({ verdict: "benign" }), model: "m", provider: "quiet" }; } } });
+  const hook = app.createHook({ name: "h", auth: "none" }).id;
+  assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook }, steps: [
+    { id: "triage", type: "ai", instruction: "triage", input: "{{ event.body }}", expect_keys: ["verdict"] },
+    { id: "both", type: "parallel", branches: [{ id: "open", type: "case", title: "shell", severity: "high", correlate: { key: "{{ event.body.title }}" } }, { id: "note", type: "log", message: "x" }] },
+  ] }).errors, []);
+  for (let i = 0; i < 3; i++) {
+    app.ingress.ingest(app.ingress.hook(hook)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ ...ENCODED, n: i })), authReason: "t", source: "t" });
+    await app.engine.idle();
+  }
+  assert.deepEqual(app.db.prepare("SELECT title FROM cases ORDER BY created_at, rowid").all().map((c) => c.title), ["shell"]);
+});

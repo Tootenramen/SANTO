@@ -37,6 +37,7 @@ export class Cases {
     db.exec("CREATE INDEX IF NOT EXISTS cases_status ON cases(status, sla_due_at)");
     db.exec("CREATE INDEX IF NOT EXISTS cases_corr ON cases(corr_key, created_at)");
     db.exec("CREATE INDEX IF NOT EXISTS cases_created ON cases(created_at)");
+    db.exec("CREATE INDEX IF NOT EXISTS case_links_ref ON case_links(ref, kind)"); // "which cases did this run open or join"
   }
 
   private actor(a: string) { return a.replace(ACTOR_RE, "_").slice(0, 60) || "operator"; }

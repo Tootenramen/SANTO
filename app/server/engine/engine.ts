@@ -842,7 +842,7 @@ export class Engine {
    * adds a case, and only where the run put nothing in front of anyone. Repeats join the open one.
    */
   private showUnseen(wf: Workflow, runId: string, ctx: RunCtx, step: string, alarmed: RunCtx["alarmed"]): void {
-    const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' LIMIT 1").get(runId, runId, runId);
+    const shown = this.d.db.prepare("SELECT 1 FROM cases WHERE run_id=? UNION ALL SELECT 1 FROM approvals WHERE run_id=? UNION ALL SELECT 1 FROM run_steps WHERE run_id=? AND type='case' AND status='succeeded' UNION ALL SELECT 1 FROM case_links WHERE kind='run' AND ref=? LIMIT 1").get(runId, runId, runId, runId);
     if (shown) return;
     if (alarmed && this.actedOn(wf, runId, alarmed)) return;
     // The rules are read only now: on a large event that is real work, and most runs have already shown the event.
