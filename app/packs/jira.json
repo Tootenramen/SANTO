@@ -34,6 +34,7 @@
       "title": "Create an issue",
       "description": "POST /rest/api/2/issue with a plain-text description.",
       "clip": ["summary", "description"],
+      "escape": { "description": "jira" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -97,6 +98,7 @@
       "title": "Comment on an issue",
       "description": "POST /rest/api/2/issue/{key}/comment.",
       "clip": ["body"],
+      "escape": { "body": "jira" },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
