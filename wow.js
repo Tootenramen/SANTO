@@ -1,4 +1,4 @@
-/* SANTO: the live window (a simulation with made-up data) and the tile glow */
+/* SANTO: the live window (a simulation with made-up data) and the video player */
 (function () {
   var win = document.querySelector('#live .win');
   if (!win) return;
@@ -53,10 +53,18 @@
     seen = now;
   }, { threshold: .3 }).observe(win);
 
-  [].forEach.call(document.querySelectorAll('.tile'), function (t) {
-    t.addEventListener('pointermove', function (e) {
-      var r = t.getBoundingClientRect();
-      t.style.setProperty('--x', (e.clientX - r.left) + 'px'); t.style.setProperty('--y', (e.clientY - r.top) + 'px');
-    });
-  });
+  /* one player, five explainers: it moves on after each one has had its turn */
+  var reel = document.querySelector('.reel');
+  if (!reel) return;
+  var pt = reel.querySelectorAll('.tabs button'), pn = reel.querySelectorAll('.pane'), cur = 0, inView = false, held = 0;
+  function sync() { [].forEach.call(pn, function (p, n) { var v = p.querySelector('video'); v.muted = true; if (n === cur && inView) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); }); }
+  function pick(i) {
+    cur = i; held = 0;
+    [].forEach.call(pt, function (b, n) { b.classList.toggle('on', n === i); b.setAttribute('aria-selected', String(n === i)); pn[n].classList.toggle('on', n === i); });
+    sync();
+  }
+  [].forEach.call(pt, function (b, n) { b.onclick = function () { pick(n); held = -20; }; });
+  setInterval(function () { if (inView && !document.hidden && ++held >= 9) pick((cur + 1) % pn.length); }, 1000);
+  new IntersectionObserver(function (e) { inView = e[e.length - 1].isIntersecting; sync(); }, { threshold: .3 }).observe(reel);
+  pick(0);
 })();
