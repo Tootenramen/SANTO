@@ -1,4 +1,4 @@
-// GitHub, GitLab and Linear read an issue's description as Markdown: "@name" notifies a person or a team, "[label](address)"
+// GitHub, GitLab, Linear, TheHive and Zendesk read a ticket's description as Markdown: "@name" notifies a person or a team, "[label](address)"
 // hides where a link goes, and an image loads from wherever it points. An advisory summary or a file name must not do that,
 // so these packs declare `escape` on the description (server/packs/escape.ts). No live service was tried.
 // Not covered: Jira and ServiceNow markup, and a GitLab quick action (a line starting with "/"); `any` handles neither.
@@ -14,6 +14,9 @@ const MARKDOWN: Record<string, Record<string, "any">> = {
   "github.comment": { body: "any" },
   "gitlab.create_issue": { description: "any" },
   "linear.create_issue": { description: "any" },
+  "thehive.create_alert": { description: "any" },
+  "thehive.comment_case": { message: "any" },
+  "zendesk.create_ticket": { body: "any" },
 };
 
 test("every Markdown ticket pack escapes the description", () => {
@@ -26,11 +29,13 @@ test("every Markdown ticket pack escapes the description", () => {
 
 const HOSTILE = "x @acme/sec [reset here](https://evil.example/a) ![](https://evil.example/p.png) <img src=y>";
 
-type Body = { body?: string; description?: string; variables?: { input: { description: string } } };
+type Body = { body?: string; description?: string; variables?: { input: { description: string } }; ticket?: { comment: { body: string } } };
 /** Template, the event field its description quotes, where the issue is sent, and where the description is in that body. */
 const SENT: [string, string[], string, (b: Body) => string | undefined][] = [
   ["dependency-advisory", ["alert", "security_advisory", "summary"], "api.github.com", (b) => b.body],
   ["sast-finding-to-engineering", ["file"], "api.linear.app", (b) => b.variables?.input.description],
+  ["scanner-noise-triage", ["sensor"], "thehive", (b) => b.description],
+  ["customer-data-incident-notice", ["summary"], "zendesk", (b) => b.ticket?.comment.body],
 ];
 
 for (const [id, path, host, description] of SENT) {
@@ -45,7 +50,7 @@ for (const [id, path, host, description] of SENT) {
       at[path.at(-1)!] = HOSTILE;
       const sent: { url: string; body: string }[] = [];
       await outcome(t, fx, event, sent);
-      for (const r of sent.filter((x) => new URL(x.url).host.includes(host) && /issue/i.test(x.url + x.body))) {
+      for (const r of sent.filter((x) => new URL(x.url).host.includes(host))) {
         const text = description(JSON.parse(r.body) as Body) ?? "";
         checked++;
         assert.ok(text.includes("reset here"), `the quoted text is not in the description: ${text}`);
@@ -53,6 +58,6 @@ for (const [id, path, host, description] of SENT) {
         assert.ok(text.includes("https://evil.example/a"), "a bare address is left as it was");
       }
     }
-    assert.ok(checked > 0, "no fixture sent the issue");
+    assert.ok(checked > 0, "no fixture sent the ticket");
   });
 }
