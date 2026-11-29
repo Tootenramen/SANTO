@@ -5,6 +5,9 @@ import { createHmac } from "node:crypto";
 // Every rule must stay linear on hostile text (hostile.test.ts): this runs on whole events, on the loop ingress shares.
 // Order matters: credentials first (a URL password would otherwise be half-eaten by EMAIL, a Slack token split by CARD).
 const RULES: [string, RegExp][] = [
+  // A PEM private key, to its end line or, cut short, as far as key text goes. First: the rule for a secret-named field
+  // ("private_key": "-----BEGIN ...") would take the first word only and leave the key.
+  ["SECRET", /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[A-Za-z0-9+/=\s:,.()\\]|-(?!----))*(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----)?/g],
   // user:password in a URL (only the userinfo is replaced).
   ["URLCRED", /(?<=:\/\/)[^\s:@/?#]+:[^\s@/?#]+(?=@)/g],
   // The VALUE of a secret-named key, in key=value, key: value and JSON forms ("api_key": "..."), also when the JSON is
@@ -15,13 +18,16 @@ const RULES: [string, RegExp][] = [
   // AWS access key ids (20 chars: too short for TOKEN).
   ["KEYID", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
   // The name may hold letters of any alphabet, apostrophes between its parts (o'brien) and Entra's guest mark
-  // (user_gmail.com#EXT#@tenant). A start right after a letter and an apostrophe is inside a name, never a new one.
-  ["EMAIL", /(?<![\p{L}\p{N}._%+-])(?<![\p{L}\p{N}]')[\p{L}\p{N}._%+-]+(?:'[\p{L}\p{N}._%+-]+)*(?:#[Ee][Xx][Tt]#)?@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu],
+  // (user_gmail.com#EXT#@tenant). A start right after any name character and an apostrophe is inside a name, never a new
+  // one: allowing it after ".'" made a.'a.'a.' cost the square of its length (quality).
+  ["EMAIL", /(?<![\p{L}\p{N}._%+-])(?<![\p{L}\p{N}._%+-]')[\p{L}\p{N}._%+-]+(?:'[\p{L}\p{N}._%+-]+)*(?:#[Ee][Xx][Tt]#)?@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu],
   ["IPV4", /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g],
   // IPv6: the full 8-group form, or a compressed form with "::" and a group after it (times like 15:04:05 never match).
   ["IPV6", /\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|(?:\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b/gi],
   ["MAC", /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi],
   ["BEARER", /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g],
+  // An Authorization header's Basic value: base64 of name:password (isBasic tells it from the English word).
+  ["BEARER", /\b[Bb][Aa][Ss][Ii][Cc]\s+[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])/g],
   ["JWT", /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5})[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g],
   ["CARD", /\b(?:\d[ -]?){13,19}\b/g],
   ["SSN", /\b\d{3}-\d{2}-\d{4}\b/g],
@@ -58,9 +64,13 @@ const hideNested = (s: string) => s.replace(/(?<!\\)((?:\\{4})*)\\\\([bfnrt])/g,
 const showNested = (s: string) => s.replace(STAND_IN, (c) => `\\\\${ESCAPES[STAND_INS.indexOf(c)]}`);
 const PLACEHOLDERS = /(\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\])/;
 
+/** False for "basic authentication": what follows the word must decode to printable text with a colon in it. */
+const isBasic = (m: string) => !/^basic/i.test(m) || /^[^\u0000-\u001f\ufffd]*:[^\u0000-\u001f\ufffd]*$/.test(Buffer.from(m.slice(5).trim(), "base64").toString("utf8"));
+
 /** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back. */
 export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
   let count = 0;
+  const made = new Set<string>();
   // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
   const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
   /** All the rules over one piece of text. `show` turns a match back into the text as it was: a card or phone pattern
@@ -70,9 +80,21 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
     for (const [label, re] of RULES) {
       out = out.replace(re, (m: string, ...rest: unknown[]) => {
         if (label === "TOKEN" && isNamedHash(m, rest.at(-2) as number, rest.at(-1) as string)) return m;
+        if (label === "BEARER" && !isBasic(m)) return m;
+        // A later rule must not wrap a placeholder made just now, or part of one: "[SECRET:" itself reads as a
+        // secret-named field, and "private_key": "[SECRET:..]" is one. Mapping back would stop half way. Only a few
+        // characters back are searched, so a long text with many matches stays linear.
+        const at = rest.at(-2) as number, whole = rest.at(-1) as string, from = Math.max(0, at - 10);
+        const open = whole.slice(from, at + 1).lastIndexOf("[");
+        if (open >= 0) {
+          // A placeholder is under 20 characters: never search the rest of the text for the "]".
+          const tag = whole.slice(from + open, from + open + 24);
+          if (made.has(tag.slice(0, tag.indexOf("]") + 1))) return m;
+        }
         count++;
         const original = show(m);
         const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
+        made.add(ph);
         map?.set(ph, original);
         return ph;
       });

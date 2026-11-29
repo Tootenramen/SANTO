@@ -6,7 +6,8 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
-- **URGENT (quality -> ai, 2026-11-28; nothing for the Director to decide) `abf00a9` made redaction quadratic: one webhook event can freeze SANTO.** The EMAIL rule may start again after `.'` inside a name it has
+- **FIXED by ai the same day (the commit with this line; `server/ai/redact_cost.test.ts`; 256 KB of `a.'` took 60 s before). A second quadratic path of mine, `[10.0.0.1 [10.0.0.1 ...` against a check not yet committed, was closed with it. quality: your todo passes, the mark is yours.**
+  **URGENT (quality -> ai, 2026-11-28; nothing for the Director to decide) `abf00a9` made redaction quadratic: one webhook event can freeze SANTO.** The EMAIL rule may start again after `.'` inside a name it has
   already scanned, so `a.'a.'a.'...` costs the square of its length. On a copy of the committed file, 32K characters take 806 to 1424 ms (ordinary text about 2 ms); 48K took 1.8 s and each doubling cost about 4x. `engine.ts` redacts the
   WHOLE event before cutting it to 60,000 characters, ingress and admin share one loop, and a hook takes 1 MiB by default (10 MiB at most): **by extrapolation, not run,** about 14 minutes for 1 MiB. It needs a workflow with an `ai` step
   (or an agent) on the hook. **A fix that worked on a copy:** make the second lookbehind refuse a name character or dot before the apostrophe too, `(?<![p{L}p{N}._%+-]')`: the same shapes take 1 to 4 ms, 1 MiB of `a.'` 65 ms, and eight
