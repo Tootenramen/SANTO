@@ -11,6 +11,17 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**A very long value no longer gets a shipped page or alert refused** (05787e3)
+- 12 shipped templates now build their keys with `fit_key`, so two long values that differ only at the end keep two
+  keys, and PagerDuty's `source` is now cut to its limit. This covers what quality found; a workflow or pack of your own
+  needs the same two things. **A copy you installed earlier keeps the old version until you replace it.** Tested with
+  fakes, no live service.
+
+**A blank lookup value now opens a case** (eba4f08)
+- In three shipped templates, a lookup value that was blank or missing ended in nothing but a failed run. Each now opens
+  a case saying what was not read or locked. A numeric Jamf computer id is accepted, and 15 more approval cards say
+  `MISSING` when a field is sent blank. **A copy you installed earlier keeps the old version.** Tested with fakes.
+
 **CrowdStrike, end to end: not tested against CrowdStrike** (540ea9f)
 - A new template opens a case for a Falcon endpoint alert and, for severity 60 or higher, asks a person before it
   contains that host. A new script pulls alerts, so SANTO needs no inbound connection from the internet, and a demo runs
@@ -34,7 +45,7 @@ older entries were written under the engine's earlier name.
   the cut and unconfirmed marks. Unconfirmed calls could do this before too. A carried call now drops its text, and an
   unconfirmed one keeps what was asked only when it is short.
 
-**Open: one very long value can still stop a page** (found by quality with fakes)
+**One very long value could stop a page** (found by quality with fakes; the shipped cases are fixed by 05787e3, above)
 - In shipped templates, a value of 5,000 characters that lands in a field with a length limit and no cut, such as a
   page's source or a de-duplication key, gets the page or alert refused. Quality reproduced it for PagerDuty in 11
   templates, and for TheHive and Opsgenie in one template each; in the three cases they tried, a case remained and the
