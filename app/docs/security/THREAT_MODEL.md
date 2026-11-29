@@ -133,6 +133,16 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   Now only CR and LF start a line. Tests:
   `server/security/chat_escape_cost.test.ts :: chat escape cost: control, ordinary lines of "[" are quick and a reference definition is still broken`,
   with the two repeated-character cases in the same file.
+- CLOSED for the fields packs declare (packs 1943b28, e0d972e, b5362e1; core be2e8e5, 1ca92d8): text from an event in a ticket's
+  description or comment could notify people, hide a link's address or, in GitLab, start a `/command`. Security also found
+  three reference-link spellings and a mention after punctuation that the general format let through (fixed in be2e8e5). The
+  `servicenow` format first cost the square of a run of spaces (quality's finding, fixed in 792dd10). Tests:
+  `templates/ticket_text.test.ts :: every ticket pack escapes the fields read as markup`;
+  `server/security/chat_escape_refs.test.ts :: chat escape: a mention right after punctuation is broken`;
+  `server/security/chat_escape_refs.test.ts :: chat escape: "[" before a long stretch of spaces does not cost the square of its length`.
+  Limits: each product's syntax comes from search summaries or memory, and no live service or renderer was tried. Syntax split
+  across two quoted values is not caught. A field a pack does not declare, and a hand-written `http` step, are not escaped
+  unless the author calls `chat_safe()`, which is the general format only.
 - FIXED (found by security 2026-11-29 after core f5ca5ad, fixed by core 927fc03): in an `http` step, whose path values are not
   encoded, a value holding `?` or `#` dropped the rest of the author's path. A `DELETE` of `/v1/rules/{id}/sessions` with the id
   `42#` was sent as `DELETE /v1/rules/42`. Such a value is now refused and nothing is sent. Not refused, by design: a `/` in an
