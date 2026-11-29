@@ -26,6 +26,12 @@ const UNITS = [
   "token=bearer ", "token: ssws ", "token=bearer abcdefgh ", "bearer ", "bearer abcdefgh", "bearer.", "BEARER   ",
   "-----BEGIN PRIVATE KEY-----_token=abcd ", "-----BEGIN PRIVATE KEY-----.token=", "-----BEGIN PRIVATE KEY-----_", "-----BEGIN PRIVATE KEY-----", "-----BEGIN PRIVATE KEY-----%3Btoken%3Dabcd%3B",
   "authorization: bearer ", "authorization:bearer a", "authorization ", 'authorization"',
+  // More programs, headers and places that name a secret: the word alone, and with its switch and no value.
+  "plink ", "plink -pw ", "winrs ", "winrs -p:", "freerdp ", "xfreerdp /p:", "cmdkey ", "cmdkey /pass:", "schtasks ", "schtasks /p ",
+  "docker login ", "docker login -p ", "sqlcmd ", "sqlcmd -P ", "bcp -P ", "7z ", "7z -p", "zip ", "zip -P ", "smbclient ", "smbclient -U a",
+  "smbclient -U a%", "lftp ", "lftp -u a,", "htpasswd ", "htpasswd -b ", "htpasswd -b -b ", "htpasswd -bbbbbbbb", "echo ", "echo a |sudo ",
+  " -pass pass:", " -passin ", "x-auth-key: ", "x-auth-key:", "webhook.office.com/webhookb2/", "outlook.office.com/webhook/", "a-webhook.office.com",
+  '<add key="', '<add key="password" value="', '"pass":"', '"pw":"a', "pass=", "pw=abcdef", "&pass=aaaa", "://a:b?", "://a:1?", "://a:#", "SG.aaaaaaaaaaaaaaaa.", "SG.",
 ];
 
 test("every shape costs in proportion to its length, as plain text, inside JSON and when it is read a second time", () => {

@@ -8,9 +8,12 @@ import { createHmac } from "node:crypto";
 const CH = String.raw`(?:[^\s"'\\]|\\(?!["']))`; // one character of a bare argument; a backslash that ends no quote
 const NAMES = "password|passwd|pwd|passphrase|passcode|secret|api[_-]?key|apikey|access[_-]?key|private[_-]?key|account[_-]?key|token";
 const ahead = (label: string, flags: string, ...parts: string[]): [string, RegExp] => [label, new RegExp(parts.join(""), flags)];
-const FLAG = String.raw`((?<![\w-])(?:--(?:password|passwd|pass|secret|token|api-?key|client-secret)|-password)(?:[ \t]{1,8}|=)`;
+const FLAG = String.raw`((?<![\w-])(?:--(?:password|passwd|pass|secret|token|api-?key|client-secret|ftp-password|http-password|proxy-password)|-password)(?:[ \t]{1,8}|=)`;
 /** Inside quotes: anything up to the closing quote, however many backslashes escape it. */
 const inQuotes = (q: string) => String.raw`(?!\{\{)(?:[^${q}\\\r\n\u2004-\u2008]|\\+(?=[^\\${q}\r\n])){4,300}(?=\\*${q})`;
+/** A program's own switch for a password: the program, then within one line the switch, then the secret. */
+const tool = (flags: string, program: string, flag: string) =>
+  ahead("CRED", flags, String.raw`(\b${program}(?:\.exe)?\b[^\r\n]{0,300}?[ \t]${flag}(?:\\*["'])?)(?![-$\s"'\\])`, CH, "{3,300}");
 const CONTEXT_RULES: [string, RegExp][] = [
   ...['"', "'"].map((q) => ahead("CRED", "gi", String.raw`((?:${NAMES})(?:\\*["'])?\s{0,8}[:=]\s{0,8}\\*${q})`, inQuotes(q))),
   // The rules for command lines take only a space or a tab between words. A command is one line, and the second reading
@@ -35,6 +38,31 @@ const CONTEXT_RULES: [string, RegExp][] = [
   ahead("CRED", "gi", String.raw`([?&]sig=)[^&\s"'\\]{8,2000}`),
   ahead("SECRET", "g", String.raw`(\bhooks\.slack\.com\/(?:services|triggers)\/)[A-Za-z0-9\/_-]{20,200}`),
   ahead("SECRET", "g", String.raw`(\bdiscord(?:app)?\.com\/api\/webhooks\/\d{1,25}\/)[\w-]{20,200}`),
+  ahead("SECRET", "g", String.raw`(\b(?:outlook\.office(?:365)?\.com\/webhook|webhook\.office\.com\/webhookb2)\/)[\w@.\/-]{20,300}`),
+  // More programs whose own switch is what says "password". The program must be named: /p: is a build setting to one
+  // and a password to another.
+  tool("g", String.raw`(?:plink|pscp|psftp)`, String.raw`-pw[ \t]{1,8}`),
+  tool("gi", "winrs", String.raw`[-\/]p(?:assword)?:`),
+  tool("gi", String.raw`[xw]?freerdp3?`, String.raw`\/p:`),
+  tool("gi", "cmdkey", String.raw`\/pass:`),
+  tool("gi", "schtasks", String.raw`\/r?p[ \t]{1,8}`),
+  tool("g", String.raw`(?:docker|podman|helm[ \t]{1,8}registry)[ \t]{1,8}login`, String.raw`-p[ \t]{1,8}`),
+  tool("g", String.raw`(?:sqlcmd|osql|bcp)`, String.raw`-P[ \t]{0,8}`),
+  tool("g", String.raw`7z[ar]?`, "-p"),
+  tool("g", String.raw`(?:un)?zip`, String.raw`-P[ \t]{1,8}`),
+  tool("g", String.raw`smb(?:client|map|get)`, String.raw`(?:-U[ \t]{0,8}|--user=)(?:\\*["'])?[^\s%"'\\]{1,100}%`),
+  tool("g", "lftp", String.raw`-u[ \t]{1,8}(?:\\*["'])?[^\s,"'\\]{1,100},`),
+  ahead("CRED", "g", String.raw`(\bhtpasswd(?:\.exe)?[ \t]{1,8}-[a-zA-Z]{0,8}b[a-zA-Z]{0,8}[ \t]{1,8}(?:-[a-zA-Z]{1,8}[ \t]{1,8}){0,3}[^\s]{1,200}[ \t]{1,8}[^\s"'\\]{1,100}[ \t]{1,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
+  ahead("CRED", "g", String.raw`(\becho[ \t]{1,8}(?:\\*["'])?)(?![-$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{0,8}\|[ \t]{0,8}sudo[ \t]{1,8}-S\b)`),
+  // openssl's "-passin pass:x"
+  ahead("CRED", "g", String.raw`([ \t]-(?:pass|passin|passout)[ \t]{1,8}(?:\\*["'])?pass:)`, CH, "{3,300}"),
+  // Vendors' key headers whose name does not hold one of the words above.
+  ahead("CRED", "gi", String.raw`((?<![\w-])(?:x-auth-key|ocp-apim-subscription-key|x-functions-key|x-goog-api-key)(?:\\*["'])?\s{0,8}[:=]\s{0,8}(?:\\*["'])?)(?![\s$<{\[])`, CH, "{8,2000}"),
+  // <add key="DbPassword" value="x" />: the key must END in the word, or "PasswordPolicyUrl" would lose its address.
+  ahead("CRED", "gi", String.raw`(<add[ \t]{1,8}key=\\*"[^"\\\r\n]{0,60}?(?:password|passwd|pwd|secret|token|api[_-]?key|connectionstring)\\*"[ \t]{1,8}value=\\*")`, inQuotes('"')),
+  // "pass" and "pw" are also verdicts and counts (spf=pass, pass=12), so the value needs a digit or a symbol.
+  ahead("CRED", "gi", String.raw`("(?:pass|pw)\\*"\s{0,8}:\s{0,8}\\*")(?=[^"\\\r\n]{0,100}?[0-9!@#$%^*])`, inQuotes('"')),
+  ahead("CRED", "gi", String.raw`((?<![\w.-])(?:pass|pw)=(?:\\*["'])?)(?![$%{<\[])(?=[^\s"'\\&;,]{0,100}?[0-9!@#%^*])[^\s"'\\&;,]{6,200}`),
 ];
 
 // Every rule must stay linear on hostile text (hostile.test.ts): this runs on whole events, on the loop ingress shares.
@@ -45,18 +73,21 @@ const RULES: [string, RegExp][] = [
   ["SECRET", /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[A-Za-z0-9+/=\s:,.()\\]|-(?!----))*(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----)?/g],
   // user:password in a URL (only the userinfo is replaced).
   ["URLCRED", /(?<=:\/\/)[^\s:@/?#]+:[^\s@/?#]+(?=@)/g],
+  // A password with a "?" or "#" written as it is. "host:8443?next=a@b" is a port and a query, so digits then one of
+  // those (or an empty port) are not taken for one.
+  ["URLCRED", /(?<=:\/\/)[^\s:@/?#]{1,100}:(?!\d{0,5}[?#])[^\s@/?#]{0,200}[?#][^\s@/]{0,200}(?=@)/g],
   ...CONTEXT_RULES,
   // The VALUE of a secret-named key, in key=value, key: value and JSON forms ("api_key": "..."), also when the JSON is
   // itself a string inside the event (\"password\": \"...\"). "access_token: Bearer x": the credential is x, and the
   // scheme before it goes with it, or the scheme alone was hidden and x was sent.
   ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token|passcode|account[_-]?key|shared[_-]?access[_-]?key)\\?["']?\s*[:=]\s*\\?["']?)(?:(?:bearer|basic|token|api-?key|ssws|oauth)[ \t]{1,8}(?=[^\s"'\\,;&}]{8}))?[^\s"'\\,;&}]{4,}/gi],
   // Vendor credentials recognisable by prefix (Slack, GitHub, GitLab, OpenAI/Anthropic-style, Stripe, Google API keys).
-  ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})/g],
+  ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,}|SG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{30,64})/g],
   // AWS access key ids (20 chars: too short for TOKEN).
   ["KEYID", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
   // Authorization with a scheme other than Bearer or Basic (Token, ApiKey, Okta's SSWS...). After the rules that know
   // a vendor's key by its prefix, so that such a key keeps their label.
-  ahead("CRED", "gi", String.raw`(\bauthorization(?:\\*["'])?\s{0,8}[:=]\s{0,8}(?:\\*["'])?(?:token|api-?key|ssws|oauth|key|splunk|digest)[ \t]{1,8})`, CH, "{8,2000}"),
+  ahead("CRED", "gi", String.raw`(\bauthorization(?:\\*["'])?\s{0,8}[:=]\s{0,8}(?:\\*["'])?(?:token|api-?key|ssws|oauth|key|splunk|digest|geniekey|zoho-oauthtoken)[ \t]{1,8})`, CH, "{8,2000}"),
   // The name may hold letters of any alphabet, apostrophes between its parts (o'brien) and Entra's guest mark
   // (user_gmail.com#EXT#@tenant). A start right after any name character and an apostrophe is inside a name, never a new
   // one: allowing it after ".'" made a.'a.'a.' cost the square of its length (quality).
