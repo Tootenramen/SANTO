@@ -20,7 +20,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "abuse": "{{ (lower(event.body.image) == 'certutil.exe' || lower(event.body.image) == 'mshta.exe' || lower(event.body.image) == 'regsvr32.exe' || lower(event.body.image) == 'rundll32.exe') && lower(event.body.command_line) contains 'http' }}" } },
       { "id": "kase", "type": "case", "when": "vars.abuse", "title": "{{ event.body.image }} reached out from {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "execution"] },
-      { "id": "approve", "type": "approval", "when": "vars.abuse", "message": "Isolate {{ event.body.host }}? {{ event.body.image }} ran with a remote argument, parent {{ event.body.parent }}." },
+      { "id": "approve", "type": "approval", "when": "vars.abuse", "message": "Isolate {{ default(event.body.host, 'MISSING') }}? {{ event.body.image }} ran with a remote argument, parent {{ event.body.parent }}." },
       { "id": "isolate", "type": "http", "when": "vars.abuse", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
       { "id": "note", "type": "log", "when": "!vars.abuse", "message": "{{ event.body.image }} on {{ event.body.host }} has no remote argument." }
     ]

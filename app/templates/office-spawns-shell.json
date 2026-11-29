@@ -20,7 +20,7 @@
     "steps": [
       { "id": "flag", "type": "set", "vars": { "bad": "{{ (lower(event.body.parent) == 'winword.exe' || lower(event.body.parent) == 'excel.exe' || lower(event.body.parent) == 'outlook.exe') && (lower(event.body.child) == 'cmd.exe' || lower(event.body.child) == 'powershell.exe' || lower(event.body.child) == 'wscript.exe' || lower(event.body.child) == 'mshta.exe') }}" } },
       { "id": "kase", "type": "case", "when": "vars.bad", "title": "{{ event.body.parent }} started {{ event.body.child }} on {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "execution"] },
-      { "id": "approve", "type": "approval", "when": "vars.bad", "message": "Isolate {{ event.body.host }}? {{ event.body.parent }} started {{ event.body.child }} for user {{ event.body.user }}." },
+      { "id": "approve", "type": "approval", "when": "vars.bad", "message": "Isolate {{ default(event.body.host, 'MISSING') }}? {{ event.body.parent }} started {{ event.body.child }} for user {{ event.body.user }}." },
       { "id": "isolate", "type": "http", "when": "vars.bad", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
       { "id": "note", "type": "log", "when": "!vars.bad", "message": "{{ event.body.parent }} started {{ event.body.child }} on {{ event.body.host }}: not a shell launch." }
     ]
