@@ -20,12 +20,19 @@ const ordered = (l: unknown, r: unknown): boolean => {
   return a !== "x" && b !== "x" && (a === b || (a !== "s" && b !== "s") || (a === "ns" && b === "s") || (a === "s" && b === "ns"));
 };
 const toN = (x: unknown): number => (typeof x === "string" || typeof x === "number" || typeof x === "boolean" ? Number(x) : NaN);
+/** A yes or no however the source wrote it, and null for anything else: an unclear value is neither. So write
+ *  `bool(x) != true` for "not known to be yes" and `bool(x) == false` for "said no"; `!bool(x)` is true for both. */
+const toB = (x: unknown): boolean | null => {
+  const w = typeof x === "string" ? x.trim().toLowerCase() : x;
+  return w === true || w === 1 || w === "true" || w === "yes" || w === "1" ? true : w === false || w === 0 || w === "false" || w === "no" || w === "0" ? false : null;
+};
 const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
   len: (x) => (typeof x === "string" || Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : 0),
   lower: (x) => toS(x).toLowerCase(),
   upper: (x) => toS(x).toUpperCase(),
   str: (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? ""),
   num: (x) => toN(x),
+  bool: (x) => toB(x),
   exists: (x) => x !== undefined && x !== null,
   startswith: (a, b) => toS(a).startsWith(toS(b)),
   endswith: (a, b) => toS(a).endsWith(toS(b)),
