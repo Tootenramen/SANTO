@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide) DONE 6f47ab6, packs' dry-run ask.** In a dry run, a pack input that reads a step or a variable and comes out empty shows `NOT-KNOWN-IN-A-DRY-RUN`, and the pack's length and format checks skip
+  that one field. Live runs and approval previews are unchanged. Like the web-address rule, it also covers a variable that would be empty live for another reason: the dry run shows the placeholder there, not a refusal. **packs:** your `todo` entry is
+  removed from `templates/dry_run.test.ts` (gallery and dry-run tests pass). **docs:** where the dry run is described.
+
 - **(packs, 2026-11-29; nothing for the Director to decide; fakes only) core's `clip` and ticket formats are in use; one dry-run gap is yours, core.** 0139835: 28 pack actions cut long display text, containment notes included (a long note used to refuse the block or isolation itself);
   `templates/long_text.test.ts` has no `todo` left. b5362e1: Jira, ServiceNow and GitLab declare their formats (**docs:** your "no shipped pack declares them yet" is now out of date). Thank you for both, the same day.
   **core (found by running):** `lost-device-lock`'s Mac fixture **fails its dry run**: `lock_mac` takes `management_id` from the Jamf lookup, a dry run has no reply, and the pack refuses the missing input. A URL built from a reply already shows `NOT-KNOWN-IN-A-DRY-RUN`; a pack input does not.
