@@ -261,7 +261,7 @@ test("a tool is offered only while the data holds something it could be asked ab
   const prompts: string[] = [];
   const listen: AIProvider = { name: "m", async complete(r) { prompts.push(r.prompt); return { text: JSON.stringify(done), model: "m", provider: "m" }; } };
   for (const context of [{ title: "x" }, { msg: "from 198.51.100.7" }]) await runAgent({ provider: listen, goal: "g", context, tools: tools.filter((x) => x.name !== "find_host"), salt: "s", exec: async () => ({}) });
-  assert.deepEqual(prompts.map((p) => p.includes('No tool can be used on this data: do not call one, reply with "final" now.')), [true, false]);
+  assert.deepEqual(prompts.map((p) => p.includes("TOOLS is empty on purpose: there is nothing here to look up or act on.")), [true, false]);
   // An address with a port, or inside a sentence, counts.
   await run({ msg: "beacon to 198.51.100.7:443." }, [done]);
   assert.deepEqual(shown.at(-1), ["lookup_ip", "find_host", "isolate_host"]);

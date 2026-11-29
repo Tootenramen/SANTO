@@ -270,8 +270,9 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
     const data = JSON.stringify({ event: context, observations: res.observations.map((x) => ({ id: x.id, tool: x.tool, args: x.args, result: x.result, error: x.error })), notes: notes.slice(-10) });
     const offered = o.tools.filter((t) => hasSomethingToAsk(t, t.kind === "read" ? evidence : [...evidence, o.goal]));
     const toolView = viewOf(offered);
-    // Shown an empty list and nothing else, a small model made up tool names until it was stopped.
-    const noTool = offered.length ? "" : "No tool can be used on this data: do not call one, reply with \"final\" now. ";
+    // Shown an empty list and nothing else, a small model made up tool names until it was stopped. This wording was
+    // chosen by trial on a second local model: naming the reply's key there made it write the bare word, or hang.
+    const noTool = offered.length ? "" : "TOOLS is empty on purpose: there is nothing here to look up or act on. Conclude from the event. ";
     const prompt = `${AGENT_PROTOCOL} turn\nGOAL: ${o.goal.slice(0, 2000)}\nSTEP: ${n} of ${limits.max_steps}\nCALLS MADE: ${calls}\nTOOLS: ${toolView}\n` +
       `${noTool}Reply with exactly one JSON object as the rules describe.\n${fence(data, 120_000)}`;
     const inEst = estimate(AGENT_SYSTEM) + estimate(prompt);
