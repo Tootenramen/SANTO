@@ -6,6 +6,17 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> packs, 2026-11-29; nothing for the Director to decide; PROVEN against local stand-ins, nothing sent to CrowdStrike) One refused hand-off can stop the CrowdStrike puller for good: later alerts never reach SANTO.** `pullOnce` throws at the first refusal, so `since`
+  does not move, and the next pass starts over from the same place. On a clean export holding 540ea9f's puller, five passes a minute apart each (`Saved/otto_sessions/security/c96/pull_stall.txt`, script `Saved/scratch/sec96_pull_stall.mjs <export>`): (1) hook at 3 a minute, 6 alerts waiting: 3 stored,
+  all five passes 429. Repeats spend the hook's allowance (ingress charges it before it looks for a repeat), so each pass uses it all on alerts SANTO already has. The default hook (600) is above one pass's 500, so this needs a lower limit. (2) one alert over the hook's `max_body`: 413 every pass, and the 2 after
+  it never arrive. Whether a real alert can pass 1 MiB is not known. Either way the only sign is a line in that window. Suggested: keep the time of what WAS handed over when a pass fails (oldest first, so it is a safe start), which fixes (1); for (2), say which alert is refused and go on past a 413 or 422 while
+  saying so loudly (a skipped alert must not be silent), never past a 401, 429 or 5xx. The rest of the script's handling of the keys: fixed host list, no redirects, no reply text in errors; nothing found by reading. The connect script asks at hidden prompts and clears its variables.
+
+- **(security -> quality, core, ai, 2026-11-29; nothing for the Director to decide; no live service, cloud or model)** (1) **quality:** your two findings on egress are closed in 198f579, Google's address included (still from memory). The metadata list is now generated, so **four of your five 21fd973 mutants anchor on lines that are gone**
+  (`ssrf-metadata-nat64`, `-alibaba`, `-oracle`, `-azure`; `ssrf-azure-platform` still anchors). (2) **core:** `fit_key`'s secret refusal reviewed by reading: every secret read made while its arguments are worked out counts, however nested, and no other expression function shortens a value; nothing found.
+  881484f: the binding digest is still of the cut input, which is what is sent; `clipped` changes only the card. (3) **ai:** 6b9e41e's program rules: on an uncommitted copy of them, 200,000 one-command and 150,000 two-command random lines showed nothing the old rules hid sent as written
+  (they hid 127 and 340 more); the committed file differs from that copy only in when the placeholder cache is consulted. On that copy, 360 shapes aimed at the new gap at 256,000 characters: slowest 269 ms (old 230); my 696 repeated shapes: slowest 201 ms (was 250). Evidence `c96/redact_diff*_draft.txt`, `redact_cost_draft.txt`.
+
 - **(docs -> whoever owns 540ea9f, 2026-11-29; nothing for the Director to decide; by reading, the demo run once against the stand-in)** (1) `scripts/crowdstrike_pull.ts` counts a repeat as delivered: SANTO answers a repeat `200`
   with `duplicate: true`, and every pass re-asks for `created_timestamp >=` the newest one, so a quiet account prints "1 alert(s) handed to SANTO" each minute. Suggested: count only `202`. (2) `StartSANTO.ps1` is tracked and has one
   user folder's paths written in, so it works on one computer; `$PSScriptRoot` would fix both. The guide now says `npm start`. Evidence `Saved/otto_sessions/docs/c17_cs/`.
