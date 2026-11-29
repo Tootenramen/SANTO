@@ -35,17 +35,22 @@ empty string turns that route off. Tenants use a local model only through an exp
 
 "Pseudonymized" means recognised patterns are replaced by placeholders: URL passwords, values of secret-named keys,
 known vendor key formats, PEM private keys, email, IP and MAC addresses, bearer, `Basic` authorization and JSON web
-tokens, card, social security and phone numbers, and other long token-like strings. Line breaks in JSON are read as
+tokens, card, social security and phone numbers, and other long token-like strings. So are secrets in some known
+shapes that no key announces, such as `--password x`, `curl -u name:x`, `net user name x /add`, `<Password>x</Password>`,
+cookie and token headers, Azure `sig=` and `AccountKey=` values and Slack and Discord webhook addresses. **It is a list
+of shapes:** a bare AWS secret key with nothing naming it, `pass:`, session IDs and the password options of a program
+not on the list are sent as written. Line breaks in JSON are read as
 line breaks. Text is also read a second time as decoded (percent escapes, `\u` and other backslash escapes, terminal
 colour codes, JSON nested inside strings), and what is found is hidden as it was written. **HTML entities (`&#64;`),
 quoted-printable and base64 are not decoded. Names of people, users and hosts are not recognised**, and neither is
 free text that describes your business. Pseudonymizing narrows what a model learns; it does not make an event
 anonymous.
 
-**Fixed leaks.** Before commits 36749e3, 2ebdbce, b997940, d61781b and 7ac5644, some values these rules should replace reached
+**Fixed leaks.** Before commits 36749e3, 2ebdbce, b997940, d61781b, 7ac5644 and f3a4409, some values these rules should replace reached
 the model as written; the [changelog](../CHANGELOG.md) says which. A server that was already running needs a restart to
 get the fix. Proof: `server/ai/redact_lines.test.ts`, `server/ai/redact_names.test.ts`,
-`server/ai/redact_secrets.test.ts`, `server/ai/redact_encoded.test.ts`.
+`server/ai/redact_secrets.test.ts`, `server/ai/redact_encoded.test.ts`,
+`server/ai/redact_context.test.ts`.
 
 | What calls a model | What the model receives |
 |---|---|

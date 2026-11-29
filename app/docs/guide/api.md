@@ -679,8 +679,14 @@ Needs `users.manage` (admin). `:id` is the secret's name. Limits which workflows
 Body `{"workflows"?: [ids], "packs"?: [ids]}` **replaces** the limit (a poll source is listed under `workflows` as
 `source:<id>`), or `{"clear": true}` removes it. `200 {"ok":true,"name","scopes"}` (`scopes` is `null` after a clear).
 `422 {"error":"invalid","detail"}` for any other shape, an empty limit, or a workflow or source id that does not exist.
-**Pack ids are not checked**, so spell them with care. `404 not_found` for an unknown or deleted secret. Anything left
-off the list fails at its next use with `out_of_scope`. The change is audited. Proof: `server/secret_scopes.test.ts`.
+**Pack ids are not checked**, so spell them with care. `404 not_found` for an unknown or deleted secret. A use the list does
+not cover fails with `out_of_scope`; a pack action in a workflow is let through when either the pack or the workflow is
+listed. The change is audited. Proof: `server/secret_scopes.test.ts`.
+
+### `GET /api/secrets/limits`
+
+Needs `users.manage` (admin: the list says what uses what). `[{"name","scopes"}]` for each secret, where `scopes` is
+`null` when it has no limit. No value or version is returned. Proof: `server/secret_scopes.test.ts`.
 
 ### `GET /api/secrets/canaries`
 

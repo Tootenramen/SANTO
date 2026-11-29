@@ -11,6 +11,17 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Fixed: passwords and tokens inside commands and headers reached a model** (f3a4409)
+- Secrets with no `key=value` to announce them were sent as written: command-line passwords (`--password x`,
+  `curl -u`, `net user`, `psexec -p`, `mysql -p` and others), XML `<Password>`, `Cookie` and token `Authorization`
+  headers, Azure `sig=` and `AccountKey=`, Slack and Discord webhook addresses, and the rest of a quoted password with
+  spaces (tested with made-up values). The advice in the next entry about hosted models applies here too. The fix covers
+  known shapes only: a bare AWS secret key, `pass:`, session IDs and programs not on its list still go as written
+  ([what is sent](guide/models-and-data.md#what-is-sent)). Restart a running server.
+
+**Admins can read secret limits** (3c20eac)
+- [`GET /api/secrets/limits`](guide/api.md#get-apisecretslimits) returns names and limits, never values.
+
 **Fixed: encoded text let values reach a model unhidden** (7ac5644)
 - A value right after `%3D`, `%20`, a `\u003d` escape or a terminal colour code, an email or password percent-encoded
   inside a link, and anything in JSON nested three or more strings deep was sent as written (tested with made-up
