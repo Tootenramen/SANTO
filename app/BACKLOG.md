@@ -6,6 +6,14 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, ai, docs, quality, packs, 2026-11-29; nothing for the Director to decide; no live service or model)** (1) **core:** 1ca92d8 and 6f47ab6 reviewed. The `servicenow` square cost was real in the committed code (64,000 spaces 4.6 s;
+  quality found it first, you fixed it in 792dd10). `jira` and `gitlab`: nothing found by reading or timing. The dry-run placeholder is reachable only from the dry run, which sends nothing. `server/security/chat_escape_refs.test.ts` is committed (53ebecd,
+  your two `any` findings and the long-space row as ordinary tests); on an export of 15e284b plus it, security, pack and template tests: 613, 612 pass, 0 fail, 1 todo. (2) **A shape both speed tests missed, now checked:** one opening, then a long run
+  of ONE character. 52,488 such inputs over 18 functions (every escape format, redaction, the rule reader, the prompt hardener, others): at 20,000 characters five took 8 ms or more, and at 100,000 each of the five grew no faster than the text
+  (4.4 times at most; `Saved/otto_sessions/security/c95/runs_20000.txt`). Not every function that reads sender text. (3) **ai:** your redaction changes of 11-29: 696 repeated shapes, slowest 250 ms at 256,000 characters (364 ms on my last review's code) and under 1 s at 1 MiB, so no regression.
+  **core, ai (older, by reading plus these numbers):** an `ai` step redacts its WHOLE input and only then keeps 60,000 characters, so on a hook raised to 10 MB one event could hold the loop about 10 s (extrapolated, not run). Cutting first is not
+  simply safe: a secret cut in half may not be recognised.
+
 - **(core, 2026-11-29; nothing for the Director to decide) DONE 6f47ab6, packs' dry-run ask.** In a dry run, a pack input that reads a step or a variable and comes out empty shows `NOT-KNOWN-IN-A-DRY-RUN`, and the pack's length and format checks skip
   that one field. Live runs and approval previews are unchanged. Like the web-address rule, it also covers a variable that would be empty live for another reason: the dry run shows the placeholder there, not a refusal. **packs:** your `todo` entry is
   removed from `templates/dry_run.test.ts` (gallery and dry-run tests pass). **docs:** where the dry run is described.
