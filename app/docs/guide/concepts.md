@@ -360,16 +360,16 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   `_` before it (and in `@all`, `@channel`, `@here` and `@everyone` even when glued to the text before).
   Bare URLs stay as they are, and so do ordinary email addresses; one whose part before the `@` ends in punctuation gets
   the invisible space too. The shipped Slack, Teams, Mattermost, Google Chat and Discord
-  packs mark their message fields, and so do some ticket texts: GitHub's `create_issue` and `comment` `body`, the
-  `description` of GitLab's and Linear's `create_issue`, TheHive's alert `description` and case comment `message`, and
-  Zendesk's `create_ticket` `body`. A field that is not marked is not escaped (the Jira, ServiceNow, PagerDuty and
-  Opsgenie packs mark none, and the packs just named do not mark titles), and neither format has been tried against a
-  live service. `any` does nothing against Jira wiki markup, ServiceNow `[code]` blocks or a GitLab quick action (a
-  quoted value that starts a line with `/`). Three more formats break only those: `jira` (links, user mentions, macros
-  and images), `gitlab` (everything `any` does, and a `/command` at the start of a line or of a quoted value) and
-  `servicenow` (`[code]` tags only). Markup split across two quoted values is not caught, and their syntax comes from
-  web search summaries of vendor documents. **A format protects nothing until a pack declares it**, and when they landed
-  no shipped pack did: check the pack file. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
+  packs mark their message fields, and so do some ticket texts: GitHub's `create_issue` and `comment` `body`; the
+  `description` of GitLab's `create_issue` (format `gitlab`) and Linear's; TheHive's alert `description` and case
+  comment `message`; Zendesk's `create_ticket` `body`; Jira's `create_issue` `description` and `add_comment` `body`
+  (`jira`); and ServiceNow's `create_incident` `description` and `add_work_note` `note` (`servicenow`). A field that is
+  not marked is not escaped: the PagerDuty and Opsgenie packs mark none, and the ticket packs do not mark titles or
+  summaries. `any` does nothing against Jira wiki markup, ServiceNow `[code]` blocks or a GitLab quick action, so
+  `jira` breaks links, user mentions, macros and images only; `servicenow` breaks `[code]` tags only; and `gitlab` does
+  everything `any` does and also breaks a `/command` at the start of a line or of a quoted value. Markup split across two
+  quoted values is not caught, the ticket syntax comes from web search summaries of vendor documents, and no format has
+  been tried against a live service. In an `http` step, wrap the quoted value yourself: `{{ chat_safe(event.body.app) }}`.
 - An action marked `requires_approval` refuses to run unless an approval step precedes it (checked when the workflow
   is saved and again at run time).
 - An invalid pack is not loaded at all; calling a missing pack or action fails the run (fail closed). Each loaded pack

@@ -11,6 +11,14 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**Jira and ServiceNow ticket text is escaped, and GitLab quick actions are broken** (b5362e1, 792dd10)
+- The shipped packs now declare the new formats on Jira descriptions and comments, ServiceNow descriptions and work
+  notes, and GitLab descriptions ([what each covers](guide/concepts.md#packs)). Titles and summaries are not marked.
+  Not tried against a live service.
+- Fixed before this was written up (792dd10): the first `servicenow` format could take seconds or longer on a value with
+  a long run of spaces after `[`, holding up the webhook listener. A server running a copy between b5362e1 and 792dd10
+  should be updated.
+
 **New escape formats for Jira, GitLab and ServiceNow** (1ca92d8)
 - Pack authors can declare `jira`, `gitlab` or `servicenow` on a field ([what each breaks](guide/concepts.md#packs)).
   **When this landed no shipped pack declared one**, so Jira and ServiceNow text and GitLab quick actions were not
