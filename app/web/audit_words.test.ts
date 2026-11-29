@@ -39,3 +39,19 @@ test("a tripped decoy says what was reached for and by whom, and where to look",
     assert.match(src, new RegExp('"' + action.replace(".", "\\.") + '": \\["[^"]+", null, "bad"'), action);
   }
 });
+
+test("what stopped, was let in the long way round or may not have happened is said in words and alerts", () => {
+  const cases: [string, Record<string, unknown>, RegExp][] = [
+    ["auth.break_glass", { role: "admin", reason: "pager, 3am" }, /^alex took emergency access as admin\. Reason given: pager, 3am$/],
+    ["workflow.auto_paused", { workflow: "wf-a", limit: 30 }, /^Isolate switched itself off at its limit of 30 runs a minute\./],
+    ["workflow.breaker_tripped", { workflow: "wf-a", cap: 5, run: "run_1" }, /^Isolate reached its limit of 5 actions an hour/],
+    ["compensation.failed", { run: "run_1", undo: "edr.release", error: "http 500" }, /^Undoing with edr\.release failed: http 500\. What it was undoing may still be in place$/],
+    ["hook.backpressure", { hook: "hk_1" }, /^hk_1 is refusing events because the run queue is full/],
+    ["action.unconfirmed", { action: "edr.isolate", run: "run_1" }, /^The reply to edr\.isolate does not show/],
+    ["source.failed", { source: "src_1", error: "HTTP 401", retry_in_s: 120 }, /^A poll source could not be read: HTTP 401\. Next try in 120 s$/],
+  ];
+  for (const [action, data, words] of cases) {
+    assert.match(say(action, data), words, action);
+    assert.ok(src.includes('"' + action + '": ["'), action + " has no alert");
+  }
+});

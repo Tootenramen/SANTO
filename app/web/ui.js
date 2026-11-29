@@ -580,6 +580,14 @@ const NOTABLE = {
   // decoys: nothing legitimate touches one, so these are said even in quiet hours
   "secret.canary_tripped": ["Decoy secret used", null, "bad", "shield"],
   "hook.canary_hit": ["Decoy address called", null, "bad", "shield"],
+  // something stopped, was let in the long way round, or may not have happened
+  "auth.break_glass": ["Emergency access taken", null, "bad", "key"],
+  "workflow.auto_paused": ["A workflow switched itself off", null, "bad", "alert"],
+  "workflow.breaker_tripped": ["A workflow hit its action limit", null, "bad", "alert"],
+  "compensation.failed": ["A rollback step failed", null, "bad", "alert"],
+  "hook.backpressure": ["Events are being refused", null, "bad", "alert"],
+  "action.unconfirmed": ["A change was not confirmed", null, "warn", "alert"],
+  "source.failed": ["A poll source could not be read", null, "warn", "alert"],
 };
 function ingest(entries, quiet = false) {
   const fresh = entries.filter((e) => e.seq > S.lastSeq).sort((a, b) => a.seq - b.seq);
@@ -707,6 +715,14 @@ function describe(e) {
     case "secret.canary_tripped": return T(`Decoy secret ${d.name} was reached for by ${consumerName(d.consumer)}. Nothing real should use it: find out who set that up`, "shield", "var(--bad)", ["cases"]);
     case "hook.canary_hit": return T(`A decoy webhook address was called (${d.method} from ${d.source})`, "shield", "var(--bad)", ["cases"]);
     case "secret.canary_set": return T(`${who(e.actor)} marked a secret as a decoy`, "shield", "var(--c-teal)", ["settings"]);
+    case "auth.break_glass": return T(`${who(e.actor)} took emergency access as ${d.role}. Reason given: ${d.reason}`, "key", "var(--bad)", ["access"]);
+    case "auth.break_glass_ended": return T(`${who(e.actor)} ended emergency access`, "key", "var(--c-teal)", ["access"]);
+    case "workflow.auto_paused": return T(`${wfName(d.workflow)} switched itself off at its limit of ${d.limit} runs a minute. Events are still stored; none starts it until someone turns it on`, "alert", "var(--bad)", ["workflows", d.workflow]);
+    case "workflow.breaker_tripped": return T(`${wfName(d.workflow)} reached its limit of ${d.cap} actions an hour, and a run was stopped before its next one`, "alert", "var(--bad)", ["runs", d.run]);
+    case "compensation.failed": return T(`Undoing with ${d.undo} failed: ${d.error}. What it was undoing may still be in place`, "alert", "var(--bad)", ["runs", d.run]);
+    case "hook.backpressure": return T(`${hookName(d.hook)} is refusing events because the run queue is full. A refused event is not stored`, "alert", "var(--bad)", ["runs"]);
+    case "action.unconfirmed": return T(`The reply to ${d.action} does not show that the service accepted the change. Check in the other system`, "alert", "var(--warn)", ["runs", d.run]);
+    case "source.failed": return T(`A poll source could not be read: ${d.error}. Next try in ${d.retry_in_s} s`, "alert", "var(--warn)");
     case "secret.scoped": return T(d.scopes ? `${who(e.actor)} limited secret ${d.name} to ${limitWords(d.scopes)}` : `${who(e.actor)} removed the limit on secret ${d.name}`, "key", "var(--c-teal)", ["settings"]);
     case "memory.added": return T(`${who(e.actor)} confirmed what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
     case "memory.reconfirmed": return T(`${who(e.actor)} confirmed again what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
