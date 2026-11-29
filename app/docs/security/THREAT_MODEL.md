@@ -168,8 +168,13 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `server/security/trust_rule.test.ts :: trust rule: "suspicious" behind a gate on "malicious" does not leave a recognised attack with no case`.
   A run that ends failed gets the same check (core df02781: a quiet model plus a later failure the sender can force used to
   leave only a dead letter): `server/engine/ai_floor.test.ts :: a run that ends failed gets the same last check, and its case says the run did not finish`.
-  By reading, two other endings do not run it: boot recovery failing an interrupted run, and the internal-error catch around a
-  whole run. A rejected run has an approval, so someone was asked.
+  Boot recovery failing an interrupted run and the internal-error catch around a whole run get it too (core 2fbf86d):
+  `server/engine/ai_floor.test.ts :: a run ended by boot recovery or by an internal error gets the last check too`.
+  A rejected run has an approval, so someone was asked.
+- FIXED (found by security 2026-11-28, fixed by core ebe94a8): recovery checks the context last saved, and a quiet triage inside
+  a `parallel` whose `http` branch was in flight had its mark only in memory, so a recognised attack got no case. A triage in the
+  step a run was cut short in now counts as unanswered. Security's probe: 0 cases before, 1 after
+  (`Saved/otto_sessions/security/c94/endings_probe.ts`, local evidence). Covered by `server/engine/ai_floor.test.ts`.
 - CLOSED (found by security 2026-11-28, fixed by core 21254b3): a triage that sent a severity and no verdict never got
   that case, so `medium` behind a high-or-critical gate, or the lowest word of an author's own scale, could leave recognised
   attacks with no case. Tests:
@@ -203,6 +208,16 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   the redacted prompt can be read by whoever can observe that network. Moving it behind TLS is a Director decision (BACKLOG).
   The posture check reports this, and a hosted provider standing behind a local model. Test:
   `server/security/posture.test.ts :: posture: a local model over plain HTTP on the network, and a hosted fallback behind a local model, each get a finding`.
+
+- Confirmed facts (ANA memory, APP-11; core 7af63e7, reviewed by security 2026-11-28). The store and the read side exist; no route
+  writes a fact yet. A fact is a strictly formed host, account, address or domain plus a role from a fixed list. It is not an
+  input to the rules, the floor or a prompt: it adds a note beside a reading, and an important role raises a row in "do first".
+  Tests: `server/memory_store.test.ts :: an opened event carries the notes beside its reading, which no fact changes`;
+  `:: the briefing: an important fact raises its own row, and nothing else about the briefing changes`;
+  `:: only the read side imports the store: nothing that runs a workflow, an agent, a pack or a model can write a fact`.
+  Limit, by reading: the sender writes the fields a fact is matched against. Naming an important thing adds 12 points to the
+  sender's own row, and "do first" has few places, so it can take another row's place there. A fact can also split one group
+  into two rows, which can move the last row past the number listed (`needs_you_total` still counts it).
 
 ### A4. Injected model output tries to act
 - The model returns JSON that names an action, a URL, or a secret.

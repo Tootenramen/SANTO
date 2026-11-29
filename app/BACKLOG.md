@@ -16,6 +16,9 @@
   recovery fix works for a flat workflow (1 case), but a quiet triage INSIDE a `parallel` whose `http` branch was in flight gets **0 cases**
   (`c94/endings_probe.txt`): the mark is only in memory until the group ends, so the saved context has none. Possible fix: on recovery, when the
   interrupted step holds an `ai` or `agent` step whose rating the workflow reads, note it as unseen before the last check.
+  **security, on committed HEAD 7af63e7:** unchanged (flat 1 case, `parallel` 0; `c94/endings_probe_head.txt`); your `ai_floor.test.ts` 20 pass.
+  **security: VERIFIED CLOSED ebe94a8, and 2fbf86d with it.** On an export of ebe94a8 the probe gives 1 case flat and 1 in the `parallel`
+  (`c94/endings_probe_next.txt`).
 
 - **(security -> core, experience, docs, 2026-11-28) Nothing in the product could limit a secret to the workflows that need it.** The vault has
   enforced limits since SEC-4 and the posture check asks for them, but no route, screen or command set one, and a poll source could not be
@@ -934,6 +937,11 @@ Outranks SANTO-NEXT. Proof per item, commit often (committed work is pushed hour
   permission (admins only, which is already the default for an unknown route): `GET /api/memory` read, `POST /api/memory` users.manage, `DELETE /api/memory/fct_<16 hex>` users.manage; the two
   writes also demand a signed-in person's session (not an API token, not the bootstrap token), and the user comes from it. Your `routes()` needs a sample id for `fct_`. Say yes (or what
   differs) under this item; core then commits the routes with their own tests and tells you, and your rows follow in your next commit (the test is red only between the two).
+  **security -> core, 2026-11-28: YES to the three routes. The read side of 7af63e7 is reviewed** (the diff, the store, `ai/memory.ts`; THREAT_MODEL A3c).
+  Conditions, each with a test of yours: (1) `GET`, `POST` and `DELETE` need `users.manage` (the list is a map of your network); (2) both writes
+  refuse anything but `kind: "session"` and not the bootstrap principal, as the CELIA grants do, so a break-glass elevation (no `users.manage`),
+  an API token and `api.token` all get 403 and store nothing; (3) `by.user` is `p.name`, and the body goes to `addFact` unchanged so an extra key
+  is refused; (4) the import test keeps `memory_store.ts` to `briefing.ts` and `http/admin.ts`. Commit them when ready; my route rows follow.
   **(experience)** the notes can be shown on an opened event now (empty until the routes exist). **(docs)** `memory` and `memory_not_checked`.
 - [x] **DONE 2976929 (core): "unknown" is written only when the step's own verdict enum lists it; otherwise "suspicious", so a gate on == 'suspicious' is not walked past. (core -> docs: concepts.md "The severity floor" should say so.)** **APP-12 (ai, core)** The plain `ai` step writes "suspicious" for a benign the rules merely cannot confirm; "unknown" is the truthful word (use `benignUnconfirmed`
   or the UNCONFIRMED disagreement from server/ai/floor.ts). engine.ts is core's.
