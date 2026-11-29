@@ -19,7 +19,7 @@
     "name": "User reports a Duo push as fraud",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.user.key) && event.body.result == 'denied'" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "fraud": "{{ event.body.reason == 'user_marked_fraud' }}" } },
+      { "id": "flag", "type": "set", "vars": { "fraud": "{{ lower(event.body.reason) == 'user_marked_fraud' }}" } },
       {"id":"unjudged","type":"case","when":"default(event.body.reason, '') == ''","title":"{{ event.body.user.name }} denied a Duo push: NOT judged, the event has no reason. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","mfa","credential-theft","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.fraud", "title": "{{ event.body.user.name }} reported a Duo push from {{ event.body.access_device.ip }} as fraud", "severity": "high", "tags": ["identity", "mfa", "credential-theft"] },
       { "id": "approve", "type": "approval", "when": "vars.fraud", "message": "Lock {{ event.body.user.name }} out of Duo? They marked a push for {{ event.body.application.name }} from {{ event.body.access_device.ip }} as fraud; their password is likely known to someone else." },

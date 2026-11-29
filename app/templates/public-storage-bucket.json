@@ -34,7 +34,7 @@
         "id": "flag",
         "type": "set",
         "vars": {
-          "exposed": "{{ startswith(event.body.acl, 'public') && !(event.body.tags contains 'public-website') }}"
+          "exposed": "{{ startswith(lower(event.body.acl), 'public') && !(event.body.tags contains 'public-website') }}"
         }
       },
       {

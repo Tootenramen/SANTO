@@ -39,6 +39,14 @@ const fakeSecret = (n: string) => (n.endsWith("_URL") ? `https://${n.toLowerCase
 // sends "Admin". Each row replays an existing fixture with only that spelling changed and expects the identical outcome, so a
 // condition that silently skips an alert or a safety step on spelling fails here. [template, base fixture, event patch]
 const VARIANTS: [string, string, Record<string, unknown>][] = [
+  ["azure-owner-grant","owner granted",{"roleName":"OWNER"}],
+  ["wmi-event-subscription","command line consumer",{"consumer_type":"commandlineeventconsumer"}],
+  ["mail-gateway-rule-tampered","scanning disabled",{"change_type":"Rule_Disabled"}],
+  ["duo-push-fraud","fraud reported from an unknown IP",{"reason":"USER_MARKED_FRAUD"}],
+  ["public-storage-bucket","reports bucket made public",{"acl":"Public-Read"}],
+  ["cloud-admin-grant","AdministratorAccess attached",{"requestParameters":{"policyArn":"arn:aws:iam::aws:policy/administratoraccess"}}],
+  ["cloud-cryptomining","miner talking to a pool",{"finding_type":"cryptocurrency:Runtime/BitcoinTool.B"}],
+  ["oauth-consent-review","unverified app wants mail write",{"scopes":["user.read","mail.readwrite","offline_access"]}],
   ["access-request", "admin role", { role: "Admin" }], // the second (security) approval must still be asked
   ["access-request-requester-check", "requester says it was not them", { role: "ADMIN" }], // must still ask the requester
   ["office-spawns-shell", "word starts powershell", { parent: "WINWORD.EXE", child: "PowerShell.exe" }],

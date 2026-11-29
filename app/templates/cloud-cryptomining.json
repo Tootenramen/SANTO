@@ -18,7 +18,7 @@
     "name": "Cryptomining on a cloud instance",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.finding_type) && exists(event.body.instance_id)" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "mining": "{{ startswith(event.body.finding_type, 'CryptoCurrency:') }}" } },
+      { "id": "flag", "type": "set", "vars": { "mining": "{{ startswith(lower(event.body.finding_type), 'cryptocurrency:') }}" } },
       { "id": "kase", "type": "case", "when": "vars.mining", "title": "{{ event.body.finding_type }} on {{ event.body.instance_id }} ({{ event.body.account }})", "severity": "high", "tags": ["cloud", "cryptomining"] },
       { "id": "tell", "continue_on_error": true, "fail_at_end": true, "type": "http", "when": "vars.mining", "method": "POST", "url": "{{ secrets.CHAT_WEBHOOK_URL }}", "body": { "text": "Cryptomining finding on {{ event.body.instance_id }} in {{ event.body.account }}; case {{ steps.kase.output.case_id }}." } },
       { "id": "approve", "type": "approval", "when": "vars.mining", "message": "Stop instance {{ event.body.instance_id }} in account {{ event.body.account }}? Finding: {{ event.body.finding_type }}. It is stopped, not terminated, to keep the disk. Chat notice failed: {{ steps.tell.output.failed == true }}." },

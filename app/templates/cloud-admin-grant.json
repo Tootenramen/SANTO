@@ -35,7 +35,7 @@
       {
         "id": "kase",
         "type": "case",
-        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "when": "endswith(lower(event.body.requestParameters.policyArn), '/administratoraccess')",
         "title": "Admin policy attached to {{ event.body.requestParameters.userName }} by {{ event.body.userIdentity.arn }}",
         "severity": "high",
         "tags": [
@@ -47,13 +47,13 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "when": "endswith(lower(event.body.requestParameters.policyArn), '/administratoraccess')",
         "message": "Detach {{ event.body.requestParameters.policyArn }} from {{ event.body.requestParameters.userName }}? Granted by {{ event.body.userIdentity.arn }}."
       },
       {
         "id": "detach",
         "type": "http",
-        "when": "endswith(event.body.requestParameters.policyArn, '/AdministratorAccess')",
+        "when": "endswith(lower(event.body.requestParameters.policyArn), '/administratoraccess')",
         "method": "POST",
         "url": "{{ secrets.CLOUD_ADMIN_URL }}/iam/detach-user-policy",
         "body": {
@@ -64,7 +64,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "!endswith(event.body.requestParameters.policyArn, '/AdministratorAccess') && !(default(event.body.requestParameters.policyArn, '') == '')",
+        "when": "!endswith(lower(event.body.requestParameters.policyArn), '/administratoraccess') && !(default(event.body.requestParameters.policyArn, '') == '')",
         "message": "Policy {{ event.body.requestParameters.policyArn }} attached to {{ event.body.requestParameters.userName }}: not an admin grant."
       }
     ]

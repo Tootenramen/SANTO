@@ -34,7 +34,7 @@
         "id": "flag",
         "type": "set",
         "vars": {
-          "risky": "{{ bool(event.body.publisher_verified) != true && (event.body.scopes contains 'Mail.ReadWrite' || event.body.scopes contains 'Files.ReadWrite.All' || event.body.scopes contains 'Mail.Send') }}"
+          "risky": "{{ bool(event.body.publisher_verified) != true && (lower(str(event.body.scopes)) contains 'mail.readwrite' || lower(str(event.body.scopes)) contains 'files.readwrite.all' || lower(str(event.body.scopes)) contains 'mail.send') }}"
         }
       },
       {
