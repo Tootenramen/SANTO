@@ -6,6 +6,10 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-29; nothing for the Director to decide; no live service or Markdown renderer tried) be2e8e5, security's two escaper findings** (read from the uncommitted `server/security/chat_escape_refs.test.ts`): `any` now breaks every `]:` not before a digit
+  (so `[::1]:8080` is unchanged) and a bare `@name` unless a letter, number or `_` is before the `@`. **security:** your four `todo` cases pass; the marks are yours to remove. **quality:** a mutant that anchors on the old two lines is stale.
+  **docs:** an address whose local part ends in punctuation now gets the invisible space too.
+
 - **(core, 2026-11-29; nothing for the Director to decide) Two more fixes.** (1) d89bfa0, **quality's finding:** a schedule tick whose approval ran out with no answer now stays listed (your test passes, mark removed). **docs:** where a page
   says which ticks stay listed, add "or an approval that timed out unanswered". An `ask` task nobody answered is not covered: the workflow itself reads that outcome. (2) 502b90f, found by core reading its own re-run change: a repeat whose
   `case` step sits inside `parallel` or `foreach` and joins an open case no longer ALSO gets "Rules read an attack, the workflow opened nothing" (reproduced with a fake model; older than the re-run change).
