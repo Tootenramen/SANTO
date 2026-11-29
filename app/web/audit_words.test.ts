@@ -28,3 +28,14 @@ test("a fact confirmed, confirmed again and removed", () => {
   assert.equal(say("memory.reconfirmed", fact, "alex"), "alex confirmed again what backup-01 is: backup server");
   assert.equal(say("memory.removed", fact, "alex"), "alex removed what was confirmed about backup-01: backup server");
 });
+
+test("a tripped decoy says what was reached for and by whom, and where to look", () => {
+  assert.equal(say("secret.canary_tripped", { name: "OLD_KEY", consumer: { workflow: "wf-a" } }, "engine"), "Decoy secret OLD_KEY was reached for by Isolate. Nothing real should use it: find out who set that up");
+  assert.equal(say("hook.canary_hit", { hook: "hk_1", method: "POST", source: "203.0.113.9" }, "ingress"), "A decoy webhook address was called (POST from 203.0.113.9)");
+  assert.equal(say("secret.canary_set", { ref: "abc" }), "alex marked a secret as a decoy");
+  for (const action of ["secret.canary_tripped", "hook.canary_hit"]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(describe({ action, actor: "engine", data: {} }).link)), ["cases"], action);
+    // a toast of tone "bad" is the one quiet hours do not mute
+    assert.match(src, new RegExp('"' + action.replace(".", "\\.") + '": \\["[^"]+", null, "bad"'), action);
+  }
+});

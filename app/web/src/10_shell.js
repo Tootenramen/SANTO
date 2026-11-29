@@ -146,6 +146,9 @@ const NOTABLE = {
   "egress.denied": ["Egress blocked", "A step tried to reach a host outside its pack.", "bad", "shield"],
   "egress.blocked": ["Egress blocked", null, "bad", "shield"],
   "secret.denied": ["Secret refused", null, "bad", "key"],
+  // decoys: nothing legitimate touches one, so these are said even in quiet hours
+  "secret.canary_tripped": ["Decoy secret used", null, "bad", "shield"],
+  "hook.canary_hit": ["Decoy address called", null, "bad", "shield"],
 };
 function ingest(entries, quiet = false) {
   const fresh = entries.filter((e) => e.seq > S.lastSeq).sort((a, b) => a.seq - b.seq);
@@ -270,6 +273,9 @@ function describe(e) {
     case "user.role_changed": return T(`Role of ${d.name || d.user} changed to ${d.role || d.to}`, "key", "var(--c-teal)");
     case "secret.used": return T(`Secret ${d.name} used by a step`, "key", "var(--idle)");
     case "secret.denied": return T(`Secret ${d.name} refused to ${consumerName(d.consumer)}: its limit does not include it`, "key", "var(--bad)", ["settings"]);
+    case "secret.canary_tripped": return T(`Decoy secret ${d.name} was reached for by ${consumerName(d.consumer)}. Nothing real should use it: find out who set that up`, "shield", "var(--bad)", ["cases"]);
+    case "hook.canary_hit": return T(`A decoy webhook address was called (${d.method} from ${d.source})`, "shield", "var(--bad)", ["cases"]);
+    case "secret.canary_set": return T(`${who(e.actor)} marked a secret as a decoy`, "shield", "var(--c-teal)", ["settings"]);
     case "secret.scoped": return T(d.scopes ? `${who(e.actor)} limited secret ${d.name} to ${limitWords(d.scopes)}` : `${who(e.actor)} removed the limit on secret ${d.name}`, "key", "var(--c-teal)", ["settings"]);
     case "memory.added": return T(`${who(e.actor)} confirmed what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);
     case "memory.reconfirmed": return T(`${who(e.actor)} confirmed again what ${d.value} is: ${roleWords(d.role)}`, "check", "var(--c-teal)", ["settings"]);

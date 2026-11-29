@@ -308,6 +308,24 @@ try {
   await page.getByTestId("memory-all").click();
   await look("settings-many-facts");
 
+  // a decoy that something reaches for: said at once, on whatever screen a person is on, and a case is there
+  app.secrets.set("OLD_ADMIN_KEY", "made-up-decoy-value");
+  const marked = await call(alex, "POST", "/api/secrets/OLD_ADMIN_KEY/canary", {});
+  const bait = await call(alex, "POST", "/api/workflows", { id: "wf-bait", name: "Reads the old key", trigger: { hook: hook.id, when: "event.body.host == 'bait'" }, steps: [{ id: "use", type: "http", method: "GET", url: "https://edr.example.com/x", headers: { authorization: "Bearer {{ secrets.OLD_ADMIN_KEY }}" } }] });
+  // limit it to nothing that runs, so the reach is refused and no request leaves this walk
+  await call(alex, "POST", "/api/secrets/OLD_ADMIN_KEY/scopes", { workflows: ["wf-other"] });
+  await call(alex, "PATCH", "/api/workflows/wf-bait", { enabled: true });
+  await page.goto(admin.url + "/#/runs"); await page.reload();
+  await page.waitForTimeout(3000);
+  await call(alex, "POST", `/api/hooks/${hook.id}/test`, { body: { host: "bait" } });
+  await app.engine.idle();
+  const alarm = page.locator("#toasts").getByText(/Decoy secret OLD_ADMIN_KEY was reached for by/).first();
+  const alarmed = await alarm.waitFor({ timeout: 8000 }).then(() => true, () => false);
+  if (alarmed) await page.screenshot({ path: join(OUT, "decoy-toast-1280.png") });
+  const opened = (await call(alex, "GET", "/api/cases?limit=50")).json;
+  check("a decoy secret reached for raises its own alert on screen, and a case is open", marked.status < 300 && bait.status === 201 && alarmed && opened.some((c) => /decoy|canary/i.test(c.title + c.tags_json)), JSON.stringify({ marked: marked.status, bait: bait.status, alarmed, cases: opened.map((c) => c.title) }).slice(0, 600));
+  await call(alex, "PATCH", "/api/workflows/wf-bait", { enabled: false });
+
   // the address changes while the console is still starting (a bookmark, Back): no error, and the new page shows
   const errorsBefore = pageErrors.length;
   await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
