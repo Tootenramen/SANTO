@@ -585,7 +585,7 @@ async function builder(arg) {
       // the server keeps a workflow switched off while it is not ready (unconfigured pack, unset secret): say why
       if (r.enabled === false && r.readiness && !r.readiness.ready) modal(`Saved v${r.version}, switched off`, h("div", { class: "stack" },
         h("p", { class: "muted", style: "margin:0" }, "It cannot run until everything below is green. Then switch it on from the Workflows page."), readinessList(r.readiness)));
-      else if (r.readiness && r.readiness.warnings) modal(`Saved v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}`, h("div", { class: "stack" }, readinessWarnings(r.readiness)));
+      else if (hasWarnings(r.readiness)) modal(`Saved v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}`, h("div", { class: "stack" }, readinessWarnings(r.readiness)));
       else toast("Saved", `${wf.name} is v${r.version}${r.enabled === false ? ", switched off" : " and enabled"}.`, "ok", "check");
       S.draft = null; await refreshCounts();
       if (isNew) go("workflows", wf.id); else render();
