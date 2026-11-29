@@ -48,45 +48,45 @@ Behind the jewel: **OTTO** turns the backlog into builds.
 
 **First things first.** Ranks what needs you. Shows you why. No more guessing.
 
-<p align="center"><img src="assets/santo-celia-star.gif" alt="CELIA ranks what needs you first and shows why" width="100%"></p>
+<p align="center"><img src="assets/santo-celia-bright.gif" alt="CELIA ranks what needs you first and shows why" width="100%"></p>
 
 ## ANA · Autonomous Neural Agent
 
 **Never be lost again.** Knows what’s waiting. Tells you why it matters. Ask her. Get it. Move.
 
-<p align="center"><img src="assets/santo-ana-star.gif" alt="ANA, your mentor in SANTO, explains what is waiting on you" width="100%"></p>
+<p align="center"><img src="assets/santo-ana-bright.gif" alt="ANA, your mentor in SANTO, explains what is waiting on you" width="100%"></p>
 
 ## POWER · The power to build and do anything. Immediately.
 
 **Say it. Watch it happen.** Plain words in. Automation out. You say yes.
 
-<p align="center"><img src="assets/santo-power-star.gif" alt="POWER turns plain words into a drafted automation for approval" width="100%"></p>
+<p align="center"><img src="assets/santo-power-bright.gif" alt="POWER turns plain words into a drafted automation for approval" width="100%"></p>
 
 ## OTTO · The OTTOnomous builder
 
 **Relentless. Never-ending.** Never sleeps. Never stalls. Never stops building.
 
-<p align="center"><img src="assets/santo-otto-star.gif" alt="OTTO, the build factory, shown in Mission Control" width="100%"></p>
+<p align="center"><img src="assets/santo-otto-bright.gif" alt="OTTO, the build factory, shown in Mission Control" width="100%"></p>
 
 ## One alert in. Answers out.
 
-<p align="center"><img src="assets/santo-light.gif" alt="A sample alert goes in and a verdict, case and briefing come out" width="100%"></p>
+<p align="center"><img src="assets/santo-light-white.gif" alt="A sample alert goes in and a verdict, case and briefing come out" width="100%"></p>
 
 ## Sorted. Cased. Briefed.
 
-<p align="center"><img src="assets/santo-alerts.gif" alt="Alerts arrive, are ranked, briefed and opened as cases" width="100%"></p>
+<p align="center"><img src="assets/santo-alerts-white.gif" alt="Alerts arrive, are ranked, briefed and opened as cases" width="100%"></p>
 
 ## Built. Explained. Approved.
 
-<p align="center"><img src="assets/santo-drafts.gif" alt="A drafted automation is explained, tried on a sample and approved" width="100%"></p>
+<p align="center"><img src="assets/santo-drafts-white.gif" alt="A drafted automation is explained, tried on a sample and approved" width="100%"></p>
 
 ## Proof. One click.
 
-<p align="center"><img src="assets/santo-audit.gif" alt="The audit chain is verified with one click" width="100%"></p>
+<p align="center"><img src="assets/santo-audit-white.gif" alt="The audit chain is verified with one click" width="100%"></p>
 
 ## Drop in. Get walked through.
 
-<p align="center"><img src="assets/santo-walkthrough.gif" alt="First-time setup, then a walkthrough of the app" width="100%"></p>
+<p align="center"><img src="assets/santo-walkthrough-white.gif" alt="First-time setup, then a walkthrough of the app" width="100%"></p>
 
 <p align="center"><sub>Recorded from the pre-release app with made-up data.</sub></p>
 
