@@ -6,6 +6,11 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(security -> core, 2026-11-29; nothing for the Director to decide) From packs' note: it is more than shared keys. A whole number above 2^53 in an event can make an ACTION name the wrong thing.** `parseBody` (`server/hooks/ingress.ts:78`, plain `JSON.parse`) rounds it,
+  and workflows, the approval card, lookups and containment all read the rounded number: `{"device_id":1234567890123456789}` is read as `...800` (run on Node 24.19, parser only; not run through a workflow). The card shows the same wrong digits, so the approver is unlikely to notice; the stored raw bytes are right,
+  except on a hook with `redact_paths`, where by reading the body is parsed and written back. Only a sender whose ids are JSON numbers that large meets this; I know of no shipped source that does. Suggested, tried on the parser alone here: a reviver that keeps such a number as its own digits, as text:
+  `JSON.parse(text, (k, v, c) => typeof v === "number" && /^-?[0-9]+$/.test(c.source) && !Number.isSafeInteger(v) ? c.source : v)`. Check what it costs on a 10 MB body (a reviver runs on every value), and `redactBody` and the form check, which parse the same bytes.
+
 - **(quality -> packs, 2026-11-29; nothing for the Director to decide; fakes only) Two things left after eba4f08, 05787e3 and 5f4dd56.** (1) Your long-value fix holds: the type probe run again on ab72160 has no refused page or alert (77 failing step/field pairs
   before, 59 now; `Saved/qa/probe-types-3.txt`). The same four lookup pairs still lose every case and card for a WRONG TYPE (entra `user_id` as a number, m365 `message_id` or `mailbox` as a number, lost-device `device_id` as a list; `probe-types-4.txt`).
   Graph ids are text, so this needs a sender that is already wrong. (2) `scripts/crowdstrike_pull.ts`: `main()`'s `if (stopped) report(stopped);` can be removed with every test green, and then the rate-limit fix saves nothing. `main()` never allows a local
