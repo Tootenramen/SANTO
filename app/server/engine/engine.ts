@@ -409,14 +409,22 @@ function escalationWord(allowed: unknown[], target: string): string | undefined 
 /** A loop or a parallel step keeps its inner calls' outputs, not their records: the ones a pack did not confirm, or whose
  *  text was cut, are carried up into the outer step's record, or the step would read as a plain success sent as written.
  *  The first 20 of each kind, counted apart so cuts cannot crowd out an unconfirmed call (the audit names every
- *  unconfirmed one). */
-type CallNote = { confirmed?: unknown; clipped?: unknown };
+ *  unconfirmed one). A record past MAX_JSON is not kept at all, so a long call is carried without its text: 40 carried calls stay
+ *  under it. */
+type CallNote = { action?: unknown; pack_version?: unknown; pack_sha256?: unknown; confirmed?: unknown; clipped?: unknown };
+const MAX_CARRIED = 4_000;
+/** Which call, and what was marked on it. A cut call needs nothing else; an unconfirmed one keeps what was asked if short. */
+function carried(x: CallNote): CallNote {
+  if (x.confirmed === false && JSON.stringify(x).length <= MAX_CARRIED) return x;
+  const { action, pack_version, pack_sha256, clipped, confirmed } = x;
+  return { action, pack_version, pack_sha256, ...(clipped ? { clipped } : {}), ...(confirmed === false ? { confirmed } : {}) };
+}
 function noteCalls(into: unknown[], record: unknown): void {
   const r = record as (CallNote & { requests?: unknown }) | null | undefined;
   const unsure = (x: unknown) => (x as CallNote).confirmed === false;
   for (const x of [r, ...(Array.isArray(r?.requests) ? r.requests : [])] as (CallNote | null | undefined)[]) {
     if (!x || (x.confirmed !== false && !(Array.isArray(x.clipped) && x.clipped.length))) continue;
-    if (into.filter((y) => unsure(y) === unsure(x)).length < 20) into.push(x);
+    if (into.filter((y) => unsure(y) === unsure(x)).length < 20) into.push(carried(x));
   }
 }
 

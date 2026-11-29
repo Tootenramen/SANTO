@@ -101,3 +101,31 @@ test("a cut inside a loop or a parallel step is listed on that step's record", a
     assert.deepEqual(listed("both").map((r) => [r.action, r.clipped]), [["page.send", ["title"]]]);
   } finally { await mock.close(); }
 });
+
+test("twenty long calls in a loop do not push the step's record past what can be kept", async () => {
+  const mock = await listen((req, res) => { req.resume(); req.on("end", () => res.end("{}")); });
+  const dir = mkdtempSync(join(tmpdir(), "santo-packs-"));
+  const act = (more: object) => ({ ...more, input_schema: { type: "object", required: ["title"], properties: { title: text(20_000) } }, http: { method: "POST", url: `${mock.url}/page`, body: { title: "{{ input.title }}" } } });
+  writeFileSync(join(dir, "page.json"), JSON.stringify({ id: "page", name: "page", version: "1", egress_hosts: [`127.0.0.1:${mock.port}`], actions: {
+    cut: act({ clip: ["title"] }), unsure: act({ accepted_when: "response.json.ok == true" }),
+  } }));
+  const app = makeApp({ packsDir: dir });
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    const loop = (id: string, action: string, title: string) => ({ id, type: "foreach", items: "{{ event.body.names }}", do: { id: "one", type: "action", action, input: { title } } });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+      { id: "ask", type: "approval", message: "send?" },
+      loop("cuts", "page.cut", "{{ event.body.long }}"), loop("unsure", "page.unsure", "{{ event.body.fits }}"),
+    ] }).errors, []);
+    const body = { names: Array.from({ length: 20 }, (_, i) => `h${i}`), long: "x".repeat(25_000), fits: "y".repeat(19_000) };
+    const rid = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "t", source: "t" }).runs[0]!;
+    await app.engine.idle();
+    app.engine.decide((app.db.prepare("SELECT id FROM approvals").get() as { id: string }).id, "approved", "alice");
+    await app.engine.idle();
+    const rec = (id: string) => JSON.parse((app.db.prepare("SELECT input_json FROM run_steps WHERE run_id=? AND step_id=?").get(rid, id) as { input_json: string }).input_json) as { items?: number; requests?: { action: string; pack_sha256: string; clipped?: string[]; confirmed?: boolean }[] };
+    assert.equal(rec("cuts").items, 20, JSON.stringify(rec("cuts")).slice(0, 200));
+    assert.deepEqual(rec("cuts").requests?.map((r) => [r.action, typeof r.pack_sha256, r.clipped]), Array(20).fill(["page.cut", "string", ["title"]]));
+    assert.equal(rec("unsure").items, 20, JSON.stringify(rec("unsure")).slice(0, 200));
+    assert.deepEqual(rec("unsure").requests?.map((r) => [r.action, typeof r.pack_sha256, r.confirmed]), Array(20).fill(["page.unsure", "string", false]));
+  } finally { await mock.close(); }
+});
