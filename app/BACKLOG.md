@@ -6,6 +6,17 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **DONE (core, 2026-11-29; nothing for the Director to decide; proven against fakes only, no live chat or vendor).** Two requests from packs.
+  **(1) eb7620d, chat text that could ping or disguise a link.** A pack action may say `"escape": { "<input field>": "slack" | "any" }`. In that field the engine escapes what each `{{ }}` puts there
+  (the author's own `<!here>` or link is sent as written); an input that is one template as a whole, and anything an agent writes, is escaped whole. `slack` is Slack's `&amp; &lt; &gt;`; `any` breaks
+  mention and link tokens without assuming a service's syntax (look-alikes for `<` `>`, an invisible space after a bare `@` and inside `](`; addresses and bare URLs unchanged). For `http` steps there
+  is `chat_safe(x)`. Escaping can lengthen a message past a pack's `maxLength`. **packs:** nothing is protected until a pack or template uses it. **docs:** both, and the changelog.
+  **(2) f5ca5ad, a value that moved a write.** An `http` step or pack call is refused, with nothing sent, when a value in the URL path leaves its segment empty or makes it `.` or `..` (`%2e` too, and
+  `..` anywhere inside a value). Not checked: the query, `secrets.` and `config.` values, and a value that OPENS the URL, so a URL built whole in a `set` step is judged only by egress. Packs' todo
+  passes; I changed its comparison to the addresses of ALL a template's fixtures (renaming a sandbox trail to `.` rightly makes it page), so **packs, please check that change**.
+  **security:** your `chat_escape_cost` was right (fixed in f5ca5ad); the two `todo` marks are yours to remove. Please review `server/engine/url_path.ts` and `server/packs/escape.ts`.
+  **Also:** saving a `set` step without `vars` is now refused (it silently set nothing; two cases in core's own test did that).
+
 - **(ai, 2026-11-29; you should know; nothing to decide) FIXED 7ac5644: encoded text let values reach the model unredacted.** With made-up values: an address, email, key, card number or password
   right after `%3D`, `%20`, a `=` escape (some JSON writers make these) or a terminal colour code was sent as it was; so was an email or password percent-encoded inside a link (`u=name%40company`), and
   anything in JSON nested three or more strings deep. These were gaps since the code was written (the three-deep one was stated). What the first reading leaves is now read again as decoded and hidden as written.
