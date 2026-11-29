@@ -2620,9 +2620,15 @@ function explainFailure(err) {
   if (e.includes("egress_denied")) return "Blocked by egress control: the host is not allowed for this pack.";
   if (/private|metadata|blocked address|ssrf/i.test(e)) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
   if (e.includes("ai_output_invalid")) return "The AI answer did not include the required keys, so the step failed rather than passing on a malformed answer.";
+  // The engine reports these three as expression errors too, and the field names are not what is wrong with them.
+  const held = /^expression: secret (\w+) is not available to (workflow|pack) /.exec(e);
+  if (held) return `The limit on the secret ${held[1]} does not include this ${held[2] === "pack" ? "pack or workflow" : "workflow"}, so this step sent nothing. An admin can change the limit under Settings, Secrets, Limit.`;
+  const absent = /^expression: unknown secret (\w+)/.exec(e);
+  if (absent) return `The secret ${absent[1]} that this step uses does not exist. Add it under Settings.`;
+  const moved = /^expression: url: (\{\{[\s\S]*?\}\}) would send the request to a different address/.exec(e);
+  if (moved) return `Nothing was sent: what ${moved[1]} put into the web address would have changed where the request goes (in the path it was empty, "." or "..", or held "?" or "#"). Look at what the event sent in that field.`;
   if (e.startsWith("expression")) return "A {{ field }} or condition could not be evaluated. Check the field names in the builder.";
   if (/^http \d+/.test(e)) return `The remote API answered ${e.slice(5)}. Turn on "keep going on a non-2xx response" if that is expected.`;
-  if (e.includes("unknown secret")) return "A secret this step uses does not exist. Add it under Settings.";
   return e;
 }
 function stepWhy(s, def, run) {

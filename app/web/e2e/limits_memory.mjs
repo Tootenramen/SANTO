@@ -229,6 +229,7 @@ try {
     await page.getByText(/EDR_TOKEN is not available/).first().waitFor({ timeout: 8000 }).catch(() => {});
     const runPage = await text("main, #view");
     check("the failed run's page says which secret and which workflow", /secret EDR_TOKEN is not available to workflow wf-uses/.test(runPage), runPage.slice(0, 600));
+    check("the failed step says the limit is the cause and where to change it, not the field names", /limit on the secret EDR_TOKEN does not include this workflow.*Settings, Secrets, Limit/.test(runPage) && !/field names in the builder/.test(runPage), runPage.slice(0, 900));
     await page.screenshot({ path: join(OUT, "refused-run-1280.png"), fullPage: true });
   }
   await page.goto(admin.url + "/#/settings"); await page.reload();
