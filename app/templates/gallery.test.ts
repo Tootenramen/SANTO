@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp } from "../tests/helpers.ts";
+import { packsFor } from "./fixture_run.ts";
 import { validateWorkflow } from "../server/engine/engine.ts";
 import type { Workflow } from "../server/engine/engine.ts";
 import type { FetchResult } from "../server/security/ssrf.ts";
@@ -260,7 +261,8 @@ for (const { file, t } of templates) {
         const mock = (fx.mocks ?? []).find((x) => url.includes(x.url_contains));
         return { status: mock?.status ?? 200, headers: {}, body: Buffer.from(JSON.stringify(mock?.body ?? { ok: true })), truncated: false };
       };
-      const app = makeApp({ key: KEY, fetcher: fetcher as never, packsDir: PACKS_DIR, publicUrl: "https://hooks.example.test", now: () => clock });
+      // Only this template's packs, and no database file: with all of both, this file was the long part of every suite run.
+      const app = makeApp({ key: KEY, dbPath: ":memory:", fetcher: fetcher as never, packsDir: packsFor(t), publicUrl: "https://hooks.example.test", now: () => clock });
       for (const n of allSecrets) app.secrets.set(n, fakeSecret(n));
       const hook = app.createHook({ name: t.id, auth: "none" });
       const saved = app.saveWorkflow(JSON.parse(JSON.stringify(t.workflow).replace('"$HOOK"', JSON.stringify(hook.id))));

@@ -18,7 +18,7 @@ const fake = (n: string) => (n.endsWith("_URL") ? `https://${n.toLowerCase().rep
 
 /** A directory holding only the packs a template uses: loading all of them for every run is most of the cost. */
 const packDirs = new Map<string, string>();
-function packsFor(t: Template): string {
+export function packsFor(t: { packs?: string[] }): string {
   const key = (t.packs ?? []).join(",");
   let dir = packDirs.get(key);
   if (!dir) {
