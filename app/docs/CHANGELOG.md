@@ -11,6 +11,17 @@ older entries were written under the engine's earlier name.
 
 ## 2026-11-29
 
+**One refused alert no longer stops the CrowdStrike puller** (d7bb927)
+- An alert SANTO would not accept, such as one too large for the hook, failed every pass at the same place, so no newer
+  alert arrived. It is now skipped and named. A refusal for any other reason still stops the pass, and security found
+  that a hook with a low rate limit can leave the puller stuck ([connecting](guide/crowdstrike.md#connect-a-real-account)).
+  Tested with stand-ins only.
+
+**More ways of writing a metadata address are refused** (198f579)
+- For callers allowed private addresses, each listed IPv4 metadata or platform address is now also refused in its
+  common IPv6 spellings, and so is Google's IPv6 metadata address, which was written from memory
+  ([egress](guide/security-model.md#5-egress-cannot-reach-inside-and-can-be-narrowed)).
+
 **A very long value no longer gets a shipped page or alert refused** (05787e3)
 - 12 shipped templates now build their keys with `fit_key`, so two long values that differ only at the end keep two
   keys, and PagerDuty's `source` is now cut to its limit. This covers what quality found; a workflow or pack of your own

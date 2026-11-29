@@ -96,10 +96,11 @@ Outbound requests resolve the host themselves and refuse to connect if **any** r
 loopback, link-local, carrier-grade NAT, multicast/reserved, or the cloud metadata range (`169.254.0.0/16`), for IPv4
 and IPv6 (including IPv4-mapped and bracketed literals). The Azure platform address, `168.63.129.16`, is refused too,
 although it sits in public address space. A caller allowed to reach private addresses (a model on your own network)
-is still refused link-local, AWS's IPv6 metadata address, link-local written through the standard NAT64 prefix, and
-the Azure, Alibaba Cloud and Oracle Cloud platform or metadata addresses. These are lists of known addresses: a cloud
-address that is not listed and is public, or one behind your network's own NAT64 prefix, is not recognised. No cloud
-machine was tried. The address checked is the address dialled, resolved per
+is still refused link-local, the IPv6 metadata addresses of AWS and Google (Google's was written from memory), and the
+Azure, Alibaba Cloud and Oracle Cloud platform or metadata addresses. Each IPv4 one is also refused when written as
+IPv6 (IPv4-mapped, the standard NAT64 prefixes in their `/96` form, IPv4-compatible and 6to4). These are lists of known
+addresses: one that is not listed, or one written through another translation prefix such as your network's own, is
+not recognised. With private addresses off, a private one is still refused. No cloud machine was tried. The address checked is the address dialled, resolved per
 connection, which defeats DNS rebinding. Every redirect hop is checked again; a cross-origin redirect drops
 credentials and will not re-send a body; https never downgrades to http; time and response size are capped.
 
