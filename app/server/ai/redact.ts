@@ -52,16 +52,62 @@ function isNamedHash(m: string, offset: number, whole: string): boolean {
 // word boundary before the 10, so addresses, keys and card numbers at the start of a line went to the model as they were.
 // While the rules run, each such escape is one rare space character, and afterwards it is the escape again. Only in
 // text that looks like JSON, whole or after some words (elsewhere \n is part of a Windows name), and only an escape:
-// after an even number of backslashes the letter is the sender's own. Not covered: JSON three strings deep.
+// after an even number of backslashes the letter is the sender's own. JSON kept as a string inside JSON, however deep,
+// is left to the second reading below.
 const LOOKS_JSON = /^\s*[[{"]|\{\s*"[^"\n]{0,200}"\s*:/;
 const ESCAPES = "bfnrt", STAND_INS = "\u2004\u2005\u2006\u2007\u2008";
 const STAND_IN = /[\u2004-\u2008]/g;
 const hideEscapes = (s: string) => s.replace(/(?<!\\)((?:\\\\)*)\\([bfnrt])/g, (_m, pairs: string, c: string) => pairs + STAND_INS[ESCAPES.indexOf(c)]);
 const showEscapes = (s: string) => s.replace(STAND_IN, (c) => `\\${ESCAPES[STAND_INS.indexOf(c)]}`);
 
-const NESTED = /(?<!\\)(?:\\{4})*\\\\[bfnrt]/;
-const hideNested = (s: string) => s.replace(/(?<!\\)((?:\\{4})*)\\\\([bfnrt])/g, (_m, typed: string, c: string) => typed + STAND_INS[ESCAPES.indexOf(c)]);
-const showNested = (s: string) => s.replace(STAND_IN, (c) => `\\\\${ESCAPES[STAND_INS.indexOf(c)]}`);
+
+// Other encodings glue themselves to a value the same way (src%3D10.0.0.7, a six-character escape of "<" or "=" as
+// some JSON writers make them, a terminal colour code), and
+// some stand inside one (jane%40corp.example, password%3D...). So what the first reading left is read once more as it
+// would be decoded, and what is found there is hidden as it was written. In the order below: a colour code, however its
+// escape is written; a backslash escape at any depth; a percent escape, encoded up to four times.
+// A match may start only at the first backslash of a run, or a long run would cost the square of its length.
+const ENCODED = /\u001b\[[0-9;?]{0,16}[A-Za-z]|(?<!\\)\\+(?:(?:u001[bB]|x1[bB]|033|e)\[[0-9;?]{0,16}[A-Za-z]|u([0-9a-fA-F]{4})|x([0-7][0-9a-fA-F])|[bfnrt]|(\/))|%(?:25){0,3}(?:1[bB](?:\[|%5[bB])[0-9;?]{0,16}[A-Za-z]|((?:[cC][2-9a-fA-F]|[dDeE][0-9a-fA-F]|[fF][0-4])(?:%[89abAB][0-9a-fA-F]){1,3})|([0-7][0-9a-fA-F]))/g;
+
+// In JSON the first reading has read a line end behind one backslash. A piece with nothing else encoded, the usual log,
+// is not read twice. This must match wherever ENCODED matches anything but that, and like it may start only at the
+// first backslash of a run.
+const NOT_READ_YET = /\u001b|%[0-9a-fA-F]{2}|(?<!\\)(?:\\[ux/e0]|\\{2,}[bfnrtuxe0/])/;
+
+/** The text as decoded, and where each decoded piece came from: [start, end] there, then [start, end] as written. */
+function decodedView(raw: string): { view: string; edits: [number, number, number, number][] } {
+  const edits: [number, number, number, number][] = [], parts: string[] = [];
+  let done = 0, length = 0;
+  for (const m of raw.matchAll(ENCODED)) {
+    const [all, unicode, byte, slash, utf8, percent] = m;
+    const hex = unicode ?? byte ?? percent;
+    let char = slash ?? (hex ? String.fromCharCode(parseInt(hex, 16)) : "\n"); // line ends and colour codes: a break
+    if (utf8) try { char = decodeURIComponent(`%${utf8}`); } catch { continue; } // not UTF-8: left as written
+    if (char < " ") char = "\n";
+    parts.push(raw.slice(done, m.index), char);
+    length += m.index - done;
+    edits.push([length, length + char.length, m.index, m.index + all.length]);
+    length += char.length;
+    done = m.index + all.length;
+  }
+  parts.push(raw.slice(done));
+  return { view: parts.join(""), edits };
+}
+
+/** Where a position in the decoded text is in the text as written. Inside a decoded piece: that piece's start or end. */
+function asWritten(edits: [number, number, number, number][], at: number, isEnd: boolean): number {
+  let lo = 0, hi = edits.length; // the first edit that does not lie wholly before `at`
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (isEnd ? edits[mid][1] < at : edits[mid][1] <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  const next = edits[lo];
+  if (next && (isEnd ? next[0] < at : next[0] <= at)) return isEnd ? next[3] : next[2];
+  const last = edits[lo - 1];
+  return last ? last[3] + (at - last[1]) : at;
+}
+
 const PLACEHOLDERS = /(\[(?:URLCRED|CRED|SECRET|KEYID|EMAIL|IPV4|IPV6|MAC|BEARER|JWT|CARD|SSN|PHONE|TOKEN):[0-9a-f]{8}\])/;
 
 /** False for "basic authentication": what follows the word must decode to printable text with a colon in it. */
@@ -73,14 +119,48 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
   const made = new Set<string>();
   // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
   const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
+  const hide = (label: string, original: string) => {
+    count++;
+    const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
+    made.add(ph);
+    map?.set(ph, original);
+    return ph;
+  };
+  const skipped = (label: string, m: string, offset: number, whole: string) =>
+    (label === "TOKEN" && isNamedHash(m, offset, whole)) || (label === "BEARER" && !isBasic(m));
+  /** The second reading of a piece that holds no placeholder. It only ever hides more. An earlier rule keeps what it
+   *  took: a later match over any of it is left alone. */
+  const readDecoded = (piece: string) => {
+    if (json && !NOT_READ_YET.test(piece)) return piece;
+    const { view, edits } = decodedView(piece);
+    if (!edits.length) return piece;
+    const taken = new Uint8Array(view.length);
+    const found: { from: number; to: number; label: string }[] = [];
+    for (const [label, re] of RULES) {
+      for (const m of view.matchAll(re)) {
+        const end = m.index + m[0].length;
+        if (skipped(label, m[0], m.index, view) || taken.subarray(m.index, end).includes(1)) continue;
+        taken.fill(1, m.index, end);
+        found.push({ from: asWritten(edits, m.index, false), to: asWritten(edits, end, true), label });
+      }
+    }
+    const out: string[] = [];
+    let done = 0;
+    for (const f of found.sort((a, b) => a.from - b.from)) {
+      if (f.from < done) continue; // two matches inside one decoded piece
+      out.push(piece.slice(done, f.from), hide(f.label, piece.slice(f.from, f.to)));
+      done = f.to;
+    }
+    out.push(piece.slice(done));
+    return out.join("");
+  };
   /** All the rules over one piece of text. `show` turns a match back into the text as it was: a card or phone pattern
    *  allows spaces, so a match may run over a line end. */
   const apply = (piece: string, show: (s: string) => string) => {
     let out = piece;
     for (const [label, re] of RULES) {
       out = out.replace(re, (m: string, ...rest: unknown[]) => {
-        if (label === "TOKEN" && isNamedHash(m, rest.at(-2) as number, rest.at(-1) as string)) return m;
-        if (label === "BEARER" && !isBasic(m)) return m;
+        if (skipped(label, m, rest.at(-2) as number, rest.at(-1) as string)) return m;
         // A later rule must not wrap a placeholder made just now, or part of one: "[SECRET:" itself reads as a
         // secret-named field, and "private_key": "[SECRET:..]" is one. Mapping back would stop half way. Only a few
         // characters back are searched, so a long text with many matches stays linear.
@@ -91,20 +171,15 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
           const tag = whole.slice(from + open, from + open + 24);
           if (made.has(tag.slice(0, tag.indexOf("]") + 1))) return m;
         }
-        count++;
-        const original = show(m);
-        const ph = `[${label}:${createHmac("sha256", salt).update(label + original).digest("hex").slice(0, 8)}]`;
-        made.add(ph);
-        map?.set(ph, original);
-        return ph;
+        return hide(label, show(m));
       });
     }
     return show(out);
   };
   let out = json ? apply(hideEscapes(text), showEscapes) : apply(text, (s) => s);
-  // JSON kept as a string inside JSON writes its line break with two backslashes, which is also how a typed backslash
-  // looks (CORP\\tsmith). So it is read a second time, between the placeholders already made: this can only hide more.
-  if (json && NESTED.test(out)) out = out.split(PLACEHOLDERS).map((piece, i) => (i % 2 ? piece : apply(hideNested(piece), showNested))).join("");
+  // The second reading runs after the first, between the placeholders it made: a typed backslash (CORP\\tsmith) looks
+  // like an escape, and the first reading has already taken such a name whole.
+  out = out.split(PLACEHOLDERS).map((piece, i) => (i % 2 ? piece : readDecoded(piece))).join("");
   return { text: out, count };
 }
 
