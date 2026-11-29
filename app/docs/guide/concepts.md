@@ -152,7 +152,8 @@ check that does not depend on your gates. It looks at each **triage** in the run
 nested or renamed key); and an `agent` step. An answer decides something when any step reads
 `steps.<id>.output.json.verdict` or `.severity`, or when anything under `steps.<id>.output`, such as `escalate`,
 `priority` or the raw text, is read by a `when` condition or copied by a `set` step, or, in a `foreach`, is what it loops
-over. An answer that is only written into a message decides nothing. A triage **raised the alarm** only if
+over. The path counts however it is spelled (`steps.triage.output` or `steps['triage'].output`), and so does a read of
+the whole step or of all `steps`. An answer that is only written into a message decides nothing. A triage **raised the alarm** only if
 its verdict is one of the escalation words above (`unknown` does not count as one), or, with no `verdict` key, if its
 own severity is `high` or `critical`; an agent, only if it concluded `malicious` or `suspicious`. When the rules read
 the event as `suspicious` or `malicious`, the run ends having opened **no case and asked for no approval**, and either:

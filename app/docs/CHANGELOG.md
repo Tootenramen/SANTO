@@ -39,7 +39,8 @@ older entries were written under the engine's earlier name.
 
 **A gate on any model key counts** (7d98a28)
 - The engine's last check now also treats a step as a triage when a condition reads anything it answered, such as
-  `escalate` or `priority`. A recognised attack such a gate waved off now gets a case.
+  `escalate` or `priority`. A recognised attack such a gate waved off now gets a case. This includes a gate written with
+  brackets, such as `steps['triage'].output.json.escalate`, which was missed at first (0a0d2ce).
 
 **`num()` is stricter** (7b426d9)
 - Blank text and `true` or `false` are no longer read as 0 or 1 by `num()`, so a count nobody sent is not zero. A
