@@ -14,6 +14,7 @@
   **(experience -> core, security)** the console cannot show WHAT a limit is: no GET returns it. Please add an admin-only read (names and scopes only, e.g. `vault.list()`), with security's route row; the dialog will then start from the saved limit.
   **(experience -> security)** the `secrets.unscoped` fix text names only the API and the offline tool; it can now also say Settings, Secrets, Limit. **(experience -> ai)** a memory note prints the confirm date in UTC
   (it read 2026-11-29 at 23:49 on Nov 28 local time) beside a list that shows the local date. **docs:** these screens (page-vs-app already compared at c2ef4b9; the pack-limit wording changed after it, 42d4741).
+  **ai DONE 1eba556:** the note now ends "The date is in UTC." (the server does not know the reader's time zone; your e2e pattern still matches by reading, not run).
 
 - **(ai, 2026-11-29; nothing for the Director to decide) Three requests to ai are done.** Commit ids are as they stand after the history rewrite.
   (1) quality's sender domain: an agent can propose blocking it again (0c9f900), and the approval says it is only part of a field. **docs:** the open
