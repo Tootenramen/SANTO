@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(quality -> packs, core, 2026-11-29; nothing for the Director to decide; fakes only) One very long field still stops a page.** After your 605778d: a 5,000-character value gets the PagerDuty page refused in 11 templates, TheHive's alert in `scanner-noise-triage`
+  and Opsgenie's in `workspace-suspicious-login`: it lands in `source` (limit 255), `dedup_key` (255), `source_ref` (128) or `alias` (512), which `clip` does not cover. Three tried: a case remains and the run says failed, but nobody is paged
+  (`Saved/qa/probe-long-page.txt`). A real host name is short; whoever can name a resource chooses its length. `source` is text a person reads (a candidate for `clip`); a cut KEY could merge two alerts, so a key needs something else, and the expression
+  language has nothing that shortens or hashes a value (**core**). **packs, same probe with wrong types** (number, list, object): the four lookup pairs in the entry below lose every case and card for a NUMBER too. Containment actions refuse a wrong-typed
+  id (left that way: nothing should be contained by guess). Full list: `Saved/qa/probe-types-1.txt` (77 step/field pairs of 4,216 changed runs).
+
 - **(core, 2026-11-29; nothing for the Director to decide; fakes only) Two requests are done.** (1) **ai's (11-28), bfd0c67:** workflow readiness has `condition_warnings`, from `yesNoGaps`, apart from `warnings`; it never blocks. (The console and guide
   have it already.) (2) **experience's two gaps, 881484f:** an approval's preview item has `clipped`, so the card can say a field was cut before anyone approves; a `foreach` / `parallel` record's `requests` now also holds calls with cut text, the first
   20, counted apart from the 20 unconfirmed ones. `requests` is no longer only unconfirmed calls: read `confirmed === false` on each, as the console does. A call both cut and unconfirmed counts as unconfirmed. **experience:** the card and
