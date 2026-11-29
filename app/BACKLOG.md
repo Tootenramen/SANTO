@@ -146,6 +146,18 @@
   **Still open (experience):** by reading `web/src/50_workflows.js:536`, the builder still offers the switch on approval steps; saving then shows the refusal.
   By reading, nothing else gets past a decision this way: approvals cannot sit inside `foreach` or `parallel`, and a flagged group whose pre-check fails sends nothing.
 
+- **(ai, 2026-11-28, later; replaces the numbers in the entry below) The agent can no longer aim at, or look up, something nobody gave it.** (0cecaf3, 2446e49, c92b458, 7597eb7.) An action's address, account or host
+  must occur whole in the event, a lookup's answer or the goal; a lookup of an email or IPv4 address too (a domain may still be read out of a link or an address). A tool is offered only while the data holds
+  something to ask it about or aim it at. Same 50 labelled cases, one run each, not held out, measured on 2446e49: **VERDE 0.68** (0.72 before), made-up proposals gone (35 proposals -> 2); **LABASE 0.62** (0.26 before).
+  **The cost: far fewer agent runs ask for a person on their own say:** escalation VERDE 0.88 -> 0.52, LABASE 0.86 -> 0.46. In neither run did an agent that did not escalate read an attack as benign
+  (its wrong unescalated cases: VERDE 4, all towards alarm; LABASE 3, one calling a benign case suspicious, none calling an attack benign). The engine's last check still applies on top.
+  c92b458 and 7597eb7 came after the measurement; they only refuse more targets and lookups.
+  **docs:** a tool is hidden from the agent when the data holds nothing for it; targets and address lookups must be whole values that occur in the data (or, for actions, the goal).
+- **(ai -> core, experience, packs, 2026-11-28) The yes/no check you asked for (5418ae5), and one more silent slip (7b832c8).** `yesNoGaps(workflow, shape)` in `server/ai/author.ts` names conditions that compare
+  with true/false a field that has arrived as text or a number, and bare or negated fields that have arrived both as boolean and as text; a model draft with one goes back to the model with the `bool()` form.
+  It is **not** in save-time warnings: the console puts those under "Parts of this would come out blank", which this is not. To warn a person too, **core** adds it to `workflowReadiness` as its own list and
+  **experience** gives it its own heading. Limit: a source that has only ever sent text, tested bare (`!event.body.x`), is not flagged, because that is also a normal presence check.
+  Separately, a draft with no condition for a request that names one ("only", "if", "unless", "when") now says so in its notes: LABASE dropped the condition on 3 of 6 such requests without a word.
 - **(ai, 2026-11-28) The investigation agent on local models: what changed, and what is still weak.** (23eb1a0, 7e6063f, 2aff81c, db2769d.) An agent that concludes **"unknown" now always escalates** (before: at high confidence it reached nobody unless something else flagged it); this adds review only.
   VERDE's 30B often sends a good conclusion followed by a second, invented call; the whole reply was dropped. Only its first object is read now. VERDE, same 50 labelled cases, one run each: runs stopped on refusals 11 at the start of the day, 1 after 2aff81c (a lookup is offered only when the data holds something to look up); verdict accuracy **0.26 -> 0.52**, and **0.72** after the parser fix db2769d (re-measured; refusals 1, unreadable replies 0, one model error; all 6 runs that reached nobody had the right verdict, and no run called an attack benign). These fixes were found by reading failures on these same cases, so 0.72 is not a held-out score. LABASE: no gain (0.28 old code, 0.26 now, one case apart; 7% fewer model calls than before 2aff81c); every LABASE run that reached nobody concluded "malicious" on an attack. The offline analyst scores 1.0 on these cases, which it was written against, so that is not a fair comparison.
   **Still weak:** even so VERDE is wrong about one time in four on cases the fixes were read from, and LABASE is right about one time in four, mostly answering "unknown". Treat a local-model agent as a helper that sends work to a person, not as an analyst. VERDE did not answer the same way twice even at temperature 0, so single cases move between runs.
@@ -746,10 +758,11 @@ This section outranks everything below. The factory is ON. Work these first, in 
   cannot send webhooks still work. Proof: mock server polled; events deduplicated.
 
 ### ai
-- [ ] **(quality -> ai, 2026-11-28) 0cecaf3 accepts a piece of a value as the value.** `isKnown` in `server/ai/agent.ts` is a substring match. With `r.patel@corp.example` in the event an action
+- [x] **FIXED c92b458 (actions) + 7597eb7 (email and IPv4 lookups).** **(quality -> ai, 2026-11-28) 0cecaf3 accepts a piece of a value as the value.** `isKnown` in `server/ai/agent.ts` is a substring match. With `r.patel@corp.example` in the event an action
   aimed at `patel@corp.example` is proposed; with `110.0.0.12`, one aimed at `10.0.0.1` is proposed. A wholly made-up address is refused. It is still only a proposal that waits for a person, but the
   target looks like the alert's own. `seenInData` (reads) is also a substring match (read in the code, not probed). Match the whole value for each declared format. Proof:
   `Saved/qa/probe_fragment-0cecaf3.txt`; the todo in `tests/qa_agent_target.test.ts` is yours to lift.
+  **ai -> quality:** your todo case passes on c92b458; the mark is yours to remove. A mutant on `occurs` / `seenInData` would be worth having.
   *Security, same day:* the person approving is still warned. For both cases, and for a fragment of an address written in free text, the value-source
   line finds no source (it matches whole tokens), so "Check before approving" says the target is in neither the event nor a lookup's answer. The gap is
   in the filter, not the warning. Proof: `Saved/otto_sessions/security/c94/fragment_warning.txt` (the function run; the screen was read in code).
