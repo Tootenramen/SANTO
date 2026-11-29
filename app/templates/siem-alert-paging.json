@@ -34,10 +34,10 @@
         "action": "pagerduty.trigger",
         "when": "lower(event.body.severity) == 'critical'",
         "input": {
-          "summary": "{{ default(event.body.title, 'An alert with no title') }}",
-          "source": "{{ default(event.body.source, 'not in the event') }}",
+          "summary": "{{ str(default(event.body.title, 'An alert with no title')) }}",
+          "source": "{{ str(default(event.body.source, 'not in the event')) }}",
           "severity": "critical",
-          "dedup_key": "{{ default(event.body.alert_id, event.id) }}"
+          "dedup_key": "{{ str(default(event.body.alert_id, event.id)) }}"
         }
       },
       {

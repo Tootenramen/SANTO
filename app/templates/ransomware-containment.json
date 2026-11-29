@@ -51,7 +51,7 @@
         "when": "event.body.confidence >= 80",
         "input": {
           "summary": "Ransomware behaviour on {{ event.body.hostname }}",
-          "source": "{{ default(event.body.hostname, 'not in the event') }}",
+          "source": "{{ str(default(event.body.hostname, 'not in the event')) }}",
           "severity": "critical",
           "dedup_key": "ransom-{{ default(event.body.device_id, event.id) }}"
         }
