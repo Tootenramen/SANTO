@@ -2,6 +2,41 @@
 // deployment, not reversible without the salt) so a model can still correlate "the same address" across a prompt.
 import { createHmac } from "node:crypto";
 
+// A secret that no secret-named key announces with ':' or '=': in a command line, a header, markup, a link, or in quotes
+// with spaces in it. In these, group 1 is what stays readable (the model needs to see what was run) and the rest of the
+// match is hidden. Each starts at a literal word and bounds every gap, or one event of that word repeated would stall.
+const CH = String.raw`(?:[^\s"'\\]|\\(?!["']))`; // one character of a bare argument; a backslash that ends no quote
+const NAMES = "password|passwd|pwd|passphrase|passcode|secret|api[_-]?key|apikey|access[_-]?key|private[_-]?key|account[_-]?key|token";
+const ahead = (label: string, flags: string, ...parts: string[]): [string, RegExp] => [label, new RegExp(parts.join(""), flags)];
+const FLAG = String.raw`((?<![\w-])(?:--(?:password|passwd|pass|secret|token|api-?key|client-secret)|-password)(?:[ \t]{1,8}|=)`;
+/** Inside quotes: anything up to the closing quote, however many backslashes escape it. */
+const inQuotes = (q: string) => String.raw`(?!\{\{)(?:[^${q}\\\r\n\u2004-\u2008]|\\+(?=[^\\${q}\r\n])){4,300}(?=\\*${q})`;
+const CONTEXT_RULES: [string, RegExp][] = [
+  ...['"', "'"].map((q) => ahead("CRED", "gi", String.raw`((?:${NAMES})(?:\\*["'])?\s{0,8}[:=]\s{0,8}\\*${q})`, inQuotes(q))),
+  // The rules for command lines take only a space or a tab between words. A command is one line, and the second reading
+  // takes the \f in \\fs01 for a line end.
+  // --password x, -Password "x y"
+  ...['"', "'"].map((q) => ahead("CRED", "gi", FLAG, String.raw`\\*${q})(?!\$)`, inQuotes(q))),
+  ahead("CRED", "gi", FLAG, String.raw`)(?![-$<%\[(])`, CH, "{4,300}"),
+  ahead("CRED", "gi", String.raw`(ConvertTo-SecureString(?:[ \t]{1,8}-(?:String|AsPlainText|Force)){0,3}[ \t]{1,8}\\*["'])(?!\$)[^"'\\\r\n\u2004-\u2008]{3,300}(?=\\*["'])`),
+  ahead("CRED", "g", String.raw`(\bcurl(?:\.exe)?\b[^\r\n]{0,300}?[ \t](?:-u|--user)(?:[ \t]{1,8}|=)?(?:\\*["'])?[^\s:"'\\]{1,100}:)(?!\$)`, CH, "{1,300}"),
+  ahead("CRED", "g", String.raw`(\bsshpass[ \t]{1,8}-p[ \t]{0,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
+  ahead("CRED", "gi", String.raw`(\bpsexec(?:64)?(?:\.exe)?\b[^\r\n]{0,300}?[ \t]-p[ \t]{1,8}(?:\\*["'])?)(?![-$])`, CH, "{3,300}"),
+  ahead("CRED", "g", String.raw`(\bmysql(?:dump|admin)?(?:\.exe)?\b[^\r\n]{0,300}?[ \t]-p)(?![-$\s"'\\])`, CH, "{3,300}"),
+  // net user NAME PASSWORD /add, net use SHARE PASSWORD /user:NAME. Without the switch it reads like prose.
+  ahead("CRED", "gi", String.raw`(\bnet1?(?:\.exe)?[ \t]{1,8}user[ \t]{1,8}[^\s"'\\\/]{1,100}[ \t]{1,8}(?:\\*["'])?)(?![\/*$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{1,8}\/[a-z])`),
+  ahead("CRED", "gi", String.raw`(\bnet1?(?:\.exe)?[ \t]{1,8}use\b[^\r\n]{0,200}?[ \t](?:\\*["'])?)(?![\/\\*$])`, CH, "{3,200}", String.raw`(?=(?:\\*["'])?[ \t]{1,8}\/u(?:ser)?:)`),
+  // <Password>x</Password>, <Data Name="Password">x</Data>
+  ahead("CRED", "gi", String.raw`((?:password|passwd|passphrase|secret|token)(?:\\*["'])?\s{0,8}>)(?![\s<])[^<\r\n\u2004-\u2008]{3,300}(?=<\\?\/)`),
+  // {"name": "password", "value": "x"}
+  ahead("CRED", "gi", String.raw`("(?:name|key)\\*"\s{0,8}:\s{0,8}\\*"[^"\\\r\n]{0,60}?(?:password|passwd|secret|token|authorization|api[_-]?key|cookie)\\*"\s{0,8},\s{0,8}\\*"value\\*"\s{0,8}:\s{0,8}\\*")`, inQuotes('"').replace("300", "2000")),
+  ahead("CRED", "gi", String.raw`(\b(?:set-)?cookie(?:\\*["'])?\s{0,8}:\s{0,8}(?:\\*["'])?)(?=[^\s"'\\=;]{1,100}=)[^"'\\\r\n\u2004-\u2008]{6,4000}`),
+  // A shared access signature, and chat webhook addresses, whose last part is the whole credential.
+  ahead("CRED", "gi", String.raw`([?&]sig=)[^&\s"'\\]{8,2000}`),
+  ahead("SECRET", "g", String.raw`(\bhooks\.slack\.com\/(?:services|triggers)\/)[A-Za-z0-9\/_-]{20,200}`),
+  ahead("SECRET", "g", String.raw`(\bdiscord(?:app)?\.com\/api\/webhooks\/\d{1,25}\/)[\w-]{20,200}`),
+];
+
 // Every rule must stay linear on hostile text (hostile.test.ts): this runs on whole events, on the loop ingress shares.
 // Order matters: credentials first (a URL password would otherwise be half-eaten by EMAIL, a Slack token split by CARD).
 const RULES: [string, RegExp][] = [
@@ -10,13 +45,17 @@ const RULES: [string, RegExp][] = [
   ["SECRET", /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[A-Za-z0-9+/=\s:,.()\\]|-(?!----))*(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----)?/g],
   // user:password in a URL (only the userinfo is replaced).
   ["URLCRED", /(?<=:\/\/)[^\s:@/?#]+:[^\s@/?#]+(?=@)/g],
+  ...CONTEXT_RULES,
   // The VALUE of a secret-named key, in key=value, key: value and JSON forms ("api_key": "..."), also when the JSON is
   // itself a string inside the event (\"password\": \"...\").
-  ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token)\\?["']?\s*[:=]\s*\\?["']?)[^\s"'\\,;&}]{4,}/gi],
+  ["CRED", /(?=[^\s"'\\,;&}]{4})(?<=\b\w*(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|secret[_-]?key|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|auth[_-]?token|access[_-]?token|refresh[_-]?token|passcode|account[_-]?key|shared[_-]?access[_-]?key)\\?["']?\s*[:=]\s*\\?["']?)[^\s"'\\,;&}]{4,}/gi],
   // Vendor credentials recognisable by prefix (Slack, GitHub, GitLab, OpenAI/Anthropic-style, Stripe, Google API keys).
   ["SECRET", /\b(?:xox[abprse]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})/g],
   // AWS access key ids (20 chars: too short for TOKEN).
   ["KEYID", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+  // Authorization with a scheme other than Bearer or Basic (Token, ApiKey, Okta's SSWS...). After the rules that know
+  // a vendor's key by its prefix, so that such a key keeps their label.
+  ahead("CRED", "gi", String.raw`(\bauthorization(?:\\*["'])?\s{0,8}[:=]\s{0,8}(?:\\*["'])?(?:token|api-?key|ssws|oauth|key|splunk|digest)[ \t]{1,8})`, CH, "{8,2000}"),
   // The name may hold letters of any alphabet, apostrophes between its parts (o'brien) and Entra's guest mark
   // (user_gmail.com#EXT#@tenant). A start right after any name character and an apostrophe is inside a name, never a new
   // one: allowing it after ".'" made a.'a.'a.' cost the square of its length (quality).
@@ -138,10 +177,10 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
     const found: { from: number; to: number; label: string }[] = [];
     for (const [label, re] of RULES) {
       for (const m of view.matchAll(re)) {
-        const end = m.index + m[0].length;
-        if (skipped(label, m[0], m.index, view) || taken.subarray(m.index, end).includes(1)) continue;
-        taken.fill(1, m.index, end);
-        found.push({ from: asWritten(edits, m.index, false), to: asWritten(edits, end, true), label });
+        const start = m.index + (m[1]?.length ?? 0), end = m.index + m[0].length; // group 1 stays readable
+        if (skipped(label, m[0], m.index, view) || taken.subarray(start, end).includes(1)) continue;
+        taken.fill(1, start, end);
+        found.push({ from: asWritten(edits, start, false), to: asWritten(edits, end, true), label });
       }
     }
     const out: string[] = [];
@@ -160,18 +199,21 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
     let out = piece;
     for (const [label, re] of RULES) {
       out = out.replace(re, (m: string, ...rest: unknown[]) => {
+        const keep = rest.length > 2 ? (rest[0] as string) : ""; // group 1, in the rules that have one
         if (skipped(label, m, rest.at(-2) as number, rest.at(-1) as string)) return m;
         // A later rule must not wrap a placeholder made just now, or part of one: "[SECRET:" itself reads as a
         // secret-named field, and "private_key": "[SECRET:..]" is one. Mapping back would stop half way. Only a few
         // characters back are searched, so a long text with many matches stays linear.
-        const at = rest.at(-2) as number, whole = rest.at(-1) as string, from = Math.max(0, at - 10);
+        const secret = m.slice(keep.length);
+        if (keep && secret.match(PLACEHOLDER)?.some((ph) => made.has(ph))) return m;
+        const at = (rest.at(-2) as number) + keep.length, whole = rest.at(-1) as string, from = Math.max(0, at - 10);
         const open = whole.slice(from, at + 1).lastIndexOf("[");
         if (open >= 0) {
           // A placeholder is under 20 characters: never search the rest of the text for the "]".
           const tag = whole.slice(from + open, from + open + 24);
           if (made.has(tag.slice(0, tag.indexOf("]") + 1))) return m;
         }
-        return hide(label, show(m));
+        return keep + hide(label, show(secret));
       });
     }
     return show(out);

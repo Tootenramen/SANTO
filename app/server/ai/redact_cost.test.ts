@@ -13,6 +13,11 @@ const UNITS = [
   // What the second reading decodes: encodings whole, cut short, and ones that decode into the shapes above.
   "%", "%4", "%41", "%25", "%2525", "%C3", "%C3%A9", "%E2%80", "a.%27", "a%40", "%27a", "\\u", "\\u004", "\\u0041", "\\u0027a", "\\x4",
   "\\/", "\u001b[", "\u001b[1;", "\\u001b[1", "\\u001b[1m", "%1B%5B", "%1B[1",
+  // The rules for secrets in command lines, headers and markup: each name with no secret, and with one never closed.
+  'password="', "password='", 'password="a', 'password="\\\\', "--password ", '--password "', "ConvertTo-SecureString ", "-Force ",
+  "curl ", "curl -u ", "curl -u a:", "sshpass -p ", "net user ", "net user a ", "net use ", "net use a ", "psexec -p ", "mysql ", "mysql -p",
+  "secret>", "token>a", '"name":"password', '"name":"password","value":"', "cookie:", "cookie: a=", "authorization: token ",
+  "?sig=", "hooks.slack.com/services/", "discord.com/api/webhooks/1/",
 ];
 
 test("every shape costs in proportion to its length, as plain text and inside JSON", () => {
