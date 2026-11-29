@@ -154,3 +154,8 @@ html body #light li span{font-size:1rem}
 /* heading and all six cards fit one landscape screen */
 @media (min-width:901px) and (orientation:landscape){html body #light{padding-top:3vh;padding-bottom:3vh}html body #light>h2{margin:4px 0 8px}html body #light .stream{height:clamp(56px,12vh,130px)}html body #light ol{margin-top:8px;gap:10px;max-width:1360px}html body #light li{padding:10px 16px 12px}#light li dl{margin-top:6px}#light li dt{margin-top:6px}#light li dd{font-size:clamp(.82rem,min(1.05vw,1.7vh),1.05rem);line-height:1.32}}
 @media (min-width:901px) and (orientation:landscape) and (max-height:760px){html body #light ol{zoom:.82;max-width:1500px}}
+/* the video blocks and their tabs light up bright white, never in colour */
+html body .reel .pane{border:2px solid #fff;box-shadow:0 0 28px -8px #fff}
+html body .reel .tabs button.on{background:#fff;border-color:#fff;color:#07080c;box-shadow:0 0 26px -4px #fff}
+html body .crew article{border:2px solid #fff}
+html body .crew article:hover{border-color:#fff;box-shadow:0 18px 60px -12px #fff}
