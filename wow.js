@@ -75,11 +75,17 @@
   var parts = ['#live .whead', '#live .frame', '#live .winnote'].map(function (q) { return document.querySelector(q); });
   if (parts.some(function (p) { return !p; })) return;
   function fit() {
+    var reel = document.querySelector('#live .reel');
     parts.forEach(function (p) { p.style.zoom = ''; });
+    if (reel) reel.style.marginTop = '';
     if (innerWidth < 900 || innerWidth < innerHeight) return;
     var span = parts[2].getBoundingClientRect().bottom - parts[0].querySelector('.gkick').getBoundingClientRect().top;
-    var k = Math.max(1, Math.min(1.7, (innerHeight - 100) / span, innerWidth * .95 / parts[1].getBoundingClientRect().width));
+    var k = Math.max(.65, Math.min(1.7, (innerHeight - 100) / span, innerWidth * .95 / parts[1].getBoundingClientRect().width));
     parts.forEach(function (p) { p.style.zoom = k.toFixed(3); });
+    /* the video tabs begin under the bottom edge: they are the next stop, not part of this one */
+    var tall = parts[2].getBoundingClientRect().bottom - parts[0].querySelector('.gkick').getBoundingClientRect().top;
+    var above = Math.max(84, Math.min(150, innerHeight - tall - 24));
+    if (reel) reel.style.marginTop = Math.max(44, Math.ceil(innerHeight - above - tall + 24)) + 'px';
   }
   addEventListener('resize', fit);
   addEventListener('load', fit);
