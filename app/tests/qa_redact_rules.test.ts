@@ -34,3 +34,10 @@ test("a stretch that both a bearer value and an address claim is labelled as the
   assert.match(out("Bearer%20%2010.0.0.7"), /^\[BEARER:[0-9a-f]{8}\]$/);
   assert.match(out("n=:%3A4111 1111 1111 1111"), /^n=\[CARD:[0-9a-f]{8}\]$/);
 });
+
+// One call hides a repeated value from a cache. The same text can be a password in one place and an address in another,
+// and each place keeps its own label: a password must not reach the model labelled as an email address.
+test("a value hidden under two labels in one text keeps both", () => {
+  const seen = out("mail jane@corp.example failed, password=jane@corp.example");
+  assert.match(seen, /^mail \[EMAIL:[0-9a-f]{8}\] failed, password=\[CRED:[0-9a-f]{8}\]$/);
+});
