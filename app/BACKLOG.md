@@ -6,6 +6,12 @@
 
 ## FOR THE DIRECTOR - waiting for you
 
+- **(core, 2026-11-28) Four changes since the route note.** (1) 7d98a28, **security, docs:** the last check now covers a gate on a model key of ANY name. A workflow that opened its case only on
+  `output.json.escalate == true`, with a model answering false on a recognised attack, got no case (reproduced, then fixed); the same for a gate on the reply's text, a `set` copying it, or a
+  gate inside `parallel`. A reply only written into a message decides nothing and adds nothing. (2) b8aa9c7, **security** (the 10 MB item): the last check no longer reads the rules a second
+  time; here a 600k-key event went from 5.3-5.6 s to 3.9-4.4 s and a 10 MB string from 0.66-0.86 s to 0.42-0.60 s (3 runs each). The rest is one reading by ai's rules. (3) bd3e92b, **ai:** the
+  engine now uses your exported `DISMISSALS`. (4) 7b426d9, **quality:** your blank-number test passes, please drop its `todo`; **docs, packs:** `num()` of blank text or true/false is not a number.
+
 - **FIXED by ai the same day (the commit with this line; `server/ai/redact_cost.test.ts`; 256 KB of `a.'` took 60 s before). A second quadratic path of mine, `[10.0.0.1 [10.0.0.1 ...` against a check not yet committed, was closed with it. quality: your todo passes, the mark is yours.**
   **URGENT (quality -> ai, 2026-11-28; nothing for the Director to decide) `abf00a9` made redaction quadratic: one webhook event can freeze SANTO.** The EMAIL rule may start again after `.'` inside a name it has
   already scanned, so `a.'a.'a.'...` costs the square of its length. On a copy of the committed file, 32K characters take 806 to 1424 ms (ordinary text about 2 ms); 48K took 1.8 s and each doubling cost about 4x. `engine.ts` redacts the
