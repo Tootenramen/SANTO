@@ -464,6 +464,11 @@ export const MUTANTS: Mutant[] = [
   {"id":"dedup-scanner-sourceref","first":["templates/dedup_key.test.ts"],"rule":"a TheHive alert with no alert id does not share one sourceRef","file":"templates/scanner-noise-triage.json","edits":[["{{ default(event.body.alert_id, event.id) }}","{{ event.body.alert_id }}"]]},
   {"id":"advisory-no-patch-words","first":["templates/advisory_text.test.ts"],"rule":"an advisory with no patched version says so instead of ending in nothing","file":"templates/dependency-advisory.json","edits":[["{{ default(event.body.alert.security_vulnerability.first_patched_version.identifier, 'none named in the alert') }}","{{ event.body.alert.security_vulnerability.first_patched_version.identifier }}"]]},
   {"id":"readiness-condition-warnings","first":["server/readiness_refs.test.ts"],"rule":"readiness names a condition that would misread a yes or no, before the workflow runs","file":"server/app.ts","edits":[["...(conditions.length ? { condition_warnings: conditions } : {})",""]]},
+  {"id":"ssrf-azure-platform","first":["server/security/egress.test.ts"],"rule":"S4 the Azure platform address is refused although it is in public space","file":"server/security/ssrf.ts","edits":[["BLOCKED.addAddress(\"168.63.129.16\", \"ipv4\");",""]]},
+  {"id":"ssrf-metadata-nat64","first":["server/security/egress.test.ts"],"rule":"S4 link-local written through NAT64 stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[["METADATA.addSubnet(\"64:ff9b::a9fe:0\", 112, \"ipv6\");",""]]},
+  {"id":"ssrf-metadata-alibaba","first":["server/security/egress.test.ts"],"rule":"S4 Alibaba's metadata address stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[[", \"100.100.100.200\" /* Alibaba Cloud */",""]]},
+  {"id":"ssrf-metadata-oracle","first":["server/security/egress.test.ts"],"rule":"S4 Oracle's metadata address stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[[", \"192.0.0.192\" /* Oracle Cloud */",""]]},
+  {"id":"ssrf-metadata-azure","first":["server/security/egress.test.ts"],"rule":"S4 the Azure platform address stays refused when private ranges are allowed","file":"server/security/ssrf.ts","edits":[["\"168.63.129.16\" /* Azure */, ",""]]},
 ];
 
 const root = join(import.meta.dirname, "..", "..");
