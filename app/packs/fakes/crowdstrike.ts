@@ -1,4 +1,4 @@
-// A fake of the two CrowdStrike Falcon operations the pack calls. Built from public docs. Not tested against CrowdStrike.
+// A fake of the CrowdStrike Falcon operations the pack and the alert puller call. Built from public docs. Not tested against CrowdStrike.
 // Sources, per fact: packs/CROWDSTRIKE_SOURCES.md. DOCUMENTED there: the routes, the parameter names, the success and
 // error status codes, and the keys of the reply bodies. NOT documented anywhere we could read, so chosen by us: error
 // message texts, the exact `expires_in` number, which status a missing or bad bearer token gets, and what makes a reply
@@ -15,6 +15,8 @@ export type FakeOptions = {
   failWith?: 400 | 403 | 409 | 429 | 500;
   /** UNVERIFIED shape of a partial result: these ids come back in `errors` of a 202 instead of in `resources`. */
   refuse?: string[];
+  /** Alert detail records the two alert routes serve, in the documented field layout. */
+  alerts?: ({ composite_id: string; created_timestamp: string } & Record<string, unknown>)[];
 };
 
 export type FakeCall = { method: string; path: string; status: number };
@@ -63,6 +65,23 @@ export function crowdstrikeFake(o: FakeOptions) {
           resources: (ids as string[]).filter((id) => !refused.includes(id)).map((id) => ({ id, path: `/devices/entities/devices/v1?ids=${id}` })),
           errors: refused.map((id) => ({ code: 404, message: `fake: not accepted for ${id}` })),
         });
+      }
+      // The two alert reads the puller makes. Routes are documented; the details body shape is UNVERIFIED.
+      const listing = req.method === "GET" && url.pathname === "/alerts/queries/alerts/v2";
+      if (listing || (req.method === "POST" && url.pathname === "/alerts/entities/alerts/v2")) {
+        const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+        if (!bearer || !tokens.has(bearer)) return error(403, "fake: no valid token");
+        const all = o.alerts ?? [];
+        if (listing) {
+          const from = /created_timestamp:>='([^']+)'/.exec(url.searchParams.get("filter") ?? "")?.[1];
+          const hits = all.filter((a) => !from || Date.parse(a.created_timestamp) >= Date.parse(from)).sort((a, b) => Date.parse(a.created_timestamp) - Date.parse(b.created_timestamp));
+          const offset = Number(url.searchParams.get("offset") ?? 0), limit = Number(url.searchParams.get("limit") ?? 100);
+          return reply(200, { resources: hits.slice(offset, offset + limit).map((a) => a.composite_id), errors: [] });
+        }
+        let wanted: unknown;
+        try { wanted = (JSON.parse(raw) as { composite_ids?: unknown }).composite_ids; } catch { return error(400, "fake: body is not JSON"); }
+        if (!Array.isArray(wanted)) return error(400, "fake: composite_ids must be a list");
+        return reply(200, { resources: all.filter((a) => (wanted as string[]).includes(a.composite_id)), errors: [] });
       }
       return error(404, "fake: this route is not part of the fake");
     });

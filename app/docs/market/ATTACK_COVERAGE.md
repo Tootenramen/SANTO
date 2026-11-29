@@ -2,7 +2,7 @@
 
 Generated 2026-10-27 (regenerate with `node docs/market/attack_coverage.mjs`) from the `attack` field of `templates/*.json`. The mapping is **our own judgement** of which technique
 a template detects or responds to; it is not a MITRE evaluation and claims no detection efficacy. 55 distinct techniques
-across 81 templates.
+across 82 templates.
 
 | Technique | Templates |
 |---|---|
@@ -30,7 +30,7 @@ across 81 templates.
 | [T1114.003](https://attack.mitre.org/techniques/T1114/003/) | [mailbox-forwarding-rule](../../templates/mailbox-forwarding-rule.json) |
 | [T1190](https://attack.mitre.org/techniques/T1190/) | [exposed-asset-vulns](../../templates/exposed-asset-vulns.json), [new-public-ip-exposure](../../templates/new-public-ip-exposure.json), [vulnerability-sla-breach](../../templates/vulnerability-sla-breach.json), [vulnerability-triage](../../templates/vulnerability-triage.json), [waf-block-spike](../../templates/waf-block-spike.json) |
 | [T1195.001](https://attack.mitre.org/techniques/T1195/001/) | [dependency-advisory](../../templates/dependency-advisory.json), [snyk-critical-issue](../../templates/snyk-critical-issue.json) |
-| [T1204.002](https://attack.mitre.org/techniques/T1204/002/) | [endpoint-isolation](../../templates/endpoint-isolation.json), [office-spawns-shell](../../templates/office-spawns-shell.json) |
+| [T1204.002](https://attack.mitre.org/techniques/T1204/002/) | [crowdstrike-alert-containment](../../templates/crowdstrike-alert-containment.json), [endpoint-isolation](../../templates/endpoint-isolation.json), [office-spawns-shell](../../templates/office-spawns-shell.json) |
 | [T1218](https://attack.mitre.org/techniques/T1218/) | [lolbin-download-execute](../../templates/lolbin-download-execute.json) |
 | [T1484.002](https://attack.mitre.org/techniques/T1484/002/) | [idp-federation-trust-added](../../templates/idp-federation-trust-added.json) |
 | [T1485](https://attack.mitre.org/techniques/T1485/) | [mass-cloud-deletion](../../templates/mass-cloud-deletion.json) |

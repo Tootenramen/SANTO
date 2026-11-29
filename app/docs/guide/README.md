@@ -22,6 +22,7 @@ command against a real server, references are compared with the code. A page tha
 - [Start from a playbook template](templates.md): try a ready-made playbook on a synthetic event, install it disabled,
   read its readiness checklist. Executed.
 - [Template catalog](templates-catalog.md): every playbook template with its ATT&CK techniques, packs and secrets.
+- [CrowdStrike, end to end](crowdstrike.md): the stand-in demo and connecting a real account. Not tested against CrowdStrike.
   Generated from `templates/*.json` and checked.
 - [Watch the guardrail work](taint-in-action.md): an AI answer is refused at an outbound call until a person approves.
   Executed.

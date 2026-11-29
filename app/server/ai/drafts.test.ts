@@ -8,7 +8,7 @@ import { inferShape } from "../hooks/ingress.ts";
 import { makeApp } from "../../tests/helpers.ts";
 
 // The two that need no other tool; of these, directory-enumeration also needs no setting of its own.
-const CROWDSTRIKE_ONLY = ["directory-enumeration", "endpoint-isolation"];
+const CROWDSTRIKE_ONLY = ["crowdstrike-alert-containment", "directory-enumeration", "endpoint-isolation"];
 
 function gallery() {
   const app = makeApp({ dbPath: ":memory:" });
@@ -22,8 +22,8 @@ test("an empty install with CrowdStrike connected: every template that uses it, 
     const r = draftsFor({ templates, action, connected: ["crowdstrike"] });
     assert.deepEqual(r.drafts.map((d) => d.template_id), [...CROWDSTRIKE_ONLY, "lateral-movement-fanout", "ransomware-containment"]);
     assert.equal(r.not_shown, 0);
-    assert.deepEqual(r.drafts.map((d) => d.also_needs), [[], [], ["jira", "pagerduty"], ["pagerduty"]]);
-    assert.deepEqual(r.drafts.map((d) => d.settings), [[], ["TICKETS_URL"], [], ["IDP_ADMIN_URL", "TICKETS_URL"]]);
+    assert.deepEqual(r.drafts.map((d) => d.also_needs), [[], [], [], ["jira", "pagerduty"], ["pagerduty"]]);
+    assert.deepEqual(r.drafts.map((d) => d.settings), [[], [], ["TICKETS_URL"], [], ["IDP_ADMIN_URL", "TICKETS_URL"]]);
     for (const d of r.drafts) {
       assert.deepEqual(d.because, { connected: ["crowdstrike"], fields: [] }, d.template_id);
       assert.deepEqual(d.trigger_never_seen, [], "with no event yet there is nothing to compare the trigger with");
@@ -37,7 +37,7 @@ test("an empty install with CrowdStrike connected: every template that uses it, 
     }
     assert.deepEqual(r.drafts.find((d) => d.template_id === "endpoint-isolation")!.web_requests, ["ticket"]);
     assert.deepEqual(r.summary, [
-      "4 automations are proposed. None is on: each stays off until a person turns it on.",
+      "5 automations are proposed. None is on: each stays off until a person turns it on.",
       "2 of them also need a tool that is not connected.",
       "2 of them need a setting filled in before they can be turned on.",
       "No event has arrived yet, so these were chosen by the connected tool alone. Try them on their sample events.",
@@ -78,6 +78,7 @@ test("once the source has sent events, the draft its fields support ranks first 
     const r = draftsFor({ templates, action, connected: ["crowdstrike"], shape });
     assert.deepEqual(r.drafts.map((d) => [d.template_id, d.because.fields.length > 0, d.trigger_never_seen]), [
       ["endpoint-isolation", true, []],
+      ["crowdstrike-alert-containment", false, ["$.composite_id", "$.device.device_id"]],
       ["directory-enumeration", false, ["$.account", "$.objects_queried"]],
       ["lateral-movement-fanout", false, ["$.source_host", "$.distinct_targets"]],
       ["ransomware-containment", false, ["$.confidence"]],

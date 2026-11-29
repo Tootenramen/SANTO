@@ -1,0 +1,74 @@
+{
+  "id": "crowdstrike-alert-containment",
+  "title": "CrowdStrike alert: contain the host",
+  "category": "endpoint",
+  "summary": "A CrowdStrike Falcon endpoint alert arrives in its own layout. A case always opens. For severity 60 or higher a person decides whether to network-contain the host. No AI decides anything and no ticket system is needed. Built from public docs. Not tested against CrowdStrike.",
+  "tags": ["edr", "containment", "approval", "crowdstrike"],
+  "attack": ["T1204.002"],
+  "secrets": [],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'high alert, approved' fixture and read the approval: it names the host and its device id.",
+    "Approve it, then see the one containment call.",
+    "Send the 'low alert' fixture: a case, no approval, no containment.",
+    "Built from public docs. Not tested against CrowdStrike. A 202 reply only means the request was accepted: check the host in Falcon."
+  ],
+  "workflow": {
+    "id": "crowdstrike-alert-containment",
+    "name": "CrowdStrike alert: contain the host",
+    "trigger": { "hook": "$HOOK", "when": "exists(event.body.composite_id) && exists(event.body.device.device_id)" },
+    "steps": [
+      {
+        "id": "kase_high",
+        "type": "case",
+        "when": "num(default(event.body.severity, 'n/a')) >= 60",
+        "title": "CrowdStrike on {{ default(event.body.device.hostname, 'unknown host') }}: {{ default(event.body.name, 'unnamed alert') }}",
+        "severity": "high",
+        "tags": ["endpoint", "crowdstrike"]
+      },
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "num(default(event.body.severity, 'n/a')) >= 0 && num(default(event.body.severity, 'n/a')) < 60",
+        "title": "CrowdStrike on {{ default(event.body.device.hostname, 'unknown host') }}: {{ default(event.body.name, 'unnamed alert') }}",
+        "severity": "low",
+        "tags": ["endpoint", "crowdstrike"]
+      },
+      {
+        "id": "unjudged",
+        "type": "case",
+        "when": "!(num(default(event.body.severity, 'n/a')) >= 0)",
+        "title": "NOT judged: CrowdStrike alert on {{ default(event.body.device.hostname, 'unknown host') }} has no readable severity. Check it in Falcon.",
+        "severity": "high",
+        "tags": ["endpoint", "crowdstrike", "unjudged"]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "num(default(event.body.severity, 'n/a')) >= 60",
+        "message": "Network-contain {{ default(event.body.device.hostname, 'unknown host') }}? Alert: {{ default(event.body.name, 'unnamed alert') }}. Acts on: device_id {{ default(event.body.device.device_id, 'MISSING') }}. It will only reach the CrowdStrike cloud until released."
+      },
+      {
+        "id": "contain",
+        "type": "action",
+        "action": "crowdstrike.contain_host",
+        "when": "num(default(event.body.severity, 'n/a')) >= 60",
+        "input": { "device_ids": ["{{ event.body.device.device_id }}"] }
+      },
+      {
+        "id": "unaccepted",
+        "type": "case",
+        "when": "exists(steps.contain.output) && steps.contain.output.sent != false && (len(steps.contain.output.errors) > 0 || len(steps.contain.output.resources) == 0)",
+        "title": "{{ default(event.body.device.hostname, 'unknown host') }}: containment NOT confirmed. CrowdStrike's reply listed {{ len(steps.contain.output.errors) }} error(s) and {{ len(steps.contain.output.resources) }} accepted device(s). Check the host in Falcon.",
+        "severity": "high",
+        "tags": ["endpoint", "containment-failed"]
+      }
+    ]
+  },
+  "fixtures": [
+    {"name":"high alert, approved","event":{"composite_id":"cid:ind:aaaa1111:1","severity":70,"severity_name":"High","name":"Trojan dropper","description":"Known malware family executed from the Downloads folder","created_timestamp":"2026-01-15T10:00:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"aaaa1111bbbb2222cccc3333dddd4444"}],"errors":[]}}]},
+    {"name":"low alert","event":{"composite_id":"cid:ind:aaaa1111:2","severity":30,"severity_name":"Low","name":"Adware browser toolbar","description":"Unwanted program","created_timestamp":"2026-01-15T10:05:00Z","device":{"device_id":"eeee5555ffff6666aaaa7777bbbb8888","hostname":"LT-0107"}},"expect":{"status":"succeeded","steps":{"kase_high":"skipped","kase":"succeeded","unjudged":"skipped","approve":"skipped","contain":"skipped","unaccepted":"skipped"},"http":[],"cases":[{"severity":"low"}]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"composite_id":"cid:ind:aaaa1111:3","severity":90,"severity_name":"Critical","name":"Ransomware behavior","description":"Mass file encryption","created_timestamp":"2026-01-15T10:10:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]}
+  ],
+  "packs": ["crowdstrike"]
+}
