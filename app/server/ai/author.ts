@@ -47,6 +47,15 @@ function condition(text: string, fields: ReturnType<typeof fieldPaths>): { when?
   return {};
 }
 
+export const NO_CONDITION = "this draft has no condition, so it runs on every event from this source: your request seems to name one, so add it before enabling";
+
+/** For a person, not a refusal: "when a ticket arrives" needs no condition, and "only when it was blocked" does. A small
+ *  model drops the condition without a word. */
+function conditionNote(text: string, when: string | undefined, steps: DraftStep[]): string[] {
+  const named = /\b(?:only|if|unless|when|where|except)\b/i.test(text);
+  return named && !when && !steps.flatMap((s) => within(s)).some((s) => s.when !== undefined) ? [NO_CONDITION] : [];
+}
+
 /** Deterministic draft from keywords and the learned shape. Always valid shape-wise; the URL is a placeholder. */
 export function offlineDraft(text: string, hookId: string, shape: Shape): Draft {
   const fields = fieldPaths(shape);
@@ -69,6 +78,7 @@ export function offlineDraft(text: string, hookId: string, shape: Shape): Draft 
     notes.push(`replace ${PLACEHOLDER_URL} with the real destination (or a pack action) before enabling`);
   } else if (wantsApproval) steps.push({ id: "review", type: "approval", message: "Review this event." });
   if (!steps.length) { steps.push({ id: "record", type: "log", message: "Received {{ event.id }}" }); notes.push("no action words recognised: drafted a log step to start from"); }
+  notes.push(...conditionNote(text, cond.when, steps));
   return {
     workflow: { id: `draft-${slug(text)}`, name: draftName(text), trigger: { hook: hookId, ...(cond.when ? { when: cond.when } : {}) }, steps },
     source: "offline", ai_drafted: true, enabled: false, notes, attempts: 0,
@@ -283,7 +293,7 @@ export async function draftWorkflow(o: { text: string; hookId: string; shape: Sh
       const invalid = o.validate(wf);
       // The deeper checks walk the steps, so they run only on a draft whose shape the validator accepts.
       last = invalid.length ? [...invalid, ...(secretUse ? ["drafts may not reference secrets"] : [])] : [...approvalGaps(wf.steps), ...refGaps(wf, o.shape), ...yesNoGaps(wf, o.shape), ...intentGaps(text, wf), ...(secretUse ? ["drafts may not reference secrets"] : [])];
-      if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...notes], attempts };
+      if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...conditionNote(text, wf.trigger.when, wf.steps), ...notes], attempts };
     }
     const safe = last.slice(0, 10).map((e) => e.replace(/[^A-Za-z0-9_.\[\]:, "'()<>=-]/g, "?").slice(0, 160));
     // For the model only: refGaps' own wording is also shown to people, who have no list of fields in front of them.

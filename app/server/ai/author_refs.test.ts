@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { makeApp } from "../../tests/helpers.ts";
-import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, yesNoGaps, PLACEHOLDER_URL } from "./author.ts";
+import { draftWorkflow, offlineDraft, approvalGaps, refGaps, intentGaps, unaskedSteps, yesNoGaps, NO_CONDITION, PLACEHOLDER_URL } from "./author.ts";
 import type { DraftStep } from "./author.ts";
 import { OfflineProvider } from "./provider.ts";
 import type { AIProvider } from "./provider.ts";
@@ -172,4 +172,22 @@ test("a yes or no that a source sends as text is not compared as a boolean: the 
   assert.equal(d.source, "model");
   assert.equal(d.workflow.trigger.when, "bool(event.body.blocked) == true");
   assert.match(model.prompts[1]!, /Your previous draft was invalid: event\.body\.blocked also arrives as text or a number: .*bool\(event\.body\.blocked\)/);
+});
+
+test("a draft with no condition for a request that names one says it runs on every event", async () => {
+  const said = (notes: string[]) => notes.some((n) => n === NO_CONDITION);
+  const draft = (when?: string, stepWhen?: string) => ({ trigger: when ? { when } : {}, steps: [{ id: "l", type: "log", message: "seen", ...(stepWhen ? { when: stepWhen } : {}) }] });
+  const of = async (text: string, reply: unknown) => draftWorkflow({ text, hookId: "h", shape: SHAPE, provider: say(reply), validate });
+  for (const text of ["Log it only for the edr", "Log it if the score is high", "Log everything unless it is a test", "Log it when the source is edr", "Log all events except tests"]) {
+    const d = await of(text, draft());
+    assert.equal(d.source, "model", text);
+    assert.ok(said(d.notes), text);
+  }
+  for (const text of ["Log it only for the odd ones", "Log all events except tests"]) {
+    assert.ok(said(offlineDraft(text, "h", SHAPE).notes), `offline: ${text}`);
+  }
+  assert.ok(!said((await of("Log it if the score is high", draft("event.body.alert.score > 5"))).notes));
+  assert.ok(!said((await of("Log it if the score is high", draft(undefined, "event.body.alert.score > 5"))).notes));
+  assert.ok(!said((await of("Log every event", draft())).notes));
+  assert.ok(!said(offlineDraft("Log it when source is edr", "h", SHAPE).notes));
 });
