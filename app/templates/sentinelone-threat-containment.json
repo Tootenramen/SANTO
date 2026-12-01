@@ -1,0 +1,211 @@
+{
+  "id": "sentinelone-threat-containment",
+  "title": "SentinelOne threat: disconnect the machine",
+  "category": "endpoint",
+  "summary": "A SentinelOne threat arrives as the event body. For a malicious or suspicious confidence level a case opens and a person decides whether to disconnect the machine from the network. Any other or missing level is marked NOT judged. No AI decides anything. Built from public docs. Not tested against SentinelOne.",
+  "tags": [
+    "edr",
+    "containment",
+    "approval",
+    "sentinelone"
+  ],
+  "attack": [
+    "T1204.002"
+  ],
+  "secrets": [],
+  "egress_hosts": [],
+  "lab": [
+    "Send the 'malicious threat, approved' fixture and read the approval: it names the host and its agent id.",
+    "Approve it, then see the one disconnect call.",
+    "Send the 'no confidence level' fixture: a NOT judged case, no approval, no call.",
+    "Built from public docs. Not tested against SentinelOne. The event layout comes from third-party samples. A reply that counts the agent does not show the machine is already cut off: check it in SentinelOne."
+  ],
+  "workflow": {
+    "id": "sentinelone-threat-containment",
+    "name": "SentinelOne threat: disconnect the machine",
+    "trigger": {
+      "hook": "$HOOK",
+      "when": "exists(event.body.threatInfo) && exists(event.body.agentRealtimeInfo.agentId)"
+    },
+    "steps": [
+      {
+        "id": "kase",
+        "type": "case",
+        "when": "(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "title": "SentinelOne on {{ default(event.body.agentRealtimeInfo.agentComputerName, 'unknown host') }}: {{ default(event.body.threatInfo.threatName, 'unnamed threat') }}",
+        "severity": "high",
+        "tags": [
+          "endpoint",
+          "sentinelone"
+        ]
+      },
+      {
+        "id": "unjudged",
+        "type": "case",
+        "when": "!(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "title": "NOT judged: SentinelOne threat on {{ default(event.body.agentRealtimeInfo.agentComputerName, 'unknown host') }} has no confidence level this workflow knows. Check it in SentinelOne.",
+        "severity": "high",
+        "tags": [
+          "endpoint",
+          "sentinelone",
+          "unjudged"
+        ]
+      },
+      {
+        "id": "approve",
+        "type": "approval",
+        "when": "(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "message": "Disconnect {{ default(event.body.agentRealtimeInfo.agentComputerName, 'unknown host') }} from the network? Threat: {{ default(event.body.threatInfo.threatName, 'unnamed threat') }} (confidence {{ default(event.body.threatInfo.confidenceLevel, 'none') }}). Acts on: agent_id {{ default(event.body.agentRealtimeInfo.agentId, 'MISSING') }}."
+      },
+      {
+        "id": "disconnect",
+        "type": "action",
+        "action": "sentinelone.disconnect_agent",
+        "when": "(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "input": {
+          "agent_ids": [
+            "{{ event.body.agentRealtimeInfo.agentId }}"
+          ]
+        }
+      },
+      {
+        "id": "unaccepted",
+        "type": "case",
+        "when": "exists(steps.disconnect.output) && steps.disconnect.output.sent != false && !(steps.disconnect.output.affected > 0)",
+        "title": "{{ default(event.body.agentRealtimeInfo.agentComputerName, 'unknown host') }}: disconnect NOT confirmed. SentinelOne's reply did not say any agent was disconnected. Check the machine in the SentinelOne console.",
+        "severity": "high",
+        "tags": [
+          "endpoint",
+          "containment-failed"
+        ]
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "name": "malicious threat, approved",
+      "event": {
+        "id": "2254947309384931",
+        "threatInfo": {
+          "threatName": "dropper.exe",
+          "confidenceLevel": "malicious"
+        },
+        "agentRealtimeInfo": {
+          "agentId": "1834507712903456789",
+          "agentComputerName": "LT-0042"
+        }
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "/agents/actions/disconnect",
+          "body": {
+            "data": {
+              "affected": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "unjudged": "skipped",
+          "approve": "succeeded",
+          "disconnect": "succeeded",
+          "unaccepted": "skipped"
+        },
+        "http": [
+          "POST your-tenant.sentinelone.net/web/api/v2.1/agents/actions/disconnect"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no confidence level",
+      "event": {
+        "id": "2254947309384932",
+        "threatInfo": {
+          "threatName": "dropper.exe"
+        },
+        "agentRealtimeInfo": {
+          "agentId": "1834507712903456789",
+          "agentComputerName": "LT-0042"
+        }
+      },
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "skipped",
+          "unjudged": "succeeded",
+          "approve": "skipped",
+          "disconnect": "skipped",
+          "unaccepted": "skipped"
+        },
+        "http": [],
+        "cases": [
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sentinelone matches no agent",
+      "event": {
+        "id": "2254947309384933",
+        "threatInfo": {
+          "threatName": "dropper.exe",
+          "confidenceLevel": "suspicious"
+        },
+        "agentRealtimeInfo": {
+          "agentId": "1834507712903456789",
+          "agentComputerName": "LT-0042"
+        }
+      },
+      "decisions": [
+        "approved"
+      ],
+      "mocks": [
+        {
+          "url_contains": "/agents/actions/disconnect",
+          "body": {
+            "data": {
+              "affected": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "status": "succeeded",
+        "steps": {
+          "kase": "succeeded",
+          "unjudged": "skipped",
+          "approve": "succeeded",
+          "disconnect": "succeeded",
+          "unaccepted": "succeeded"
+        },
+        "http": [
+          "POST your-tenant.sentinelone.net/web/api/v2.1/agents/actions/disconnect"
+        ],
+        "cases": [
+          {
+            "severity": "high"
+          },
+          {
+            "severity": "high"
+          }
+        ]
+      }
+    }
+  ],
+  "packs": [
+    "sentinelone"
+  ]
+}

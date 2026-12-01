@@ -11,6 +11,14 @@ older entries were written under the engine's earlier name.
 
 ## 2026-12-01
 
+**In the shipped templates, a value of only spaces now counts as missing** (8b89678)
+- A value of only spaces or invisible characters still reached the mail purge, both access grants, the cloud policy
+  detach, the honeytoken block, the domain takedown, the file transfers and the public status notice after approval. Now
+  it is treated like a missing one: no approval is asked for that change and a case says why, and the offboarding card
+  says `MISSING`. Cases that say something was **not judged** also open for such a value.
+- **An installed copy keeps its old steps.** Reinstall as described in the empty-target entry below.
+- Tested by the packs lane with local stand-ins; nothing was sent to a real system.
+
 **Access requests: the admin checks could be skipped by how the role was written** (8e92076)
 - **If you installed `access-request` or `access-request-requester-check` before this fix, your workflow still has the old
   steps.** Reinstall it as described in the empty-target entry below.
@@ -32,8 +40,15 @@ older entries were written under the engine's earlier name.
 - A zero-width space, soft hyphen, word joiner, direction mark, byte order mark or tag character shows as `[U+XXXX]`, so
   a role with one inside no longer reads as `admin` on an approval card. The two joiners are marked only beside a plain
   Latin letter or digit, so emoji and other scripts are left alone. Only the display changes.
-- **Not marked:** letters from another alphabet that look like Latin ones, control characters and variation selectors.
-  Read from the code and the commit; the documentation lane ran no browser.
+- **Not marked by the console:** letters from another alphabet that look like Latin ones, control characters and variation
+  selectors. The first version let a sender stall the page with a long run of invisible joiners; that is fixed (d4282e8,
+  timed in Node, not in a browser).
+- **The server's own approval text and case brief deleted such characters** before the console saw them, so the text
+  under "the action runs with exactly the arguments shown" could read `admin` for another value. Now they are written
+  out, and a long run is shown as a count (43367f3). What a model is given is still stripped. The approval rationale also
+  cautions when one word of a proposed argument mixes Latin letters with Cyrillic or Greek ones, or holds full-width
+  letters or digits. **No caution** is given for a word spelled wholly in another alphabet's look-alikes.
+  Read from the code and the commits; the documentation lane ran no browser.
 
 **A workflow drafted from your words can no longer skip the approval after an AI step** (349dfd1)
 - An approval with a `when` is skipped when that is false, perhaps on the AI's own answer, yet it counted as the
@@ -92,7 +107,7 @@ older entries were written under the engine's earlier name.
 - **In a shipped template's plain `http` step, a value made only of spaces still passed at this fix.** A workflow you or
   ANA wrote can have the same gap: a plain `http` step has no input schema. Guard the step with `when`, for example
   `trim(event.body.user) != ''` (`trim` came later the same day, cd927fe; what it does and does not check is in
-  [concepts](guide/concepts.md#expressions-and-templates)).
+  [concepts](guide/concepts.md#expressions-and-templates)). The shipped templates use it now (8b89678, below).
 - Tested by the packs lane with local stand-ins; nothing was sent to a real system.
 
 **You can record that you checked** (2ef4344, 07b206c, 59afd2f, f757e77)

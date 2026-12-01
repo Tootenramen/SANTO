@@ -1,0 +1,266 @@
+{
+  "pack": "zscaler",
+  "cases": [
+    {
+      "action": "lookup_urls",
+      "input": {
+        "urls": [
+          "bad.example.test"
+        ]
+      },
+      "response": {
+        "body": [
+          {
+            "url": "bad.example.test",
+            "urlClassifications": [
+              "MISCELLANEOUS_OR_UNKNOWN"
+            ],
+            "urlClassificationsWithSecurityAlert": []
+          }
+        ]
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/zia/api/v1/urlLookup",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "body": [
+          "bad.example.test"
+        ],
+        "output": {
+          "results": [
+            {
+              "url": "bad.example.test",
+              "urlClassifications": [
+                "MISCELLANEOUS_OR_UNKNOWN"
+              ],
+              "urlClassificationsWithSecurityAlert": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_denylist",
+      "input": {},
+      "response": {
+        "body": {
+          "blacklistUrls": [
+            "bad.example.test"
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/zia/api/v1/security/advanced",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "output": {
+          "urls": [
+            "bad.example.test"
+          ]
+        }
+      }
+    },
+    {
+      "action": "block_urls",
+      "input": {
+        "urls": [
+          "bad.example.test"
+        ]
+      },
+      "response": {
+        "body": {}
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/zia/api/v1/security/advanced/blacklistUrls?action=ADD_TO_LIST",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "body": {
+          "blacklistUrls": [
+            "bad.example.test"
+          ]
+        },
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "unblock_urls",
+      "input": {
+        "urls": [
+          "bad.example.test"
+        ]
+      },
+      "response": {
+        "body": {}
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/zia/api/v1/security/advanced/blacklistUrls?action=REMOVE_FROM_LIST",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "body": {
+          "blacklistUrls": [
+            "bad.example.test"
+          ]
+        },
+        "output": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "action": "get_url_category",
+      "input": {
+        "category_id": "CUSTOM_01"
+      },
+      "response": {
+        "body": {
+          "id": "CUSTOM_01",
+          "configuredName": "SOC blocked",
+          "urls": [
+            "bad.example.test"
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/zia/api/v1/urlCategories/CUSTOM_01",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "output": {
+          "id": "CUSTOM_01",
+          "urls": [
+            "bad.example.test"
+          ],
+          "name": "SOC blocked"
+        }
+      }
+    },
+    {
+      "action": "add_category_urls",
+      "input": {
+        "category_id": "CUSTOM_01",
+        "category_name": "SOC blocked",
+        "urls": [
+          "bad.example.test"
+        ]
+      },
+      "response": {
+        "body": {
+          "id": "CUSTOM_01",
+          "configuredName": "SOC blocked",
+          "urls": [
+            "bad.example.test"
+          ]
+        }
+      },
+      "expect": {
+        "method": "PUT",
+        "url": "/zia/api/v1/urlCategories/CUSTOM_01?action=ADD_TO_LIST",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "body": {
+          "configuredName": "SOC blocked",
+          "urls": [
+            "bad.example.test"
+          ]
+        },
+        "output": {
+          "id": "CUSTOM_01",
+          "urls": [
+            "bad.example.test"
+          ]
+        }
+      }
+    },
+    {
+      "action": "remove_category_urls",
+      "input": {
+        "category_id": "CUSTOM_01",
+        "category_name": "SOC blocked",
+        "urls": [
+          "bad.example.test"
+        ]
+      },
+      "response": {
+        "body": {
+          "id": "CUSTOM_01",
+          "configuredName": "SOC blocked",
+          "urls": []
+        }
+      },
+      "expect": {
+        "method": "PUT",
+        "url": "/zia/api/v1/urlCategories/CUSTOM_01?action=REMOVE_FROM_LIST",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "body": {
+          "configuredName": "SOC blocked",
+          "urls": [
+            "bad.example.test"
+          ]
+        },
+        "output": {
+          "id": "CUSTOM_01",
+          "urls": []
+        }
+      }
+    },
+    {
+      "action": "get_activation_status",
+      "input": {},
+      "response": {
+        "body": {
+          "status": "ACTIVE"
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/zia/api/v1/status",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "output": {
+          "status": "ACTIVE"
+        }
+      }
+    },
+    {
+      "action": "activate_changes",
+      "input": {},
+      "response": {
+        "body": {
+          "status": "ACTIVE"
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/zia/api/v1/status/activate",
+        "headers": {
+          "authorization": "Bearer tok-zscaler"
+        },
+        "output": {
+          "status": "ACTIVE"
+        }
+      }
+    },
+    {
+      "action": "block_urls",
+      "input": {
+        "urls": []
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

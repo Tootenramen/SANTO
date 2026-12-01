@@ -1,35 +1,467 @@
 {
   "id": "sentinelone",
   "name": "SentinelOne",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "vendor": "SentinelOne",
   "category": "edr",
   "verified": false,
-  "docs_url": "https://usea1-partners.sentinelone.net/api-doc/overview",
-  "description": "Disconnect agents from the network and reconnect them through the SentinelOne management API with an API token. Set base_url to your management console.",
-  "secrets": ["S1_API_TOKEN"],
-  "egress_hosts": ["*.sentinelone.net"],
-  "config": { "base_url": "https://your-tenant.sentinelone.net" },
-  "config_schema": { "type": "object", "additionalProperties": false, "required": ["base_url"], "properties": { "base_url": { "type": "string", "format": "uri" } } },
+  "docs_url": "https://xsoar.pan.dev/docs/reference/integrations/sentinel-one-v2",
+  "description": "Built from public docs. Not tested against SentinelOne. Read agents and threats, disconnect agents from the network and reconnect them, quarantine or kill threats, and set a threat's verdict, incident status and notes through the management API with an API token. Set base_url to your management console.",
+  "secrets": [
+    "S1_API_TOKEN"
+  ],
+  "egress_hosts": [
+    "*.sentinelone.net"
+  ],
+  "config": {
+    "base_url": "https://your-tenant.sentinelone.net"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
   "actions": {
     "disconnect_agent": {
       "accepted_when": "output.affected >= len(input.agent_ids)",
       "title": "Disconnect from network",
-      "description": "POST /web/api/v2.1/agents/actions/disconnect filtered by agent ids. A run rollback reconnects the same agent ids, even for an agent that was already disconnected before the run.",
-      "undo": {"action":"connect_agent","input":{"agent_ids":"{{ input.agent_ids }}"}},
+      "description": "POST /web/api/v2.1/agents/actions/disconnect filtered by agent ids. A run rollback reconnects the same agent ids, even for an agent that was already disconnected before the run. Built from public docs. Not tested against SentinelOne.",
+      "undo": {
+        "action": "connect_agent",
+        "input": {
+          "agent_ids": "{{ input.agent_ids }}"
+        }
+      },
       "requires_approval": true,
-      "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
-      "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/disconnect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
-      "output": { "affected": "{{ response.body.data.affected }}", "sent": "{{ response.body.sent }}" }
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent_ids"
+        ],
+        "properties": {
+          "agent_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/disconnect",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.agent_ids }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
     },
     "connect_agent": {
       "title": "Reconnect to network",
       "accepted_when": "output.affected >= len(input.agent_ids)",
-      "description": "POST /web/api/v2.1/agents/actions/connect filtered by agent ids.",
+      "description": "POST /web/api/v2.1/agents/actions/connect filtered by agent ids. Built from public docs. Not tested against SentinelOne.",
       "requires_approval": true,
-      "input_schema": { "type": "object", "additionalProperties": false, "required": ["agent_ids"], "properties": { "agent_ids": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 32 } } } },
-      "http": { "method": "POST", "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/connect", "headers": { "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}" }, "body": { "filter": { "ids": "{{ input.agent_ids }}" } } },
-      "output": { "affected": "{{ response.body.data.affected }}", "sent": "{{ response.body.sent }}" }
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent_ids"
+        ],
+        "properties": {
+          "agent_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/agents/actions/connect",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.agent_ids }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "get_agent": {
+      "title": "Read an agent",
+      "description": "GET /web/api/v2.1/agents with the ids query parameter. Reads only. An empty list means no match was returned. Built from public docs. Not tested against SentinelOne.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent_id"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/web/api/v2.1/agents?ids={{ input.agent_id }}",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "agents": "{{ response.body.data }}"
+      }
+    },
+    "get_threat": {
+      "title": "Read a threat",
+      "description": "GET /web/api/v2.1/threats with the ids query parameter. Reads only. An empty list means no match was returned. Built from public docs. Not tested against SentinelOne.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_id"
+        ],
+        "properties": {
+          "threat_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats?ids={{ input.threat_id }}",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "threats": "{{ response.body.data }}"
+      }
+    },
+    "quarantine_threat": {
+      "title": "Quarantine threat files",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/mitigate/quarantine filtered by threat ids. A run rollback un-quarantines the same threat ids, even for a threat that was already quarantined before the run. It restores nothing else that the mitigation may have done, such as a stopped process. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/mitigate/quarantine",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      },
+      "undo": {
+        "action": "unquarantine_threat",
+        "input": {
+          "threat_ids": "{{ input.threat_ids }}"
+        }
+      }
+    },
+    "unquarantine_threat": {
+      "title": "Un-quarantine threat files",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/mitigate/un-quarantine filtered by threat ids. Releases quarantined files. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/mitigate/un-quarantine",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "kill_threat": {
+      "title": "Kill threat processes",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/mitigate/kill filtered by threat ids. A rollback does not reverse this. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/mitigate/kill",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "set_analyst_verdict": {
+      "title": "Set the analyst verdict",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/analyst-verdict filtered by threat ids. A rollback does not restore the earlier verdict. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids",
+          "verdict"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "undefined",
+              "true_positive",
+              "false_positive",
+              "suspicious"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/analyst-verdict",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          },
+          "data": {
+            "analystVerdict": "{{ input.verdict }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "set_incident_status": {
+      "title": "Set the incident status",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/incident filtered by threat ids. A rollback does not restore the earlier status. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids",
+          "status"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unresolved",
+              "in_progress",
+              "resolved"
+            ]
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/incident",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          },
+          "data": {
+            "incidentStatus": "{{ input.status }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "add_threat_note": {
+      "title": "Add a threat note",
+      "accepted_when": "output.affected >= len(input.threat_ids)",
+      "description": "POST /web/api/v2.1/threats/notes filtered by threat ids. A rollback does not remove the note. Built from public docs. Not tested against SentinelOne.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threat_ids",
+          "text"
+        ],
+        "properties": {
+          "threat_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/web/api/v2.1/threats/notes",
+        "headers": {
+          "authorization": "ApiToken {{ secrets.S1_API_TOKEN }}"
+        },
+        "body": {
+          "filter": {
+            "ids": "{{ input.threat_ids }}"
+          },
+          "data": {
+            "text": "{{ input.text }}"
+          }
+        }
+      },
+      "output": {
+        "affected": "{{ response.body.data.affected }}",
+        "sent": "{{ response.body.sent }}"
+      },
+      "clip": [
+        "text"
+      ]
     }
   }
 }

@@ -1,8 +1,17 @@
 {
   "pack": "sentinelone",
   "cases": [
-    { "action": "disconnect_agent", "input": { "agent_ids": ["1234567890"] }, "response": { "body": { "data": { "affected": 1 } } }, "expect": { "method": "POST", "url": "/web/api/v2.1/agents/actions/disconnect", "headers": { "authorization": "ApiToken fake-s1_api_token-0123456789" }, "body": { "filter": { "ids": ["1234567890"] } }, "output": { "affected": 1 } } },
-    { "action": "connect_agent", "input": { "agent_ids": ["1234567890"] }, "response": { "body": { "data": { "affected": 1 } } }, "expect": { "method": "POST", "url": "/web/api/v2.1/agents/actions/connect", "body": { "filter": { "ids": ["1234567890"] } }, "output": { "affected": 1 } } },
-    { "action": "disconnect_agent", "input": { "agent_ids": "all" }, "expect_error": "input_invalid" }
+    {"action":"disconnect_agent","input":{"agent_ids":["1234567890"]},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/agents/actions/disconnect","headers":{"authorization":"ApiToken fake-s1_api_token-0123456789"},"body":{"filter":{"ids":["1234567890"]}},"output":{"affected":1}}},
+    {"action":"connect_agent","input":{"agent_ids":["1234567890"]},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/agents/actions/connect","body":{"filter":{"ids":["1234567890"]}},"output":{"affected":1}}},
+    {"action":"disconnect_agent","input":{"agent_ids":"all"},"expect_error":"input_invalid"},
+    {"action":"get_agent","input":{"agent_id":"2234567890"},"response":{"body":{"data":[{"id":"2234567890"}]}},"expect":{"method":"GET","url":"/web/api/v2.1/agents?ids=2234567890","headers":{"authorization":"ApiToken fake-s1_api_token-0123456789"},"output":{"agents":[{"id":"2234567890"}]}}},
+    {"action":"get_threat","input":{"threat_id":"2234567890"},"response":{"body":{"data":[{"id":"2234567890"}]}},"expect":{"method":"GET","url":"/web/api/v2.1/threats?ids=2234567890","headers":{"authorization":"ApiToken fake-s1_api_token-0123456789"},"output":{"threats":[{"id":"2234567890"}]}}},
+    {"action":"quarantine_threat","input":{"threat_ids":["2234567890"]},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/mitigate/quarantine","body":{"filter":{"ids":["2234567890"]}},"output":{"affected":1}}},
+    {"action":"unquarantine_threat","input":{"threat_ids":["2234567890"]},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/mitigate/un-quarantine","body":{"filter":{"ids":["2234567890"]}},"output":{"affected":1}}},
+    {"action":"kill_threat","input":{"threat_ids":["2234567890"]},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/mitigate/kill","body":{"filter":{"ids":["2234567890"]}},"output":{"affected":1}}},
+    {"action":"set_analyst_verdict","input":{"threat_ids":["2234567890"],"verdict":"true_positive"},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/analyst-verdict","body":{"filter":{"ids":["2234567890"]},"data":{"analystVerdict":"true_positive"}},"output":{"affected":1}}},
+    {"action":"set_incident_status","input":{"threat_ids":["2234567890"],"status":"resolved"},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/incident","body":{"filter":{"ids":["2234567890"]},"data":{"incidentStatus":"resolved"}},"output":{"affected":1}}},
+    {"action":"add_threat_note","input":{"threat_ids":["2234567890"],"text":"checked"},"response":{"body":{"data":{"affected":1}}},"expect":{"method":"POST","url":"/web/api/v2.1/threats/notes","body":{"filter":{"ids":["2234567890"]},"data":{"text":"checked"}},"output":{"affected":1}}},
+    {"action":"kill_threat","input":{"threat_ids":[]},"expect_error":"input_invalid"}
   ]
 }

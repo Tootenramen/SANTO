@@ -17,6 +17,11 @@ const RULE_ID = "92f17202ed8bd63d69a66b86a49a8f6b";
 type Pair = { pack: string; action: string; input: unknown; reply?: unknown; undo: { method: string; url: string; body: string | Record<string, unknown> } };
 
 const PAIRS: Pair[] = [
+  { pack: "zscaler", action: "block_urls", input: { urls: ["bad.example.test"] }, undo: { method: "POST", url: "/zia/api/v1/security/advanced/blacklistUrls?action=REMOVE_FROM_LIST", body: { blacklistUrls: ["bad.example.test"] } } },
+  { pack: "zscaler", action: "add_category_urls", input: { category_id: "CUSTOM_01", category_name: "n", urls: ["bad.example.test"] }, reply: { id: "CUSTOM_01", urls: [] }, undo: { method: "PUT", url: "/zia/api/v1/urlCategories/CUSTOM_01?action=REMOVE_FROM_LIST", body: { configuredName: "n", urls: ["bad.example.test"] } } },
+
+  { pack: "active_directory", action: "disable_account", input: { identity_id: "00104216-0539-4838-88b1-55baafdc296b", account_id: "256db173-930a-4991-9061-0d51a9a93ba5" }, reply: { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5", correlationId: "c" } },
+    undo: { method: "POST", url: "/v1.0/security/identities/identityAccounts/00104216-0539-4838-88b1-55baafdc296b/invokeAction", body: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5", action: "enable", identityProvider: "activeDirectory" } } },
   // aws_iam.deactivate_access_key declares none on purpose: see "Rollback" in README.md. The test below keeps it that way.
   { pack: "cloudflare", action: "block_ip", input: { ip: "198.51.100.200", note: "n" }, reply: { success: true, result: { id: RULE_ID } },
     undo: { method: "DELETE", url: `/client/v4/accounts/your-account-id/firewall/access_rules/rules/${RULE_ID}`, body: "" } },
@@ -28,6 +33,8 @@ const PAIRS: Pair[] = [
     undo: { method: "POST", url: "/api/v1/users/00uKIM01/lifecycle/unsuspend", body: "" } },
   { pack: "sentinelone", action: "disconnect_agent", input: { agent_ids: ["123", "456"] }, reply: { data: { affected: 2 } },
     undo: { method: "POST", url: "/web/api/v2.1/agents/actions/connect", body: { filter: { ids: ["123", "456"] } } } },
+  { pack: "sentinelone", action: "quarantine_threat", input: { threat_ids: ["123", "456"] }, reply: { data: { affected: 2 } },
+    undo: { method: "POST", url: "/web/api/v2.1/threats/mitigate/un-quarantine", body: { filter: { ids: ["123", "456"] } } } },
 ];
 
 test("the pairs tested here are exactly the ones the packs declare, and every reverse waits for approval as a workflow step", () => {
@@ -52,7 +59,7 @@ async function runPair(pair: Pair, status: number, undoReply?: unknown) {
     let b = ""; req.on("data", (c) => (b += c));
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
-      if (/\/oauth2\/(v2\.0\/)?token$/.test(req.url ?? "")) { res.end(JSON.stringify({ access_token: "tok", token_type: "Bearer", expires_in: 3600 })); return; }
+      if (/\/oauth2\/(v2\.0\/|v1\/)?token$/.test(req.url ?? "")) { res.end(JSON.stringify({ access_token: "tok", token_type: "Bearer", expires_in: 3600 })); return; }
       seen.push({ method: req.method ?? "", url: req.url ?? "", body: b });
       res.statusCode = status; res.end(JSON.stringify((seen.length > 1 ? undoReply : undefined) ?? pair.reply ?? {}));
     });

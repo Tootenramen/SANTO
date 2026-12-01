@@ -42,6 +42,12 @@ test("marking hidden characters stays linear on 1 MiB", () => {
   }
 });
 
+test("a run longer than any body does not overflow the stack", () => {
+  // 9 million is more than a 10 MiB body can carry; the first form of the pattern threw here.
+  const said = oneLine(`a${ZWJ.repeat(9_000_000)}`);
+  assert.ok(said.startsWith("a[4096 characters that cannot be seen]"), said.slice(0, 60));
+});
+
 const rationale = (args: Record<string, unknown>) => {
   const action = { tool: "iam.grant_role", args };
   return proposalRationale({ final: { verdict: "suspicious", severity: "medium", confidence: 0.9, summary: "s", citations: ["event"], findings: [] }, observations: [{ id: "obs-1", tool: "t", args: {}, result: {} }], trace: [], proposed_actions: [action] } as never, action as never);

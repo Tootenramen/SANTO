@@ -6,7 +6,13 @@ Every playbook template, by category. Each can be tried on a synthetic event, in
 
 No pack is marked as verified against the live service: they are tested against local mocks.
 
+**`active_directory` pack: Built from public docs. Not tested against Microsoft.**
+
 **`crowdstrike` pack: Built from public docs. Not tested against CrowdStrike.**
+
+**`sentinelone` pack: Built from public docs. Not tested against SentinelOne.**
+
+**`zscaler` pack: Built from public docs. Not tested against Zscaler.**
 
 ## cloud
 
@@ -57,6 +63,7 @@ No pack is marked as verified against the live service: they are tested against 
 | `office-spawns-shell`: Office application spawned a shell or script host | An EDR process event shows Word, Excel or Outlook starting cmd, PowerShell or a script host. That is how a malicious attachment runs its payload; a high case opens and a human approves isolating the host. | `T1204.002`, `T1059.001` | none | `EDR_ADMIN_URL` |
 | `persistence-new-service`: Unsigned service or scheduled task created on a server | The EDR reports a new Windows service or scheduled task on a server whose binary is not signed by a trusted publisher, a common way to survive a reboot. A high case opens, the SOC channel hears about it in Slack, and a human approves disconnecting the server from the network through SentinelOne. Trusted, signed binaries are logged only. | `T1543.003`, `T1053.005` | `slack`, `sentinelone` | none |
 | `ransomware-containment`: Ransomware behaviour: contain fast, with a human | An EDR reports mass file encryption or a ransom note. A critical case opens and on-call is paged immediately; a single approval then contains the host and suspends the logged-in user. Lower-confidence behaviour is only ticketed. | `T1486` | `crowdstrike`, `pagerduty` | `IDP_ADMIN_URL`, `TICKETS_URL` |
+| `sentinelone-threat-containment`: SentinelOne threat: disconnect the machine | A SentinelOne threat arrives as the event body. For a malicious or suspicious confidence level a case opens and a person decides whether to disconnect the machine from the network. Any other or missing level is marked NOT judged. No AI decides anything. Built from public docs. Not tested against SentinelOne. | `T1204.002` | `sentinelone` | none |
 | `usb-storage-policy`: Unapproved USB storage connected | Your endpoint agent reports a removable storage device. Devices not on the approved list open a low case and the user gets a friendly policy reminder; approved encrypted drives are logged. Nothing is blocked automatically. | `T1052.001` | none | `CHAT_WEBHOOK_URL` |
 | `wmi-event-subscription`: WMI event subscription persistence | An EDR event shows a permanent WMI event consumer being created that runs a command or script. It survives reboots without a file in a startup folder; a high case opens and a human approves isolating the host. | `T1546.003` | none | `EDR_ADMIN_URL` |
 

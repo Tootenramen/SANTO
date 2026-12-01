@@ -91,7 +91,7 @@ answers, which the importer waits out. It retries one row at most 5 times, then 
 
 ## Index
 
-Generated from the template files (regenerate with `node templates/index.mjs`). 82 templates.
+Generated from the template files (regenerate with `node templates/index.mjs`). 83 templates.
 
 | Category | Template | AI step | Approval | Fixtures |
 |---|---|---|---|---|
@@ -125,6 +125,7 @@ Generated from the template files (regenerate with `node templates/index.mjs`). 
 | endpoint | [Office application spawned a shell or script host](office-spawns-shell.json) | no | yes | 2 |
 | endpoint | [Unsigned service or scheduled task created on a server](persistence-new-service.json) | no | yes | 5 |
 | endpoint | [Ransomware behaviour: contain fast, with a human](ransomware-containment.json) | no | yes | 4 |
+| endpoint | [SentinelOne threat: disconnect the machine](sentinelone-threat-containment.json) | no | yes | 3 |
 | endpoint | [Unapproved USB storage connected](usb-storage-policy.json) | no | no | 2 |
 | endpoint | [WMI event subscription persistence](wmi-event-subscription.json) | no | yes | 2 |
 | governance | [Admin access request: confirm with the requester first](access-request-requester-check.json) | no | yes (+ end-user `ask`) | 5 |

@@ -1,0 +1,241 @@
+{
+  "pack": "active_directory",
+  "cases": [
+    {
+      "action": "find_account",
+      "input": {
+        "sid": "S-1-5-21-989687458-3461180213-172365591-281652"
+      },
+      "response": {
+        "body": {
+          "value": [
+            {
+              "id": "00104216-0539-4838-88b1-55baafdc296b",
+              "displayName": "stand-in user",
+              "domain": "domain1.test.local",
+              "onPremisesSecurityIdentifier": "S-1-5-21-989687458-3461180213-172365591-281652",
+              "isEnabled": true,
+              "accounts": [
+                {
+                  "identityProvider": "activeDirectory",
+                  "identifier": "256db173-930a-4991-9061-0d51a9a93ba5",
+                  "actions": [
+                    "disable",
+                    "forcePasswordReset"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v1.0/security/identities/identityAccounts?$filter=onPremisesSecurityIdentifier%20eq%20%27S-1-5-21-989687458-3461180213-172365591-281652%27",
+        "headers": {
+          "authorization": "Bearer tok-active_directory"
+        },
+        "output": {
+          "matches": [
+            {
+              "id": "00104216-0539-4838-88b1-55baafdc296b",
+              "displayName": "stand-in user",
+              "domain": "domain1.test.local",
+              "onPremisesSecurityIdentifier": "S-1-5-21-989687458-3461180213-172365591-281652",
+              "isEnabled": true,
+              "accounts": [
+                {
+                  "identityProvider": "activeDirectory",
+                  "identifier": "256db173-930a-4991-9061-0d51a9a93ba5",
+                  "actions": [
+                    "disable",
+                    "forcePasswordReset"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "find_account",
+      "input": {
+        "sid": "S-1-5' or isEnabled eq true or '"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "get_account",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b"
+      },
+      "response": {
+        "body": {
+          "value": {
+            "id": "00104216-0539-4838-88b1-55baafdc296b",
+            "displayName": "stand-in user",
+            "domain": "domain1.test.local",
+            "onPremisesSecurityIdentifier": "S-1-5-21-989687458-3461180213-172365591-281652",
+            "isEnabled": true,
+            "accounts": [
+              {
+                "identityProvider": "activeDirectory",
+                "identifier": "256db173-930a-4991-9061-0d51a9a93ba5",
+                "actions": [
+                  "disable",
+                  "forcePasswordReset"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v1.0/security/identities/identityAccounts/00104216-0539-4838-88b1-55baafdc296b",
+        "headers": {
+          "authorization": "Bearer tok-active_directory"
+        },
+        "output": {
+          "display_name": "stand-in user",
+          "domain": "domain1.test.local",
+          "sid": "S-1-5-21-989687458-3461180213-172365591-281652",
+          "is_enabled": true,
+          "accounts": [
+            {
+              "identityProvider": "activeDirectory",
+              "identifier": "256db173-930a-4991-9061-0d51a9a93ba5",
+              "actions": [
+                "disable",
+                "forcePasswordReset"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_account",
+      "input": {
+        "identity_id": ".."
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "disable_account",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b",
+        "account_id": "256db173-930a-4991-9061-0d51a9a93ba5"
+      },
+      "response": {
+        "body": {
+          "value": {
+            "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+            "action": "disable",
+            "identityProvider": "activeDirectory",
+            "correlationId": "c-1"
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/security/identities/identityAccounts/00104216-0539-4838-88b1-55baafdc296b/invokeAction",
+        "headers": {
+          "authorization": "Bearer tok-active_directory"
+        },
+        "body": {
+          "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "action": "disable",
+          "identityProvider": "activeDirectory"
+        },
+        "output": {
+          "account_id": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "correlation_id": "c-1"
+        }
+      }
+    },
+    {
+      "action": "enable_account",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b",
+        "account_id": "256db173-930a-4991-9061-0d51a9a93ba5"
+      },
+      "response": {
+        "body": {
+          "value": {
+            "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+            "action": "enable",
+            "identityProvider": "activeDirectory",
+            "correlationId": "c-1"
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/security/identities/identityAccounts/00104216-0539-4838-88b1-55baafdc296b/invokeAction",
+        "headers": {
+          "authorization": "Bearer tok-active_directory"
+        },
+        "body": {
+          "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "action": "enable",
+          "identityProvider": "activeDirectory"
+        },
+        "output": {
+          "account_id": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "correlation_id": "c-1"
+        }
+      }
+    },
+    {
+      "action": "force_password_reset",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b",
+        "account_id": "256db173-930a-4991-9061-0d51a9a93ba5"
+      },
+      "response": {
+        "body": {
+          "value": {
+            "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+            "action": "forcePasswordReset",
+            "identityProvider": "activeDirectory",
+            "correlationId": "c-1"
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/v1.0/security/identities/identityAccounts/00104216-0539-4838-88b1-55baafdc296b/invokeAction",
+        "headers": {
+          "authorization": "Bearer tok-active_directory"
+        },
+        "body": {
+          "accountId": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "action": "forcePasswordReset",
+          "identityProvider": "activeDirectory"
+        },
+        "output": {
+          "account_id": "256db173-930a-4991-9061-0d51a9a93ba5",
+          "correlation_id": "c-1"
+        }
+      }
+    },
+    {
+      "action": "disable_account",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "disable_account",
+      "input": {
+        "identity_id": "00104216-0539-4838-88b1-55baafdc296b",
+        "account_id": "256db173-930a-4991-9061-0d51a9a93ba5",
+        "identityProvider": "okta"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

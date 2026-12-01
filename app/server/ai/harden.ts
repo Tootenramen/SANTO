@@ -26,7 +26,8 @@ export function sanitizeUntrusted(s: string): Sanitized {
 const LINE_OR_CONTROL = /(?:\r\n|[\x00-\x1F\x7F-\x9F\u2028\u2029])/g;
 
 // Whole runs, matched once and judged in the callback: a pattern that looks ahead from inside a run costs its square.
-const UNSEEN_RUNS = new RegExp(`${INVISIBLE.source}+`, "gu");
+// One match takes at most this many: with no limit, a letter and then 9 million joiners overflowed the stack.
+const UNSEEN_RUNS = new RegExp(`${INVISIBLE.source}{1,4096}`, "gu");
 // One or two joiners or variation selectors, away from Latin letters and digits, are real text: emoji and several scripts.
 const PART_OF_TEXT = /^[‌‍︀-️\u{E0100}-\u{E01EF}]{1,2}$/u;
 const LATIN_OR_DIGIT = /[A-Za-z0-9]/;

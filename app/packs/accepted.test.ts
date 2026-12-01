@@ -16,6 +16,7 @@ const load = (id: string) => JSON.parse(readFileSync(join(DIR, `${id}.json`), "u
 const two = { device_ids: ["d1", "d2"] }, agents = { agent_ids: ["123", "456"] };
 const CS_OK = { resources: [{ id: "d1" }, { id: "d2" }], errors: [] };
 const CS_NO: unknown[] = [{ resources: [{ id: "d1" }], errors: [] }, { resources: [], errors: [] }, { resources: [{ id: "d1" }, { id: "d2" }], errors: [{ code: 500, message: "x" }] }, {}];
+const s1Threats = { threat_ids: ["123", "456"] };
 const S1_OK = { data: { affected: 2 } };
 const S1_NO: unknown[] = [{ data: { affected: 1 } }, { data: { affected: 0 } }, {}];
 const SUCCESS_NO: unknown[] = [{ success: false, errors: [{ code: 1, message: "x" }] }, {}];
@@ -24,10 +25,19 @@ const CF_RULE = "92f17202ed8bd63d69a66b86a49a8f6b";
 
 type Row = { input: unknown; yes: unknown; no: unknown[] };
 const RULES: Record<string, Row> = {
+  "active_directory.disable_account": { input: { identity_id: "00104216-0539-4838-88b1-55baafdc296b", account_id: "256db173-930a-4991-9061-0d51a9a93ba5" }, yes: { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5", correlationId: "c" } }, no: [{ value: { accountId: "other", correlationId: "c" } }, { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5" } }, {}] },
+  "active_directory.enable_account": { input: { identity_id: "00104216-0539-4838-88b1-55baafdc296b", account_id: "256db173-930a-4991-9061-0d51a9a93ba5" }, yes: { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5", correlationId: "c" } }, no: [{ value: { accountId: "other", correlationId: "c" } }, { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5" } }, {}] },
+  "active_directory.force_password_reset": { input: { identity_id: "00104216-0539-4838-88b1-55baafdc296b", account_id: "256db173-930a-4991-9061-0d51a9a93ba5" }, yes: { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5", correlationId: "c" } }, no: [{ value: { accountId: "other", correlationId: "c" } }, { value: { accountId: "256db173-930a-4991-9061-0d51a9a93ba5" } }, {}] },
   "crowdstrike.contain_host": { input: two, yes: CS_OK, no: CS_NO },
   "crowdstrike.lift_containment": { input: two, yes: CS_OK, no: CS_NO },
   "sentinelone.disconnect_agent": { input: agents, yes: S1_OK, no: S1_NO },
   "sentinelone.connect_agent": { input: agents, yes: S1_OK, no: S1_NO },
+  "sentinelone.quarantine_threat": { input: s1Threats, yes: S1_OK, no: S1_NO },
+  "sentinelone.unquarantine_threat": { input: s1Threats, yes: S1_OK, no: S1_NO },
+  "sentinelone.kill_threat": { input: s1Threats, yes: S1_OK, no: S1_NO },
+  "sentinelone.set_analyst_verdict": { input: { ...s1Threats, verdict: "suspicious" }, yes: S1_OK, no: S1_NO },
+  "sentinelone.set_incident_status": { input: { ...s1Threats, status: "in_progress" }, yes: S1_OK, no: S1_NO },
+  "sentinelone.add_threat_note": { input: { ...s1Threats, text: "t" }, yes: S1_OK, no: S1_NO },
   "cloudflare.block_ip": { input: { ip: "198.51.100.200", note: "n" }, yes: { success: true, result: { id: CF_RULE } }, no: SUCCESS_NO },
   "cloudflare.delete_rule": { input: { rule_id: CF_RULE }, yes: { success: true }, no: SUCCESS_NO },
   "slack.post_message": { input: { channel: "#soc", text: "t" }, yes: { ok: true }, no: SLACK_NO },

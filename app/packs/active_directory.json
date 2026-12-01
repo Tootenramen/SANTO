@@ -1,0 +1,246 @@
+{
+  "id": "active_directory",
+  "name": "Microsoft Active Directory (via Defender for Identity)",
+  "version": "1.0.0",
+  "vendor": "Microsoft",
+  "category": "identity",
+  "verified": false,
+  "docs_url": "https://learn.microsoft.com/en-us/graph/api/security-identityaccounts-invokeaction?view=graph-rest-1.0",
+  "description": "Built from public docs. Not tested against Microsoft. Disable, enable and force a password change on on-premises Active Directory accounts through Microsoft Graph (Defender for Identity), not by talking to a domain controller. Requires: Microsoft Defender for Identity with its sensor on domain controllers (the sensor performs the action as the local system account; select 'Automatically use the sensor's local system account'; sensor v2.x may use a gMSA action account instead), an account that Defender for Identity observes, a global cloud tenant, and an app registration with the application permissions SecurityIdentitiesActions.ReadWrite.All and SecurityIdentitiesAccount.Read.All (AD_GRAPH_CLIENT_ID, AD_GRAPH_CLIENT_SECRET, config tenant_id). Cannot: work without Defender for Identity; use LDAP or PowerShell; set a password to a value, unlock, create, delete or move accounts; change groups or computers; revoke Active Directory sessions or Kerberos tickets; or confirm that a change has reached a domain controller.",
+  "secrets": [
+    "AD_GRAPH_CLIENT_ID",
+    "AD_GRAPH_CLIENT_SECRET"
+  ],
+  "egress_hosts": [
+    "graph.microsoft.com",
+    "login.microsoftonline.com"
+  ],
+  "config": {
+    "base_url": "https://graph.microsoft.com",
+    "login_base": "https://login.microsoftonline.com",
+    "tenant_id": "your-tenant-id"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "login_base",
+      "tenant_id"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "login_base": {
+        "type": "string",
+        "format": "uri"
+      },
+      "tenant_id": {
+        "type": "string",
+        "format": "hostname",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "auth": {
+    "type": "oauth2_client_credentials",
+    "token_url": "{{ config.login_base }}/{{ config.tenant_id }}/oauth2/v2.0/token",
+    "client_id": "{{ secrets.AD_GRAPH_CLIENT_ID }}",
+    "client_secret": "{{ secrets.AD_GRAPH_CLIENT_SECRET }}",
+    "scope": "https://graph.microsoft.com/.default"
+  },
+  "actions": {
+    "find_account": {
+      "title": "Find an identity by on-premises SID",
+      "description": "GET /v1.0/security/identities/identityAccounts filtered by onPremisesSecurityIdentifier. In a match, id is identity_id, and the identifier of its Active Directory entry in accounts is account_id. An empty list means no match was returned. Read only. Built from public docs. Not tested against Microsoft.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sid"
+        ],
+        "properties": {
+          "sid": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 8,
+            "maxLength": 63
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v1.0/security/identities/identityAccounts?$filter=onPremisesSecurityIdentifier%20eq%20'{{ input.sid }}'"
+      },
+      "output": {
+        "matches": "{{ response.body.value }}"
+      }
+    },
+    "get_account": {
+      "title": "Read an identity",
+      "description": "GET /v1.0/security/identities/identityAccounts/{identity_id}. Returns its accounts (each with an identifier and listed actions) and isEnabled. How soon isEnabled shows a change is not documented. Read only. Built from public docs. Not tested against Microsoft.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identity_id"
+        ],
+        "properties": {
+          "identity_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v1.0/security/identities/identityAccounts/{{ input.identity_id }}"
+      },
+      "output": {
+        "display_name": "{{ default(response.body.value.displayName, response.body.displayName) }}",
+        "domain": "{{ default(response.body.value.domain, response.body.domain) }}",
+        "sid": "{{ default(response.body.value.onPremisesSecurityIdentifier, response.body.onPremisesSecurityIdentifier) }}",
+        "is_enabled": "{{ default(response.body.value.isEnabled, response.body.isEnabled) }}",
+        "accounts": "{{ default(response.body.value.accounts, response.body.accounts) }}"
+      }
+    },
+    "disable_account": {
+      "title": "Disable an Active Directory account",
+      "description": "POST /v1.0/security/identities/identityAccounts/{identity_id}/invokeAction with action disable and identityProvider activeDirectory. A run rollback enables the same account, even if it was already disabled before the run: check that first. A 200 reply is read as the request being taken, not as proof the directory changed. Built from public docs. Not tested against Microsoft.",
+      "undo": {
+        "action": "enable_account",
+        "input": {
+          "identity_id": "{{ input.identity_id }}",
+          "account_id": "{{ input.account_id }}"
+        }
+      },
+      "accepted_when": "trim(output.correlation_id) != '' && output.account_id == input.account_id",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identity_id",
+          "account_id"
+        ],
+        "properties": {
+          "identity_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "account_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/security/identities/identityAccounts/{{ input.identity_id }}/invokeAction",
+        "body": {
+          "accountId": "{{ input.account_id }}",
+          "action": "disable",
+          "identityProvider": "activeDirectory"
+        }
+      },
+      "output": {
+        "account_id": "{{ default(response.body.value.accountId, response.body.accountId) }}",
+        "correlation_id": "{{ default(response.body.value.correlationId, response.body.correlationId) }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "enable_account": {
+      "title": "Enable an Active Directory account",
+      "description": "POST /v1.0/security/identities/identityAccounts/{identity_id}/invokeAction with action enable and identityProvider activeDirectory. It has no rollback. A 200 reply is read as the request being taken, not as proof the directory changed. Built from public docs. Not tested against Microsoft.",
+      "accepted_when": "trim(output.correlation_id) != '' && output.account_id == input.account_id",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identity_id",
+          "account_id"
+        ],
+        "properties": {
+          "identity_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "account_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/security/identities/identityAccounts/{{ input.identity_id }}/invokeAction",
+        "body": {
+          "accountId": "{{ input.account_id }}",
+          "action": "enable",
+          "identityProvider": "activeDirectory"
+        }
+      },
+      "output": {
+        "account_id": "{{ default(response.body.value.accountId, response.body.accountId) }}",
+        "correlation_id": "{{ default(response.body.value.correlationId, response.body.correlationId) }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    },
+    "force_password_reset": {
+      "title": "Force a password change",
+      "description": "POST /v1.0/security/identities/identityAccounts/{identity_id}/invokeAction with action forcePasswordReset and identityProvider activeDirectory. The Defender docs describe it as a change required at next sign-in; no password is set or sent. It has no rollback. A 200 reply is read as the request being taken, not as proof the directory changed. Built from public docs. Not tested against Microsoft.",
+      "accepted_when": "trim(output.correlation_id) != '' && output.account_id == input.account_id",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identity_id",
+          "account_id"
+        ],
+        "properties": {
+          "identity_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "account_id": {
+            "type": "string",
+            "format": "hostname",
+            "minLength": 1,
+            "maxLength": 63
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/v1.0/security/identities/identityAccounts/{{ input.identity_id }}/invokeAction",
+        "body": {
+          "accountId": "{{ input.account_id }}",
+          "action": "forcePasswordReset",
+          "identityProvider": "activeDirectory"
+        }
+      },
+      "output": {
+        "account_id": "{{ default(response.body.value.accountId, response.body.accountId) }}",
+        "correlation_id": "{{ default(response.body.value.correlationId, response.body.correlationId) }}",
+        "sent": "{{ response.body.sent }}"
+      }
+    }
+  }
+}

@@ -30,8 +30,12 @@ against a local mock:
 | `cloudflare.block_ip` | `delete_rule` | the rule this call created (id from its reply) |
 | `crowdstrike.contain_host` | `lift_containment` | the same device ids |
 | `defender.isolate` | `unisolate` | the same machine |
+| `active_directory.disable_account` | `enable_account` | the same account ids |
 | `okta.suspend_user` | `unsuspend_user` | the same user |
 | `sentinelone.disconnect_agent` | `connect_agent` | the same agent ids |
+| `sentinelone.quarantine_threat` | `unquarantine_threat` | the same threat ids (files only) |
+| `zscaler.block_urls` | `unblock_urls` | the same URLs (staged: run `activate_changes` after) |
+| `zscaler.add_category_urls` | `remove_category_urls` | the same URLs (staged: run `activate_changes` after) |
 
 **A rollback reverses what was asked for, not what changed.** The platform does not read the target's state first. Where
 the vendor accepts a call that changes nothing (a host already contained, for instance by an earlier run on a repeat
@@ -68,7 +72,7 @@ A pack may declare an `auth` block; the engine does the token exchange or signin
 
 ## Known gaps (need core-lane features, not more data)
 - **XML responses** (Qualys VMDR v2 API, AWS IAM): output mapping reads JSON only, so such packs return the HTTP status only.
-- **Session-cookie auth** (Zscaler ZIA: obfuscated-key login, then a JSESSIONID cookie): needs a login step the pack format lacks.
+- **Session-cookie auth** (Zscaler's older ZIA login: obfuscated key, then a JSESSIONID cookie; the zscaler pack uses OneAPI instead): needs a login step the pack format lacks.
 - **Google service accounts** sign a JWT assertion (not client credentials); the GCP IAM and Google Workspace packs still take a token.
 
 ## Index
@@ -89,7 +93,7 @@ A pack may declare an `auth` block; the engine does the token exchange or signin
 | device-management | [Microsoft Intune (Graph managed devices)](intune.json) | get_device, sync_device, remote_lock (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
 | edr | [CrowdStrike Falcon](crowdstrike.json) (Built from public docs. Not tested against CrowdStrike. [Sources](CROWDSTRIKE_SOURCES.md)) | contain_host (approval), lift_containment (approval) | FALCON_CLIENT_ID, FALCON_CLIENT_SECRET |
 | edr | [Microsoft Defender for Endpoint](defender.json) | isolate (approval), unisolate (approval) | MDE_CLIENT_ID, MDE_CLIENT_SECRET |
-| edr | [SentinelOne](sentinelone.json) | disconnect_agent (approval), connect_agent (approval) | S1_API_TOKEN |
+| edr | [SentinelOne](sentinelone.json) (Built from public docs. Not tested against SentinelOne. [Sources](SENTINELONE_SOURCES.md)) | get_agent (read), get_threat (read), disconnect_agent (approval), connect_agent (approval), quarantine_threat (approval), unquarantine_threat (approval), kill_threat (approval), set_analyst_verdict (approval), set_incident_status (approval), add_threat_note (approval) | S1_API_TOKEN |
 | email | [Postmark](postmark.json) | send (approval) | POSTMARK_SERVER_TOKEN |
 | email | [SendGrid Mail Send](sendgrid.json) | send (approval) | SENDGRID_API_KEY |
 | generic | [Generic JSON webhook](webhook.json) | post_json | WEBHOOK_BEARER |
@@ -97,8 +101,10 @@ A pack may declare an `auth` block; the engine does the token exchange or signin
 | identity | [Duo Admin API (users)](duo.json) | get_user, lock_out_user (approval) | DUO_IKEY, DUO_SKEY |
 | identity | [Google Workspace Admin (Directory API)](google_workspace.json) | suspend_user (approval), sign_out (approval) | GOOGLE_ADMIN_TOKEN |
 | identity | [Microsoft Entra ID (Graph)](entra_id.json) | revoke_sessions (approval), set_account_enabled (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
+| identity | [Microsoft Active Directory (via Defender for Identity)](active_directory.json) (Built from public docs. Not tested against Microsoft. [Sources](ACTIVE_DIRECTORY_SOURCES.md)) | find_account (read), get_account (read), disable_account (approval), enable_account (approval), force_password_reset (approval) | AD_GRAPH_CLIENT_ID, AD_GRAPH_CLIENT_SECRET |
 | identity | [Okta](okta.json) | get_user, suspend_user (approval), unsuspend_user (approval), clear_sessions (approval) | OKTA_API_TOKEN |
 | network | [Cloudflare IP access rules](cloudflare.json) | block_ip (approval), delete_rule (approval) | CF_API_TOKEN |
+| network | [Zscaler ZIA (OneAPI)](zscaler.json) (Built from public docs. Not tested against Zscaler. [Sources](ZSCALER_SOURCES.md)) | lookup_urls (read), get_denylist (read), block_urls (approval), unblock_urls (approval), get_url_category (read), add_category_urls (approval), remove_category_urls (approval), get_activation_status (read), activate_changes (approval) | ZSCALER_CLIENT_ID, ZSCALER_CLIENT_SECRET |
 | network | [Netskope (URL lists)](netskope.json) | get_url_list, append_urls (approval), deploy (approval) | NETSKOPE_TOKEN |
 | paging | [Atlassian Statuspage](statuspage.json) | create_incident (approval) | STATUSPAGE_API_KEY |
 | paging | [Opsgenie](opsgenie.json) | create_alert, close_alert (approval) | OPSGENIE_API_KEY |

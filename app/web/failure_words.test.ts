@@ -117,7 +117,7 @@ test("the engine really says input_invalid for a value of only spaces, and sends
   try {
     const entry = [...app.packs.byId.values()].flatMap((p) => Object.entries(p.actions).map(([name, a]) => ({ ref: `${p.id}.${name}`, a }))).find(({ a }) => {
       const props = a.input_schema?.properties ?? {}, need = a.input_schema?.required ?? [];
-      return need.length === 1 && props[need[0]!]?.type === "string" && (props[need[0]!]?.minLength ?? 0) === 1 && !a.requires_approval;
+      return need.length === 1 && props[need[0]!]?.type === "string" && !props[need[0]!]?.format && (props[need[0]!]?.minLength ?? 0) === 1 && !a.requires_approval;
     });
     assert.ok(entry, "a shipped action that needs one non-empty text and no approval");
     const field = entry.a.input_schema!.required![0]!;

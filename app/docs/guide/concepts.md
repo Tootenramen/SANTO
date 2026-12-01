@@ -537,9 +537,11 @@ An `approval` step creates a pending approval with a message and pauses the run.
 Rejected: the run ends as `rejected` and no later step runs. A decision is final: deciding twice returns `409`.
 
 **What you read on the card.** The console shows many characters that would be invisible or would reorder text as
-`[U+XXXX]`, for example a zero-width space inside a role name (5b680b7). Only the display changes. It does not mark
-letters from another alphabet that look like Latin ones, or every character that can mislead (read from the code and the
-commit; the documentation lane ran no browser).
+`[U+XXXX]`, for example a zero-width space inside a role name (5b680b7). Only the display changes. The server's own
+approval rationale and case brief write them out the same way, and show a long run as a count (43367f3); the rationale
+also cautions when one word of a proposed argument mixes Latin letters with Cyrillic or Greek ones, or holds full-width
+letters or digits. Neither catches a word spelled wholly in another alphabet's look-alikes, or every character that can
+mislead (read from the code and the commits; the documentation lane ran no browser). Proof: `server/ai/shown.test.ts`.
 
 **Nothing gets past an approval nobody gave.** `continue_on_error` is not allowed on an `approval` step: saving is
 refused, and in a workflow stored before that rule the engine ignores it, so an approval that fails to be prepared ends

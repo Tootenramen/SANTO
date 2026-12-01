@@ -105,8 +105,8 @@ POST /api/runs/<run>/rollback
 ### Which shipped pack actions can be undone
 
 The list, with the exact reverse call for each, is in the
-[pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed). In short: Cloudflare `block_ip`, CrowdStrike
-`contain_host`, Defender `isolate`, Okta `suspend_user` and SentinelOne `disconnect_agent`. Two things to check before
+[pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed). In short: Active Directory `disable_account`, Cloudflare `block_ip`, CrowdStrike
+`contain_host`, Defender `isolate`, Okta `suspend_user`, SentinelOne `disconnect_agent` and `quarantine_threat`, and Zscaler `block_urls` and `add_category_urls`. Two things to check before
 you roll back:
 
 - **Other actions stay as they are, and are named.** Disabled directory accounts, disabled cloud keys, revoked sessions,
@@ -125,7 +125,7 @@ you roll back:
   A pack can say how to read that answer with `accepted_when` on the reverse action
   ([writing a pack](packs.md#undo-and-acceptance)); when it is not true, the undo is recorded `failed` with
   `undo_not_accepted` and can be retried. Where the pack has no such rule, an undo is marked `done` when the call does
-  not fail, and the reply body is not read. Four shipped undo actions have the rule: CrowdStrike `lift_containment` (no
+  not fail, and the reply body is not read. Shipped undo actions with the rule include: CrowdStrike `lift_containment` (no
   errors, and at least as many devices listed as were asked for), SentinelOne `connect_agent` (at least as many agents
   affected as were asked for), Cloudflare `delete_rule` (`success` is true) and Defender `unisolate` (the reply's status
   is `Pending`, `InProgress` or `Succeeded`, so it shows the request was taken, not that the machine is released). So an undo of two hosts whose reply

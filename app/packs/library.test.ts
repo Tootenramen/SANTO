@@ -74,7 +74,7 @@ for (const { file, p } of packs) {
       let b = ""; req.on("data", (c) => (b += c));
       req.on("end", () => {
         // CORE-8 oauth2_client_credentials: the engine mints a token before the action call. Answer it here, outside `seen`.
-        if (req.method === "POST" && /\/(oauth2\/(v2\.0\/)?token|api\/oauth\/token)$/.test(req.url ?? "")) {
+        if (req.method === "POST" && /\/(oauth2\/(v2\.0\/|v1\/)?token|api\/oauth\/token)$/.test(req.url ?? "")) {
           tokenReqs.push(b);
           res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ access_token: `tok-${p.id}`, token_type: "Bearer", expires_in: 3600 }));
           return;
