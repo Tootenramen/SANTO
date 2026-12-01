@@ -35,19 +35,30 @@ function h(tag, props, ...kids) {
 const span = (from, to) => String.fromCharCode(from) + "-" + String.fromCharCode(to);
 const HIDDEN_CHARS = new RegExp("[" + span(0x202a, 0x202e) + span(0x2066, 0x2069) + span(0x2028, 0x2029) + "]|" + String.fromCharCode(13) + "(?!" + String.fromCharCode(10) + ")", "g");
 const codeName = (c) => "[U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "]";
+// A few are written out one by one. A longer run is counted, so a sender cannot make a line eight times longer.
+const writtenOut = (run) => { const all = [...run]; return all.length > 8 ? `[${all.length} characters that cannot be seen]` : all.map(codeName).join(""); };
 // soft hyphen, Arabic letter mark, Mongolian vowel separator, zero width space, direction marks, word joiner and the
 // invisible operators, byte order mark
-const UNSEEN_CHARS = new RegExp("[\\u00AD\\u061C\\u180E\\u200B\\u200E\\u200F\\u2060-\\u2064\\uFEFF]", "g");
-// The two joiners are real text inside emoji and several scripts: they are marked only beside a Latin letter or a digit.
-// A sender picks this text: whole runs are taken once and their two neighbours looked at. A pattern that looked ahead
-// from every position inside a run took 29 s on 100,000 joiners.
-const JOINER_RUNS = new RegExp("[\\u200C\\u200D]+", "g");
+const UNSEEN_CHARS = new RegExp("[\\u00AD\\u061C\\u180E\\u200B\\u200E\\u200F\\u2060-\\u2064\\uFEFF]+", "g");
+// The two joiners and the variation selectors are real text inside emoji and several scripts. One or two of them are left
+// alone away from Latin letters and digits. A selector changes the character before it, so only that side counts; a joiner
+// links both. The one selector that belongs after a digit is a keycap's.
+// A sender picks this text: whole runs are taken once and their neighbours looked at. A pattern that looked ahead from
+// every position inside a run took 29 s on 100,000 joiners.
+const PART_RUNS = new RegExp("[\\u200C\\u200D\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]+", "gu");
+const HAS_JOINER = new RegExp("[\\u200C\\u200D]");
+const KEYCAP = String.fromCharCode(0x20e3), EMOJI_STYLE = String.fromCharCode(0xfe0f);
 const LATIN_OR_DIGIT = /[A-Za-z0-9]/;
-const besideLatin = (run, at, all) => (LATIN_OR_DIGIT.test(all.charAt(at - 1)) || LATIN_OR_DIGIT.test(all.charAt(at + run.length)) ? [...run].map(codeName).join("") : run);
+function partRun(run, at, all) {
+  const after = all.charAt(at + run.length);
+  if (run === EMOJI_STYLE && after === KEYCAP) return run;
+  const beside = LATIN_OR_DIGIT.test(all.charAt(at - 1)) || (HAS_JOINER.test(run) && LATIN_OR_DIGIT.test(after));
+  return !beside && [...run].length <= 2 ? run : writtenOut(run);
+}
 // Tag characters spell invisible ASCII. Their one common use is a subdivision flag: a black flag, a few tags, an end tag.
 const TAG_CHARS = new RegExp("(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{3,6}\\u{E007F})|[\\u{E0000}-\\u{E007F}]", "gu");
-const shown = (s) => String(s).replace(HIDDEN_CHARS, codeName).replace(UNSEEN_CHARS, codeName)
-  .replace(JOINER_RUNS, besideLatin).replace(TAG_CHARS, (c, flag) => flag || codeName(c));
+const shown = (s) => String(s).replace(HIDDEN_CHARS, codeName).replace(UNSEEN_CHARS, writtenOut)
+  .replace(PART_RUNS, partRun).replace(TAG_CHARS, (c, flag) => flag || codeName(c));
 
 function add(e, kids) {
   for (const k of kids.flat(Infinity)) {

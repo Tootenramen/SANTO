@@ -57,9 +57,50 @@ function conditionNote(text: string, when: string | undefined, steps: DraftStep[
   return named && !when && !steps.flatMap((s) => within(s)).some((s) => s.when !== undefined) ? [NO_CONDITION] : [];
 }
 
-export const OFFLINE_LIMITS = "written without a model, from keywords: it knows only AI triage, case, approval, send and log steps, so check that everything you asked for is here";
+export const OFFLINE_LIMITS = "written without a model, from keywords: it knows only AI triage, case, approval, send and log steps and a few named connector actions, so check that everything you asked for is here";
 /** Orders to act on something. Base forms only: "when it was blocked" describes an event. Every repeat is bounded. */
-const ACTION_WORDS = /\b(?:block|isolate|disable|revoke|quarantine|suspend|terminate|delete|remove|reset|rotate|kill|lock)\b|\bcontain (?:it|the|that|this)\b|\b(?:sign|log) (?:(?:that|the|this|their|him|her|them|it)(?: [\w-]{1,20}){0,2} )?out\b/i;
+const ACTION_WORDS = /\b(?:block|isolate|disconnect|disable|revoke|quarantine|suspend|terminate|delete|remove|reset|rotate|kill|lock)\b|\bcontain (?:it|the|that|this)\b|\b(?:sign|log) (?:(?:that|the|this|their|him|her|them|it)(?: [\w-]{1,20}){0,2} )?out\b/i;
+
+/** The connector actions the offline drafter may write. A step is written only when the person named both the tool and what
+ *  to do, and each target comes from exactly one field this source has sent: the first name in `from` that matches. */
+type Known = { tool: RegExp; verb: string; label: string; action: string; targets: { input: string; list?: boolean; from: string[] }[] };
+const KNOWN_ACTIONS: Known[] = [
+  { tool: /sentinel ?one/i, verb: "disconnect|isolate|contain", label: "Disconnect the machine in SentinelOne", action: "sentinelone.disconnect_agent", targets: [{ input: "agent_ids", list: true, from: ["agentrealtimeinfo.agentid", "agentid", "agent_id"] }] },
+  { tool: /crowd ?strike|falcon/i, verb: "contain|isolate|disconnect", label: "Network-contain the host in CrowdStrike", action: "crowdstrike.contain_host", targets: [{ input: "device_ids", list: true, from: ["device.device_id", "device_id"] }] },
+  { tool: /zscaler/i, verb: "block", label: "Block the address in Zscaler (staged until the change is activated)", action: "zscaler.block_urls", targets: [{ input: "urls", list: true, from: ["url"] }] },
+  { tool: /active directory|\bon.?prem(?:ises)? AD\b/i, verb: "disable", label: "Disable the Active Directory account", action: "active_directory.disable_account", targets: [{ input: "identity_id", from: ["identity_id"] }, { input: "account_id", from: ["account_id"] }] },
+  { tool: /\bokta\b/i, verb: "sign|log out|clear|revoke|end", label: "Sign the account out of Okta", action: "okta.clear_sessions", targets: [{ input: "user_id", from: ["user_id"] }] },
+  { tool: /\bentra\b|azure ad/i, verb: "sign|log out|revoke|end", label: "Sign the account out of Entra ID", action: "entra_id.revoke_sessions", targets: [{ input: "user", from: ["userprincipalname", "user_principal_name"] }] },
+];
+
+/** The one field a target can come from, or nothing when none or several fit. */
+function target(fields: ReturnType<typeof fieldPaths>, from: string[]): string | undefined {
+  for (const name of from) {
+    const hits = fields.filter((f) => f.types.includes("string") && `.${f.path.toLowerCase()}`.endsWith(`.${name}`));
+    if (hits.length) return hits.length === 1 ? hits[0]!.path : undefined;
+  }
+  return undefined;
+}
+
+function connectorActions(text: string, fields: ReturnType<typeof fieldPaths>): { found: { k: Known; input: Record<string, unknown>; on: string }[]; notes: string[] } {
+  const found: { k: Known; input: Record<string, unknown>; on: string }[] = [], notes: string[] = [];
+  for (const k of KNOWN_ACTIONS) {
+    if (!k.tool.test(text) || !new RegExp(`\\b(?:${k.verb})\\b`, "i").test(text)) continue;
+    if (new RegExp(`\\b(?:not|never|don't|do not|without)\\b[^,.;]{0,24}\\b(?:${k.verb})\\b`, "i").test(text)) continue;
+    const picked = k.targets.map((t) => ({ t, path: target(fields, t.from) }));
+    const lost = picked.filter((p) => !p.path).map((p) => p.t.input);
+    if (lost.length) {
+      notes.push(`not written: ${k.action}. No single field this source has sent can fill ${lost.join(" and ")}, and SANTO does not guess a target. Send a real event to this source first, or add the step yourself after an approval`);
+      continue;
+    }
+    found.push({
+      k,
+      input: Object.fromEntries(picked.map(({ t, path }) => [t.input, t.list ? [`{{ ${path} }}`] : `{{ ${path} }}`])),
+      on: picked.map(({ t, path }) => `${t.input} {{ default(${path}, 'MISSING') }}`).join(", "),
+    });
+  }
+  return { found, notes };
+}
 
 /** Deterministic draft from keywords and the learned shape. Always valid shape-wise; the URL is a placeholder. */
 export function offlineDraft(text: string, hookId: string, shape: Shape): Draft {
@@ -77,16 +118,27 @@ export function offlineDraft(text: string, hookId: string, shape: Shape): Draft 
     const title = fields.find((f) => /title|name|summary|alert|rule/.test(f.leaf));
     steps.push({ id: "open-case", type: "case", title: title ? `{{ ${title.path} }}` : "Event from hook", severity: wantsAi ? "{{ steps.triage.output.json.severity }}" : "medium" });
   }
+  const acting = connectorActions(text, fields);
   if (wantsSend) {
-    if (wantsApproval || wantsAi) steps.push({ id: "review", type: "approval", message: wantsAi ? "AI triage says {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }} Send the notification?" : "Send the notification?" });
+    if (wantsApproval || wantsAi || acting.found.length) steps.push({ id: "review", type: "approval", message: wantsAi ? "AI triage says {{ steps.triage.output.json.severity }}: {{ steps.triage.output.json.summary }} Send the notification?" : "Send the notification?" });
     steps.push({ id: "notify", type: "http", method: "POST", url: PLACEHOLDER_URL, body: { text: wantsAi ? "{{ steps.triage.output.json.summary }}" : "Event received" } });
     notes.push(`replace ${PLACEHOLDER_URL} with the real destination (or a pack action) before enabling`);
-  } else if (wantsApproval) steps.push({ id: "review", type: "approval", message: "Review this event." });
+  } else if (wantsApproval && !acting.found.length) steps.push({ id: "review", type: "approval", message: "Review this event." });
+  if (acting.found.length) {
+    // Every action sits behind one approval that names what it will act on, whether or not the person asked to be asked.
+    const asks = acting.found.map((a) => `${a.k.label}? Acts on: ${a.on}.`).join(" ");
+    let at = steps.findIndex((s) => s.type === "approval");
+    if (at < 0) at = steps.push({ id: "review", type: "approval", message: asks }) - 1;
+    else steps[at] = { ...steps[at]!, message: `${steps[at]!.message as string} Also: ${asks}` };
+    steps.splice(at + 1, 0, ...acting.found.map((a, i) => ({ id: `act-${i + 1}`, type: "action", action: a.k.action, input: a.input })));
+    notes.push(...acting.found.map((a) => `added ${a.k.action} after the approval: check the target field, and set that connector's secrets before enabling`));
+  }
+  notes.push(...acting.notes);
   if (!steps.length) { steps.push({ id: "record", type: "log", message: "Received {{ event.id }}" }); notes.push("no action words recognised: drafted a log step to start from"); }
   notes.push(...conditionNote(text, cond.when, steps));
   // These rules know a few kinds of step. A person who asked for more must not have to notice that it is missing.
   const act = ACTION_WORDS.exec(text);
-  if (act) notes.push(`your request mentions "${act[0].toLowerCase()}": the offline drafter writes no step that blocks, disables or signs anyone out, so add that action yourself, after an approval step`);
+  if (act && !acting.found.length && !acting.notes.length) notes.push(`your request mentions "${act[0].toLowerCase()}": the offline drafter wrote no step for that. Name the tool (SentinelOne, CrowdStrike, Zscaler, Active Directory, Okta or Entra) with what to do, or add the action yourself, after an approval step`);
   notes.push(OFFLINE_LIMITS);
   return {
     workflow: { id: `draft-${slug(text)}`, name: draftName(text), trigger: { hook: hookId, ...(cond.when ? { when: cond.when } : {}) }, steps },
