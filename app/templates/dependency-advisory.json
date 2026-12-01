@@ -16,6 +16,7 @@
   "egress_hosts": [],
   "lab": [
     "Create a hook with auth mode 'github' and subscribe it to Dependabot alerts.",
+    "In GitHub's webhook settings, set Content type to application/json. With the form option (application/x-www-form-urlencoded) GitHub sends the event as text in a form field named payload, which this template does not read: nothing starts.",
     "Send the 'critical advisory in prod' fixture: a high case and a labelled issue.",
     "Send the 'low advisory' fixture: one log line.",
     "Add your own production topic name to the guard expression."
@@ -35,7 +36,7 @@
           "urgent": "{{ (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high') && event.body.repository.topics contains 'production' }}"
         }
       },
-      {"id":"unjudged","type":"case","when":"(default(event.body.alert.security_advisory.severity, '') == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high'))","title":"{{ event.body.alert.security_advisory.ghsa_id }} in {{ event.body.repository.full_name }}: NOT judged, the event has no advisory severity or no repository topics. Check it by hand, and check the source's field names.","severity":"medium","tags":["dependency","sca","missing-field"]},
+      {"id":"unjudged","type":"case","when":"(trim(event.body.alert.security_advisory.severity) == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high'))","title":"{{ event.body.alert.security_advisory.ghsa_id }} in {{ event.body.repository.full_name }}: NOT judged, the event has no advisory severity or no repository topics. Check it by hand, and check the source's field names.","severity":"medium","tags":["dependency","sca","missing-field"]},
       {
         "id": "kase",
         "type": "case",
@@ -66,7 +67,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "!vars.urgent && !((default(event.body.alert.security_advisory.severity, '') == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high')))",
+        "when": "!vars.urgent && !((trim(event.body.alert.security_advisory.severity) == '' && (default(event.body.repository.topics, '') == '' || event.body.repository.topics contains 'production')) || (default(event.body.repository.topics, '') == '' && (lower(event.body.alert.security_advisory.severity) == 'critical' || lower(event.body.alert.security_advisory.severity) == 'high')))",
         "message": "{{ event.body.alert.security_advisory.ghsa_id }} ({{ event.body.alert.security_advisory.severity }}) in {{ event.body.repository.full_name }} queued for weekly review."
       }
     ]

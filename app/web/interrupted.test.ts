@@ -54,7 +54,7 @@ test("only the engine's sentence counts, only for a while, and Home says what a 
   assert.match(ui.cutOffNotice(null as never)!.text, /Whether a restart cut a run off could not be loaded/);
   const crowded = ui.cutOffNotice([...Array.from({ length: 499 }, (_, i) => run("f" + i, "x: http 500")), run("a", said)])!.text;
   assert.match(crowded, /Only the 500 newest failed runs are looked at, so there may be more/);
-  assert.doesNotMatch(crowded, /This note stays for 7 days/);
+  assert.doesNotMatch(crowded, /A run stays here for 7 days/);
   const one = ui.cutOffNotice([run("a", said)])!.text;
   assert.match(one, /1 run cut off by a restart in the last 7 days/);
   assert.match(one, /may or may not have taken effect, and SANTO did not try it again\. Check in the other system/);

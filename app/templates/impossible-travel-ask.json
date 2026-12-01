@@ -103,7 +103,7 @@
         "id": "approve",
         "type": "approval",
         "when": "(steps.answer.output.answered != true || steps.answer.output.answer.was_me != true)",
-        "message": "{{ event.body.user }} did not confirm the sign-in from {{ event.body.current_ip }}. Revoke every session and force re-authentication? Question could not be delivered: {{ steps.notify.output.failed == true }}. Location lookup failed: {{ !exists(steps.geo.output.country) }}. Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
+        "message": "{{ event.body.user }} did not confirm the sign-in from {{ event.body.current_ip }}. Revoke every session and force re-authentication? Question could not be delivered: {{ steps.notify.output.failed == true }}. Location lookup failed: {{ !exists(steps.geo.output.country) }}. Acts on: user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
         "id": "revoke",

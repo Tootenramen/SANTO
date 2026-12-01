@@ -38,6 +38,34 @@ function previewCases(a) {
   const p = parseJ(a.preview_json);
   return new Map((p && Array.isArray(p.cases) ? p.cases : []).filter((c) => c && typeof c.step === "string").map((c) => [c.step, c]));
 }
+// Shipped templates guard a change with "this value was sent as one piece of text and is not blank" (older installed
+// copies: "not empty"), written out for each field. Only those exact forms are put into words; everything else of a
+// condition is shown as written. In the engine == is strict, so str(x) == x holds only for text, num(x) == x only for a
+// number.
+const GUARD_WORDS = { t: "non-empty text", b: "text that is not blank", n: "a number or non-empty text", m: "a number or text that is not blank" };
+function plainWhen(when) {
+  const P = "([A-Za-z_][A-Za-z0-9_.]*)";
+  const FILLED = "(?:trim\\(\\1\\)|\\1) != ''";
+  const one = (text, re, plain, trimmed) => text.replace(re, (all, ...m) => {
+    const path = m[0], at = m[m.length - 2], whole = m[m.length - 1];
+    // a "!" in front belongs to the first comparison only, so the pair is not one thing there
+    let i = at - 1;
+    while (whole[i] === " " || whole[i] === "\n") i--;
+    return whole[i] === "!" ? all : `[${all.includes("trim(") ? trimmed : plain}:${path}]`;
+  });
+  let s = String(when);
+  s = one(s, new RegExp(`\\(str\\(${P}\\) == \\1 \\|\\| num\\(\\1\\) == \\1\\) && ${FILLED}`, "g"), "n", "m");
+  s = one(s, new RegExp(`(?<![\\w.])str\\(${P}\\) == \\1 && ${FILLED}`, "g"), "t", "b");
+  // the same two the other way round. Here the path is first met in what must not be blank.
+  s = one(s, new RegExp(`(?<![\\w.])trim\\(${P}\\) != '' && str\\(\\1\\) == \\1(?![\\w.])`, "g"), "b", "b");
+  s = one(s, new RegExp(`(?<![\\w.])${P} != '' && str\\(\\1\\) == \\1(?![\\w.])`, "g"), "t", "t");
+  // several of one kind in a row are said once
+  return s.replace(/\[([tbnm]):[\w.]+\](?: && \[\1:[\w.]+\])*/g, (run, kind) => {
+    const names = run.split(" && ").map((x) => x.slice(3, -1));
+    return names.length === 1 ? `${names[0]} is ${GUARD_WORDS[kind]}` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are each ${GUARD_WORDS[kind]}`;
+  });
+}
+
 function consequences(defs, fromIdx, known = new Map()) {
   const out = [];
   for (let i = fromIdx + 1; i < defs.length; i++) {
@@ -45,11 +73,11 @@ function consequences(defs, fromIdx, known = new Map()) {
     if (d.type === "approval") {
       // a conditional approval is skipped when its condition is false, and what follows then runs on THIS decision
       if (!d.when) { out.push({ ic: "approve", t: "Then asks for another approval", d: d.message }); break; }
-      out.push({ ic: "alert", t: "Asks for another approval only if its condition holds", d: "only if " + d.when + " · otherwise what is listed below runs without asking again", danger: true });
+      out.push({ ic: "alert", t: "Asks for another approval only if its condition holds", d: "only if " + plainWhen(d.when) + " · otherwise what is listed below runs without asking again", danger: true });
       continue;
     }
     const c = d.type === "case" ? describeCase(d, known) : describeStep(d);
-    if (d.when) c.d = (c.d ? c.d + " · " : "") + "only if " + d.when;
+    if (d.when) c.d = (c.d ? c.d + " · " : "") + "only if " + plainWhen(d.when);
     out.push(c);
   }
   if (!out.length) out.push({ ic: "check", t: "Finishes the run", d: "Nothing else happens." });

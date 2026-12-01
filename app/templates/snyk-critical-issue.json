@@ -2,7 +2,7 @@
   "id": "snyk-critical-issue",
   "title": "Critical code or dependency issue found by Snyk",
   "category": "devsecops",
-  "summary": "A Snyk webhook reports new issues on a project. For critical issues with a known fix, the workflow reads the project from Snyk for its name and opens a Jira bug for the owning team; anything else is logged. Read and ticket only, so no approval is needed. If the project cannot be read the ticket still opens, naming the project by its id.",
+  "summary": "A Snyk issue arrives, one per event in the shape of the fixtures (not the body of Snyk's own webhook). For critical issues with a known fix, the workflow reads the project from Snyk for its name and opens a Jira bug for the owning team; anything else is logged. Read and ticket only, so no approval is needed. If the project cannot be read the ticket still opens, naming the project by its id.",
   "tags": [
     "snyk",
     "sca",
@@ -21,7 +21,7 @@
     "Send the 'critical with a fix' fixture: Snyk is asked for the project name, and a Jira bug names the package and the fixed version.",
     "Send the 'medium, no fix yet' fixture: logged only; nobody gets a ticket they cannot act on.",
     "Read the run: the Snyk step's output shows exactly which project name went into the ticket.",
-    "Point the Snyk project webhook at this hook; set the org id it sends in your Snyk settings."
+    "Do not point Snyk's own webhook at this hook yet: this template does not read it. As web search showed Snyk's documentation, Snyk sends project, org and a list newIssues, while this template reads one issue per event with the fields of the fixtures (org_id, project_id, issue_id, severity, title, package, fixed_in). Send events in that shape from a relay you run."
   ],
   "workflow": {
     "id": "snyk-critical-issue",

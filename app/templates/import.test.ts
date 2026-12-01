@@ -1,4 +1,5 @@
 // SANTO-PACKS-2: the bulk importer, from a file to real cases through the real listener over real HTTP on loopback.
+import "./own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";

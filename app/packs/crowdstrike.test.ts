@@ -1,4 +1,5 @@
 // CrowdStrike pack against the fake in fakes/crowdstrike.ts. Built from public docs. Not tested against CrowdStrike.
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

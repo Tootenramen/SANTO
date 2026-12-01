@@ -56,6 +56,7 @@ const EXPECTED: Record<string, string> = {
   "GET /api/posture": "users.manage", // SEC-14: a ranked map of this install's weak points is reconnaissance: admin-only
   // Reversible actions: undoing containment sends actions with no approval step in between, so it is the approver's decision.
   "POST /api/runs/run_ab/rollback": "approvals.decide", "GET /api/runs/run_ab/compensations": "read",
+  "POST /api/runs/run_ab/checked": "cases.write", // puts a warning away, sends nothing; the handler also needs a person's own session
   // PAR-9 operator view of a run's end-user tasks (status/times, never the token) and withdrawing one (a decision, like rollback).
   // Break-glass: any signed-in user may ask; Auth enforces role, session and holder (breakglass.test.ts).
   "POST /api/break-glass": "tokens.self", "DELETE /api/break-glass/abcdefabcdef0123": "tokens.self",

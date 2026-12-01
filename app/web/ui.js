@@ -29,11 +29,25 @@ function h(tag, props, ...kids) {
 }
 // Characters that change what a reader SEES without being visible: bidirectional overrides and isolates (an address can
 // be drawn reversed) and line breaks that are not "\n" (event or model text could draw a fake "Evidence:" line on an
-// approval). Every string on screen goes through add(), so they are shown as what they are. Only the display changes.
+// approval). So are characters drawn as nothing at all, which let a role of "ad<zero width space>min" read as "admin" on a
+// card. Every string on screen goes through add(), so they are shown as what they are. Only the display changes.
 // built from code points so the source holds no invisible characters and no escapes that a tool could expand
 const span = (from, to) => String.fromCharCode(from) + "-" + String.fromCharCode(to);
 const HIDDEN_CHARS = new RegExp("[" + span(0x202a, 0x202e) + span(0x2066, 0x2069) + span(0x2028, 0x2029) + "]|" + String.fromCharCode(13) + "(?!" + String.fromCharCode(10) + ")", "g");
-const shown = (s) => String(s).replace(HIDDEN_CHARS, (c) => "[U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "]");
+const codeName = (c) => "[U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "]";
+// soft hyphen, Arabic letter mark, Mongolian vowel separator, zero width space, direction marks, word joiner and the
+// invisible operators, byte order mark
+const UNSEEN_CHARS = new RegExp("[\\u00AD\\u061C\\u180E\\u200B\\u200E\\u200F\\u2060-\\u2064\\uFEFF]", "g");
+// The two joiners are real text inside emoji and several scripts: they are marked only beside a Latin letter or a digit.
+// A sender picks this text: whole runs are taken once and their two neighbours looked at. A pattern that looked ahead
+// from every position inside a run took 29 s on 100,000 joiners.
+const JOINER_RUNS = new RegExp("[\\u200C\\u200D]+", "g");
+const LATIN_OR_DIGIT = /[A-Za-z0-9]/;
+const besideLatin = (run, at, all) => (LATIN_OR_DIGIT.test(all.charAt(at - 1)) || LATIN_OR_DIGIT.test(all.charAt(at + run.length)) ? [...run].map(codeName).join("") : run);
+// Tag characters spell invisible ASCII. Their one common use is a subdivision flag: a black flag, a few tags, an end tag.
+const TAG_CHARS = new RegExp("(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{3,6}\\u{E007F})|[\\u{E0000}-\\u{E007F}]", "gu");
+const shown = (s) => String(s).replace(HIDDEN_CHARS, codeName).replace(UNSEEN_CHARS, codeName)
+  .replace(JOINER_RUNS, besideLatin).replace(TAG_CHARS, (c, flag) => flag || codeName(c));
 
 function add(e, kids) {
   for (const k of kids.flat(Infinity)) {
@@ -615,6 +629,8 @@ function layout() {
 // on servers without it. Both feed ingest(), which drops anything at or below the last seen seq, so the two never double up.
 let liveTimer = null, liveBusy = false, softTimer = null, streamCtl = null, streamUp = false, streamRetry = null;
 const liveSubs = new Set();
+const COUNTS_GAP_MS = 1000, SOFT_WAIT_MS = 400, SOFT_MAX_MS = 2000, STUCK_MS = 30_000;
+let countsTimer = null, countsAt = 0, countsBusy = false, countsAgain = false, softSince = 0, softBusy = false, softAgain = false;
 const NOTABLE = {
   "approval.requested": ["Approval needed", "A workflow is waiting for a human decision.", "warn", "approve"],
   "case.created": ["Case opened", null, "info", "case"],
@@ -647,9 +663,41 @@ function ingest(entries, quiet = false) {
     if (n && (!quietNow() || n[2] === "bad")) toast(n[0], n[1] || describe(e).text, n[2], n[3]);
     liveSubs.forEach((f) => { try { f(e); } catch { /* ignore */ } });
   });
-  if (fresh.some((e) => /^(approval|run|hook|workflow)\./.test(e.action))) refreshCounts();
-  clearTimeout(softTimer);
-  softTimer = setTimeout(() => { const lv = ROUTES[S.route.name].live; if (!overlayStack.length && (typeof lv === "function" ? lv(S.route.arg) : lv)) render(true); }, 400);
+  if (fresh.some((e) => /^(approval|run|hook|workflow)\./.test(e.action))) countsSoon();
+  renderSoon();
+}
+// No request here has a time limit: one that never answers must not stop live updates for good.
+const settled = (work) => new Promise((done) => {
+  const t = setTimeout(done, STUCK_MS), end = () => { clearTimeout(t); done(); };
+  Promise.resolve(work).then(end, end);
+});
+// A busy hook writes many rows a second. The counts are three requests: one read at a time, a second apart, and one more
+// after a read that rows arrived during.
+function countsSoon() {
+  if (countsBusy) { countsAgain = true; return; }
+  if (countsTimer) return;
+  countsTimer = setTimeout(async () => {
+    countsTimer = null;
+    if (!S.token) return; // signed out while it waited
+    countsBusy = true; countsAt = Date.now();
+    await settled(refreshCounts());
+    countsBusy = false;
+    if (countsAgain) { countsAgain = false; countsSoon(); }
+  }, Math.max(0, countsAt + COUNTS_GAP_MS - Date.now()));
+}
+// Redraw once the rows pause, and while they do not, still every SOFT_MAX_MS: a timer that only restarts never fires.
+// One live redraw at a time: a newer render discards an unfinished one, so a page slower than that would never appear.
+function renderSoon() {
+  const now = Date.now();
+  if (softTimer) clearTimeout(softTimer); else softSince = now;
+  softTimer = setTimeout(() => {
+    softTimer = null;
+    if (softBusy) { softAgain = true; return; }
+    const lv = ROUTES[S.route.name].live;
+    if (overlayStack.length || !(typeof lv === "function" ? lv(S.route.arg) : lv)) return;
+    softBusy = true;
+    settled(render(true)).then(() => { softBusy = false; if (softAgain) { softAgain = false; renderSoon(); } });
+  }, Math.max(0, Math.min(SOFT_WAIT_MS, softSince + SOFT_MAX_MS - now)));
 }
 async function pollLive(first = false) {
   if (liveBusy || !S.token) return;
@@ -769,6 +817,7 @@ function describe(e) {
     case "workflow.breaker_tripped": return T(`${wfName(d.workflow)} reached its limit of ${d.cap} actions an hour, and a run was stopped before its next one`, "alert", "var(--bad)", ["runs", d.run]);
     case "compensation.failed": return T(`Undoing with ${d.undo} failed: ${d.error}. What it was undoing may still be in place`, "alert", "var(--bad)", ["runs", d.run]);
     case "hook.backpressure": return T(`${hookName(d.hook)} is refusing events because the run queue is full. A refused event is not stored`, "alert", "var(--bad)", ["runs"]);
+    case "run.checked": return T(`${who(e.actor)} recorded that they checked the other system for a run${d.note ? ": " + d.note : ""}`, "check", "var(--c-teal)", ["runs", d.run]);
     case "action.unconfirmed": return T(`The reply to ${d.action} does not show that the service accepted the change. Check in the other system`, "alert", "var(--warn)", ["runs", d.run]);
     case "source.failed": return T(`A poll source could not be read: ${d.error}. Next try in ${d.retry_in_s} s`, "alert", "var(--warn)");
     case "schedule.fired": return T(`${wfName(d.workflow)} started on its schedule${d.missed ? `. ${d.missed} more of its times had passed too; it ran once for all of them` : ""}`, "clock", "var(--c-blue)", ["events", d.event]);
@@ -924,7 +973,7 @@ ROUTES.home = {
       queue && queue.saturated ? queueWarning(queue) : null,
       cutOffNotice(failedRuns500),
       unsureNotice(unsureRuns500),
-      events.length ? homeNeeds(brief, unsureEvents(unsureRuns500)) : null,
+      events.length ? homeNeeds(brief) : null,
       // a fresh install is the first run: the jewel greets here too, until the first event arrives
       events.length ? null : h("section", { class: "jewel-hero", "data-testid": "light-card", "data-theme": "dark", "aria-labelledby": "light-card-h" },
         h("div", { class: "copy-col" }, h("h2", { class: "tagline", id: "light-card-h" }, "Light in.", h("br"), h("em", null, "Color"), " out."),
@@ -968,23 +1017,23 @@ function homeRows(b) {
   return [...picked, ...b.needs_you.filter((i) => !ids.has(i.event_id))].slice(0, HOME_BRIEF_ROWS);
 }
 // The top of the Briefing, on Home. Same rows and same server answer as the Briefing screen.
-function homeNeeds(b, doubted) {
+function homeNeeds(b) {
   if (!b) return notLoaded("The briefing");
   const rows = homeRows(b);
   if (!rows.length) return null;
   const more = b.needs_you_total - rows.length;
   return h("section", { class: "group", "aria-labelledby": "home-brief-h", "data-testid": "home-needs" },
     h("div", { class: "group-head" }, h("h2", { id: "home-brief-h" }, "Needs you first"), h("a", { class: "textlink", href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Whole briefing")),
-    h("ol", { class: "home-rows" }, rows.map((i) => homeRow(i, doubted))),
+    h("ol", { class: "home-rows" }, rows.map((i) => homeRow(i))),
     h("p", { class: "group-note" }, `${more > 0 ? plural(more, "more row") + " in the briefing. " : ""}${b.not_read ? plural(b.not_read, "event") + " not read yet. " : ""}Read by fixed offline rules, not a model.${rows.some((i) => i.score !== undefined) ? " CELIA picked the rows marked Do first, by fixed points." : ""}`));
 }
 // Home's short row: the title, how it was read, and the way in. The reasons and the case button are on the answer and the briefing.
-function homeRow(i, doubted) {
+function homeRow(i) {
   return h("li", { "data-brief-row": i.event_id },
     h("button", { type: "button", onclick: () => openEvent(i.event_id) },
       h("i", { class: "mark " + (ANSWER_TONE[i.verdict] ?? "warn"), "aria-hidden": "true" }),
       h("span", { class: "what" }, h("b", null, rowName(i)),
-        h("span", null, [i.verdict, i.severity, ago(i.received_at), doubted && doubted.has(i.event_id) ? UNSURE_WORDS : null, i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
+        h("span", null, [i.verdict, i.severity, ago(i.received_at), i.unconfirmed ? UNSURE_WORDS : null, i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
       h("span", { class: "go", "aria-hidden": "true" }, "Read")));
 }
 // What SANTO has drafted and nobody has turned on, so a person does not have to open each hook to find it. Listing drafts
@@ -1221,7 +1270,7 @@ async function lightResult(runId) {
         : h("p", { class: "warnline", style: "margin:0" }, icon("alert"), "No case was opened. " + ((caseStep && caseStep.error) || run.error || "")),
       h("div", { class: "row" }, caseId ? h("a", { class: "btn primary", href: "#/cases/" + caseId }, icon("case"), "Open the case") : null, h("a", { class: "btn", href: "#/runs/" + run.id }, icon("run"), "See every step and its proof"))),
     caseId ? part("brief", "Briefing",
-      brief ? h("div", { class: "stack" }, h("pre", { class: "code", "data-testid": "light-brief", style: "white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh" }, unescapeMd(brief.markdown)),
+      brief ? h("div", { class: "stack" }, h("pre", { class: "code", "data-testid": "light-brief", style: "white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh" }, briefOnScreen(brief.markdown)),
         h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => copyText(brief.markdown, "Brief copied as Markdown") }, icon("copy"), "Copy as Markdown")))
         : lightMissing("The briefing")) : null,
     part("did", "What happened, and what did not",
@@ -1263,19 +1312,19 @@ const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 
 const ownTitle = (title, id) => (title === "Event " + id ? null : title);
 const rowName = (i) => ownTitle(i.title, i.event_id) ?? "Untitled event from " + hookName(i.hook);
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
-function firstList(items, doubted) {
-  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true, doubted)));
+function firstList(items) {
+  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
 }
-function firstSection(b, doubted) {
+function firstSection(b) {
   const items = b.do_first || [];
   if (!items.length) return null;
   return h("section", { class: "card flat stack", "aria-labelledby": "brief-first-h", "data-testid": "brief-first" },
     h("h2", { id: "brief-first-h" }, "Do first"),
-    firstList(items, doubted),
+    firstList(items),
     h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CELIA: fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
 }
 
-function briefingRow(i, first = false, doubted) {
+function briefingRow(i, first = false) {
   const tail = first ? " (do first)" : "";
   const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + rowName(i) + tail, onclick: async () => {
     openCase.disabled = true;
@@ -1290,7 +1339,7 @@ function briefingRow(i, first = false, doubted) {
   return h("li", first ? { "data-first-row": i.event_id } : { "data-brief-row": i.event_id },
     h("div", { class: "brow-top" }, h("span", { class: "state " + tone }, i.verdict), h("span", { class: "meta" }, "severity " + i.severity),
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
-      doubted && doubted.has(i.event_id) ? h("span", { class: "state warn", "data-testid": "brief-unconfirmed" }, UNSURE_WORDS) : null,
+      i.unconfirmed ? h("span", { class: "state warn", "data-testid": "brief-unconfirmed" }, UNSURE_WORDS) : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
       i.important ? h("span", { class: "meta strong", "data-testid": "brief-important" }, "names " + i.important.join(", ")) : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
@@ -1300,7 +1349,7 @@ function briefingRow(i, first = false, doubted) {
     i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why", "data-fold": "why:" + i.event_id + tail }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
       i.why.length ? h("p", null, i.why.join("; ")) : null,
       i.score !== undefined ? h("p", { "data-testid": "first-score" }, scoreLine(i)) : null,
-      i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}`) : null) : null,
+      i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}${i.unconfirmed ? " The change that was not confirmed may be on one of the others: Runs, Not confirmed, lists it." : ""}`) : null) : null,
     h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + rowName(i) + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
       i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
@@ -1319,8 +1368,7 @@ ROUTES.briefing = {
   async render() {
     const stored = Number(store.get("briefing.hours", "24"));
     const hours = BRIEF_RANGES.some(([v]) => v === stored) ? stored : 24;
-    const [b, marked] = await Promise.all([api("GET", "/api/briefing?hours=" + hours), api("GET", "/api/runs?unconfirmed=1&limit=" + UNSURE_ASKED).catch(() => null)]);
-    const doubted = unsureEvents(marked);
+    const b = await api("GET", "/api/briefing?hours=" + hours);
     const all = b.not_read === 0;
     const range = h("div", { class: "chips", role: "group", "aria-label": "Time range" }, BRIEF_RANGES.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": v === hours ? "true" : "false", onclick: () => { store.set("briefing.hours", String(v)); render(true); } }, l)));
     const counts = h("div", { class: "row", style: "gap:8px", "data-testid": "brief-counts" },
@@ -1338,10 +1386,10 @@ ROUTES.briefing = {
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
           // facts are compared with a bounded amount per request, like the reading itself
           b.memory_not_checked ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "brief-memory-unchecked" }, `${plural(b.memory_not_checked, "event")} not yet compared with what your team confirmed, so a row can be missing its note or its place.`) : null,
-          firstSection(b, doubted),
+          firstSection(b),
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
-            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i, false, doubted)))
+            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i, false)))
               : h("p", { class: "muted", style: "margin:0" }, briefNothingText(b)),
             b.needs_you_total > b.needs_you.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${plural(b.needs_you_total - b.needs_you.length, "more row")} not listed here. Opening and resolving cases brings them up.`) : null)],
         h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Read by fixed offline rules, not a model. Nothing left this server and nothing was changed or closed.")));
@@ -1716,6 +1764,11 @@ function formHookEditor(x) {
 // SANTO writes the automation; a person reads exactly what would be turned on and presses one button. Nothing is saved
 // before that press. The approval carries the hash of what was on screen, so anything that changed since is refused.
 function draftsCard(hook) {
+  // how often each draft's start condition matched, kept current in place: it moves with new events and changes nothing a
+  // person would approve, so it is never offered as an update
+  const counted = new Map();
+  const recount = (r) => { for (const d of r.drafts) counted.get(d.template_id)?.(d); };
+  const ask = () => api("GET", `/api/hooks/${hook.id}/drafts?recent=1`);
   // The page redraws itself when something is recorded, and a dry run is recorded: keep the card that is already on
   // screen, or the result a person is reading disappears a moment after it arrives. One that is still waiting (nothing
   // drafted, or drafted before any event arrived) asks again, in place, once the hook has received more: the event it was
@@ -1733,7 +1786,7 @@ function draftsCard(hook) {
   const body = h("div", { class: "stack", role: "status", "aria-live": "polite" }, h("p", { class: "muted", style: "margin:0" }, "Looking for what SANTO can build…"));
   // a busy source asks often and mostly hears the same answer. How many events were counted is not shown anywhere, so it
   // alone is not a change.
-  const saying = (r) => JSON.stringify({ ...r, coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
+  const saying = (r) => JSON.stringify({ ...r, drafts: r.drafts.map((d) => ({ ...d, recent: undefined })), coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
   const newer = h("div", { style: "display:contents", "data-drafts-newer": "" });
   let drawn = "", lookedAt = 0, waiting = null;
   // At most one look every 30 s, and one that comes too soon is made later rather than dropped: it may be about the last event.
@@ -1744,25 +1797,26 @@ function draftsCard(hook) {
       if (!card.isConnected) return;
       lookedAt = Date.now();
       let r;
-      try { r = await api("GET", `/api/hooks/${hook.id}/drafts`); } catch { return; /* what is on screen stands; the next event looks again */ }
-      if (saying(r) === drawn) return newer.replaceChildren();
+      try { r = await ask(); } catch { return; /* what is on screen stands; the next event looks again */ }
+      if (saying(r) === drawn) { recount(r); return newer.replaceChildren(); }
       if (!newer.childNodes.length) newer.append(h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, "Newer events changed what SANTO says here."),
         h("button", { class: "btn sm", type: "button", "data-testid": "drafts-update", onclick: () => load() }, "Show the update")));
     }, Math.max(0, lookedAt + 30000 - Date.now()));
   };
   const load = async () => {
     try {
-      const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
+      const r = await ask();
       card.dataset.settled = r.drafts.length && r.coverage && r.coverage.events_seen ? "yes" : "no";
       newer.replaceChildren();
       // the same answer: leave the screen, and what is unfolded on it, alone
       const says = saying(r);
-      if (says === drawn) return;
+      if (says === drawn) return recount(r);
       drawn = says;
+      counted.clear();
       add((body.replaceChildren(), body), [
         r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
         // one draft open at a time to start with: the first that is ready, so a phone is not handed every step of every draft at once
-        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)))),
+        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)), counted)),
         r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
         r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, r.coverage && r.coverage.events_seen ? "Connecting a tool under Settings can add drafts." : "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings."),
         coverageBlock(r.coverage, !r.drafts.length)]);
@@ -1776,13 +1830,29 @@ function draftsCard(hook) {
   return card;
 }
 
-function draftBlock(hook, d, reload, open) {
+// What a draft's start condition matched among the hook's recent stored events (the server's recent: {checked, matched}).
+// Only the condition was read, so it never says a run would have happened.
+function recentWords(d) {
+  const r = d.recent;
+  if (!r) return "";
+  if (!r.checked) return "No recent stored event could be checked against its start condition.";
+  const among = r.checked === 1 ? "the 1 recent event checked on this hook" : `${r.checked} recent events checked on this hook`;
+  const always = !(d.trigger && d.trigger.when);
+  if (!r.matched) return `Its start condition matches none of ${among}. That is not a fault by itself: a playbook for something rare should seldom start.`;
+  const asks = r.matched > 1 && JSON.stringify(d.steps || []).includes('"type":"approval"') ? " Every run that reaches an approval waits for a person." : "";
+  return `${always ? "It has no start condition, so it matches" : "Its start condition matches"} ${r.matched} of ${among}.${asks} Rate limits, dropped repeats and steps that get skipped are not counted.`;
+}
+
+function draftBlock(hook, d, reload, open, counted) {
+  const often = h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "draft-recent" }, recentWords(d));
+  let now = d; // the latest count, for the dialog
+  counted.set(d.template_id, (next) => { now = next; often.textContent = recentWords(next); });
   const out = h("div", { class: "stack", role: "status", "aria-live": "polite", "data-draft-out": "" });
   const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
   const will = consequences(d.steps, -1);
   const WHY = { changed: "It changed since it was shown. The list has been reloaded: read it again.", already_installed: "It is already installed on this hook.", not_ready: "It is not ready yet.", invalid: "It did not pass the workflow checks.", unknown_template: "That playbook is gone." };
   const approve = h("button", { class: "btn primary", type: "button", disabled: !d.readiness.ready, onclick: async () => {
-    if (!(await confirmDialog(`Turn on “${d.title}”?`, "It is saved and switched on. From then on, each event on this hook that matches its trigger starts it. It is recorded under your name.", "Turn it on"))) return;
+    if (!(await confirmDialog(`Turn on “${d.title}”?`, "It is saved and switched on. From then on, each event on this hook that matches its trigger starts it. It is recorded under your name." + (now.recent ? " " + recentWords(now) : ""), "Turn it on"))) return;
     approve.disabled = true;
     try {
       await api("POST", `/api/hooks/${hook.id}/drafts/approve`, { drafts: [{ template_id: d.template_id, hash: d.hash }] });
@@ -1811,6 +1881,7 @@ function draftBlock(hook, d, reload, open) {
     h("details", { open: open ? "" : null }, h("summary", { style: "cursor:pointer" }, h("b", { style: "font-size:15px;margin-right:8px;overflow-wrap:anywhere" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
     h("div", { class: "stack", style: "gap:8px;margin-top:10px" },
     why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
+    d.recent ? often : null,
     d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.map(coverageField).join(", ") + ", so it may not start here.")) : null,
     h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
       will.map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block" }, c.t), c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null)))),
@@ -2003,6 +2074,85 @@ function eventTable(rows) {
       h("td", null, h("span", { class: "b " + (r.auth_reason === "operator-test" ? "" : "ok") }, r.auth_reason)),
       h("td", null, h("button", { class: "linkbtn mono", type: "button", onclick: () => openEvent(r.id) }, short(r.id, 12))))))));
 }
+// What SANTO read from the stored bytes is not always what was sent: a form or an XML body is turned into fields, and an
+// EventBridge delivery of a CloudTrail record or a GuardDuty finding gets fields of the record at the top as well, some of
+// a finding's under another name, its "account" in place of the sender's. So both are shown, each named for what it is.
+const RAW_SHOWN = 200_000; // the server sends no more of the stored text than this
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// the stored text and what is read, when they are a delivery SANTO may have opened: both keep an object under "detail"
+function delivered(raw, body) {
+  let sent; try { sent = JSON.parse(raw); } catch { return null; }
+  return isRecord(sent) && isRecord(sent.detail) && isRecord(body) && Object.hasOwn(body, "detail") ? sent : null;
+}
+function addedAtTop(raw, body) {
+  const sent = delivered(raw, body);
+  return sent ? Object.keys(body).filter((k) => !Object.hasOwn(sent, k)) : [];
+}
+// text the sender wrote at the top that reads as something else. Only text: a very long number is also read differently,
+// because the server keeps its digits and this parse does not.
+function changedAtTop(raw, body) {
+  const sent = delivered(raw, body);
+  return sent ? Object.keys(sent).filter((k) => typeof sent[k] === "string" && Object.hasOwn(body, k) && body[k] !== sent[k]) : [];
+}
+function openedNote(raw, body) {
+  const added = addedAtTop(raw, body), changed = changedAtTop(raw, body);
+  if (!added.length && !changed.length) return null;
+  const list = (names) => names.slice(0, 8).join(", ") + (names.length > 8 ? ", and more" : "");
+  const them = added.length === 1 ? "it" : "them";
+  const renamed = added.some((k) => !Object.hasOwn(JSON.parse(raw).detail, k));
+  return [
+    added.length ? `The sender did not put ${plural(added.length, "field")} at the top: ${list(added)}. SANTO copied ${them} from the record under "detail"${renamed ? " (some from a field with another name there)" : ""}, so playbooks written for the record can read ${them}.` : null,
+    changed.length ? `At the top, ${list(changed.map((k) => `"${k}"`))} is not what the sender wrote: SANTO reads another value from the record in its place.` : null,
+    "The stored text is unchanged."].filter(Boolean).join(" ");
+}
+function eventPayload(e) {
+  const raw = String(e.raw_text ?? ""), note = openedNote(raw, e.body);
+  return [
+    h("div", { class: "field" }, h("span", { class: "lbl" }, "Payload as SANTO reads it (rendered as text)"), h("pre", { class: "code" }, pretty(e.body)),
+      note ? h("span", { class: "hint", style: "overflow-wrap:anywhere", "data-testid": "payload-added" }, note) : null),
+    h("details", { class: "io", "data-testid": "payload-stored" }, h("summary", null, "The text as stored"), h("pre", { class: "code" }, raw || "(empty)"),
+      raw.length >= RAW_SHOWN ? h("p", { class: "muted", style: "margin:4px 0 0;font-size:13px" }, `Only the first ${RAW_SHOWN.toLocaleString("en-US")} characters are shown here.`) : null)];
+}
+// "Why did it not start?" The server (/api/events/:id/explain) judges the workflow as it is NOW. So a "Started" from it,
+// for a workflow with no run on this event, is not repeated as if it had run.
+function notStarted(e, workflows) {
+  const ran = new Set(e.runs.map((r) => r.workflow_id));
+  const here = (w) => { const on = w.workflow && w.workflow.trigger && w.workflow.trigger.hook; return on === "*" || on === e.hook; };
+  const rest = workflows.filter((w) => !ran.has(w.id));
+  return { here: rest.filter(here), elsewhere: rest.filter((w) => !here(w)) };
+}
+const AS_IT_IS_NOW = "This reads the workflow as it is now. When the event arrived it may have been off, different or not there yet. A hook also starts nothing for a repeat it was set to drop.";
+function whyHeadline(why) {
+  return /^Started:/.test(why.headline) ? "As the workflow is now, its trigger fits this event, yet the event has no run of it." : why.headline;
+}
+// the server's sentences name hooks by id; people choose them by name. An id with no known hook stays as it is.
+const namedHooks = (text) => String(text).replace(/\bhk_[a-f0-9]+\b/g, (id) => { const n = hookName(id); return n === id ? id : `"${n}"`; });
+function whyNotStarted(e) {
+  const { here, elsewhere } = notStarted(e, S.workflows);
+  if (!here.length && !elsewhere.length) return null;
+  const option = (w) => h("option", { value: w.id }, w.name + (w.enabled ? "" : " (off)"));
+  const pick = h("select", { class: "input", "aria-label": "Workflow to explain", "data-testid": "why-pick", style: "flex:1;min-width:160px;max-width:100%", onchange: () => out.replaceChildren() },
+    here.length ? h("optgroup", { label: "Listening to this hook" }, here.map(option)) : null,
+    elsewhere.length ? h("optgroup", { label: "Listening to another hook" }, elsewhere.map(option)) : null);
+  const out = h("div", { class: "stack", role: "status", "aria-live": "polite", style: "gap:6px", "data-testid": "why-answer" });
+  let asked = 0; // only the answer to the latest question is shown
+  const ask = async () => {
+    const mine = ++asked, id = pick.value;
+    try {
+      const why = await api("GET", `/api/events/${e.id}/explain?workflow=${encodeURIComponent(id)}`);
+      if (mine !== asked || pick.value !== id) return;
+      add((out.replaceChildren(), out), [
+        h("b", { style: "overflow-wrap:anywhere" }, namedHooks(whyHeadline(why))),
+        why.lines.map((l) => h("div", { class: "mono muted", style: "font-size:12px;overflow-wrap:anywhere" }, l.text)),
+        why.fixes.length ? h("ul", { class: "errlist" }, why.fixes.map((f) => h("li", null, namedHooks(f)))) : null,
+        h("span", { class: "hint" }, AS_IT_IS_NOW)]);
+    } catch (x) { if (mine === asked) out.replaceChildren(h("p", { class: "muted", style: "margin:0" }, "That could not be checked: " + x.message)); }
+  };
+  return h("details", { class: "io", "data-testid": "why-not" }, h("summary", null, "Why did a workflow not start for this event?"),
+    h("div", { class: "stack", style: "gap:8px;margin-top:8px" },
+      h("div", { class: "row", style: "flex-wrap:wrap" }, pick, h("button", { class: "btn", type: "button", "data-testid": "why-check", onclick: ask }, "Check")),
+      out));
+}
 async function openEvent(id) {
   try {
     const [e, cases] = await Promise.all([api("GET", "/api/events/" + id), api("GET", "/api/cases?limit=500").catch(() => null)]);
@@ -2012,12 +2162,13 @@ async function openEvent(id) {
         h("button", { class: "btn ghost sm", type: "button", "data-testid": "explain-event", onclick: () => anaEvent(e, caseOfEvent(cases, id)) }, icon("ai"), "Explain this")),
       memoryNotes(e.memory), // above the answer card, whose output list would push it out of sight
       answerCard(id, e.answer, () => close(), { runs: e.runs, caseId: caseOfEvent(cases, id) }),
-      h("div", { class: "field" }, h("span", { class: "lbl" }, "Payload (as received, rendered as text)"), h("pre", { class: "code" }, pretty(e.body))),
+      eventPayload(e),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "SHA-256 of the raw body"), h("pre", { class: "code" }, e.raw_sha256)),
       h("details", { class: "io" }, h("summary", null, "Headers and query"), h("pre", { class: "code" }, pretty({ headers: e.headers, query: e.query }))),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Runs it started"),
-        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), r.unconfirmed ? h("span", { class: "row", style: "gap:6px;justify-content:flex-end" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status))))
+        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), r.unconfirmed || r.checked_by ? h("span", { class: "row", style: "gap:6px;justify-content:flex-end" }, statusBadge(r.status), r.unconfirmed ? unsureBadge() : null, r.checked_by ? checkedBadge(r) : null) : statusBadge(r.status))))
           : h("p", { class: "muted", style: "margin:0" }, "None. No enabled workflow matched.")),
+      whyNotStarted(e),
       !can("runs.replay") ? null : h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: async () => {
         if (!(await confirmDialog("Replay this event?", "Every enabled workflow whose trigger matches will run again on the stored payload. The original event is not changed.", "Replay"))) return;
         try { const r = await api("POST", `/api/events/${id}/replay`); toast("Replayed", `Started ${plural(r.runs.length, "run")}.`, "ok", "replay"); } catch (x) { fail(x); }
@@ -2842,6 +2993,7 @@ const runsQuery = (f) => "/api/runs?limit=200" + (f === "unconfirmed" ? "&unconf
 // What the filtered list is, and what it is not: an empty or short one must not read as "everything else went through".
 const UNSURE_SCOPE = "A run is marked when a service's reply did not meet the pack's own rule for \"accepted\". A pack without such a rule, a plain web request, a run cut off by a restart and runs from before SANTO kept this mark are not marked.";
 const unsureBadge = () => h("span", { class: "b warn", title: "A reply in this run did not show that the service accepted a change" }, icon("alert"), "not confirmed");
+const checkedBadge = (r) => h("span", { class: "b", title: r.checked_by + " recorded that they checked the other system" }, icon("check"), "checked");
 ROUTES.runs = {
   title: "Runs", live: true,
   async render(arg) {
@@ -2852,11 +3004,11 @@ ROUTES.runs = {
     return h("div", null,
       pageHead("Runs", "Each event that matches a workflow starts a run. Open one to see every step, what the AI said, and why it went the way it did.",
         h("div", { class: "chips", role: "group", "aria-label": "Filter by status" }, RUN_FILTERS.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": f === v ? "true" : "false", onclick: () => { store.set("runs.filter", v); render(true); } }, l)))),
-      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay: SANTO cannot tell whether someone has checked." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
+      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay, because SANTO cannot tell whether the change happened. A run a person recorded as checked also says \"checked\"." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
         h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: ["Took", "Note", "Run"].includes(c) ? "hide-sm" : null }, c)))),
         h("tbody", null, rows.map((r) => h("tr", null,
           // the name opens the run too: on a phone the Run column is not there, and used to sit off the screen
-          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status)),
+          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed || r.checked_by ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), r.unconfirmed ? unsureBadge() : null, r.checked_by ? checkedBadge(r) : null) : statusBadge(r.status)),
           h("td", { class: "hide-sm" }, dur(r.created_at, r.finished_at)), h("td", { class: "hide-sm muted", style: "max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, r.error || ""),
           h("td", { class: "hide-sm" }, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
         : empty("run", f === "unconfirmed" ? "No run is marked" : f ? "No runs with that status" : "No runs yet", f === "unconfirmed" ? "That is not proof that every change happened." : f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
@@ -2929,6 +3081,8 @@ function explainFailure(err, def) {
   if (out && /^(private|metadata)_address$/.test(out[1])) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
   if (out && out[1] === "not_allowlisted") return `Blocked by egress control: ${out[2].trim()}. If that destination is right, add its host to the workflow's allowed hosts, or to the pack's for a pack action.`;
   if (out) return `Blocked by egress control: ${out[2].trim()}.`;
+  const unfit = /^input_invalid: ([\s\S]*)$/.exec(e);
+  if (unfit) return `This call was not sent: SANTO holds every value to the action's rules before sending it, and these did not pass: ${unfit[1]}.${/: blank(;|$)/.test(unfit[1]) ? ' "blank" means only spaces or invisible characters.' : ""} Look at what the step puts there, often a field of the event.`;
   if (e.includes("ai_output_invalid")) return "The AI answer did not include the required keys, so the step failed rather than passing on a malformed answer.";
   // The engine reports these three as expression errors too, and the field names are not what is wrong with them.
   const held = /^expression: secret (\w+) is not available to (workflow|pack) /.exec(e);
@@ -3033,7 +3187,8 @@ async function runDetail(id) {
     h("div", { class: "board stack" },
       h("div", { class: run.status === "failed" || run.status === "rejected" || unsureRun ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" },
         h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("b", null, "Why: "), wasCutOff(run) ? `Cut off at step ${run.cursor + 1}. ${CUT_OFF_WHY}` : why && why.headline ? why.headline : summaryLine)),
-      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed). Check in the other system.")) : null,
+      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed)." + (run.checked_by ? "" : " Check in the other system."))) : null,
+      checkedControl(run, unsureRun),
       why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain", "data-fold": "explain:" + run.id }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
         h("ol", { class: "explain" }, why.lines.map((l) => h("li", null, h("span", null, l.text), l.cites.length ? h("span", { class: "cites" }, l.cites.map((c) => h("span", { class: "b mono", title: "Based on " + c }, c))) : null))),
         why.fixes.length ? h("div", { class: "stack", style: "gap:4px;margin-top:8px" }, h("b", { style: "font-size:13px" }, "How to fix it"), h("ul", { style: "margin:0;padding-left:18px;font-size:13.5px" }, why.fixes.map((x) => h("li", null, x)))) : null) : null,
@@ -3058,7 +3213,7 @@ async function runDetail(id) {
               s.started_at ? h("span", { class: "muted", style: "font-size:12px;margin-left:auto" }, dur(s.started_at, s.finished_at)) : null),
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
-            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this.${run.checked_by ? "" : " Check in the other system whether it happened."}`)) : null,
             cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
@@ -3069,6 +3224,52 @@ async function runDetail(id) {
         entry.dataset.sig = JSON.stringify([entry.className, entry.textContent]);
         return entry;
       }))));
+}
+
+// "I checked": only a person can find out in the other system whether a call took effect. Recording it takes the run out
+// of Home's notes and the briefing's "not confirmed" reason. The run's own marks stay: SANTO has seen nothing new.
+// These stay above the next section's comment: a test of runDetail takes the source up to it.
+function checkedControl(run, unsure) {
+  if (run.checked_by) return h("p", { class: "muted", style: "margin:0;font-size:13.5px;overflow-wrap:anywhere", "data-testid": "run-checked" },
+    `${run.checked_by} recorded on ${fmtTime(run.checked_at)} that they checked the other system. That is their word: SANTO has seen nothing new, and the steps below are as they were. A note, if one was added, is on the audit chain.`);
+  const cut = wasCutOff(run);
+  if ((!unsure && !cut) || !["succeeded", "failed", "rejected"].includes(run.status)) return null;
+  if (S.me && S.me.bootstrap) return h("p", { class: "muted", style: "margin:0;font-size:13.5px", "data-testid": "run-check-who" }, "To record here that you checked the other system, sign in as yourself. A token cannot: SANTO keeps the person's name.");
+  if (!can("cases.write")) return null;
+  return h("div", { class: "row" }, h("button", { class: "btn", type: "button", "data-testid": "run-check", onclick: () => openChecked(run, unsure, cut) }, icon("check"), "I checked the other system"));
+}
+function checkedWords(run, unsure, cut) {
+  const notes = [cut ? "Home's note about runs a restart cut off" : "", unsure ? "Home's note about changes that were not confirmed" : ""].filter(Boolean);
+  return ["Record this only after you have looked in the other system. SANTO does not look there, and this sends nothing and runs nothing.",
+    `Your name and the time are kept on the run and on the audit chain, and the run leaves ${notes.join(" and ")}.`,
+    unsure ? 'Its "not confirmed" mark stays. The briefing stops counting this run for it.' : "",
+    run.status === "succeeded" ? "" : "It does not change how the run ended, so the briefing can still list it.",
+    "It can be recorded once for a run and cannot be taken back."].filter(Boolean);
+}
+function openChecked(run, unsure, cut) {
+  let close;
+  const note = h("textarea", { class: "input", id: "check-note", rows: "3", maxlength: "500", "aria-describedby": "check-note-hint" });
+  const said = h("p", { role: "alert", style: "margin:0;color:var(--bad)", "data-testid": "check-error" });
+  const send = h("button", { class: "btn primary", type: "button", "data-testid": "check-send", onclick: async () => {
+    send.disabled = true; said.textContent = "";
+    try {
+      const text = note.value.trim();
+      await api("POST", `/api/runs/${run.id}/checked`, text ? { note: text } : {});
+      close(); toast("Recorded", "Your check is on the run and the audit chain.", "ok", "check"); render(true);
+    } catch (e) {
+      const code = e.body && e.body.error;
+      if (code === "already_checked") { close(); toast("Already recorded", "Someone recorded a check first. The run now shows who.", "warn", "alert"); render(true); return; }
+      send.disabled = false;
+      said.textContent = code === "human_session_required" ? "Only a person signed in with their own name and password can record this. You are connected with a token."
+        : code === "not_finished" ? "This run has not finished, so a check cannot be recorded yet." : e.message;
+    }
+  } }, "Record that I checked");
+  close = modal("Record that you checked", h("div", { class: "stack" },
+    checkedWords(run, unsure, cut).map((line) => h("p", { style: "margin:0" }, line)),
+    h("div", { class: "field" }, h("label", { class: "lbl", for: "check-note" }, "What you found (optional)"), note,
+      h("span", { class: "hint", id: "check-note-hint" }, "Up to 500 characters. It goes on the audit chain, which cannot be edited and which every role can read, viewers included: do not put a password or a key in it.")),
+    said,
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), send)));
 }
 
 // FR33 F4: every claim names the evidence behind it. A citation chip lands on the exact observation (or the raw event).
@@ -3216,9 +3417,9 @@ const CUT_OFF_DAYS = 7;
 const CUT_OFF_WHY = "SANTO stopped while this step was under way. It may or may not have taken effect, so SANTO did not try it again. Check in the other system before anything is run again.";
 const wasCutOff = (run) => !!run && run.status === "failed" && CUT_OFF_RUN.test(String(run.error || ""));
 function cutOffRuns(runs, now) {
-  return runs.filter((r) => wasCutOff(r) && now - (r.finished_at || r.created_at) < CUT_OFF_DAYS * 86_400_000);
+  return runs.filter((r) => wasCutOff(r) && !r.checked_by && now - (r.finished_at || r.created_at) < CUT_OFF_DAYS * 86_400_000);
 }
-// Home: nothing when there is none. It stays for the 7 days: SANTO cannot know that someone has checked.
+// Home: nothing when there is none. A run stays 7 days unless a person records on it that they checked.
 // `failed` is the newest failed runs, as many as one request gives (null: not read, which is not "none").
 const CUT_OFF_ASKED = 500;
 function cutOffNotice(failed) {
@@ -3229,11 +3430,11 @@ function cutOffNotice(failed) {
   const shown = list.slice(0, 3);
   return h("section", { class: "warnline", style: "align-items:flex-start;background:var(--bad-bg);color:var(--bad)", "data-testid": "cut-off" }, icon("alert"),
     h("div", { class: "stack", style: "gap:6px;flex:1;min-width:0;overflow-wrap:anywhere" },
-      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} cut off by a restart in the last ${CUT_OFF_DAYS} days`),
+      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} cut off by a restart in the last ${CUT_OFF_DAYS} days, not checked yet`),
       h("span", null, "A step that acts was under way. It may or may not have taken effect, and SANTO did not try it again. Check in the other system."),
       h("ul", { style: "margin:0;padding-left:18px" }, shown.map((r) => h("li", null, h("a", { href: "#/runs/" + r.id, style: "color:inherit;font-weight:700" }, `${wfName(r.workflow_id)}, ${ago(r.finished_at || r.created_at)}`)))),
       list.length > shown.length ? h("a", { href: "#/runs", style: "color:inherit", onclick: () => store.set("runs.filter", "failed") }, `${list.length - shown.length} more under Runs, Failed`) : null,
-      h("span", { style: "font-size:12px" }, full ? `SANTO cannot tell whether someone has checked. Only the ${CUT_OFF_ASKED} newest failed runs are looked at, so there may be more, and this note can leave before ${CUT_OFF_DAYS} days.` : `This note stays for ${CUT_OFF_DAYS} days: SANTO cannot tell whether someone has checked.`)));
+      h("span", { style: "font-size:12px" }, full ? `A run leaves this note when a person records on its page that they checked. Only the ${CUT_OFF_ASKED} newest failed runs are looked at, so there may be more, and a run can leave before ${CUT_OFF_DAYS} days.` : `A run stays here for ${CUT_OFF_DAYS} days, or until a person records on its page that they checked the other system.`)));
 }
 
 // ---- 62_unsure.js ----
@@ -3245,11 +3446,9 @@ const UNSURE_DAYS = 7;
 const UNSURE_ASKED = 500;
 // A run that has not finished stays in, however old: the call may have been made today.
 function recentUnsure(runs, now) {
-  return runs.filter((r) => r.unconfirmed === true && (!r.finished_at || now - r.finished_at < UNSURE_DAYS * 86_400_000));
+  return runs.filter((r) => r.unconfirmed === true && !r.checked_by && (!r.finished_at || now - r.finished_at < UNSURE_DAYS * 86_400_000));
 }
-// The events those runs read, for a row about an event. The briefing's own rows do not carry the mark, and a timer tick can
-// be on it for this reason alone. An event not in the set is not thereby confirmed (the list may be unread or cut).
-const unsureEvents = (marked) => new Set((marked || []).filter((r) => r.unconfirmed === true).map((r) => r.event_id));
+// A briefing row carries its own mark (any event it stands for), which the server clears once a person has checked.
 const UNSURE_WORDS = "change not confirmed";
 // Home: nothing when there is none. `marked` is the newest marked runs, as many as one request gives (null: not read,
 // which is not "none").
@@ -3261,11 +3460,11 @@ function unsureNotice(marked) {
   const shown = list.slice(0, 3);
   return h("section", { class: "warnline", style: "align-items:flex-start", "data-testid": "unsure-home" }, icon("alert"),
     h("div", { class: "stack", style: "gap:6px;flex:1;min-width:0;overflow-wrap:anywhere" },
-      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} with a change that was not confirmed`),
+      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} with a change that was not confirmed, not checked yet`),
       h("span", null, "A service's reply did not show that it accepted the change. It may or may not have happened, so check in the other system."),
       h("ul", { style: "margin:0;padding-left:18px" }, shown.map((r) => h("li", null, h("a", { href: "#/runs/" + r.id, style: "color:inherit;font-weight:700" }, `${wfName(r.workflow_id)}, ${String(r.status).replace(/_/g, " ")}, ${ago(r.finished_at || r.created_at)}`)))),
       list.length > shown.length ? h("a", { href: "#/runs", style: "color:inherit", onclick: () => store.set("runs.filter", "unconfirmed") }, `${list.length - shown.length} more under Runs, Not confirmed`) : null,
-      h("span", { style: "font-size:12px" }, `Finished runs stay in this note for ${UNSURE_DAYS} days: SANTO cannot tell whether someone has checked. After that they are under Runs, Not confirmed.${full ? ` Only the ${UNSURE_ASKED} newest marked runs are looked at, so there may be more.` : ""}`)));
+      h("span", { style: "font-size:12px" }, `A finished run stays here for ${UNSURE_DAYS} days, or until a person records on its page that they checked the other system. It is still under Runs, Not confirmed, after that.${full ? ` Only the ${UNSURE_ASKED} newest marked runs are looked at, so there may be more.` : ""}`)));
 }
 
 // ---- 70_approvals.js ----
@@ -3309,6 +3508,34 @@ function previewCases(a) {
   const p = parseJ(a.preview_json);
   return new Map((p && Array.isArray(p.cases) ? p.cases : []).filter((c) => c && typeof c.step === "string").map((c) => [c.step, c]));
 }
+// Shipped templates guard a change with "this value was sent as one piece of text and is not blank" (older installed
+// copies: "not empty"), written out for each field. Only those exact forms are put into words; everything else of a
+// condition is shown as written. In the engine == is strict, so str(x) == x holds only for text, num(x) == x only for a
+// number.
+const GUARD_WORDS = { t: "non-empty text", b: "text that is not blank", n: "a number or non-empty text", m: "a number or text that is not blank" };
+function plainWhen(when) {
+  const P = "([A-Za-z_][A-Za-z0-9_.]*)";
+  const FILLED = "(?:trim\\(\\1\\)|\\1) != ''";
+  const one = (text, re, plain, trimmed) => text.replace(re, (all, ...m) => {
+    const path = m[0], at = m[m.length - 2], whole = m[m.length - 1];
+    // a "!" in front belongs to the first comparison only, so the pair is not one thing there
+    let i = at - 1;
+    while (whole[i] === " " || whole[i] === "\n") i--;
+    return whole[i] === "!" ? all : `[${all.includes("trim(") ? trimmed : plain}:${path}]`;
+  });
+  let s = String(when);
+  s = one(s, new RegExp(`\\(str\\(${P}\\) == \\1 \\|\\| num\\(\\1\\) == \\1\\) && ${FILLED}`, "g"), "n", "m");
+  s = one(s, new RegExp(`(?<![\\w.])str\\(${P}\\) == \\1 && ${FILLED}`, "g"), "t", "b");
+  // the same two the other way round. Here the path is first met in what must not be blank.
+  s = one(s, new RegExp(`(?<![\\w.])trim\\(${P}\\) != '' && str\\(\\1\\) == \\1(?![\\w.])`, "g"), "b", "b");
+  s = one(s, new RegExp(`(?<![\\w.])${P} != '' && str\\(\\1\\) == \\1(?![\\w.])`, "g"), "t", "t");
+  // several of one kind in a row are said once
+  return s.replace(/\[([tbnm]):[\w.]+\](?: && \[\1:[\w.]+\])*/g, (run, kind) => {
+    const names = run.split(" && ").map((x) => x.slice(3, -1));
+    return names.length === 1 ? `${names[0]} is ${GUARD_WORDS[kind]}` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are each ${GUARD_WORDS[kind]}`;
+  });
+}
+
 function consequences(defs, fromIdx, known = new Map()) {
   const out = [];
   for (let i = fromIdx + 1; i < defs.length; i++) {
@@ -3316,11 +3543,11 @@ function consequences(defs, fromIdx, known = new Map()) {
     if (d.type === "approval") {
       // a conditional approval is skipped when its condition is false, and what follows then runs on THIS decision
       if (!d.when) { out.push({ ic: "approve", t: "Then asks for another approval", d: d.message }); break; }
-      out.push({ ic: "alert", t: "Asks for another approval only if its condition holds", d: "only if " + d.when + " · otherwise what is listed below runs without asking again", danger: true });
+      out.push({ ic: "alert", t: "Asks for another approval only if its condition holds", d: "only if " + plainWhen(d.when) + " · otherwise what is listed below runs without asking again", danger: true });
       continue;
     }
     const c = d.type === "case" ? describeCase(d, known) : describeStep(d);
-    if (d.when) c.d = (c.d ? c.d + " · " : "") + "only if " + d.when;
+    if (d.when) c.d = (c.d ? c.d + " · " : "") + "only if " + plainWhen(d.when);
     out.push(c);
   }
   if (!out.length) out.push({ ic: "check", t: "Finishes the run", d: "Nothing else happens." });
@@ -4969,6 +5196,9 @@ ROUTES.celia = {
 
 // The server writes these texts markdown-inert (backslash escapes) for pasting. On screen they are plain text nodes.
 const unescapeMd = (s) => String(s || "").replace(/\\([\\`*_[\]<>|#!])/g, "$1");
+// The brief's own heading marks are for pasting too. Only a mark at the start of a line goes, before the escapes are
+// read: event text that begins a line with "#" arrives as "\#" and keeps it.
+const briefOnScreen = (markdown) => unescapeMd(String(markdown || "").replace(/^#{1,6} /gm, ""));
 
 // The server's explanation ends with what to check, and a long one scrolls inside its box: those lines are lifted out so
 // they are read before the buttons. Every value in the text is one line, so event or model text cannot make this heading.
@@ -5114,7 +5344,7 @@ async function openBrief(caseId) {
   try {
     const b = await api("GET", `/api/cases/${caseId}/brief`);
     modal("Handover brief", h("div", { class: "stack" },
-      h("pre", { class: "code", "data-testid": "brief", style: "max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere" }, unescapeMd(b.markdown)),
+      h("pre", { class: "code", "data-testid": "brief", style: "max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere" }, briefOnScreen(b.markdown)),
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn primary", type: "button", onclick: () => copyText(b.markdown, "Brief copied as Markdown") }, icon("copy"), "Copy as Markdown"))), { wide: true });
   } catch (e) { fail(e); }
 }
@@ -5131,11 +5361,12 @@ function caseOfEvent(rows, eventId) {
 // What this event can give you, in the page's five words. It only offers what exists, and says what each other one needs.
 function actionState(runs) {
   const waiting = runs.filter((r) => r.status === "waiting_approval").length;
-  const unsure = runs.filter((r) => r.unconfirmed === true).length;
-  const doubt = unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "";
+  const marked = runs.filter((r) => r.unconfirmed === true), unsure = marked.filter((r) => !r.checked_by).length, seen = marked.length - unsure;
+  const doubt = [unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "",
+    seen ? `In ${plural(seen, "run")}, a reply did not confirm a change, and a person recorded that they checked the other system.` : ""].filter(Boolean).join(" ");
   if (waiting) return { state: "waiting", text: [`${plural(waiting, "run")} waiting for a person to approve before acting.`, doubt].filter(Boolean).join(" ") };
   if (unsure) return { state: "check", text: `${plural(runs.length, "run")} started. ${doubt}` };
-  if (runs.length) return { state: "ran", text: `${plural(runs.length, "run")} started. What each one did is on its page, listed below.` };
+  if (runs.length) return { state: "ran", text: [`${plural(runs.length, "run")} started. What each one did is on its page, listed below.`, doubt].filter(Boolean).join(" ") };
   return { state: "none", text: "None proposed and none taken. An action needs a workflow that you switch on; anything built on an AI answer waits for your approval first." };
 }
 function outputsBlock(eventId, a, close, ctx) {
@@ -5280,17 +5511,19 @@ async function anaNow() {
 
 // "N succeeded" alone would hide the ones among them whose reply did not confirm a change.
 function anaUnsure(runs) {
-  const n = runs.filter((r) => r.unconfirmed === true).length;
-  return n ? [`In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.`] : [];
+  const marked = runs.filter((r) => r.unconfirmed === true), n = marked.filter((r) => !r.checked_by).length, seen = marked.length - n;
+  return [n ? `In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.` : "",
+    seen ? `In ${seen} of those, a reply did not confirm a change, and a person recorded that they checked the other system.` : ""].filter(Boolean);
 }
 
 // One step in ANA's words. "succeeded" alone would hide that the reply did not confirm the call, or that text was cut.
-function anaStepLine(s) {
+function anaStepLine(s, seen) {
+  const ask = seen ? "" : ". Check in the other system";
   let rec = null; try { rec = JSON.parse(s.input_json || "null"); } catch { rec = null; }
   const unsure = unconfirmedActions(rec), cut = counted(clippedFields(rec), (x, many) => `${x} in ${many}`);
   return [`${s.step_id}: ${String(s.status).replace(/_/g, " ")}`,
-    s.status === "interrupted" ? "it may or may not have taken effect. Check in the other system" : "",
-    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it. Check in the other system` : "",
+    s.status === "interrupted" ? "it may or may not have taken effect" + ask : "",
+    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it` + ask : "",
     cut.length ? `text was cut to fit a length limit: ${cut.join("; ")}` : ""].filter(Boolean).join("; ");
 }
 
@@ -5302,9 +5535,10 @@ async function anaRecord(name, arg) {
     const failed = run.steps.find((s) => s.status === "failed");
     return anaLine("The run you are looking at", [
       anaText(`“${wfName(run.workflow_id)}” is ${String(run.status).replace(/_/g, " ")}.`),
-      anaList(run.steps.map(anaStepLine)),
-      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it. Check in the other system.") : null,
-      wasCutOff(run) ? anaText(CUT_OFF_WHY) : null,
+      anaList(run.steps.map((s) => anaStepLine(s, run.checked_by))),
+      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it." + (run.checked_by ? "" : " Check in the other system.")) : null,
+      wasCutOff(run) && !run.checked_by ? anaText(CUT_OFF_WHY) : null,
+      run.checked_by ? anaText(`${run.checked_by} recorded that they checked the other system. What is listed above is only what SANTO saw.`) : null,
       failed ? anaText(`It stopped at ${failed.step_id}. Open that step for the reason.`) : null]);
   }
   if (name === "hooks") {
@@ -5409,7 +5643,7 @@ function anaDraft(d) {
 // above: fixed sentences and the server's records. Depth is one press away.
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
-const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed === true ? " A reply in that run did not confirm a change: check in the other system." : ""}`;
+const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed !== true ? "" : r.checked_by ? ` A reply in that run did not confirm a change. ${r.checked_by} recorded that they checked the other system.` : " A reply in that run did not confirm a change: check in the other system."}`;
 
 function anaEvent(e, caseId) {
   const a = e.answer;

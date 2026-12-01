@@ -56,23 +56,24 @@
       {
         "id": "kase",
         "type": "case",
-        "title": "Reported email: {{ event.body.subject }}",
+        "title": "Reported email: {{ default(event.body.subject, default(event.body.email.subject, 'no subject in the report')) }}",
         "severity": "{{ steps.triage.output.json.severity }}",
         "tags": [
           "phishing",
           "user-reported"
         ]
       },
+      {"id":"unnamed","type":"case","when":"steps.triage.output.json.severity == 'high' && !(str(event.body.sender) == event.body.sender && trim(event.body.sender) != '' && str(event.body.subject) == event.body.subject && trim(event.body.subject) != '')","title":"Reported email rated high, NOT offered for purge: the report's sender or subject is missing or is not a single value. Find the message by hand, and check what the report source sends.","severity":"high","tags":["phishing","user-reported","missing-field"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "steps.triage.output.json.severity == 'high'",
+        "when": "steps.triage.output.json.severity == 'high' && str(event.body.sender) == event.body.sender && trim(event.body.sender) != '' && str(event.body.subject) == event.body.subject && trim(event.body.subject) != ''",
         "message": "Purge \"{{ event.body.subject }}\" from every mailbox and block sender {{ event.body.sender }}? Sandbox scan failed: {{ steps.detonate.output.failed == true }}."
       },
       {
         "id": "purge",
         "type": "http",
-        "when": "steps.triage.output.json.severity == 'high'",
+        "when": "steps.triage.output.json.severity == 'high' && str(event.body.sender) == event.body.sender && trim(event.body.sender) != '' && str(event.body.subject) == event.body.subject && trim(event.body.subject) != ''",
         "method": "POST",
         "url": "{{ secrets.MAIL_ADMIN_URL }}/purge",
         "body": {
@@ -109,6 +110,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "triage": "succeeded",
           "detonate": "succeeded",
           "kase": "succeeded",
@@ -145,6 +147,7 @@
       "expect": {
         "status": "rejected",
         "steps": {
+          "unnamed": "skipped",
           "triage": "succeeded",
           "detonate": "succeeded",
           "kase": "succeeded",
@@ -172,6 +175,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "triage": "succeeded",
           "detonate": "skipped",
           "kase": "succeeded",

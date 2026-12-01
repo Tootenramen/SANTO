@@ -23,11 +23,25 @@ function h(tag, props, ...kids) {
 }
 // Characters that change what a reader SEES without being visible: bidirectional overrides and isolates (an address can
 // be drawn reversed) and line breaks that are not "\n" (event or model text could draw a fake "Evidence:" line on an
-// approval). Every string on screen goes through add(), so they are shown as what they are. Only the display changes.
+// approval). So are characters drawn as nothing at all, which let a role of "ad<zero width space>min" read as "admin" on a
+// card. Every string on screen goes through add(), so they are shown as what they are. Only the display changes.
 // built from code points so the source holds no invisible characters and no escapes that a tool could expand
 const span = (from, to) => String.fromCharCode(from) + "-" + String.fromCharCode(to);
 const HIDDEN_CHARS = new RegExp("[" + span(0x202a, 0x202e) + span(0x2066, 0x2069) + span(0x2028, 0x2029) + "]|" + String.fromCharCode(13) + "(?!" + String.fromCharCode(10) + ")", "g");
-const shown = (s) => String(s).replace(HIDDEN_CHARS, (c) => "[U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0") + "]");
+const codeName = (c) => "[U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "]";
+// soft hyphen, Arabic letter mark, Mongolian vowel separator, zero width space, direction marks, word joiner and the
+// invisible operators, byte order mark
+const UNSEEN_CHARS = new RegExp("[\\u00AD\\u061C\\u180E\\u200B\\u200E\\u200F\\u2060-\\u2064\\uFEFF]", "g");
+// The two joiners are real text inside emoji and several scripts: they are marked only beside a Latin letter or a digit.
+// A sender picks this text: whole runs are taken once and their two neighbours looked at. A pattern that looked ahead
+// from every position inside a run took 29 s on 100,000 joiners.
+const JOINER_RUNS = new RegExp("[\\u200C\\u200D]+", "g");
+const LATIN_OR_DIGIT = /[A-Za-z0-9]/;
+const besideLatin = (run, at, all) => (LATIN_OR_DIGIT.test(all.charAt(at - 1)) || LATIN_OR_DIGIT.test(all.charAt(at + run.length)) ? [...run].map(codeName).join("") : run);
+// Tag characters spell invisible ASCII. Their one common use is a subdivision flag: a black flag, a few tags, an end tag.
+const TAG_CHARS = new RegExp("(\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{3,6}\\u{E007F})|[\\u{E0000}-\\u{E007F}]", "gu");
+const shown = (s) => String(s).replace(HIDDEN_CHARS, codeName).replace(UNSEEN_CHARS, codeName)
+  .replace(JOINER_RUNS, besideLatin).replace(TAG_CHARS, (c, flag) => flag || codeName(c));
 
 function add(e, kids) {
   for (const k of kids.flat(Infinity)) {

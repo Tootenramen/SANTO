@@ -28,6 +28,19 @@ function describe(s: ValueSource): { line: string; doubt?: string } {
   return { line, doubt: `${arg} is no field of the event: it is only mentioned inside text, and whoever can write that text can choose this target` };
 }
 
+// One word that mixes Latin letters with Cyrillic or Greek ones, or any full-width Latin letter or digit. A word wholly in
+// one alphabet is ordinary text, and so is the micro sign of a unit written before an "s".
+const WORD = /[\p{L}\p{N}]+/gu;
+const FULL_WIDTH = /[０-９Ａ-Ｚａ-ｚ]/;
+const looksAlike = (w: string) => FULL_WIDTH.test(w) || (/\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w) && !/^\d*μs$/.test(w));
+
+/** Arguments of a proposed action that could be read as other text than they are. */
+function lookAlikes(args: unknown): string[] {
+  if (!args || typeof args !== "object") return [];
+  return Object.entries(args).flatMap(([k, v]) => (typeof v === "string" && (v.match(WORD) ?? []).some(looksAlike)
+    ? [`${inert(k, 40)} holds letters from another alphabet, or full-width ones, mixed with Latin letters: they can look like other letters, so check it letter by letter`] : []));
+}
+
 export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
   const f = r.final;
   const act = `${inert(action.tool, 64)} ${inert(action.args, 240)}`;
@@ -44,6 +57,7 @@ export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
   if (!evidence.length) caution.push("no lookup result supports this; it rests on the event text alone");
   const where = (r.proposal_sources?.[r.proposed_actions.indexOf(action)] ?? []).map(describe);
   caution.push(...where.flatMap((w) => w.doubt ?? []));
+  caution.push(...lookAlikes(action.args));
   const refused = r.trace.filter((t) => t.kind === "refused").length;
   if (refused) caution.push(`${refused} tool call(s) were refused during this investigation (possible injection)`);
   const if_rejected = "nothing is sent; the run records the rejection and the case stays open for a human decision";

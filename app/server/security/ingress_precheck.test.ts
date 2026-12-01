@@ -36,7 +36,7 @@ test("signature: SCHEME_HEADERS lists every header verify() authenticates from, 
   const secret = "s3cret-value", body = Buffer.from('{"a":1}'), now = Date.now(), ts = Math.floor(now / 1000);
   const hex = (d: string | Buffer) => createHmac("sha256", secret).update(d).digest("hex");
   const valid: Record<string, string> = {
-    authorization: `Bearer ${secret}`, "x-hub-signature-256": `sha256=${hex(body)}`,
+    authorization: `Bearer ${secret}`, "x-hub-signature-256": `sha256=${hex(body)}`, "x-hub-signature": `sha256=${hex(body)}`,
     "x-slack-signature": `v0=${hex(Buffer.concat([Buffer.from(`v0:${ts}:`), body]))}`,
     "x-santo-signature": sign(secret, body, ts), "stripe-signature": sign(secret, body, ts),
   };

@@ -51,6 +51,9 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   Approval gates still apply to every run a replay starts.
 - Tests: `tests/security.test.ts :: santo signature: valid, tampered body, wrong secret, stale, missing`;
   `tests/security.test.ts :: github, slack, bearer schemes`;
+  a `github` hook also takes the same HMAC-SHA256 under `X-Hub-Signature` when `X-Hub-Signature-256` is absent, never SHA-1
+  (`server/security/hub_signature.test.ts :: github hooks: X-Hub-Signature is accepted only as HMAC-SHA256 of the raw body with this hook's secret`,
+  `:: github hooks: when X-Hub-Signature-256 is sent it alone decides; the older header cannot rescue it`);
   `tests/e2e.test.ts :: universal listener: auth, replay window, idempotency, size and rate limits, any content type`.
 - Response to a stolen secret: rotate. SEC-15 (core 3a7f62f): `POST /api/hooks/:id/rotate {grace_s}` keeps the previous secret valid for a
   window (default 24 h, max 7 d) so senders can be updated without dropping events, events signed with it carry `auth_reason:
@@ -466,6 +469,14 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
 - `GET /api/audit/export` (core 9eecd16) needs `audit.export` (admin only) and is itself audited.
   Test: `server/packs/provenance.test.ts :: GET /api/audit/export: signed export the standalone verifier accepts; the export itself is audited`.
   Without a pin, rollback to an older signed export is not detectable (stated in the verifier's output).
+- Putting a warning away ("I checked", core 2ef4344): a person records that they looked in the other system after an unconfirmed or
+  cut-off run. It hides notices, so it needs `cases.write` and the person's own session (no API token, no bootstrap token), works once and
+  only on a finished run, takes the name from the session, keeps the run's `unconfirmed` mark and writes `run.checked`. Read on 2026-12-01:
+  nothing later marks that same run unconfirmed (a rollback sets no mark, a requeue makes a new run, and `parallel` and `foreach` wait for
+  every call before the run ends). Limits: SANTO does not verify what the person found; separation of duties does not apply, so whoever
+  triggered or approved a run may record its check; the note has task links masked but not secret values, and every viewer reads the audit.
+  Tests: `server/run_checked.test.ts :: only a signed-in person can record a check, once, on a finished run; the record names them and nothing else changes`;
+  the permission: `server/security/admin_routes.test.ts :: admin routes over HTTP: every role (and a narrowed API token) gets 403 exactly where the matrix says`.
 
 ### A10. Admin surface attack from a browser (CSRF, DNS rebinding, XSS)
 - A malicious page in the operator's browser targets `127.0.0.1:4782`.

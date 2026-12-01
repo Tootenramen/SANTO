@@ -102,5 +102,32 @@ test("a host that is not allowed is said to be that, with the host; a private ad
   assert.match(explain("egress_blocked (metadata_address): blocked metadata/link-local address 169.254.169.254"), /private or a cloud metadata endpoint/);
   assert.match(explain("egress_blocked (private_address): blocked address 127.0.0.1 [pack edr]"), /private or a cloud metadata endpoint/);
   assert.equal(explain("egress_blocked (redirects): too many redirects [pack edr]"), "Blocked by egress control: too many redirects.");
-  assert.equal(explain('input_invalid: private_note is required'), 'input_invalid: private_note is required');
+  assert.doesNotMatch(explain("input_invalid: private_note is required"), /private or a cloud metadata|egress/);
+});
+
+test("a value the action's rules refuse is said to be that, and blank is explained", () => {
+  assert.equal(explain("input_invalid: input.user: blank"), 'This call was not sent: SANTO holds every value to the action\'s rules before sending it, and these did not pass: input.user: blank. "blank" means only spaces or invisible characters. Look at what the step puts there, often a field of the event.');
+  assert.doesNotMatch(explain("input_invalid: input.n: expected integer, got string; input.blankness: shorter than 1"), /invisible/);
+  assert.match(explain("item 2: input_invalid: input.n: a whole number too large to hold exactly", { type: "foreach", do: { type: "action" } }), /^item 2: This call was not sent: .*too large to hold exactly/);
+});
+
+test("the engine really says input_invalid for a value of only spaces, and sends nothing", async () => {
+  let sent = 0;
+  const app = makeApp({ dbPath: ":memory:", fetcher: (async () => { sent++; return { status: 200, headers: {}, body: Buffer.from("{}"), truncated: false }; }) as never });
+  try {
+    const entry = [...app.packs.byId.values()].flatMap((p) => Object.entries(p.actions).map(([name, a]) => ({ ref: `${p.id}.${name}`, a }))).find(({ a }) => {
+      const props = a.input_schema?.properties ?? {}, need = a.input_schema?.required ?? [];
+      return need.length === 1 && props[need[0]!]?.type === "string" && (props[need[0]!]?.minLength ?? 0) === 1 && !a.requires_approval;
+    });
+    assert.ok(entry, "a shipped action that needs one non-empty text and no approval");
+    const field = entry.a.input_schema!.required![0]!;
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "s", type: "action", action: entry.ref, input: { [field]: "{{ event.body.v }}" } } as never] }).errors, []);
+    const run = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ v: "   " })), authReason: "t", source: "t" }).runs[0]!;
+    await app.engine.idle();
+    const err = (app.db.prepare("SELECT error FROM run_steps WHERE run_id=? AND status='failed'").get(run) as { error: string }).error;
+    assert.equal(err, `input_invalid: input.${field}: blank`);
+    assert.equal(sent, 0);
+    assert.match(explain(err, { type: "action" }), /^This call was not sent: .* input\.[A-Za-z_]+: blank\./);
+  } finally { app.db.close(); }
 });

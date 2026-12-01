@@ -1,6 +1,7 @@
 // The puller reads oldest first and asks again from the time it saved. If one alert SANTO will never accept (too large
 // for the hook, or refused by the hook's schema) failed the whole pass, that time would not move and no newer alert
 // would ever arrive. CrowdStrike here is a local stand-in.
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";

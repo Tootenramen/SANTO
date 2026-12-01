@@ -1,4 +1,5 @@
 // A long event value must not stop a page or a ticket, and must never be cut where a cut changes what is acted on.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

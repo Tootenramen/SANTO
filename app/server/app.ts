@@ -481,6 +481,7 @@ export function createApp(o: AppOpts) {
   const drafted = makeDrafted({
     db, audit, templates, packs, packConfig, secretNames: () => secrets.names(),
     hookShape: (hid) => { const h = ingress.hook(hid); return h ? JSON.parse(h.shape_json) : undefined; },
+    scopeOf: (eid) => ingress.scopeOf(eid),
     readiness: workflowReadiness, validate: (w) => validateWorkflow(w, packs),
     save: (w, by) => saveWorkflow(w, by, { enabled: false }),
   });

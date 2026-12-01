@@ -33,7 +33,7 @@ test("which text loses digits", () => {
   for (const t of ["", "7", "9007199254740991", "0.1234567890123456789", "1e300", `{"id":"${LONG}"}`, `"a \\" ${LONG}"`, "ticket abc"]) assert.equal(ui.roundsAway(t), false, t);
 });
 
-test("an approval form refuses it before anything is sent; the engine would have taken the rounded one", async () => {
+test("an approval form refuses it before anything is sent; the engine never takes it as the number typed", async () => {
   const app = makeApp();
   const hook = app.createHook({ name: "h", auth: "none" });
   const form = { type: "object", required: ["account"], properties: { account: { type: "integer" } } };
@@ -45,10 +45,11 @@ test("an approval form refuses it before anything is sent; the engine would have
   assert.throws(() => fields.read(), (e: Error & { status?: number; body?: { errors: string[] } }) => e.status === 422 && /account \(required\): 12345678901234567891 has more digits.*nothing was sent/.test(e.body!.errors[0]!));
   inputs.get("fm-a-account")!.value = "42";
   assert.deepEqual(plain(fields.read()), { account: 42 });
-  // what the old reader sent: another number, which the engine accepts as an integer
+  // what the old reader sent: another number. The engine takes it, or (with core's rule for whole numbers too large to hold) refuses it
   const approval = (app.db.prepare("SELECT id FROM approvals WHERE run_id=?").get(run) as { id: string }).id;
   assert.notEqual(String(Number(LONG)), LONG);
-  assert.equal(app.engine.decide(approval, "approved", "dana", "", { account: Number(LONG) }).ok, true);
+  const sent = app.engine.decide(approval, "approved", "dana", "", { account: Number(LONG) });
+  assert.ok(sent.ok || sent.error === "form_invalid", JSON.stringify(sent));
 });
 
 test("an action field keeps the text; a run then stops before sending, as the field's warning says", async () => {

@@ -1,6 +1,7 @@
 // A7 wiring: the pack loader enforces provenance (server/security/packsign.ts). A signed pack must verify against the operator
 // trust list and its pinned key; tampered, foreign-key and re-keyed packs are refused; unsigned packs load only when allowed.
 // A9 wiring: GET /api/audit/export returns the signed export, which the standalone verifier accepts.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";

@@ -36,6 +36,41 @@ Workflows see the parsed event as `event`:
 | `event.body` | parsed body: JSON value, form fields, `{"text": ...}` or `{"binary": true, "bytes": n}` |
 | `event.raw_sha256` | hash of the stored bytes |
 
+**Amazon EventBridge.** By default EventBridge sends the whole event, with the record under `detail`. Two kinds of
+delivery are also read with fields of that record at the top of `event.body`. Both must be a JSON body whose `version`
+is `"0"`, whose `source` starts `aws.` and whose `detail` is an object. Any other body is read as sent.
+
+**A CloudTrail record** (4a9fc8c): the `detail-type` ends ` via CloudTrail` and `detail` has a text `eventName`. The fields of `detail` are **added** to
+`event.body`, so `event.body.eventName` and `event.body.detail.eventName` both work. No envelope field is moved or
+changed: where both have a field of the same name, `event.body` has the envelope's, and the record's stays under
+`detail`.
+
+**A GuardDuty finding** (468ded6): the `source` is `aws.guardduty`, the `detail-type` is `GuardDuty Finding`, and
+`detail` has a text `id` and a text `service.detectorId`. A finding names its fields differently from the finding
+template, so five are added under the template's names, each only if the finding has it:
+
+| In `event.body` | Copied from |
+|---|---|
+| `finding_id` | `detail.id` |
+| `detector_id` | `detail.service.detectorId` |
+| `type` | `detail.type` |
+| `severity` | `detail.severity` |
+| `account` | `detail.accountId` |
+
+`detail` stays as it was. **One envelope field gives way: `account`.** `event.body.account` is the finding's own
+account, which under a delegated administrator is not the account whose event bus sent it. The sender's value is then
+only in the stored text, so a condition that meant the sending account no longer reads it. For the other four names, an
+envelope that already had such a field would keep its own.
+
+For both kinds, the stored bytes and `raw_sha256` are the delivery as it arrived. A `redact_paths` entry applies to the
+path as written and again under `detail`, so `userIdentity.arn` redacts the record's. On a finding, a rule written as
+one of the five names also redacts the field it is copied from. The stored event is read this way whenever it is opened
+or replayed (by reading). The console shows both views: **Payload as SANTO reads it**, with a line naming the fields
+SANTO added and any it reads differently from what the sender wrote, and the fold **The text as stored** (59afd2f,
+ba29537; read from the code; the line is left out when the view has only the start of a very large event). The AWS
+layouts come from a web search of AWS's documentation; no AWS account was used. Proof: `server/hooks/envelope.test.ts`,
+`server/hooks/envelope_guardduty.test.ts`.
+
 **Idempotency.** If an event carries an idempotency key (`idempotency-key`, `x-idempotency-key` or `x-github-delivery`
 header, or the hook's `idempotency_path` in the body) that this hook has seen before, it is not stored again and starts
 nothing: the listener answers `200` with `"duplicate": true` and the original event id.
@@ -300,6 +335,14 @@ Turning a draft on is not approval for what it later does: its `approval` steps 
 does not mean its trigger will fire on your events. Once the drafts have been worked out from real events, newer events
 that change the answer do not redraw the page: it offers **Show the update**, looking at most every 30 seconds.
 
+**How often would it have started?** On the hook's page each draft also says how many of the hook's recent stored events
+match its start condition (9067e83, ba29537): the newest 50 at most, and fewer when they are large. The count updates by
+itself, and the question that turns a draft on repeats it. Only the start condition is checked, so it does not say a run
+would have done anything: rate limits, dropped repeats and skipped steps are not counted. No match is not a fault by
+itself, since a playbook for something rare should seldom start. Many matches mean that many runs, and each run that
+reaches an `approval` step waits for a person. The console part is read from the code; the documentation lane ran no
+browser. Proof: `server/drafted_recent.test.ts`, `web/draft_recent.test.ts`.
+
 ## What the console alerts on
 
 While the console is open it pops up an alert when the audit chain records one of these: an approval requested, a case
@@ -412,7 +455,7 @@ object stays an object); otherwise results are inserted as text. `when` fields a
 The language is small and has no way to run code: paths (`event.body.user.email`, `steps.triage.output.json.severity`,
 `event.body.items[0]`, `vars.x`), literals (`'text'`, `42`, `true`, `null`), comparisons (`==`, `!=`, `<`, `<=`, `>`,
 `>=`), `&&`, `||`, `!`, parentheses, `x in list`, `text contains 'word'`, and the functions `len`, `lower`, `upper`,
-`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `urlencode`, `chat_safe`, `fit_key`. Paths read only an object's own properties;
+`str`, `num`, `bool`, `exists`, `startswith`, `endswith`, `default`, `trim`, `urlencode`, `chat_safe`, `fit_key`. Paths read only an object's own properties;
 `__proto__`, `constructor` and `prototype` are refused. A reference to a missing field is not an error, and `==` and `!=`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.
@@ -429,6 +472,12 @@ value. A number that cannot be read, such as `"n/a"`, makes the comparisons `<`,
 threshold written that way is silently not met. `num()` does not read blank text or `true` and `false` as 0 or 1: they
 are not numbers.
 
+**Was something sent?** `default(x, '') != ''` is true for a value made only of spaces. `trim(x)` takes spaces off
+both ends, and text with nothing to see in it (only spaces, control and zero-width characters, or nothing) becomes
+`''`, so `trim(x) != ''` is false for it and for a missing field (cd927fe). It turns other values into text first, a
+list or an object into its JSON, so `trim(x) != ''` is also true for `0`, `[]` and `{}`: it does not say that `x` is one
+piece of text. For that, add `str(x) == x`. Proof: `server/engine/expr_trim.test.ts`.
+
 **A long value in a key.** A de-duplication key or an alias has a length limit, and cutting it would merge two alerts
 that differ only at the end. `fit_key(value, length)` leaves a value that fits as it is. A longer one becomes its start,
 `~` and the first 128 bits of the SHA-256 of the whole value, `length` characters at most. `length` is a whole number
@@ -436,14 +485,15 @@ from 48 to 4096. It refuses a secret, because records mask only a whole secret a
 Proof: `server/engine/fit_key.test.ts`.
 
 **Very large numbers arrive as text.** A JSON whole number outside the range that can be held exactly (beyond
-9007199254740991 either way), in an event, a polled item or an HTTP reply, is kept as its digits in a string, so an id
+9007199254740991 either way, also one written with only zeros after the point, such as `12345678901234567891.0`: the
+`.0` is dropped, 7ed8074), in an event, a polled item or an HTTP reply, is kept as its digits in a string, so an id
 is not rounded. As text it is never `==` to a number; compare it with quoted digits, and a pack field typed as a whole
 number refuses it. A model's reply is read the same way by the agent and by `ai` steps, with or without an
 `output_schema` (93e2aeb, 6b8f782), so a schema that asks for an `integer` fails on such a value. Admin API request
 bodies and answers to an [end-user task](end-user-tasks.md#the-link-is-a-capability) are read this way too (bc5b181).
-A number written with a decimal point or an exponent is not, and can be rounded: send a long id as a whole number or as a
-string. The console's own inputs refuse such a number, keep it as text or warn (169676e; read from the commit). Proof:
-`server/hooks/exact_json.test.ts`, `server/hooks/typed_numbers.test.ts`.
+Any other number written with a decimal point, and any written with an exponent, is not, and can be rounded: send a
+long id as a whole number or as a string. The console's own inputs refuse such a number, keep it as text or warn (169676e; read from the commit). Proof:
+`server/hooks/exact_json.test.ts`, `server/hooks/typed_numbers.test.ts`, `server/hooks/long_decimal.test.ts`.
 
 `secrets.NAME` is available **only** inside `http` steps.
 
@@ -466,7 +516,8 @@ Runs are **durable**: the position is saved after every step, and at startup que
 stopped. The one exception is a run that stopped *inside* a step with an outside effect (`http`, `action`, `case`,
 `foreach`, `parallel`, `run_workflow`): the request may or may not have landed, so the run is failed as `interrupted`
 rather than repeated (at most once is the safe default for security actions). The console says so on the run page and
-in the activity feed, and lists such runs on Home for 7 days, whether or not anyone has checked them. It looks only at
+in the activity feed, and lists such runs on Home for 7 days, until a person
+[records that they checked](api.md#post-apirunsidchecked) the other system. It looks only at
 the 500 newest failed runs and says so when that list is full, so there a run can leave sooner (6668018, f57858d; read
 from the commits). Every failed run also lands in a
 **dead-letter** list ([`GET /api/dead-letters`](api.md#get-apidead-letters)) from which it can be
@@ -484,6 +535,11 @@ which steps did happen, so read the run for that.
 An `approval` step creates a pending approval with a message and pauses the run. A person decides with
 `POST /api/approvals/<id>` (`approved` or `rejected`, with a note). Approved: the run resumes at the next step.
 Rejected: the run ends as `rejected` and no later step runs. A decision is final: deciding twice returns `409`.
+
+**What you read on the card.** The console shows many characters that would be invisible or would reorder text as
+`[U+XXXX]`, for example a zero-width space inside a role name (5b680b7). Only the display changes. It does not mark
+letters from another alphabet that look like Latin ones, or every character that can mislead (read from the code and the
+commit; the documentation lane ran no browser).
 
 **Nothing gets past an approval nobody gave.** `continue_on_error` is not allowed on an `approval` step: saving is
 refused, and in a workflow stored before that rule the engine ignores it, so an approval that fails to be prepared ends
@@ -543,7 +599,8 @@ the workflow. Roles are listed in the [API reference](api.md#who-you-are).
 
 ## Users and roles
 
-Four roles: `viewer` reads, `analyst` also edits workflows, replays events and works cases, `approver` also decides
+Four roles: `viewer` reads, `analyst` also edits workflows, replays events and works cases (and, like an approver, can
+[record that they checked a run](api.md#post-apirunsidchecked)), `approver` also decides
 approvals and works cases, `admin` can do everything. A fresh install has no users; the bootstrap token in
 `data/api.token` acts as admin until the first user is created, and stops working from then on. People sign in with a
 password (12 characters or more, stored as scrypt) and get a 12-hour session; repeated failures are throttled.

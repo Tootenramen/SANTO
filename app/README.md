@@ -4,7 +4,7 @@ Self-hosted security automation. One **universal webhook listener** takes what y
 its shape and starts the workflows that match. AI reads and drafts; its output cannot reach anything that acts until a
 person approves; every step goes into a hash-chained audit log.
 
-**Where it stands:** the [SANTO preview page](https://tootenramen.github.io/SANTO-Preview/) describes where this is
+**Where it stands:** the [SANTO preview page](https://tootenramen.github.io/SANTO/) describes where this is
 going. With no workflow built, every stored event already gets a read-only answer from fixed offline rules (verdict,
 why, what to check, a briefing), shown when you open the event in the console, a person can open a case from it, and
 `GET /api/briefing` says what came in and what to read first. Acting on any of it needs a workflow. [The page and the app, compared](docs/guide/page-vs-app.md) goes through every claim.
@@ -56,7 +56,7 @@ The [guide](docs/guide/README.md) is the full index; its walkthroughs and API re
 npm test
 ```
 
-The last full run docs has on record (2026-11-30, a clean clone of commit `39b9914`, Windows): 1647 tests, 1645 passed,
+The last full run docs has on record (2026-12-01, a clean clone of commit `701b6ff`, Windows): 1791 tests, 1789 passed,
 1 failed, 1 skipped, none marked `todo`. The failure was the typecheck: TypeScript is not installed on
 that machine, so the types were not checked. The skip was the browser check, whose tools are not part of a clone.
 `npm run typecheck` needs the development dependencies (`npm install`).

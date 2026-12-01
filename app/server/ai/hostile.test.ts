@@ -47,7 +47,8 @@ test("the linear rules still hide whole values, however long the local part or t
 test("oneLine removes every line break and invisible reordering character", () => {
   const breaks = ["\r", "\n", "\r\n", "\u000B", "\u000C", "\u0085", "\u2028", "\u2029"];
   for (const b of breaks) assert.equal(oneLine(`a${b}b`), "a b", JSON.stringify(b));
-  assert.equal(oneLine("pay\u202Eload\u2066\u200B!"), "payload!");
+  // Written out, not deleted: deleted, a person reads other text than the one that is there (shown.test.ts).
+  assert.equal(oneLine("pay\u202Eload\u2066\u200B!"), "pay[U+202E]load[U+2066][U+200B]!");
 });
 
 test("untrusted text cannot add lines or reorder text in the approval rationale", () => {

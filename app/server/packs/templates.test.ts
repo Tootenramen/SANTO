@@ -1,5 +1,6 @@
 // Template install API (PAR-3 consumer) + PAR-11 readiness: the real gallery loads; install binds a hook and saves the workflow
 // DISABLED; enabling is refused until every pack secret and workflow secret is set; "try" dry-runs a fixture and stores nothing.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeApp, startAdmin } from "../../tests/helpers.ts";

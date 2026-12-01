@@ -35,7 +35,7 @@
       {
         "id": "approve",
         "type": "approval",
-        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}), last day {{ event.body.last_day }}: suspend, revoke sessions, transfer files to {{ event.body.manager }}, request hardware? Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
+        "message": "Offboard {{ event.body.name }} ({{ event.body.type }}), last day {{ event.body.last_day }}: suspend, revoke sessions, transfer files to {{ default(trim(event.body.manager), 'MISSING, so no files are transferred') }}, request hardware? Acts on: user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
         "id": "suspend",
@@ -58,7 +58,7 @@
         "continue_on_error": true,
         "fail_at_end": true,
         "type": "http",
-        "when": "lower(event.body.type) == 'employee'",
+        "when": "lower(event.body.type) == 'employee' && (str(event.body.user_id) == event.body.user_id || num(event.body.user_id) == event.body.user_id) && trim(event.body.user_id) != '' && str(event.body.manager) == event.body.manager && trim(event.body.manager) != ''",
         "method": "POST",
         "url": "{{ secrets.WORKSPACE_ADMIN_URL }}/datatransfer",
         "body": {

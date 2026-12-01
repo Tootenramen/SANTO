@@ -24,6 +24,7 @@
     "Answer 'no, it was not me': a high case opens and the role is never granted, with no approval asked.",
     "Let the link expire (the 'requester silent' fixture): silence is treated as not confirmed, so the case opens.",
     "Send the 'viewer role' fixture: low-privilege roles skip the check and go straight to the manager approval.",
+    "A role with a character other than plain unaccented text (an accented or foreign letter, an unseen or control character) is checked like an admin one, because it can look like another. Powerful roles with other names, such as owner or root, are not: name yours in the first step.",
     "An answer is never an approval: even a confirmed admin request still waits for a human."
   ],
   "workflow": {
@@ -34,11 +35,13 @@
       "when": "exists(event.body.requester) && exists(event.body.role)"
     },
     "steps": [
+      {"id":"role_check","type":"set","vars":{"extra":"{{ 'admin' in lower(event.body.role) || '%C' in urlencode(event.body.role) || '%D' in urlencode(event.body.role) || '%E' in urlencode(event.body.role) || '%F' in urlencode(event.body.role) || '%0' in urlencode(event.body.role) || '%1' in urlencode(event.body.role) || '%7F' in urlencode(event.body.role) }}"}},
+      {"id":"unnamed","type":"case","when":"!(str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != '')","title":"Access request NOT put to approval and nothing granted: its requester, resource or role is missing or is not a single value. Ask for it to be filed again, and check what the request form sends.","severity":"medium","tags":["identity","access-request","missing-field"]},
       {
         "id": "ask",
         "type": "ask",
         "taint": true,
-        "when": "lower(event.body.role) == 'admin'",
+        "when": "vars.extra && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "title": "Did you request admin access?",
         "message": "A request was filed in your name for the role '{{ event.body.role }}' on {{ event.body.resource }}. Confirm only if it was you.",
         "form": {
@@ -58,7 +61,7 @@
       {
         "id": "notify",
         "type": "http",
-        "when": "lower(event.body.role) == 'admin'",
+        "when": "vars.extra && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "method": "POST",
         "url": "{{ secrets.NOTIFY_USER_URL }}",
         "body": {
@@ -69,13 +72,13 @@
       {
         "id": "answer",
         "type": "wait",
-        "when": "lower(event.body.role) == 'admin'",
+        "when": "vars.extra && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "task": "{{ steps.ask.output.task_id }}"
       },
       {
         "id": "case",
         "type": "case",
-        "when": "(lower(event.body.role) == 'admin' && (steps.answer.output.answered != true || steps.answer.output.answer.was_me != true))",
+        "when": "(vars.extra && (steps.answer.output.answered != true || steps.answer.output.answer.was_me != true)) && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "title": "Admin access request not confirmed by {{ event.body.requester }}",
         "severity": "high",
         "tags": [
@@ -86,13 +89,13 @@
       {
         "id": "approve",
         "type": "approval",
-        "when": "(lower(event.body.role) != 'admin' || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true))",
+        "when": "(!(vars.extra) || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true)) && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "message": "Grant role '{{ event.body.role }}' on {{ event.body.resource }} to {{ event.body.requester }}? Justification: {{ event.body.justification }}. Admin requests: the requester confirmed it was theirs."
       },
       {
         "id": "grant",
         "type": "http",
-        "when": "(lower(event.body.role) != 'admin' || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true))",
+        "when": "(!(vars.extra) || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true)) && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "method": "POST",
         "url": "{{ secrets.IAM_URL }}/grants",
         "body": {
@@ -105,7 +108,7 @@
       {
         "id": "tell",
         "type": "http",
-        "when": "(lower(event.body.role) != 'admin' || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true))",
+        "when": "(!(vars.extra) || (steps.answer.output.answered == true && steps.answer.output.answer.was_me == true)) && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
@@ -132,6 +135,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "ask": "succeeded",
           "notify": "succeeded",
           "answer": "succeeded",
@@ -162,6 +167,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "ask": "succeeded",
           "notify": "succeeded",
           "answer": "succeeded",
@@ -192,6 +199,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "ask": "succeeded",
           "notify": "succeeded",
           "answer": "succeeded",
@@ -224,6 +233,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "ask": "skipped",
           "notify": "skipped",
           "answer": "skipped",
@@ -256,6 +267,8 @@
       "expect": {
         "status": "rejected",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "ask": "succeeded",
           "notify": "succeeded",
           "answer": "succeeded",

@@ -62,9 +62,11 @@ URL fragment, so browsers never send it to a server in a request line, a proxy l
 - Repeated wrong tokens from one address are cut off with `429` (`too_many_failures`, retry after 60 s).
 - **A very large whole number is not rounded** (bc5b181). Past 9007199254740991 either way, the task page sends the
   digits as typed. An `integer` or `number` field refuses them with `422`, and a `string` field keeps them exactly, so
-  make an id field a `string`. A hook form's public page uses the same script. A number typed with a decimal point or an
-  exponent is still read as an ordinary number and can lose digits. Proof: `server/hooks/typed_numbers.test.ts` (it runs
-  the page's number function on its own; the page was not run in a browser).
+  make an id field a `string`. A hook form's public page uses the same script. A number typed with only zeros after the
+  point is treated as the whole number, without the `.0` (7ed8074). Any other number typed with a decimal point, and one
+  typed with an exponent, is still read as an ordinary number and can lose digits. Proof:
+  `server/hooks/typed_numbers.test.ts`, `server/hooks/long_decimal.test.ts` (they run the page's number function on its
+  own; the page was not run in a browser).
 - An answer is not an approval. It resumes the run, and the audit records `task.answered` by `external`, never
   `approval.*`. If the answer feeds an action, either `ask` it with `"taint": true` (the answer is then untrusted
   like AI output and the next side effect needs a console approval: `tainted_input_requires_approval` otherwise)
@@ -82,11 +84,17 @@ URL fragment, so browsers never send it to a server in a request line, a proxy l
   silence opens a case and, after a human approves, revokes every session.
 - `offboarding-manager-handover`: the departing person's manager names who gets the files. The answer is asked with
   `"taint": true`, so nothing is sent until IT approves with the answer in front of them; no answer means the manager
-  receives the files.
-- `access-request-requester-check`: when someone requests the `admin` role, the named requester is asked whether the
+  receives the files, if the event names one. If the event has no `user_id`, or no manager where the files would go to
+  the manager, no files are transferred (8f0603d).
+- `access-request-requester-check`: when someone requests a role whose text holds `admin`, or a character that is not
+  plain unaccented text (see below), the named requester is asked whether the
   request is theirs before any reviewer is involved (`"taint": true`). A no, or silence, opens a high-severity case and
   nothing is granted. A yes still has to pass a human approval. Other roles skip the question and go straight to that
-  approval.
+  approval. A request whose requester, resource or role is missing or is not one piece of text (a list, an object or a
+  number) is not put to anyone and grants nothing; a case says so (8f0603d, 8e92076). A role with an accented or
+  foreign letter, an invisible character or a control character is checked like an admin one, because it can look like
+  another, so a real role spelled that way is checked too (e9e8f96). **A powerful role with another name, such as
+  `owner` or `root`, still skips the question:** name your own in the workflow's first step, `role_check`.
 
 All three are listed with their ATT&CK technique and required secrets in [the template catalog](templates-catalog.md).
 

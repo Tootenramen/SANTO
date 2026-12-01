@@ -30,7 +30,20 @@ const clip = (s: unknown, n: number) => { const t = typeof s === "string" ? s : 
 /** Markdown-inert: reports are pasted into cases and chat, where untrusted text must not become links, images or HTML. */
 const inert = (s: string) => oneLine(s).replace(/[\\`*_[\]<>|#!]/g, (c) => `\\${c}`);
 
-export function investigationReport(r: AgentResult): Report {
+/** What there is to say when a step kept no result: it failed, was cut off, or its record was past the size limit. */
+function noRecord(tooLarge: boolean): Report {
+  const headline = tooLarge ? "NO REPORT: the record of this step was too large to keep" : "NO REPORT: this step kept no result";
+  const decision_reason = tooLarge ? "a human must decide: what the investigation concluded is not in the record" : "a human must decide: the step left no investigation to report";
+  return {
+    headline, verdict: "none", severity: "none", confidence: null, confidence_band: "none", decision: "escalated", decision_reason,
+    findings: [], evidence: [], timeline: [], proposed_actions: [], escalate_reasons: [], second_reading: null, next_checks: [],
+    usage: { model_calls: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0, estimated: false },
+    markdown: [`### Investigation: ${headline}`, "", `Decision: ${decision_reason}.`].join("\n"),
+  };
+}
+
+export function investigationReport(r: AgentResult & { record_cut?: string }): Report {
+  if (!Array.isArray(r?.trace)) return noRecord((r as { truncated?: unknown } | null)?.truncated === true);
   const f = r.final;
   const decision: Decision = r.escalate ? "escalated"
     : r.proposed_actions.length ? "act-with-approval"
@@ -72,6 +85,7 @@ export function investigationReport(r: AgentResult): Report {
   const md = [
     `### Investigation: ${inert(headline)}`, "",
     `Decision: ${inert(decision_reason)}.`, "",
+    ...(r.record_cut ? [`Record: ${inert(r.record_cut)}.`, ""] : []),
     "Findings:", ...(findings.length ? findings.map((x) => `- ${inert(x.claim)} (${x.citations.join(", ")})`) : ["- none"]), "",
     "Evidence:", ...(evidence.length ? evidence.map((e) => `- ${e.id}: ${inert(e.tool)} ${inert(clip(e.args, 120))} -> ${inert(e.error ? `error ${e.error}` : e.result)}`) : ["- the event only"]), "",
     ...(rep.second_reading ? [`Second reading (deterministic rules, no model): ${rep.second_reading.verdict.toUpperCase()} / ${rep.second_reading.severity}${rep.second_reading.rules.length ? ` [${rep.second_reading.rules.join(", ")}]` : ""}`, ...rep.second_reading.disagreements.map((d) => `- ${inert(d)}`), ""] : []),

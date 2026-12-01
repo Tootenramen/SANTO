@@ -1,4 +1,5 @@
 // CORE-1 proof. Lives next to the code because tests/** belongs to the quality lane; `npm test` picks up server/**/*.test.ts.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";

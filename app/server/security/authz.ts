@@ -96,6 +96,8 @@ export function permissionFor(method: string, path: string): Permission {
     // Rollback runs a finished run's undo actions (un-isolate, re-enable) with no approval step in between: deciding that an
     // action goes out is the approver's power, not the analyst's (a replay still passes the workflow's own approval gates).
     ["POST", /^\/api\/runs\/[^/]+\/rollback$/, "approvals.decide"],
+    // "I checked" puts a warning away and sends nothing: analyst work. The handler also demands a signed-in person's session.
+    ["POST", /^\/api\/runs\/[^/]+\/checked$/, "cases.write"],
     // Withdrawing an end-user task sends the waiting run down its "no answer" branch (which may act): same power as deciding.
     ["POST", /^\/api\/tasks\/[^/]+\/cancel$/, "approvals.decide"],
     ["POST", /^\/api\/dead-letters\/[^/]+\/requeue$/, "runs.replay"], // re-running a failed run is a replay; pack admin stays admin-only

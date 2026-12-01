@@ -53,16 +53,17 @@
           "dedup_key": "honeytoken-{{ fit_key(default(event.body.token_name, event.id), 244) }}"
         }
       },
+      {"id":"unnamed","type":"case","when":"bool(event.body.test) != true && !(str(event.body.source_ip) == event.body.source_ip && trim(event.body.source_ip) != '')","title":"Honeytoken used, NOT offered for a block: the event has no single source address. Find the source in the alerting system's own log, and check what it sends.","severity":"high","tags":["deception","honeytoken","missing-field"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "bool(event.body.test) != true",
+        "when": "bool(event.body.test) != true && str(event.body.source_ip) == event.body.source_ip && trim(event.body.source_ip) != ''",
         "message": "Block {{ event.body.source_ip }} (used decoy '{{ event.body.token_name }}', user agent {{ event.body.user_agent }})? On-call page failed: {{ steps.page.output.failed == true }}."
       },
       {
         "id": "block",
         "type": "http",
-        "when": "bool(event.body.test) != true",
+        "when": "bool(event.body.test) != true && str(event.body.source_ip) == event.body.source_ip && trim(event.body.source_ip) != ''",
         "method": "POST",
         "url": "{{ secrets.FIREWALL_URL }}/blocklist",
         "body": {
@@ -86,6 +87,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "kase": "succeeded",
           "page": "succeeded",
           "approve": "succeeded",
@@ -113,6 +115,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "kase": "skipped",
           "page": "skipped",
           "approve": "skipped",

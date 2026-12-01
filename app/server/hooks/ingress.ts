@@ -4,6 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { redactBody, redactFields } from "./fieldredact.ts";
+import { envelopeRedactPaths, openEnvelope } from "./envelope.ts";
 import { handleTaskRequest } from "./taskpage.ts";
 import { parseEmail } from "./mime.ts";
 import { parseJsonExact } from "./exact_json.ts";
@@ -76,7 +77,7 @@ export function parseBody(contentType: string, buf: Buffer, opts: { authservId?:
   // PAR-8: raw mail (inbound-mail services POST message/rfc822) becomes {from, to, subject, text, html, urls, attachments, auth}.
   if (ct.startsWith("message/rfc822")) return { email: parseEmail(buf, opts) };
   const text = buf.toString("utf8");
-  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return boundDepth(parseJsonExact(text)); } catch { /* fall through */ } }
+  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return openEnvelope(boundDepth(parseJsonExact(text))); } catch { /* fall through */ } }
   if (ct.includes("x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(text));
   if (!text.includes("�") && !text.includes("\0")) return { text: text.slice(0, 200_000) };
   return { binary: true, bytes: buf.length };
@@ -195,13 +196,13 @@ export class Ingress {
   store(h: Hook, p: IngestParts): { event_id: string; duplicate: boolean; scope?: EventScope; dedupKey?: string } {
     // CORE-6 redaction before storage: configured fields never reach disk; idempotency and dedup keys read the redacted body.
     const paths = h.redact_paths ? (JSON.parse(h.redact_paths) as string[]) : [];
-    const red = paths.length ? redactBody(p.contentType, p.body, paths) : undefined;
+    const red = paths.length ? redactBody(p.contentType, p.body, envelopeRedactPaths(p.body, paths)) : undefined;
     // The query string is covered too (?api_key=... must not survive either).
     const rq = paths.length ? redactFields(p.query, paths) : undefined;
     if (red) p = { ...p, body: red.body };
     if (rq?.count) p = { ...p, query: rq.value as Record<string, string> };
     const sha = createHash("sha256").update(p.body).digest("hex");
-    const parsed = red ? boundDepth(red.parsed) : parseBody(p.contentType, p.body, { authservId: h.authserv_id });
+    const parsed = red ? openEnvelope(boundDepth(red.parsed)) : parseBody(p.contentType, p.body, { authservId: h.authserv_id });
     let idem: string | null = null;
     for (const n of IDEM_HEADERS) { const v = p.headers[n]; if (typeof v === "string" && v) { idem = v.slice(0, 200); break; } }
     if (!idem && h.idempotency_path) { const v = dig(parsed, h.idempotency_path); if (typeof v === "string" || typeof v === "number") idem = String(v).slice(0, 200); }

@@ -39,7 +39,7 @@
           "anon": "{{ lower(event.body.network_type) == 'tor' || lower(event.body.network_type) == 'anonymous_vpn' }}"
         }
       },
-      {"id":"unjudged","type":"case","when":"event.body.network_type == ''","title":"{{ event.body.user }} signed in: NOT judged, the event's network_type is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["sign-in","anonymizer","unjudged"]},
+      {"id":"unjudged","type":"case","when":"trim(event.body.network_type) == ''","title":"{{ event.body.user }} signed in: NOT judged, the event's network_type is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["sign-in","anonymizer","unjudged"]},
       {
         "id": "staff",
         "type": "case",
@@ -67,7 +67,7 @@
         "id": "approve",
         "type": "approval",
         "when": "vars.anon && event.body.privileged && bool(event.body.privileged) != false",
-        "message": "Revoke the sessions of privileged user {{ event.body.user }} (signed in via {{ event.body.network_type }})? Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
+        "message": "Revoke the sessions of privileged user {{ event.body.user }} (signed in via {{ event.body.network_type }})? Acts on: user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
         "id": "revoke",

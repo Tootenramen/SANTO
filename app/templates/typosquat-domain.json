@@ -52,16 +52,17 @@
           "typosquat"
         ]
       },
+      {"id":"unnamed","type":"case","when":"event.body.similarity >= 0.85 && !(str(event.body.domain) == event.body.domain && trim(event.body.domain) != '')","title":"Look-alike domain report with no single domain: NOT offered for takedown. Check it in the feed, and check what the feed sends.","severity":"medium","tags":["brand","typosquat","missing-field"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.similarity >= 0.85",
+        "when": "event.body.similarity >= 0.85 && str(event.body.domain) == event.body.domain && trim(event.body.domain) != ''",
         "message": "Request a takedown of {{ event.body.domain }} (registered {{ event.body.registered_at }} via {{ event.body.registrar }})? Sandbox result: {{ default(steps.scan.output.result, 'none (the scan failed)') }}"
       },
       {
         "id": "takedown",
         "type": "http",
-        "when": "event.body.similarity >= 0.85",
+        "when": "event.body.similarity >= 0.85 && str(event.body.domain) == event.body.domain && trim(event.body.domain) != ''",
         "method": "POST",
         "url": "{{ secrets.TAKEDOWN_URL }}/requests",
         "body": {
@@ -103,6 +104,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "unjudged": "skipped",
           "scan": "succeeded",
           "kase": "succeeded",
@@ -133,6 +135,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed": "skipped",
           "unjudged": "skipped",
           "scan": "skipped",
           "kase": "skipped",

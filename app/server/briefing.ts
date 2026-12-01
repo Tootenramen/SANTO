@@ -24,7 +24,10 @@ const CACHE_MAX = 5000;
 type Reading = { title: string; verdict: Verdict; severity: Severity; why: string[]; complete: boolean; simulated: boolean };
 type Open = Reading & { event_id: string; hook: string; received_at: number; case_id: string | null; runs: number;
   /** Role labels of things in the event that a person confirmed as important. Absent when there are none. */
-  important?: string[] };
+  important?: string[];
+  /** True when a run on this event, or on any event the row stands for (also past alike_ids), made a call its reply did
+   *  not confirm and no person has recorded that they checked it. */
+  unconfirmed: boolean };
 /** One row: its newest event, plus how many more look the same and some of their ids. */
 export type BriefingItem = Open & { alike: number; alike_ids: string[] };
 /** A row CELIA puts on top, with why: `score` is the sum of `parts`. */
@@ -95,10 +98,11 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   if (!cache) caches.set(db, (cache = new Map()));
   const bodyOf = db.prepare("SELECT body FROM events WHERE id = ?");
   const caseOf = db.prepare("SELECT id, status FROM cases WHERE event_id = ? AND status != 'merged' ORDER BY created_at DESC LIMIT 1");
-  const runsOf = db.prepare("SELECT COUNT(*) AS n FROM runs WHERE event_id = ?");
+  const runsOf = db.prepare("SELECT COUNT(*) AS n, MAX(unconfirmed = 1 AND checked_at IS NULL) AS unsure FROM runs WHERE event_id = ?");
   // A failed run that was run again is settled: the new run is judged on its own. A person's refusal settles a run; the
-  // clock's does not, because nobody saw the question. A call its reply did not confirm is open however the run ended.
-  const stuckOf = db.prepare("SELECT 1 FROM runs r WHERE r.event_id = ? AND (r.status = 'waiting_approval' OR (r.status = 'failed' AND NOT EXISTS (SELECT 1 FROM dead_letters d WHERE d.run_id = r.id AND d.requeued_run IS NOT NULL)) OR (r.status = 'rejected' AND EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id AND a.decided_by = 'system-timeout')) OR r.unconfirmed = 1) LIMIT 1");
+  // clock's does not, because nobody saw the question. A call its reply did not confirm is open however the run ended,
+  // until a person records that they checked it. That settles this reason only: a failed run stays open.
+  const stuckOf = db.prepare("SELECT 1 FROM runs r WHERE r.event_id = ? AND (r.status = 'waiting_approval' OR (r.status = 'failed' AND NOT EXISTS (SELECT 1 FROM dead_letters d WHERE d.run_id = r.id AND d.requeued_run IS NOT NULL)) OR (r.status = 'rejected' AND EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id AND a.decided_by = 'system-timeout')) OR (r.unconfirmed = 1 AND r.checked_at IS NULL)) LIMIT 1");
 
   const by_verdict: Record<Verdict, number> = { malicious: 0, suspicious: 0, unknown: 0, benign: 0 };
   const open: (Open & { bytes: number })[] = [];
@@ -120,13 +124,13 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     }
     read++;
     by_verdict[r.verdict]++;
-    const runs = (runsOf.get(e.id) as { n: number }).n;
+    const { n: runs, unsure } = runsOf.get(e.id) as { n: number; unsure: number | null };
     if (!runs) without++;
     const c = caseOf.get(e.id) as { id: string; status: string } | undefined;
     // A tick of SANTO's own timer is not news: it needs a person only for what came of it. The hook id is the scheduler's
     // pseudo hook, which no sender can post to.
     if (e.hook_id === "schedule" && !c && !stuckOf.get(e.id)) { quiet++; continue; }
-    if (r.verdict !== "benign" && !(c && (c.status === "resolved" || c.status === "closed"))) open.push({ ...r, event_id: e.id, hook: e.hook ?? e.hook_id, received_at: e.received_at, case_id: c?.id ?? null, runs, bytes: e.bytes ?? 0 });
+    if (r.verdict !== "benign" && !(c && (c.status === "resolved" || c.status === "closed"))) open.push({ ...r, event_id: e.id, hook: e.hook ?? e.hook_id, received_at: e.received_at, case_id: c?.id ?? null, runs, unconfirmed: !!unsure, bytes: e.bytes ?? 0 });
   }
   open.sort((a, b) => URGENCY[b.verdict] - URGENCY[a.verdict] || BAND[b.severity] - BAND[a.severity] || b.received_at - a.received_at);
   const memory_not_checked = markImportant(db, scopeOf, open, o.now, allowed);
@@ -138,7 +142,7 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
     const g = groups.get(key);
     const { bytes: _bytes, ...row } = i;
     if (!g) groups.set(key, { ...row, alike: 0, alike_ids: [] });
-    else { g.alike++; if (g.alike_ids.length < BRIEFING_ALIKE_IDS) g.alike_ids.push(i.event_id); }
+    else { g.alike++; g.unconfirmed ||= row.unconfirmed; if (g.alike_ids.length < BRIEFING_ALIKE_IDS) g.alike_ids.push(i.event_id); }
   }
   const rows = [...groups.values()];
   const needs_you = rows.slice(0, BRIEFING_LISTED);
@@ -148,7 +152,7 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   const open_cases = count("SELECT COUNT(*) AS n FROM cases WHERE status NOT IN ('resolved','closed','merged')");
   const not_read = received - read;
 
-  const line = (i: BriefingItem) => `- ${i.verdict.toUpperCase()} / ${i.severity}: ${i.simulated ? "(SIMULATED) " : ""}${inert(i.title)}${i.alike ? ` (and ${i.alike} alike)` : ""} [${inert(i.hook)}, ${i.event_id}${i.case_id ? `, ${i.case_id}` : ", no case"}]`;
+  const line = (i: BriefingItem) => `- ${i.verdict.toUpperCase()} / ${i.severity}: ${i.simulated ? "(SIMULATED) " : ""}${inert(i.title)}${i.alike ? ` (and ${i.alike} alike)` : ""} [${inert(i.hook)}, ${i.event_id}${i.case_id ? `, ${i.case_id}` : ", no case"}]${i.unconfirmed ? " (a change not confirmed)" : ""}`;
   const markdown = [
     `### Watch briefing: last ${hours} h`, "",
     received ? `${received} event(s) came in; the offline rules read ${read}: ${by_verdict.malicious} malicious, ${by_verdict.suspicious} suspicious, ${by_verdict.unknown} they cannot call, ${by_verdict.benign} routine.` : "Nothing came in.",

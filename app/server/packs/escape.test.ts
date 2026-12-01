@@ -1,4 +1,5 @@
 // Event text quoted into a chat message must not ping a channel or hide a link's address (packs' request, 2026-11-28).
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

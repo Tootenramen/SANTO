@@ -19,7 +19,7 @@
   ],
   "lab": [
     "Send the 'high severity finding' fixture: the finding detail is read and a high case opens.",
-    "From Amazon EventBridge: GuardDuty names its fields differently from what this template reads, so sent as it is, a finding starts nothing: no run and no case. On the target, use an input transformer that builds a JSON object with these five fields: finding_id = $.detail.id, detector_id = $.detail.service.detectorId, type = $.detail.type, severity = $.detail.severity, account = $.detail.accountId.",
+    "From Amazon EventBridge: you can leave the target's input settings alone. SANTO reads the five fields this template needs from the whole event, and the account it names is the finding's own. Sending only the finding (matched event part, $.detail) starts nothing. A target that already uses an input transformer with these five fields still works: finding_id = $.detail.id, detector_id = $.detail.service.detectorId, type = $.detail.type, severity = $.detail.severity, account = $.detail.accountId.",
     "Send the 'low severity finding' fixture: a human is asked whether to archive; approve and the finding is archived.",
     "Ask: why does archiving need a human when the finding is low severity? (Archiving hides it from every other tool; a wrong call is invisible later.)"
   ],

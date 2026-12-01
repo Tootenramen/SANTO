@@ -31,7 +31,7 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 | `action_requires_approval` | The pack marks this action `requires_approval` and no approval came before it in the run. | Add an `approval` step before the `action` step. |
 | `unknown_action` | No loaded pack provides `<pack>.<action>`. The run fails closed. | Check `GET /api/packs`: the pack may have been refused (see its `errors`) or not reloaded (`POST /api/packs/reload`). |
 | `url:` | A value in the path of an `http` step's or a pack's URL is missing, `.` or `..`, or holds `?` or `#`. It would have sent the request to a different address. Nothing was sent. | The message names the expression. Check that the event or earlier step has the value, or skip the step with `when`; wrap text that may hold those characters in `urlencode()` ([URL values](concepts.md#url-values)). |
-| `input_invalid` | The `action` step's input does not match the action's `input_schema`. Nothing was sent. | The message lists each mismatch; fix the step's `input`. |
+| `input_invalid` | The `action` step's input does not match the action's `input_schema`. Nothing was sent. `blank` means a field that must hold at least one character was given only spaces or invisible characters (cd927fe). `a whole number too large to hold exactly` means just that (c89bb5f): the pack must take it as a string. | The message lists each mismatch; fix the step's `input`, or what the event sends. |
 | `egress_blocked` | The request was refused by the egress guard. The code in brackets says why (below). Nothing was sent. | See [Egress refusals](#egress-refusals). |
 | `http <status>` | The service answered with a non-2xx status. | Fix the request, or set `"allow_failure": true` and branch on `steps.<id>.output.status`. 5xx and 429 can be retried with `retry`. A 5xx does not prove that nothing happened: for a call that changes something, check there before you send it again or add `retry`. |
 | `timeout` | The service did not answer within `timeout_ms` (default 10000). | Raise `timeout_ms`, or add `"retry": {"on": ["network"]}`. |
@@ -55,6 +55,7 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 that can act (such as `http` or `action`) was under way. The step may or may not have taken effect, and SANTO does not
 try it again. **Check in the other system whether it happened before you requeue:** a requeue is a fresh run, so it can
 send the same change again. A `foreach` or `parallel` step may have sent some of its calls ([runs](concepts.md#runs)).
+Once you have looked, you can [record that you checked](api.md#post-apirunsidchecked).
 
 ### Egress refusals
 
@@ -75,22 +76,38 @@ send the same change again. A `foreach` or `parallel` step may have sent some of
 
 ## A run did not start
 
-Ask `GET /api/events/<event-id>/explain?workflow=<id>`. The usual answers: the workflow is disabled, its
+In the console, open the event, then the fold **Why did a workflow not start for this event?**, pick a workflow and press
+**Check** (0bc6c65). This hook's workflows are listed first, and checking runs nothing. **The answer reads the workflow
+as it is now:** when the event arrived it may have been off, different or not there yet, and a hook also starts nothing
+for a repeat it was set to drop. (Read from the code and the commit; the documentation lane ran no browser. Proof:
+`web/why_not.test.ts`.) Or ask `GET /api/events/<event-id>/explain?workflow=<id>`. The usual answers: the workflow is disabled, its
 `trigger.hook` names another hook, or `trigger.when` was false (the answer shows the values it compared). A run
 that is `waiting_approval` has started and is waiting in the Approvals inbox.
 
-**CloudTrail through Amazon EventBridge.** By default EventBridge sends the whole event, with the CloudTrail record under
-`detail`. The templates `cloud-admin-grant`, `cloud-audit-disabled`, `cloud-root-login` and `serverless-function-backdoor`
-read the record itself, so the whole event starts nothing: no run and no case. In the EventBridge target's input
-settings, send only part of the matched event, with the path `$.detail` (InputPath) (4b7cecc). The AWS side comes from a
-web search of AWS's documentation; no AWS account was used. Proof: `templates/eventbridge.test.ts`.
+**A GitHub webhook set to the form content type.** `dependency-advisory` and `github-secret-leak` read a JSON event.
+With GitHub's form option the event arrives as text in a form field named `payload`, which they do not read, so nothing
+starts. In the webhook's settings on GitHub, set Content type to `application/json` (ec90c1c). The two options come from
+a web search of GitHub's documentation; no GitHub delivery was received. Proof: `templates/github_delivery.test.ts`.
 
-**GuardDuty through Amazon EventBridge.** `guardduty-finding-triage` reads other field names than a GuardDuty finding
-uses, so a finding sent as it is starts nothing, and sending only `$.detail` does not help. On the target, use an input
-transformer that builds a JSON object with these five fields: `finding_id` = `$.detail.id`, `detector_id` =
-`$.detail.service.detectorId`, `type` = `$.detail.type`, `severity` = `$.detail.severity`, `account` =
-`$.detail.accountId` (2f03df1). The finding's shape comes from a web search; no AWS account was used. Proof:
+**CloudTrail through Amazon EventBridge.** There is nothing to set on the target. By default EventBridge sends the whole
+event, with the CloudTrail record under `detail`, and SANTO [reads the record there](concepts.md#events) (4a9fc8c), so
+`cloud-admin-grant`, `cloud-audit-disabled`, `cloud-root-login` and `serverless-function-backdoor` start. A target that
+sends only the record (input path `$.detail`) starts them too. If a whole event starts nothing, check that it is still in
+the shape SANTO opens: an input transformer, or anything else that rebuilds the delivery, can change it. A delivery that
+arrived before this change started nothing, and nothing runs it later by itself; [replaying](api.md#post-apieventsidreplay)
+it reads it the new way (by reading), which starts every enabled workflow that matches. The AWS side comes from a web
+search of AWS's documentation; no AWS account was used. Proof: `server/hooks/envelope.test.ts`,
 `templates/eventbridge.test.ts`.
+
+**GuardDuty through Amazon EventBridge.** There is nothing to set on the target: a whole event, as EventBridge sends it
+by default, is [read under the names](concepts.md#events) `guardduty-finding-triage` uses (468ded6). **Do not send only
+`$.detail`:** the finding alone has other names, SANTO does not open it, and the template does not start. A target that
+already has an input transformer building `finding_id`, `detector_id`, `type`, `severity` and `account` is read as sent,
+as before. A finding sent whole
+before this change started nothing, and nothing runs it later by itself;
+[replaying](api.md#post-apieventsidreplay) it reads it the new way (by reading), which starts every enabled workflow
+that matches. The AWS side comes from a web search of AWS's documentation; no AWS account was used. Proof:
+`server/hooks/envelope_guardduty.test.ts`, `templates/eventbridge.test.ts`.
 
 ## The listener refused a request
 
@@ -122,6 +139,7 @@ but not `404`, `405`, `413` or (by reading) `422`.
 | 404 | `no_such_event` | `POST /api/cases` named an event that does not exist. |
 | 422 | `not_replayable` | Only a top-level `agent` step with a recorded transcript can be replayed; `detail` says what is missing. |
 | 403 | `cross_origin` | A write whose `Origin` is another site. |
+| 409 | `not_finished`, `already_checked` | [Recording a check](api.md#post-apirunsidchecked) needs a finished run, and is done once. |
 | 415 | `content_type_must_be_application_json` | A request body that is not `application/json`. |
 | 400 | `body_must_be_object` | A write whose JSON body is `null`, an array or a scalar; the admin API takes an object. |
 | 400 | `bad_json` | The body is not valid JSON. |
@@ -131,7 +149,7 @@ but not `404`, `405`, `413` or (by reading) `422`.
 | 409 | `last_admin` | The last active admin cannot be demoted or disabled. |
 | 409 | `transition` | A case status change the lifecycle does not allow. |
 | 409 | `merged` | The case was merged and is read-only; work on the case it was merged into. |
-| 403 | `human_session_required` | Approving [drafts](api.md#post-apihooksiddraftsapprove), issuing or revoking a CELIA grant, or using the handoff note with the bootstrap token or an API token. Sign in. |
+| 403 | `human_session_required` | Approving [drafts](api.md#post-apihooksiddraftsapprove), [recording a check](api.md#post-apirunsidchecked), issuing or revoking a CELIA grant, or using the handoff note with the bootstrap token or an API token. Sign in. |
 | 409 | `refused` | Approving drafts: at least one was refused, so none was turned on. `refused` gives each `reason`. For `changed`, read the draft again and approve what you see now. |
 | 409 | `shared_with_other_run: ...` | A rollback would undo something another run did to the same target. Check the runs named, then send `shared_ok` as `true` if you still mean it ([guardrails](guardrails.md#when-two-runs-did-the-same-thing)). |
 | 503 | `no_local_model` | [Asking ANA](api.md#post-apianachat) needs LABASE or VERDE configured; it never uses a hosted provider. |

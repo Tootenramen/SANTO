@@ -1,6 +1,7 @@
 // APP-7: the first-run sample alerts. They must be plainly SIMULATED, contain nothing that could be someone's real data,
 // and give a useful watch briefing with no workflow built: every attack is listed for a person, and routine alerts are
 // never raised.
+import "./own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

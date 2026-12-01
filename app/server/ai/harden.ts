@@ -25,9 +25,27 @@ export function sanitizeUntrusted(s: string): Sanitized {
 // Everything a renderer may treat as a line break (CommonMark ends a line at a lone CR), plus the other C0/C1 controls.
 const LINE_OR_CONTROL = /(?:\r\n|[\x00-\x1F\x7F-\x9F\u2028\u2029])/g;
 
-/** Untrusted text for a single line a human reads: invisible and reordering characters removed, no way to start a line. */
+// Whole runs, matched once and judged in the callback: a pattern that looks ahead from inside a run costs its square.
+const UNSEEN_RUNS = new RegExp(`${INVISIBLE.source}+`, "gu");
+// One or two joiners or variation selectors, away from Latin letters and digits, are real text: emoji and several scripts.
+const PART_OF_TEXT = /^[‌‍︀-️\u{E0100}-\u{E01EF}]{1,2}$/u;
+const LATIN_OR_DIGIT = /[A-Za-z0-9]/;
+/** Characters written out one by one; a longer run is counted, so that a sender cannot make a line eight times longer. */
+const WRITTEN_OUT = 8;
+
+function marked(run: string, at: number, whole: string): string {
+  if (PART_OF_TEXT.test(run) && !LATIN_OR_DIGIT.test(whole.charAt(at - 1)) && !LATIN_OR_DIGIT.test(whole.charAt(at + run.length))) return run;
+  const all = [...run];
+  return all.length > WRITTEN_OUT ? `[${all.length} characters that cannot be seen]` : all.map((x) => `[U+${x.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`).join("");
+}
+
+/** Untrusted text for a single line a human reads: no way to start a line, and every invisible or reordering character
+ *  written out as [U+....]. Deleting one would show a person other text than the one that is sent: "ad<zero width
+ *  space>min" would read "admin". A line with nothing else to see stays empty. What a model is given is stripped instead. */
 export function oneLine(s: string): string {
-  return sanitizeUntrusted(s).text.replace(LINE_OR_CONTROL, " ");
+  const bare = sanitizeUntrusted(s).text.replace(LINE_OR_CONTROL, " ");
+  if (!/\S/.test(bare)) return bare;
+  return s.normalize("NFC").replace(UNSEEN_RUNS, marked).replace(FENCE_LIKE, "[fence-removed]").replace(LINE_OR_CONTROL, " ");
 }
 
 /** Wrap untrusted text in a fence after sanitizing it. */

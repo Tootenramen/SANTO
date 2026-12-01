@@ -1,5 +1,6 @@
 // Runs one template fixture on the real engine (mocked egress, scripted decisions) and returns what a person would see.
 // Shared by the rules that change a fixture's event and compare (string_booleans.test.ts, missing_fields.test.ts).
+import "./own_tmp.ts"; // first: temp folders go inside one that is removed
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";

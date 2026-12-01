@@ -7,6 +7,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+// First: the folders this file makes, and those of the commands it runs, go in one folder that is removed on exit.
+import "../../templates/own_tmp.ts";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -107,7 +109,8 @@ async function runPage(file: string, minBlocks: number, fromExport = false) {
       assert.match(got, matcher(s.expect!.trim()), `${file} block ${i} printed something the page does not say:\n--- command\n${s.body}--- page says\n${s.expect}\n--- got\n${got}`);
     });
   } finally {
-    server.kill();
+    // Waited for: Windows will not remove a folder while the server still holds its database or stands in it.
+    if (server.exitCode === null && server.signalCode === null) await new Promise((r) => { server.once("exit", r); server.kill(); });
   }
 }
 
@@ -169,6 +172,7 @@ test("packs.md: the page's pack loads, its workflow runs, and the mock receives 
     assert.equal(JSON.parse(steps.find((s) => s.step_id === "note")!.output_json).message, "opened T-42");
     const rec = steps.find((s) => s.step_id === "ticket")!.input_json;
     assert.ok(rec.includes("Bearer ***") && !rec.includes(token), "the run record masks the secret");
+    app.db.close(); // an open database keeps the temp folder from being removed
   } finally {
     await new Promise<void>((r) => { mock.closeAllConnections(); mock.close(() => r()); });
   }
@@ -270,7 +274,7 @@ test("end-user-tasks.md: the page's workflow asks, the link is masked and inert,
     assert.equal((await patch(pub.id, null)).status, 200);
     assert.equal((await fetch(`${ing.url}/form/${pub.id}/view`, { method: "POST" })).status, 404);
     assert.equal((await send(pub.id, JSON.stringify({ anything: 1 }))).status, 202, "removing the form lifts the contract");
-  } finally { await ing.close(); await admin.close(); await target.close(); }
+  } finally { await ing.close(); await admin.close(); await app.engine.idle(); await target.close(); app.db.close(); }
 });
 
 test("guardrails.md: the page's pack undoes, the breaker trips at 3 and dead-letters, rollback needs a note and runs newest-first; posture reports", async () => {
@@ -332,7 +336,7 @@ test("guardrails.md: the page's pack undoes, the breaker trips at 3 and dead-let
     // The CLI reads the same install: exit 1 (a high finding), as the page says.
     const cli = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "server/security/posture.ts", data], { cwd: ROOT, encoding: "utf8" });
     assert.equal(cli.status, 1, `posture CLI exit ${cli.status}\n${cli.stdout}\n${cli.stderr}`);
-  } finally { await admin.close(); await srv.close(); }
+  } finally { await admin.close(); await app.engine.idle(); await srv.close(); app.db.close(); }
 });
 
 test("templates-catalog.md: every row equals what templates/*.json say; a template the page lacks is reported, not failed (regenerate: node docs/guide/catalog.ts)", async (t) => {
@@ -516,4 +520,5 @@ test("page-vs-app.md: an event that matches no workflow is stored and gets an of
   assert.equal(answer.source, "offline-rules");
   assert.ok(answer.briefing.length > 0 && answer.verdict !== "benign", answer.briefing);
   assert.deepEqual([count("events"), count("runs"), count("cases"), count("approvals")], [1, 0, 0, 0], "reading the answer writes nothing");
+  app.db.close();
 });

@@ -19,10 +19,10 @@ const ui = vm.runInNewContext(`${read("62_unsure.js")}
 ${cut(read("60_runs.js"), "const RUN_FILTERS", "ROUTES.runs")}
 ${cut(read("90_ana.js"), "function anaUnsure", "// One step in ANA's words")}
 ${cut(read("90_ana.js"), "const anaRanLine", "function anaEvent")}
-${cut(read("88_insight.js"), "function actionState", "function outputsBlock")};({ unsureNotice, recentUnsure, unsureEvents, runsQuery, anaUnsure, anaRanLine, actionState, RUN_FILTERS, UNSURE_DAYS })`, {
+${cut(read("88_insight.js"), "function actionState", "function outputsBlock")};({ unsureNotice, recentUnsure, runsQuery, anaUnsure, anaRanLine, actionState, RUN_FILTERS, UNSURE_DAYS })`, {
   h, icon: () => null, notLoaded: (what: string) => ({ text: what + " could not be loaded" }), ago: () => "1m ago", wfName: (id: string) => "wf " + id, store: { set() {} }, plural: (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`, Date,
 }) as {
-  unsureEvents(runs: Run[] | null): Set<string>; unsureNotice(runs: Run[] | null): Node | null; recentUnsure(runs: Run[], now: number): Run[]; runsQuery(f: string): string; anaUnsure(runs: Run[]): string[]; anaRanLine(r: Run): string; actionState(runs: Run[]): { state: string; text: string }; RUN_FILTERS: string[][]; UNSURE_DAYS: number;
+  unsureNotice(runs: Run[] | null): Node | null; recentUnsure(runs: Run[], now: number): Run[]; runsQuery(f: string): string; anaUnsure(runs: Run[]): string[]; anaRanLine(r: Run): string; actionState(runs: Run[]): { state: string; text: string }; RUN_FILTERS: string[][]; UNSURE_DAYS: number;
 };
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
@@ -64,10 +64,6 @@ test("the filter asks the server for marked runs of any status; the Home note an
     assert.match(ui.actionState([...bad, { ...good[0]!, status: "waiting_approval" }]).text, /waiting for a person to approve before acting. In 1 run, a reply did not confirm/, "a decision waiting does not hide it");
     assert.equal(ui.anaRanLine(bad[0]!), "The automation “wf w” ran on it: succeeded. A reply in that run did not confirm a change: check in the other system.");
     assert.equal(ui.anaRanLine(good[0]!), "The automation “wf w” ran on it: succeeded.");
-    // a briefing row is about an event: the marked runs name theirs
-    assert.deepEqual([...ui.unsureEvents(await get("/api/runs?unconfirmed=1&limit=500"))], [eventOf(doubtful)]);
-    assert.equal(ui.unsureEvents(null).size, 0, "not read marks nothing");
-    assert.equal(ui.unsureEvents(all).has(eventOf(fine)), false);
     const note = ui.unsureNotice(await get("/api/runs?unconfirmed=1&limit=500"))!.text;
     assert.match(note, /1 run with a change that was not confirmed/);
     assert.match(note, /It may or may not have happened, so check in the other system\./);

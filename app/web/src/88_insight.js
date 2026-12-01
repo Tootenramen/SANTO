@@ -4,6 +4,9 @@
 
 // The server writes these texts markdown-inert (backslash escapes) for pasting. On screen they are plain text nodes.
 const unescapeMd = (s) => String(s || "").replace(/\\([\\`*_[\]<>|#!])/g, "$1");
+// The brief's own heading marks are for pasting too. Only a mark at the start of a line goes, before the escapes are
+// read: event text that begins a line with "#" arrives as "\#" and keeps it.
+const briefOnScreen = (markdown) => unescapeMd(String(markdown || "").replace(/^#{1,6} /gm, ""));
 
 // The server's explanation ends with what to check, and a long one scrolls inside its box: those lines are lifted out so
 // they are read before the buttons. Every value in the text is one line, so event or model text cannot make this heading.
@@ -149,7 +152,7 @@ async function openBrief(caseId) {
   try {
     const b = await api("GET", `/api/cases/${caseId}/brief`);
     modal("Handover brief", h("div", { class: "stack" },
-      h("pre", { class: "code", "data-testid": "brief", style: "max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere" }, unescapeMd(b.markdown)),
+      h("pre", { class: "code", "data-testid": "brief", style: "max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere" }, briefOnScreen(b.markdown)),
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn primary", type: "button", onclick: () => copyText(b.markdown, "Brief copied as Markdown") }, icon("copy"), "Copy as Markdown"))), { wide: true });
   } catch (e) { fail(e); }
 }
@@ -166,11 +169,12 @@ function caseOfEvent(rows, eventId) {
 // What this event can give you, in the page's five words. It only offers what exists, and says what each other one needs.
 function actionState(runs) {
   const waiting = runs.filter((r) => r.status === "waiting_approval").length;
-  const unsure = runs.filter((r) => r.unconfirmed === true).length;
-  const doubt = unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "";
+  const marked = runs.filter((r) => r.unconfirmed === true), unsure = marked.filter((r) => !r.checked_by).length, seen = marked.length - unsure;
+  const doubt = [unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "",
+    seen ? `In ${plural(seen, "run")}, a reply did not confirm a change, and a person recorded that they checked the other system.` : ""].filter(Boolean).join(" ");
   if (waiting) return { state: "waiting", text: [`${plural(waiting, "run")} waiting for a person to approve before acting.`, doubt].filter(Boolean).join(" ") };
   if (unsure) return { state: "check", text: `${plural(runs.length, "run")} started. ${doubt}` };
-  if (runs.length) return { state: "ran", text: `${plural(runs.length, "run")} started. What each one did is on its page, listed below.` };
+  if (runs.length) return { state: "ran", text: [`${plural(runs.length, "run")} started. What each one did is on its page, listed below.`, doubt].filter(Boolean).join(" ") };
   return { state: "none", text: "None proposed and none taken. An action needs a workflow that you switch on; anything built on an AI answer waits for your approval first." };
 }
 function outputsBlock(eventId, a, close, ctx) {

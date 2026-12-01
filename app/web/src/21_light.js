@@ -179,7 +179,7 @@ async function lightResult(runId) {
         : h("p", { class: "warnline", style: "margin:0" }, icon("alert"), "No case was opened. " + ((caseStep && caseStep.error) || run.error || "")),
       h("div", { class: "row" }, caseId ? h("a", { class: "btn primary", href: "#/cases/" + caseId }, icon("case"), "Open the case") : null, h("a", { class: "btn", href: "#/runs/" + run.id }, icon("run"), "See every step and its proof"))),
     caseId ? part("brief", "Briefing",
-      brief ? h("div", { class: "stack" }, h("pre", { class: "code", "data-testid": "light-brief", style: "white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh" }, unescapeMd(brief.markdown)),
+      brief ? h("div", { class: "stack" }, h("pre", { class: "code", "data-testid": "light-brief", style: "white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh" }, briefOnScreen(brief.markdown)),
         h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => copyText(brief.markdown, "Brief copied as Markdown") }, icon("copy"), "Copy as Markdown")))
         : lightMissing("The briefing")) : null,
     part("did", "What happened, and what did not",

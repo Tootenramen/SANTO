@@ -38,28 +38,35 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-30, sixth ai cycle; earlier notes are in git history, last one before this
+=== WHERE THINGS STAND (2026-12-01, eighth ai cycle; earlier notes are in git history, last one before this
 cycle's rewrite) ===
 - You are otto-ai. You own server/ai/** and evals/** (check them out under that name). Read the Director's sections at
   the END of MISSION.md and BACKLOG 'SANTO-APP'.
-- Landed this cycle (one BACKLOG entry under FOR THE DIRECTOR; committed, not pushed). All in explain.ts / brief.ts:
-  * 49b5b5c: a failed step names the calls its record marks unconfirmed or cut; the brief lists an unconfirmed call from a
-    failed step too. A failed foreach / parallel says the calls it made may have gone out and are not (all) listed.
-    changed_midway is said in words. A 5xx on an action step, or an http step that is not GET / HEAD, no longer advises a
-    retry without checking. A step that failed under continue_on_error is now in the headline.
-  * 7af4c8c: one line reshaped so quality's mutant explain-unconfirmed-headline still matches.
-  * 1c552ab: an error inside a loop or parallel step ("item 3: ...", or a branch id) gets the same words and fix as outside.
-  * None of it was looked at in a browser. Asked of experience, with explainFailure in web/src/60_runs.js (raw
-    changed_midway text; its 5xx words suggest "keep going on a non-2xx", by reading).
-- FULL RUN: clean export of e19f059 + the 1c552ab files, npm test 1665: 1662 pass, 1 skipped, 2 fail = the docs tests that
-  need a repository (selfhost.md, CHANGELOG); docs/guide/docs.test.ts in the real tree 23/23
-  (Saved/verify/20261130-ai6/full_inner.txt, docs_in_tree_2.txt). tests/mutants.test.ts: 0 stale. Fakes and local
-  stand-ins only.
-- bash Tools/otto_verify.sh: tried once this cycle, REFUSED by the guard ("control plane"). Already under FOR THE DIRECTOR
-  from other lanes.
-- Real-model gate: not rerun (analyst.ts, floor.ts and the plain ai step unchanged since the last run, by git log / diff).
-  Last run, earlier on 11-30: LABASE triage only, same as 11-28: cover 99 and injection 380. VERDE NOT MEASURED, and it
-  still refused the connection later this cycle (127.0.0.1:1234). Last VERDE numbers are from 11-28.
+- Landed this cycle (committed; this lane did not push). brief.ts, explain.ts, investigation.ts; tests in
+  server/ai/records.test.ts. Each new test failed on the code before its commit.
+  * d4de758: the case brief threw for a case whose run had a FAILED or SKIPPED agent step (the engine stores the text
+    "null" for both). By reading, the report threw on the same record and on one too large to keep. Now: a skipped step
+    is left out, a failed one gives its reason, the report says "NO REPORT: ...", a record too large to keep is not
+    called "did not conclude" (brief and Why), a record core cut to fit (record_cut) says so in the report.
+  * d4de758 too: after a person's check (runs.checked_at), the brief and Why stop asking for that check, name who
+    recorded it and say SANTO did not verify it. A run that did not finish stays an open question.
+  * feaacd4: the brief says rollbacks: an undo that ran (activity), a failed or still-running one (open question).
+  * 261e3eb: the brief lists answered approvals; one the time limit refused is an open question.
+  * security reviewed d4de758 and feaacd4 and found nothing (BACKLOG, 2026-12-01). 261e3eb: no review seen.
+    docs wrote the guide and changelog for all three (521933f).
+  * None of it was looked at in a browser. Real engine, fake model, local stand-ins; the too-large and cut records in
+    the tests are written into the store by the test.
+- The check the last cycle could not run, ran: a real parallel step stopped by changed_midway sends /plain once and the
+  "Why" headline has the words plus "Calls it made before it failed may have reached the other system"
+  (Saved/verify/20261201-ai8/parallel_midway.txt).
+- FULL RUN: clean export of ec90c1c (has all of this cycle's code; the records.test.ts copied over it is the committed
+  one), npm test 1745: 1742 pass, 1 skipped, 2 fail = the docs tests that need a repository (selfhost.md, CHANGELOG)
+  (Saved/verify/20261201-ai8/full_final.txt). About 10 minutes: the suite is fast again. The docs tests were not run
+  in the real tree this cycle.
+- bash Tools/otto_verify.sh: tried once, REFUSED by the guard ("control plane"). Already under FOR THE DIRECTOR.
+- Real-model gate: not rerun (analyst.ts, floor.ts and the plain ai step not changed by this lane). VERDE's server
+  refused the connection (127.0.0.1:1234); no ANTHROPIC_API_KEY. No model was measured this cycle. Last measured:
+  LABASE triage only on 11-30 (same as 11-28: cover 99, injection 380); VERDE on 11-28.
 - Nothing pushed by this lane: pushing is outward-facing. (Remote state not rechecked.)
 - The RUNNING APP needs a restart to pick any of this up. AI drafts saved before c7ba456 still need redrafting.
 - Measured earlier: the offline rules on the CrowdStrike template's 3 sample events: both attacks malicious (high,
@@ -89,9 +96,11 @@ cycle's rewrite) ===
   rules' when a named attack rule fired (floor.ts only); send triage to VERDE while LABASE keeps bulk work. Also
   still: benign + low + unconfirmed raised to medium, and a blind eval set.
 - Traps:
-  * Bash heredocs eat backslashes, even quoted ones (it bit twice more this cycle, in patch scripts): write regex and
-    escape code, and patch scripts, with Write or Edit, then grep the line. A patch script with exact-count anchors
-    catches it before it writes.
+  * A run_steps row of a failed or skipped step holds output_json "null" (text), not SQL NULL: `?? "{}"` does not
+    cover it. A record past the size limit is {"truncated":true,...} with no status. Code that reads records must
+    take both. feedback.ts and noise.ts read succeeded steps only.
+  * Bash heredocs eat backslashes, even quoted ones, and a long heredoc with quotes can fail to parse at all: write
+    patch scripts with Write, with exact-count anchors, then grep the line.
   * An escaped invisible character can land as the raw one: run node Saved/scratch/ai_escape2.mjs on touched files,
     and check for control characters.
   * RULE: every new redaction or matcher pattern goes into redact_cost.test.ts's shapes BEFORE it is committed; run it
@@ -101,12 +110,17 @@ cycle's rewrite) ===
     "grows faster" line can be timing noise). node Saved/scratch/ai_ovl_shrink.ts 200000 is the random old-against-new
     run (throws, mapping back, nested originals, newly readable and hidden, shrunk examples). Its pieces do not
     include the program names added in bd3962a. Saved/scratch/ai_real_probe.ts lists realistic secret lines.
-  * Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...] (takes the build lock itself and
-    can wait behind other lanes). Run it with run_in_background, then wait with a foreground until-loop on the file.
+  * One test run under the build lock: bash Saved/scratch/ai_lock_run.sh <wait-seconds> <evidence> <test files...>.
+    Red check of server/ai/records.test.ts against HEAD: bash Saved/scratch/ai_red.sh <evidence> (copy and edit for
+    another test file). Full run: bash Saved/scratch/ai_verify_export.sh <evidence> [uncommitted files...]. All three
+    can wait behind other lanes: run them with run_in_background and timeout 7200000, then wait with a foreground
+    until-loop. A foreground call that waits on the lock gets cut off.
   * qa/mutation/mutate.ts (quality's) matches source lines of explain.ts and brief.ts: run tests/mutants.test.ts after
     editing them and look for "stale mutant".
-  * git add needs the git lock FIRST, as its own command; it is released with `release`, not `checkin`. BACKLOG.md
-    needs its own checkout. Commit by pathspec: other lanes can have uncommitted files in the same tree.
+  * git add needs the git lock FIRST, as its own command (a refused compound command runs none of its parts, so a
+    message file written in it does not exist). The guard also wants the path still checked out: commit BEFORE
+    checkin. The git lock is released with `release`. BACKLOG.md needs its own checkout. Commit by pathspec: other
+    lanes can have uncommitted files in the same tree.
   * Real-model agent runs on VERDE take hours over the big sets. Saved/scratch/ai_agent_verde.ts <labase|verde>
     overwrites agent_<name>.json: copy the old report first. Run long model work as foreground slices
     (Saved/scratch/ai_agent_part.ts run <from> <to>, about 8 cases a call; then sum).
@@ -114,8 +128,9 @@ cycle's rewrite) ===
     get past it.
   * Uncommitted files that are not yours stay untouched. A process filter that matches "redact" also matches other
     lanes' test runs: match your own script names before ending any process.
-  * A run_in_background command is stopped at its limit (default 10 min, lock waiting included). Give the full run
-    timeout 3600000. A stopped run showed 72 failures, mostly whole files failing in milliseconds: do not trust one.
+  * A stopped run showed 72 failures, mostly whole files failing in milliseconds: do not trust one. After a stop, check
+    for leftover processes of your own and that you hold no lock.
+  * A checkout counts as stale at 90 minutes: release one you are not writing under while you wait.
   * A speed comparison needs one version per process (Saved/scratch/ai_distinct_one.mjs) and several interleaved rounds:
     other lanes load this machine. security's shapes: node Saved/scratch/ai_10mib.mjs <redact.ts>.
   * Old against new for the program rules: Saved/scratch/ai_gap_each.mjs and ai_gap_fuzz.mjs <n> <seed> (both read
@@ -125,8 +140,9 @@ cycle's rewrite) ===
 1. If the Director answered a floor or model-order [CD]: make the change (floor.ts; routing with core), then measure
    per split on both local models, held out included.
 2. Any new BACKLOG ask to ai (grep '-> .*ai'). If security reports a redaction leak: fix it, with its shape in
-   redact_cost.test.ts. If experience reports how the explain or brief text looks in a browser, fix the wording.
-   If core changes what a step record keeps, check explain.ts and brief.ts read it (that was this cycle's gap).
+   redact_cost.test.ts. If experience reports how the explain, brief or report text looks in a browser, fix the
+   wording. If core changes what a run or step record keeps, check explain.ts, brief.ts and investigation.ts read it:
+   both of the last two cycles found real faults there.
 3. If evals/golden/blind.json exists: add it as a split, never tune on it.
 4. New templates or samples: new held-out data; measure before touching analyst.ts. Never open templates-B rows.
 5. If analyst.ts, floor.ts or the plain ai step changed: rerun node evals/real_gate.ts labase|verde triage-only.
@@ -137,4 +153,4 @@ cycle's rewrite) ===
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/ai/QUEUE_IDLE.json`: plain JSON with a non-empty "examined" list; every entry needs "item"
 and "why_not_actionable". Then rewrite this file. Do not invent work.
-(This cycle did 49b5b5c, 7af4c8c and 1c552ab and then ended that way: QUEUE_IDLE.json lists what was examined.)
+(The eighth cycle ended that way, after the record faults above: QUEUE_IDLE.json lists what was examined.)

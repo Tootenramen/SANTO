@@ -293,7 +293,7 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       if ((x = m(/^\/api\/hooks\/([a-z0-9_]+)\/drafts$/)) && req.method === "GET") {
         const picked = (u.searchParams.get("pack") ?? "").split(",").filter(Boolean).slice(0, 20);
         const n = Number(u.searchParams.get("limit") ?? NaN);
-        const r = app.drafted.list(x[1]!, picked, Number.isFinite(n) ? n : undefined);
+        const r = app.drafted.list(x[1]!, picked, Number.isFinite(n) ? n : undefined, { recent: u.searchParams.get("recent") === "1" });
         return r ? send(200, r) : send(404, { error: "no_such_hook" });
       }
       if ((x = m(/^\/api\/hooks\/([a-z0-9_]+)\/drafts\/([a-z0-9_-]+)\/try$/)) && req.method === "POST") {
@@ -324,7 +324,7 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });
         const raw = one("SELECT body FROM events WHERE id=?", x[1]!) as { body: Uint8Array };
         // `memory` stands beside the reading and never inside it: what a person confirmed about things named in the event.
-        return send(200, { ...s, answer: answerFor(s, raw.body), memory: notesFor(s.body, listFacts(db), Date.now()), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status,unconfirmed FROM runs WHERE event_id=?", x[1]!).map(marked) });
+        return send(200, { ...s, answer: answerFor(s, raw.body), memory: notesFor(s.body, listFacts(db), Date.now()), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status,unconfirmed,checked_by,checked_at FROM runs WHERE event_id=?", x[1]!).map(marked) });
       }
       if ((x = m(/^\/api\/events\/(evt_[a-f0-9]+)\/replay$/)) && req.method === "POST") {
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });
@@ -377,9 +377,9 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       if (path === "/api/runs" && req.method === "GET") {
         // ?unconfirmed=1 is asked of the whole table, not of the newest page: the run to check may be an old one.
         const st = u.searchParams.get("status"), where = [...(st ? ["status=?"] : []), ...(u.searchParams.get("unconfirmed") === "1" ? ["unconfirmed=1"] : [])];
-        return send(200, rows(`SELECT id,workflow_id,event_id,status,error,created_at,finished_at,unconfirmed FROM runs${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...(st ? [st] : []), limit).map(marked));
+        return send(200, rows(`SELECT id,workflow_id,event_id,status,error,created_at,finished_at,unconfirmed,checked_by,checked_at FROM runs${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...(st ? [st] : []), limit).map(marked));
       }
-      if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)$/)) && req.method === "GET") { const r = one("SELECT id,workflow_id,workflow_version,event_id,status,cursor,error,created_at,started_at,finished_at,triggered_by,wake_at,unconfirmed FROM runs WHERE id=?", x[1]!); if (!r) return send(404, { error: "not_found" }); return send(200, { ...marked(r), steps: rows("SELECT idx,step_id,type,status,input_json,output_json,error,started_at,finished_at FROM run_steps WHERE run_id=? ORDER BY idx", x[1]!), not_undone: engine.notUndone(x[1]!) }); }
+      if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)$/)) && req.method === "GET") { const r = one("SELECT id,workflow_id,workflow_version,event_id,status,cursor,error,created_at,started_at,finished_at,triggered_by,wake_at,unconfirmed,checked_by,checked_at FROM runs WHERE id=?", x[1]!); if (!r) return send(404, { error: "not_found" }); return send(200, { ...marked(r), steps: rows("SELECT idx,step_id,type,status,input_json,output_json,error,started_at,finished_at FROM run_steps WHERE run_id=? ORDER BY idx", x[1]!), not_undone: engine.notUndone(x[1]!) }); }
       // AI-6: deterministic "why" (no model call); every line cites the step/approval/field it rests on.
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/explain$/)) && req.method === "GET") { const w = explainRunFromDb(db, x[1]!); return w ? send(200, w) : send(404, { error: "not_found" }); }
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/steps\/([a-z0-9_-]+)\/report$/)) && req.method === "GET") {
@@ -401,6 +401,13 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
           .map((c) => ({ ...c, shared_with: held.filter((h) => h.seq === c.seq).slice(0, 20).map((h) => h.run) })));
       }
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/rollback$/)) && req.method === "POST") { const r = await engine.rollbackRun(x[1]!, p.name, String(body.note ?? ""), body.shared_ok === true); return send(r.ok ? 200 : r.error === "not_found" ? 404 : 409, r); }
+      // "I checked": it lets a warning be put away, so it takes a person's own session. No API token, no api.token.
+      if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/checked$/)) && req.method === "POST") {
+        if (p.kind !== "session" || p === BOOTSTRAP) return send(403, { error: "human_session_required" });
+        if (body.note !== undefined && typeof body.note !== "string") return send(422, { error: "invalid", detail: "note must be text" });
+        const r = engine.markChecked(x[1]!, p.name, body.note as string | undefined);
+        return send(r.ok ? 200 : r.error === "not_found" ? 404 : 409, r);
+      }
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/receipt$/)) && req.method === "GET") { const rc = app.receipt(x[1]!); return rc ? send(200, rc) : send(404, { error: "not_found" }); }
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/costs$/)) && req.method === "GET") {
         const calls = rows("SELECT provider,model,ok,ms,input_tokens,output_tokens,cost_usd,estimated,at FROM run_costs WHERE run_id=? ORDER BY seq", x[1]!) as { input_tokens: number; output_tokens: number; cost_usd: number }[];

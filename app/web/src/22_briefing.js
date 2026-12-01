@@ -11,19 +11,19 @@ const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 
 const ownTitle = (title, id) => (title === "Event " + id ? null : title);
 const rowName = (i) => ownTitle(i.title, i.event_id) ?? "Untitled event from " + hookName(i.hook);
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
-function firstList(items, doubted) {
-  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true, doubted)));
+function firstList(items) {
+  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
 }
-function firstSection(b, doubted) {
+function firstSection(b) {
   const items = b.do_first || [];
   if (!items.length) return null;
   return h("section", { class: "card flat stack", "aria-labelledby": "brief-first-h", "data-testid": "brief-first" },
     h("h2", { id: "brief-first-h" }, "Do first"),
-    firstList(items, doubted),
+    firstList(items),
     h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CELIA: fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
 }
 
-function briefingRow(i, first = false, doubted) {
+function briefingRow(i, first = false) {
   const tail = first ? " (do first)" : "";
   const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + rowName(i) + tail, onclick: async () => {
     openCase.disabled = true;
@@ -38,7 +38,7 @@ function briefingRow(i, first = false, doubted) {
   return h("li", first ? { "data-first-row": i.event_id } : { "data-brief-row": i.event_id },
     h("div", { class: "brow-top" }, h("span", { class: "state " + tone }, i.verdict), h("span", { class: "meta" }, "severity " + i.severity),
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
-      doubted && doubted.has(i.event_id) ? h("span", { class: "state warn", "data-testid": "brief-unconfirmed" }, UNSURE_WORDS) : null,
+      i.unconfirmed ? h("span", { class: "state warn", "data-testid": "brief-unconfirmed" }, UNSURE_WORDS) : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
       i.important ? h("span", { class: "meta strong", "data-testid": "brief-important" }, "names " + i.important.join(", ")) : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
@@ -48,7 +48,7 @@ function briefingRow(i, first = false, doubted) {
     i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why", "data-fold": "why:" + i.event_id + tail }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
       i.why.length ? h("p", null, i.why.join("; ")) : null,
       i.score !== undefined ? h("p", { "data-testid": "first-score" }, scoreLine(i)) : null,
-      i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}`) : null) : null,
+      i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}${i.unconfirmed ? " The change that was not confirmed may be on one of the others: Runs, Not confirmed, lists it." : ""}`) : null) : null,
     h("div", { class: "brow-acts" }, h("button", { class: "textlink", type: "button", "aria-label": "Read the answer for " + rowName(i) + tail, onclick: () => openEvent(i.event_id) }, "Read the answer"),
       i.case_id ? h("button", { class: "textlink", type: "button", "aria-label": "Open the case for " + rowName(i) + tail, onclick: () => go("cases", i.case_id) }, "Open the case") : can("cases.write") ? openCase : null));
 }
@@ -67,8 +67,7 @@ ROUTES.briefing = {
   async render() {
     const stored = Number(store.get("briefing.hours", "24"));
     const hours = BRIEF_RANGES.some(([v]) => v === stored) ? stored : 24;
-    const [b, marked] = await Promise.all([api("GET", "/api/briefing?hours=" + hours), api("GET", "/api/runs?unconfirmed=1&limit=" + UNSURE_ASKED).catch(() => null)]);
-    const doubted = unsureEvents(marked);
+    const b = await api("GET", "/api/briefing?hours=" + hours);
     const all = b.not_read === 0;
     const range = h("div", { class: "chips", role: "group", "aria-label": "Time range" }, BRIEF_RANGES.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": v === hours ? "true" : "false", onclick: () => { store.set("briefing.hours", String(v)); render(true); } }, l)));
     const counts = h("div", { class: "row", style: "gap:8px", "data-testid": "brief-counts" },
@@ -86,10 +85,10 @@ ROUTES.briefing = {
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
           // facts are compared with a bounded amount per request, like the reading itself
           b.memory_not_checked ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "brief-memory-unchecked" }, `${plural(b.memory_not_checked, "event")} not yet compared with what your team confirmed, so a row can be missing its note or its place.`) : null,
-          firstSection(b, doubted),
+          firstSection(b),
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
-            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i, false, doubted)))
+            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i, false)))
               : h("p", { class: "muted", style: "margin:0" }, briefNothingText(b)),
             b.needs_you_total > b.needs_you.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${plural(b.needs_you_total - b.needs_you.length, "more row")} not listed here. Opening and resolving cases brings them up.`) : null)],
         h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Read by fixed offline rules, not a model. Nothing left this server and nothing was changed or closed.")));

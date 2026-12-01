@@ -1,6 +1,7 @@
 // Reversible actions: a pack action may declare `undo` (another action of the same pack, input templated from the original
 // call's input and reply). Every real call records a compensation; POST /api/runs/:id/rollback replays them newest-first
 // through the normal pack path (schema, secrets, egress, masking), stops at the first failure and resumes from it on retry.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

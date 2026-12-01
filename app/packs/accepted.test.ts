@@ -2,6 +2,7 @@
 // it should not, including a reply that confirms FEWER targets than were asked for. A forward call that fails its rule is
 // recorded `confirmed: false` (the step does not fail: the change may have happened); a reverse call that fails it is a
 // failed rollback (rollback.test.ts). Replies are our own stand-ins. No pack is verified against its live API.
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

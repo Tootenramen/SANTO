@@ -20,13 +20,13 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.customer_email) && exists(event.body.confirmed)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "go": "{{ bool(event.body.confirmed) == true }}" } },
-      {"id":"unjudged","type":"case","when":"event.body.confirmed == ''","title":"Customer data incident {{ event.body.incident_id }}: NOT judged, the event's confirmed is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["privacy","governance","unjudged"]},
+      {"id":"unjudged","type":"case","when":"trim(event.body.confirmed) == ''","title":"Customer data incident {{ event.body.incident_id }}: NOT judged, the event's confirmed is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["privacy","governance","unjudged"]},
       { "id": "kase", "type": "case", "when": "vars.go", "title": "Customer data incident {{ event.body.incident_id }}: {{ event.body.summary }}", "severity": "high", "tags": ["privacy", "governance"] },
       { "id": "legal", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
       { "id": "ticket", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ str(default(event.body.summary, 'The incident event carried no summary.')) }}", "priority": "high" } },
       { "id": "approve", "type": "approval", "when": "vars.go", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ default(event.body.customer_email, 'MISSING, so an approval sends no notice') }}? The notice says: {{ default(event.body.notice_text, 'MISSING, so an approval sends no notice.') }} Legal notice failed: {{ steps.legal.output.failed == true }}. Support ticket failed: {{ steps.ticket.output.failed == true }}." },
       { "id": "notify", "type": "action", "action": "postmark.send", "when": "vars.go", "input": { "to": "{{ event.body.customer_email }}", "subject": "Notice about your data", "text": "{{ event.body.notice_text }}" } },
-      { "id": "note", "type": "log", "when": "(!vars.go) && !(event.body.confirmed == '')", "message": "Incident {{ event.body.incident_id }} is not yet confirmed; no briefing or notice sent." }
+      { "id": "note", "type": "log", "when": "(!vars.go) && !(trim(event.body.confirmed) == '')", "message": "Incident {{ event.body.incident_id }} is not yet confirmed; no briefing or notice sent." }
     ]
   },
   "fixtures": [

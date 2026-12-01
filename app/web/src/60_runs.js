@@ -6,6 +6,7 @@ const runsQuery = (f) => "/api/runs?limit=200" + (f === "unconfirmed" ? "&unconf
 // What the filtered list is, and what it is not: an empty or short one must not read as "everything else went through".
 const UNSURE_SCOPE = "A run is marked when a service's reply did not meet the pack's own rule for \"accepted\". A pack without such a rule, a plain web request, a run cut off by a restart and runs from before SANTO kept this mark are not marked.";
 const unsureBadge = () => h("span", { class: "b warn", title: "A reply in this run did not show that the service accepted a change" }, icon("alert"), "not confirmed");
+const checkedBadge = (r) => h("span", { class: "b", title: r.checked_by + " recorded that they checked the other system" }, icon("check"), "checked");
 ROUTES.runs = {
   title: "Runs", live: true,
   async render(arg) {
@@ -16,11 +17,11 @@ ROUTES.runs = {
     return h("div", null,
       pageHead("Runs", "Each event that matches a workflow starts a run. Open one to see every step, what the AI said, and why it went the way it did.",
         h("div", { class: "chips", role: "group", "aria-label": "Filter by status" }, RUN_FILTERS.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": f === v ? "true" : "false", onclick: () => { store.set("runs.filter", v); render(true); } }, l)))),
-      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay: SANTO cannot tell whether someone has checked." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
+      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay, because SANTO cannot tell whether the change happened. A run a person recorded as checked also says \"checked\"." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
         h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: ["Took", "Note", "Run"].includes(c) ? "hide-sm" : null }, c)))),
         h("tbody", null, rows.map((r) => h("tr", null,
           // the name opens the run too: on a phone the Run column is not there, and used to sit off the screen
-          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status)),
+          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed || r.checked_by ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), r.unconfirmed ? unsureBadge() : null, r.checked_by ? checkedBadge(r) : null) : statusBadge(r.status)),
           h("td", { class: "hide-sm" }, dur(r.created_at, r.finished_at)), h("td", { class: "hide-sm muted", style: "max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, r.error || ""),
           h("td", { class: "hide-sm" }, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
         : empty("run", f === "unconfirmed" ? "No run is marked" : f ? "No runs with that status" : "No runs yet", f === "unconfirmed" ? "That is not proof that every change happened." : f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
@@ -93,6 +94,8 @@ function explainFailure(err, def) {
   if (out && /^(private|metadata)_address$/.test(out[1])) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
   if (out && out[1] === "not_allowlisted") return `Blocked by egress control: ${out[2].trim()}. If that destination is right, add its host to the workflow's allowed hosts, or to the pack's for a pack action.`;
   if (out) return `Blocked by egress control: ${out[2].trim()}.`;
+  const unfit = /^input_invalid: ([\s\S]*)$/.exec(e);
+  if (unfit) return `This call was not sent: SANTO holds every value to the action's rules before sending it, and these did not pass: ${unfit[1]}.${/: blank(;|$)/.test(unfit[1]) ? ' "blank" means only spaces or invisible characters.' : ""} Look at what the step puts there, often a field of the event.`;
   if (e.includes("ai_output_invalid")) return "The AI answer did not include the required keys, so the step failed rather than passing on a malformed answer.";
   // The engine reports these three as expression errors too, and the field names are not what is wrong with them.
   const held = /^expression: secret (\w+) is not available to (workflow|pack) /.exec(e);
@@ -197,7 +200,8 @@ async function runDetail(id) {
     h("div", { class: "board stack" },
       h("div", { class: run.status === "failed" || run.status === "rejected" || unsureRun ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" },
         h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("b", null, "Why: "), wasCutOff(run) ? `Cut off at step ${run.cursor + 1}. ${CUT_OFF_WHY}` : why && why.headline ? why.headline : summaryLine)),
-      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed). Check in the other system.")) : null,
+      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed)." + (run.checked_by ? "" : " Check in the other system."))) : null,
+      checkedControl(run, unsureRun),
       why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain", "data-fold": "explain:" + run.id }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
         h("ol", { class: "explain" }, why.lines.map((l) => h("li", null, h("span", null, l.text), l.cites.length ? h("span", { class: "cites" }, l.cites.map((c) => h("span", { class: "b mono", title: "Based on " + c }, c))) : null))),
         why.fixes.length ? h("div", { class: "stack", style: "gap:4px;margin-top:8px" }, h("b", { style: "font-size:13px" }, "How to fix it"), h("ul", { style: "margin:0;padding-left:18px;font-size:13.5px" }, why.fixes.map((x) => h("li", null, x)))) : null) : null,
@@ -222,7 +226,7 @@ async function runDetail(id) {
               s.started_at ? h("span", { class: "muted", style: "font-size:12px;margin-left:auto" }, dur(s.started_at, s.finished_at)) : null),
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
-            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this.${run.checked_by ? "" : " Check in the other system whether it happened."}`)) : null,
             cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
@@ -233,6 +237,52 @@ async function runDetail(id) {
         entry.dataset.sig = JSON.stringify([entry.className, entry.textContent]);
         return entry;
       }))));
+}
+
+// "I checked": only a person can find out in the other system whether a call took effect. Recording it takes the run out
+// of Home's notes and the briefing's "not confirmed" reason. The run's own marks stay: SANTO has seen nothing new.
+// These stay above the next section's comment: a test of runDetail takes the source up to it.
+function checkedControl(run, unsure) {
+  if (run.checked_by) return h("p", { class: "muted", style: "margin:0;font-size:13.5px;overflow-wrap:anywhere", "data-testid": "run-checked" },
+    `${run.checked_by} recorded on ${fmtTime(run.checked_at)} that they checked the other system. That is their word: SANTO has seen nothing new, and the steps below are as they were. A note, if one was added, is on the audit chain.`);
+  const cut = wasCutOff(run);
+  if ((!unsure && !cut) || !["succeeded", "failed", "rejected"].includes(run.status)) return null;
+  if (S.me && S.me.bootstrap) return h("p", { class: "muted", style: "margin:0;font-size:13.5px", "data-testid": "run-check-who" }, "To record here that you checked the other system, sign in as yourself. A token cannot: SANTO keeps the person's name.");
+  if (!can("cases.write")) return null;
+  return h("div", { class: "row" }, h("button", { class: "btn", type: "button", "data-testid": "run-check", onclick: () => openChecked(run, unsure, cut) }, icon("check"), "I checked the other system"));
+}
+function checkedWords(run, unsure, cut) {
+  const notes = [cut ? "Home's note about runs a restart cut off" : "", unsure ? "Home's note about changes that were not confirmed" : ""].filter(Boolean);
+  return ["Record this only after you have looked in the other system. SANTO does not look there, and this sends nothing and runs nothing.",
+    `Your name and the time are kept on the run and on the audit chain, and the run leaves ${notes.join(" and ")}.`,
+    unsure ? 'Its "not confirmed" mark stays. The briefing stops counting this run for it.' : "",
+    run.status === "succeeded" ? "" : "It does not change how the run ended, so the briefing can still list it.",
+    "It can be recorded once for a run and cannot be taken back."].filter(Boolean);
+}
+function openChecked(run, unsure, cut) {
+  let close;
+  const note = h("textarea", { class: "input", id: "check-note", rows: "3", maxlength: "500", "aria-describedby": "check-note-hint" });
+  const said = h("p", { role: "alert", style: "margin:0;color:var(--bad)", "data-testid": "check-error" });
+  const send = h("button", { class: "btn primary", type: "button", "data-testid": "check-send", onclick: async () => {
+    send.disabled = true; said.textContent = "";
+    try {
+      const text = note.value.trim();
+      await api("POST", `/api/runs/${run.id}/checked`, text ? { note: text } : {});
+      close(); toast("Recorded", "Your check is on the run and the audit chain.", "ok", "check"); render(true);
+    } catch (e) {
+      const code = e.body && e.body.error;
+      if (code === "already_checked") { close(); toast("Already recorded", "Someone recorded a check first. The run now shows who.", "warn", "alert"); render(true); return; }
+      send.disabled = false;
+      said.textContent = code === "human_session_required" ? "Only a person signed in with their own name and password can record this. You are connected with a token."
+        : code === "not_finished" ? "This run has not finished, so a check cannot be recorded yet." : e.message;
+    }
+  } }, "Record that I checked");
+  close = modal("Record that you checked", h("div", { class: "stack" },
+    checkedWords(run, unsure, cut).map((line) => h("p", { style: "margin:0" }, line)),
+    h("div", { class: "field" }, h("label", { class: "lbl", for: "check-note" }, "What you found (optional)"), note,
+      h("span", { class: "hint", id: "check-note-hint" }, "Up to 500 characters. It goes on the audit chain, which cannot be edited and which every role can read, viewers included: do not put a password or a key in it.")),
+    said,
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), send)));
 }
 
 // FR33 F4: every claim names the evidence behind it. A citation chip lands on the exact observation (or the raw event).

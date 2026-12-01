@@ -39,7 +39,15 @@ test("sealed secrets round-trip and detect tampering", () => {
   const s = seal(k, "hunter2");
   assert.equal(open(k, s), "hunter2");
   assert.notEqual(s, seal(k, "hunter2"), "fresh IV each time");
-  assert.throws(() => open(k, s.slice(0, -2) + "AA"));
+  // Flip one bit of a decoded part. Editing the text instead can decode to the same bytes (base64url's spare bits),
+  // which made this fail now and then.
+  for (const part of [1, 2, 3]) {
+    const parts = s.split(".");
+    const bytes = Buffer.from(parts[part]!, "base64url");
+    bytes[bytes.length - 1]! ^= 1;
+    parts[part] = bytes.toString("base64url");
+    assert.throws(() => open(k, parts.join(".")), `changed part ${part}`);
+  }
   assert.throws(() => open(randomBytes(32), s));
 });
 

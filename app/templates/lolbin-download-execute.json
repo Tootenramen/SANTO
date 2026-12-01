@@ -19,11 +19,11 @@
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.image) && exists(event.body.command_line)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "abuse": "{{ (lower(event.body.image) == 'certutil.exe' || lower(event.body.image) == 'mshta.exe' || lower(event.body.image) == 'regsvr32.exe' || lower(event.body.image) == 'rundll32.exe') && lower(event.body.command_line) contains 'http' }}" } },
-      {"id":"unjudged","type":"case","when":"event.body.image == '' || event.body.command_line == ''","title":"A process on {{ event.body.host }}: NOT judged, the event's image or command_line is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["endpoint","execution","unjudged"]},
+      {"id":"unjudged","type":"case","when":"trim(event.body.image) == '' || trim(event.body.command_line) == ''","title":"A process on {{ event.body.host }}: NOT judged, the event's image or command_line is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["endpoint","execution","unjudged"]},
       { "id": "kase", "type": "case", "when": "vars.abuse", "title": "{{ event.body.image }} reached out from {{ event.body.host }}", "severity": "high", "tags": ["endpoint", "execution"] },
       { "id": "approve", "type": "approval", "when": "vars.abuse", "message": "Isolate {{ default(event.body.host, 'MISSING') }}? {{ event.body.image }} ran with a remote argument, parent {{ event.body.parent }}." },
       { "id": "isolate", "type": "http", "when": "vars.abuse", "method": "POST", "url": "{{ secrets.EDR_ADMIN_URL }}/hosts/{{ urlencode(event.body.host) }}/isolate" },
-      { "id": "note", "type": "log", "when": "(!vars.abuse) && !(event.body.image == '' || event.body.command_line == '')", "message": "{{ event.body.image }} on {{ event.body.host }} has no remote argument." }
+      { "id": "note", "type": "log", "when": "(!vars.abuse) && !(trim(event.body.image) == '' || trim(event.body.command_line) == '')", "message": "{{ event.body.image }} on {{ event.body.host }} has no remote argument." }
     ]
   },
   "fixtures": [

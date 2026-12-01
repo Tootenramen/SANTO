@@ -4,6 +4,7 @@
 
 import { createHash } from "node:crypto";
 import { ESCAPES, escapeDeep } from "../packs/escape.ts";
+import { isBlank } from "../packs/schema.ts";
 import type { EscapeFormat } from "../packs/escape.ts";
 
 export class ExprError extends Error {}
@@ -44,6 +45,8 @@ const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
   len: (x) => (typeof x === "string" || Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : 0),
   lower: (x) => toS(x).toLowerCase(),
   upper: (x) => toS(x).toUpperCase(),
+  // Spaces off both ends; text with nothing to see in it becomes "". So `trim(x) != ''` says "something was sent".
+  trim: (x) => { const s = toS(x); return isBlank(s) ? "" : s.trim(); },
   str: (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? ""),
   num: (x) => toN(x),
   bool: (x) => toB(x),

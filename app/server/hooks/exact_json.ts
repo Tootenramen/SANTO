@@ -15,8 +15,9 @@ function closing(text: string, from: number): number {
   }
 }
 
-/** JSON.parse, except that a whole number outside the safe range comes back as its digits. Fractions and exponents are
- *  left to JSON.parse. Throws what JSON.parse throws. */
+/** JSON.parse, except that a whole number outside the safe range comes back as its digits, also when it is written with
+ *  a fraction of zeros (".0"), which then goes. Other fractions and exponents are left to JSON.parse. Throws what
+ *  JSON.parse throws. */
 export function parseJsonExact(text: string): unknown {
   const plain = JSON.parse(text) as unknown; // only text that is already valid JSON is rewritten below
   if (!/[0-9]{16}/.test(text)) return plain; // a number that short is always held exactly
@@ -28,8 +29,9 @@ export function parseJsonExact(text: string): unknown {
     NUMBER.lastIndex = m.index;
     const n = NUMBER.exec(text)!;
     START.lastIndex = NUMBER.lastIndex;
-    if (n[1] === undefined && n[2] === undefined && !Number.isSafeInteger(Number(n[0]))) {
-      parts.push(text.slice(kept, m.index), '"', n[0], '"');
+    const whole = n[1] === undefined ? n[0] : /^\.0+$/.test(n[1]) ? n[0].slice(0, -n[1].length) : undefined;
+    if (whole !== undefined && n[2] === undefined && !Number.isSafeInteger(Number(whole))) {
+      parts.push(text.slice(kept, m.index), '"', whole, '"');
       kept = NUMBER.lastIndex;
     }
   }

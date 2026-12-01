@@ -9,7 +9,7 @@
   "egress_hosts": [],
   "lab": [
     "Send the 'public function by a person' fixture: a high case, then an approval.",
-    "From Amazon EventBridge: a target is sent the whole event unless you set otherwise, with the CloudTrail record under \"detail\". This template reads the record itself, so the whole event starts nothing: no run and no case. In the target's input settings, send only part of the matched event, with the path $.detail (InputPath).",
+    "From Amazon EventBridge: you can leave the target's input settings alone. A target is sent the whole event unless you set otherwise, with the CloudTrail record under \"detail\", and SANTO reads the record there. Sending only the record (input path $.detail) starts this template too.",
     "Approve: one call removes the public trigger.",
     "Send the 'pipeline deploy' fixture: the deploy role's changes are logged only.",
     "Ask: why trust the deploy role at all? (Every change should come through one reviewed door; a second door is the signal.)"
@@ -20,11 +20,11 @@
     "trigger": { "hook": "$HOOK", "when": "startswith(lower(event.body.eventName), 'createfunction') || startswith(lower(event.body.eventName), 'updatefunctionurlconfig')" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "rogue": "{{ event.body.requestParameters.authType == 'NONE' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/') }}" } },
-      {"id":"unjudged","type":"case","when":"startswith(lower(event.body.eventName), 'createfunctionurlconfig') && default(event.body.requestParameters.authType, '') == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/')","title":"Function URL created for {{ event.body.requestParameters.functionName }}: NOT judged, the event has no authType. Check it by hand, and check the source's field names.","severity":"medium","tags":["cloud","persistence","missing-field"]},
+      {"id":"unjudged","type":"case","when":"startswith(lower(event.body.eventName), 'createfunctionurlconfig') && trim(event.body.requestParameters.authType) == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/')","title":"Function URL created for {{ event.body.requestParameters.functionName }}: NOT judged, the event has no authType. Check it by hand, and check the source's field names.","severity":"medium","tags":["cloud","persistence","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.rogue", "title": "Public function {{ event.body.requestParameters.functionName }} by {{ event.body.userIdentity.arn }}", "severity": "high", "tags": ["cloud", "persistence"] },
       { "id": "approve", "type": "approval", "when": "vars.rogue", "message": "Remove the public trigger from function {{ default(event.body.requestParameters.functionName, 'MISSING') }}? Changed by {{ event.body.userIdentity.arn }}." },
       { "id": "close", "type": "http", "when": "vars.rogue", "method": "POST", "url": "{{ secrets.CLOUD_ADMIN_URL }}/functions/{{ urlencode(event.body.requestParameters.functionName) }}/require-auth" },
-      { "id": "note", "type": "log", "when": "!vars.rogue && !(startswith(lower(event.body.eventName), 'createfunctionurlconfig') && default(event.body.requestParameters.authType, '') == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/'))", "message": "Function {{ event.body.requestParameters.functionName }} change by {{ event.body.userIdentity.arn }} is not public or came through the pipeline." }
+      { "id": "note", "type": "log", "when": "!vars.rogue && !(startswith(lower(event.body.eventName), 'createfunctionurlconfig') && trim(event.body.requestParameters.authType) == '' && !(endswith(event.body.userIdentity.arn, ':role/deploy-pipeline') || event.body.userIdentity.arn contains ':assumed-role/deploy-pipeline/'))", "message": "Function {{ event.body.requestParameters.functionName }} change by {{ event.body.userIdentity.arn }} is not public or came through the pipeline." }
     ]
   },
   "fixtures": [

@@ -34,7 +34,7 @@ import { checkSchema } from "../packs/schema.ts";
 import type { Schema } from "../packs/schema.ts";
 import { safeFetch, checkUrl, SsrfError, validateHostPatterns } from "../security/ssrf.ts";
 import type { PackRegistry, PackConfig } from "../packs/packs.ts";
-import { validate } from "../packs/schema.ts";
+import { validate, blankInputs } from "../packs/schema.ts";
 import { TokenCache, formEncode, sigv4, duoSign, tokenFrom, tokenRequest } from "../packs/auth.ts";
 import type { OAuth2Auth, SigV4Auth, DuoAuth } from "../packs/auth.ts";
 import { checkRetry, retryPolicy, backoffDelay, retryClass, parseCron } from "./control.ts";
@@ -451,6 +451,23 @@ function tooLarge(json: string): string {
   return JSON.stringify({ truncated: true, bytes: json.length, ...(partway ? { partway } : {}), ...(requests.length ? { requests } : {}) });
 }
 
+/** An agent's record past MAX_JSON, made to fit by leaving out what a person does not read: first the model's raw replies
+ *  (only replay uses them), then the end of each lookup answer. Otherwise nothing would be kept, and the approval for what
+ *  the agent proposed would give no reason. Takes the ALREADY MASKED text, so a cut cannot split a secret past masking.
+ *  Anything else, and a record that still does not fit, comes back as given. */
+function fitAgentRecord(masked: string): string {
+  let r: { transcript?: unknown[]; observations?: { result?: unknown }[]; record_cut?: string };
+  try { r = JSON.parse(masked) as typeof r; } catch { return masked; }
+  if (!Array.isArray(r?.transcript) || !Array.isArray(r.observations)) return masked;
+  r.transcript = [];
+  r.record_cut = "too large to keep whole: the model's raw replies were left out, so this step cannot be replayed";
+  const fitted = JSON.stringify(r);
+  if (fitted.length <= MAX_JSON) return fitted;
+  for (const o of r.observations) if (typeof o.result === "string" && o.result.length > 1000) o.result = `${o.result.slice(0, 1000).toWellFormed()}... [cut]`;
+  r.record_cut += "; each lookup answer is cut to 1000 characters";
+  return JSON.stringify(r);
+}
+
 const HIGH_RATINGS = new Set(["high", "critical"]);
 /** What a model's reply answered a triage with: its verdict, or with no verdict its severity. Undefined: not a triage. */
 function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | undefined {
@@ -740,6 +757,22 @@ export class Engine {
     return { ok: true, run: nid };
   }
 
+  /** A person records that they looked in the other system after this run. It re-runs and changes nothing; it only lets
+   *  warnings about this run be put away, so the route takes it from a person's own session. Once, and only on a finished
+   *  run, so that no later call is covered in advance and the first name stays. The note is kept in the audit row. */
+  markChecked(runId: string, by: string, note = ""): { ok: true; checked_by: string; checked_at: number } | { ok: false; error: "not_found" | "not_finished" | "already_checked" } {
+    const run = this.d.db.prepare("SELECT status, checked_at FROM runs WHERE id=?").get(runId) as { status: string; checked_at: number | null } | undefined;
+    if (!run) return { ok: false, error: "not_found" };
+    if (run.status !== "succeeded" && run.status !== "failed" && run.status !== "rejected") return { ok: false, error: "not_finished" };
+    if (run.checked_at !== null) return { ok: false, error: "already_checked" };
+    const at = this.now();
+    this.tx(() => {
+      this.d.db.prepare("UPDATE runs SET checked_by=?, checked_at=? WHERE id=?").run(by, at, runId);
+      this.d.audit.append(`human:${by.replace(/[|\x00-\x1f\x7f]/g, "_").slice(0, 60) || "operator"}`, "run.checked", { run: runId, note: maskTaskLinks(note).slice(0, 500).toWellFormed() });
+    });
+    return { ok: true, checked_by: by, checked_at: at };
+  }
+
   /** Resume runs whose wait timer is due. Called on an interval by the app (and by tests with an injected clock). */
   tick(): string[] {
     // Approval timeouts: an unanswered approval past its deadline is REJECTED (never auto-approved), attributed to the system.
@@ -770,7 +803,11 @@ export class Engine {
     // Every secret value this step touched (passed in, plus any resolved before a failure) is masked in every encoding.
     const masks = [...stepMasks, ...(this.inflight.get(runId) ?? []), ...(this.caps.get(runId) ?? [])];
     this.inflight.delete(runId);
-    const mask = (v: unknown) => { const j = maskTaskLinks(maskText(JSON.stringify(v ?? null), masks)); return j.length > MAX_JSON ? tooLarge(j) : j; };
+    const mask = (v: unknown) => {
+      let j = maskTaskLinks(maskText(JSON.stringify(v ?? null), masks));
+      if (j.length > MAX_JSON && s.type === "agent") j = fitAgentRecord(j);
+      return j.length > MAX_JSON ? tooLarge(j) : j;
+    };
     const error = errorRaw === undefined ? undefined : maskTaskLinks(maskText(errorRaw, masks));
     this.d.db.prepare("INSERT OR REPLACE INTO run_steps(run_id,idx,step_id,type,status,input_json,output_json,error,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
       .run(runId, idx, s.id, s.type, status, mask(input), mask(output), error ?? null, t0, this.now());
@@ -1448,7 +1485,7 @@ export class Engine {
     const fit = clipText(given, action), input = fit.input;
     const clipped = [...new Set([...(where.clipped ?? []), ...fit.clipped])];
     // A dry run's placeholder is not held to the field's length or format: the real value is not known there.
-    const bad = validate(input, action.input_schema).filter((m) => !(where.dry && where.unknown?.some((k) => m.startsWith(`input.${k}:`))));
+    const bad = [...validate(input, action.input_schema), ...blankInputs(input, action.input_schema ?? {})].filter((m) => !(where.dry && where.unknown?.some((k) => m.startsWith(`input.${k}:`))));
     if (bad.length) throw new Error(`input_invalid: ${bad.join("; ")}`);
     const pc = this.d.packConfig?.(pack.id) ?? {};
     const config = { ...(pack.config ?? {}), ...(pc.config ?? {}) };

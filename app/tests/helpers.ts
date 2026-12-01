@@ -1,3 +1,4 @@
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed when the process ends
 import http from "node:http";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,8 +11,15 @@ import { makeAdmin } from "../server/http/admin.ts";
 
 export function tmp(): string { return mkdtempSync(join(tmpdir(), "santo-")); }
 
+// A database a test never closed keeps its file locked on Windows, so its folder could not be removed. Closed just before
+// the folder goes (hence prepend). Weakly held: a test that makes thousands of apps must not keep them all alive.
+const opened: WeakRef<{ close(): void }>[] = [];
+process.prependListener("exit", () => { for (const ref of opened) { try { ref.deref()?.close(); } catch { /* the test closed it */ } } });
+
 export function makeApp(o: Partial<AppOpts> = {}) {
-  return createApp({ dataDir: tmp(), allowPrivate: true, ...o });
+  const app = createApp({ dataDir: tmp(), allowPrivate: true, ...o });
+  opened.push(new WeakRef(app.db));
+  return app;
 }
 
 export function listen(handler: http.RequestListener): Promise<{ url: string; port: number; close: () => Promise<void> }> {

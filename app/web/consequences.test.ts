@@ -51,6 +51,42 @@ test("hidden characters are shown, not obeyed, in text on screen", () => {
   assert.equal(shown("two\r\nlines\nand ünïcode עברית"), "two\r\nlines\nand ünïcode עברית");
 });
 
+test("characters drawn as nothing are shown, so a look-alike word is not the word", () => {
+  const core = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "00_core.js"), "utf8");
+  const a = core.indexOf("const span = "), b = core.indexOf("function add(");
+  const shown = vm.runInNewContext(`${core.slice(a, b)}\nshown`) as (s: unknown) => string;
+  const u = String.fromCodePoint;
+  for (const code of [0xad, 0x61c, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2060, 0x2064, 0xfeff, 0xe0001, 0xe0061, 0xe007f]) {
+    const name = `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
+    assert.equal(shown(`ad${u(code)}min`), `ad${name}min`, name);
+  }
+  assert.equal(shown(`admin${u(0x200d, 0x200d, 0x200d)}`), "admin[U+200D][U+200D][U+200D]", "a run beside a letter is marked whole");
+  // real text keeps its joiners: a family emoji, Persian, and the flag of England
+  const family = u(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467), persian = u(0x645, 0x6cc, 0x200c, 0x62e), england = u(0x1f3f4, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f);
+  for (const same of [family, persian, england, "plain admin", u(0x2764, 0xfe0f)]) assert.equal(shown(same), same);
+  // tags after a black flag that do not make a flag are still invisible text
+  assert.match(shown(u(0x1f3f4, 0xe0061, 0xe0064, 0xe006d, 0xe0069, 0xe006e, 0xe0020, 0xe0078, 0xe007f)), /\[U\+E0061\]/);
+});
+
+test("what a sender chooses cannot make a draw slow", () => {
+  const core = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "00_core.js"), "utf8");
+  const a = core.indexOf("const span = "), b = core.indexOf("function add(");
+  const shown = vm.runInNewContext(`${core.slice(a, b)}\nshown`) as (s: unknown) => string;
+  const u = String.fromCodePoint;
+  // as much of a stored text as the event view shows, in the shapes that cost the most
+  for (const [what, hostile] of [
+    ["a run of joiners with nothing Latin beside it", u(0x200d).repeat(200_000)],
+    ["a run that ends in a letter", `${u(0x200c).repeat(199_999)}x`],
+    ["many short runs", ` ${u(0x200d, 0x200c)}`.repeat(66_000)],
+    ["unfinished flags", u(0x1f3f4, 0xe0061, 0xe0061).repeat(40_000)],
+  ] as const) {
+    const t = performance.now();
+    shown(hostile);
+    const ms = performance.now() - t;
+    assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
+  }
+});
+
 test("a re-approval after a changed request lists that very step first", () => {
   const forApproval = vm.runInNewContext(`const wfName = (id) => id;
 const parseJ = () => null;

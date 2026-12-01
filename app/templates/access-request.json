@@ -18,6 +18,7 @@
   "lab": [
     "Send the 'viewer role' fixture: one approval, then the grant.",
     "Send the 'admin role' fixture: two approvals in sequence. The second only appears after the first.",
+    "The second approval is also asked for any role with a character other than plain unaccented text (an accented or foreign letter, an unseen or control character), because such a role can look like another. Powerful roles with other names, such as owner or root, are not covered: name yours in the first step.",
     "Read the AI risk note inside the approval message: it informs the human, it never grants anything.",
     "Reject the first approval of any request: nothing is granted and the run ends 'rejected'."
   ],
@@ -29,6 +30,7 @@
       "when": "exists(event.body.requester) && exists(event.body.role)"
     },
     "steps": [
+      {"id":"role_check","type":"set","vars":{"extra":"{{ 'admin' in lower(event.body.role) || '%C' in urlencode(event.body.role) || '%D' in urlencode(event.body.role) || '%E' in urlencode(event.body.role) || '%F' in urlencode(event.body.role) || '%0' in urlencode(event.body.role) || '%1' in urlencode(event.body.role) || '%7F' in urlencode(event.body.role) }}"}},
       {
         "id": "risk",
         "type": "ai",
@@ -38,20 +40,23 @@
           "summary"
         ]
       },
+      {"id":"unnamed","type":"case","when":"!(str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != '')","title":"Access request NOT put to approval and nothing granted: its requester, resource or role is missing or is not a single value. Ask for it to be filed again, and check what the request form sends.","severity":"medium","tags":["identity","access-request","missing-field"]},
       {
         "id": "manager",
         "type": "approval",
+        "when": "str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "message": "Manager: grant role '{{ event.body.role }}' on {{ event.body.resource }} to {{ event.body.requester }}? Justification: {{ event.body.justification }}. AI risk note (untrusted): {{ steps.risk.output.json.summary }}"
       },
       {
         "id": "security",
         "type": "approval",
-        "when": "lower(event.body.role) == 'admin'",
-        "message": "Security: second approval for ADMIN on {{ event.body.resource }} for {{ event.body.requester }}."
+        "when": "vars.extra && str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
+        "message": "Security: second approval for the role '{{ event.body.role }}' on {{ event.body.resource }} for {{ event.body.requester }}. You are asked because the role holds 'admin', or a character that is not plain unaccented text and can make one role look like another."
       },
       {
         "id": "grant",
         "type": "http",
+        "when": "str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "method": "POST",
         "url": "{{ secrets.IAM_URL }}/grants",
         "body": {
@@ -64,6 +69,7 @@
       {
         "id": "tell",
         "type": "http",
+        "when": "str(event.body.requester) == event.body.requester && trim(event.body.requester) != '' && str(event.body.resource) == event.body.resource && trim(event.body.resource) != '' && str(event.body.role) == event.body.role && trim(event.body.role) != ''",
         "method": "POST",
         "url": "{{ secrets.CHAT_WEBHOOK_URL }}",
         "body": {
@@ -87,6 +93,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "risk": "succeeded",
           "manager": "succeeded",
           "security": "skipped",
@@ -115,6 +123,8 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "risk": "succeeded",
           "manager": "succeeded",
           "security": "succeeded",
@@ -143,6 +153,8 @@
       "expect": {
         "status": "rejected",
         "steps": {
+          "role_check": "succeeded",
+          "unnamed": "skipped",
           "risk": "succeeded",
           "manager": "succeeded",
           "security": "rejected"

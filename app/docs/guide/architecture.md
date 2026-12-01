@@ -65,8 +65,8 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-30**, `npm test` on a clean clone of `39b9914` (committed work only), Windows:
-**1647 tests: 1645 pass, 1 fail, 1 skipped, 0 `todo`**, 488 s (evidence `Saved/otto_sessions/docs/c18_full_b.txt`,
+**Measured 2026-12-01**, `npm test` on a clean clone of `701b6ff` (committed work only), Windows:
+**1791 tests: 1789 pass, 1 fail, 1 skipped, 0 `todo`**, 859 s (evidence `Saved/otto_sessions/docs/c21_full_a.txt`,
 local; other work may have been running on the machine). Not passing:
 
 - Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.

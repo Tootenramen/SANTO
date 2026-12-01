@@ -46,7 +46,7 @@ function el(t,a,txt){var e=document.createElement(t);if(a)for(var k in a)e.setAt
 function show(nodes){card.textContent="";nodes.forEach(function(n){card.appendChild(n)})}
 function gone(){show([el("h1",null,"This link is no longer valid"),el("p",{"class":"muted"},"It may have expired or already been answered. Nothing else is needed from you.")])}
 // A whole number too large to hold goes as the digits typed: Number() would round it to another one.
-function typed(v){var n=Number(v);return /^-?[0-9]+$/.test(v)&&Math.abs(n)>9007199254740991?v:n}
+function typed(v){var n=Number(v),w=/^(-?[0-9]+)([.]0+)?$/.exec(v);return w&&Math.abs(n)>9007199254740991?w[1]:n}
 function post(path,body){return fetch(path,{method:"POST",headers:hdr,body:JSON.stringify(body),credentials:"omit",referrerPolicy:"no-referrer"})}
 if(!id||(tm&&!tok))return gone();
 post(tm?"/task/"+id+"/view":"/form/"+id+"/view",tm?{t:tok}:{}).then(function(r){return r.ok?r.json():null}).then(function(v){

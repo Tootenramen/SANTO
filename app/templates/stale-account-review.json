@@ -47,7 +47,7 @@
         "id": "approve",
         "type": "approval",
         "when": "event.body.last_login_days >= 90",
-        "message": "{{ event.body.manager }}: disable {{ event.body.user }}? No sign-in for {{ event.body.last_login_days }} days. Admin rights: {{ event.body.has_admin }}. Acts on: user_id {{ default(event.body.user_id, 'MISSING') }}."
+        "message": "{{ event.body.manager }}: disable {{ event.body.user }}? No sign-in for {{ event.body.last_login_days }} days. Admin rights: {{ event.body.has_admin }}. Acts on: user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
         "id": "disable",

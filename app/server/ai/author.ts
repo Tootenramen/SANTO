@@ -145,20 +145,52 @@ function within(s: unknown, id?: string, depth = 0): DraftStep[] {
   return [x.id === undefined ? { ...x, id: own } : x, ...inner.flatMap((i) => within(i, own, depth + 1))];
 }
 
+/** True when a condition answers the same at an approval and at every later step: it reads only the event and steps that
+ *  ran before the approval. A variable can be set again, and the approval's own result and later ones appear in between. */
+function unchanging(when: string, before: Set<string>): boolean {
+  return pathsIn(when).every(([root, id]) => root === "event" || (root === "steps" ? id !== undefined && before.has(id) : ["true", "false", "null", "in", "contains"].includes(root!)));
+}
+
 /** An approval must come after the last ai/agent step and before every step that follows one and sends something out:
  *  http, action or another workflow, wherever it is nested. A loop or branch group that holds both is a gap too, since an
- *  approval cannot be written inside it. */
+ *  approval cannot be written inside it. An approval with a `when` is skipped when that is false, perhaps on the AI's own
+ *  answer, so it counts only for a later step that is skipped with it: the same `when`, reading nothing that can change. */
 export function approvalGaps(steps: DraftStep[]): string[] {
   const gaps: string[] = [];
-  let thinking: string | undefined;
+  let thinking: string | undefined, skippable: string | undefined;
+  const asked = new Set<string>(), before = new Set<string>();
   for (const s of steps) {
     const all = within(s), mind = all.find((x) => THINKS.has(x.type));
     const after = thinking ?? (all.length > 1 ? mind?.id : undefined);
-    for (const x of all) if (ACTS.has(x.type) && after) gaps.push(`step "${x.id}" acts after AI step "${after}" with no approval between`);
-    if (mind) thinking = mind.id;
-    else if (s.type === "approval") thinking = undefined;
+    const skippedTogether = !mind && typeof s.when === "string" && asked.has(s.when.trim());
+    const why = skippable === undefined ? "" : ` (approval "${skippable}" has a "when", so it can be skipped: leave its "when" out)`;
+    if (!skippedTogether) for (const x of all) if (ACTS.has(x.type) && after) gaps.push(`step "${x.id}" acts after AI step "${after}" with no approval between${why}`);
+    if (mind || (s.type === "approval" && !s.when)) {
+      thinking = mind?.id;
+      skippable = undefined;
+      asked.clear();
+    } else if (s.type === "approval") {
+      skippable = s.id;
+      if (typeof s.when === "string" && unchanging(s.when, before)) asked.add(s.when.trim());
+    }
+    before.add(s.id);
   }
   return gaps;
+}
+
+/** For a person: an approval with a `when`, followed by steps that act and are not skipped with it. Without an AI step this
+ *  may be what was asked for, so it is said and not refused. */
+export function skippableAsks(steps: DraftStep[]): string[] {
+  return steps.flatMap((a, i) => {
+    if (a.type !== "approval" || typeof a.when !== "string" || !a.when) return [];
+    const later = steps.slice(i + 1), always = later.findIndex((s) => s.type === "approval" && !s.when);
+    const alone = (always < 0 ? later : later.slice(0, always))
+      .filter((s) => !(typeof s.when === "string" && s.when.trim() === (a.when as string).trim()))
+      .flatMap((s) => within(s)).filter((x) => ACTS.has(x.type));
+    if (!alone.length) return [];
+    const names = alone.slice(0, 4).map((x) => `"${oneLine(String(x.id)).slice(0, 40)}"`).join(", ") + (alone.length > 4 ? ` and ${alone.length - 4} more` : "");
+    return [`approval "${a.id}" is asked only when ${oneLine(a.when).slice(0, 200)}; otherwise ${names} can run with nobody asked. A value written another way (a list, extra spaces, another word) also makes it false: check that is what you meant`];
+  });
 }
 
 /** What an expression reads: every {{ }} in a step, plus its `when`. */
@@ -313,7 +345,7 @@ export async function draftWorkflow(o: { text: string; hookId: string; shape: Sh
       const invalid = o.validate(wf);
       // The deeper checks walk the steps, so they run only on a draft whose shape the validator accepts.
       last = invalid.length ? [...invalid, ...(secretUse ? ["drafts may not reference secrets"] : [])] : [...approvalGaps(wf.steps), ...refGaps(wf, o.shape), ...yesNoGaps(wf, o.shape), ...intentGaps(text, wf), ...(secretUse ? ["drafts may not reference secrets"] : [])];
-      if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...conditionNote(text, wf.trigger.when, wf.steps), ...notes], attempts };
+      if (!last.length) return { workflow: wf, source: "model", ai_drafted: true, enabled: false, notes: ["drafted by the model; review every step before enabling", ...conditionNote(text, wf.trigger.when, wf.steps), ...skippableAsks(wf.steps), ...notes], attempts };
     }
     const safe = last.slice(0, 10).map((e) => e.replace(/[^A-Za-z0-9_.\[\]:, "'()<>=-]/g, "?").slice(0, 160));
     // For the model only: refGaps' own wording is also shown to people, who have no list of fields in front of them.

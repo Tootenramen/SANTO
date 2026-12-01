@@ -12,7 +12,8 @@ import { readableBy, templateFits } from "./ai/readable.ts";
 import { packsUsed } from "./packs/templates.ts";
 import type { Readiness, Template, TemplateCatalog } from "./packs/templates.ts";
 import type { PackConfig, PackRegistry } from "./packs/packs.ts";
-import type { Workflow } from "./engine/engine.ts";
+import type { EventScope, Workflow } from "./engine/engine.ts";
+import { evalExpr } from "./engine/expr.ts";
 import type { Audit } from "./store/db.ts";
 
 export type Proposal = Draft & {
@@ -25,13 +26,22 @@ export type Proposal = Draft & {
    *  "Built from public docs. Not tested against CrowdStrike.", which every screen naming the pack must show. */
   egress: { pack: string; name: string; verified: boolean; description: string; hosts: string[] }[];
   readiness: Readiness;
+  /** Only when asked: of the hook's newest stored events that were read, how many this trigger would have started it for.
+   *  A fact about the start condition alone. None may be right: a playbook for a rare attack should seldom start. */
+  recent?: { checked: number; matched: number };
 };
+
+/** How far back "recent" looks, and how much of it is read. */
+export const RECENT_EVENTS = 50;
+export const RECENT_BYTES = 2_097_152;
 
 type Deps = {
   db: DatabaseSync; audit: Audit; templates: TemplateCatalog; packs: PackRegistry;
   packConfig: (pid: string) => PackConfig | undefined;
   secretNames: () => string[];
   hookShape: (hid: string) => Shape | undefined;
+  /** A stored event as a trigger reads it. */
+  scopeOf: (eventId: string) => EventScope | undefined;
   readiness: (wf: { steps?: unknown }, declared: string[]) => Readiness;
   validate: (wf: unknown) => string[];
   save: (wf: Workflow, by: string) => { ok: boolean; errors: string[]; version?: number };
@@ -78,16 +88,32 @@ export function makeDrafted(d: Deps) {
     return { workflow, hash, egress };
   }
 
-  /** What SANTO proposes for one hook. `picked`: packs the person says they are connecting, before any key is set. */
-  function list(hid: string, picked: string[] = [], limit?: number) {
+  /** The hook's newest stored events as triggers read them. One too large for what is left is passed over, not cut. */
+  function recentEvents(hid: string): EventScope[] {
+    const found = d.db.prepare("SELECT id, length(body) AS bytes FROM events WHERE hook_id=? ORDER BY seq DESC LIMIT ?").all(hid, RECENT_EVENTS) as { id: string; bytes: number }[];
+    let left = RECENT_BYTES;
+    return found.filter((e) => e.bytes <= left && (left -= e.bytes, true)).map((e) => d.scopeOf(e.id)!);
+  }
+
+  /** The engine's own test of a trigger (server/engine/engine.ts onEvent): one that cannot be evaluated starts nothing. */
+  function starts(when: string | undefined, event: EventScope): boolean {
+    if (!when) return true;
+    try { return !!evalExpr(when, { scope: { event }, refs: new Set(), secretsOk: false }); } catch { return false; }
+  }
+
+  /** What SANTO proposes for one hook. `picked`: packs the person says they are connecting, before any key is set.
+   *  `recent` adds each draft's count over stored events: asked for, so the ordinary answer does not change with each one. */
+  function list(hid: string, picked: string[] = [], limit?: number, o: { recent?: boolean } = {}) {
     const shape = d.hookShape(hid);
     if (!shape) return undefined;
     const connected = [...new Set([...connectedPacks(), ...picked.filter((p) => d.packs.byId.has(p))])].sort();
     const r = draftsFor({ templates: d.templates.list(), connected, shape, installed: installedOn(hid), limit, action: (ref) => d.packs.action(ref)?.action });
+    const stored = o.recent && r.drafts.length ? recentEvents(hid) : [];
     const drafts: Proposal[] = r.drafts.map((x) => {
       const t = d.templates.get(x.template_id)!;
       const b = build(t, hid);
-      return { ...x, hash: b.hash, workflow_id: b.workflow.id, trigger: b.workflow.trigger, steps: b.workflow.steps, egress: b.egress, readiness: d.readiness(b.workflow, t.packs) };
+      const recent = o.recent ? { checked: stored.length, matched: stored.filter((e) => starts(b.workflow.trigger.when, e)).length } : undefined;
+      return { ...x, hash: b.hash, workflow_id: b.workflow.id, trigger: b.workflow.trigger, steps: b.workflow.steps, egress: b.egress, readiness: d.readiness(b.workflow, t.packs), ...(recent ? { recent } : {}) };
     });
     // APP-15, "a new tool arrives": what the field names and types sent so far allow. No event is opened.
     const events_seen = (d.db.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM events WHERE hook_id=? LIMIT 1000)").get(hid) as { n: number }).n;

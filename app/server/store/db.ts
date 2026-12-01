@@ -79,6 +79,9 @@ export function openDb(path: string): DatabaseSync {
   // Set when a pack's own rule did not accept a reply in this run. Runs made before this column existed stay unmarked.
   if (!runCols.has("unconfirmed")) db.exec("ALTER TABLE runs ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
   db.exec("CREATE INDEX IF NOT EXISTS runs_doubtful ON runs(created_at) WHERE unconfirmed=1"); // only the marked rows
+  // A person's "I checked the other system". Beside unconfirmed, which stays: the reply was still not accepted.
+  if (!runCols.has("checked_by")) db.exec("ALTER TABLE runs ADD COLUMN checked_by TEXT");
+  if (!runCols.has("checked_at")) db.exec("ALTER TABLE runs ADD COLUMN checked_at INTEGER");
   if (!cols("workflows").has("updated_by")) db.exec("ALTER TABLE workflows ADD COLUMN updated_by TEXT");
   const hookCols = cols("hooks");
   if (!hookCols.has("dedup_path")) db.exec("ALTER TABLE hooks ADD COLUMN dedup_path TEXT");

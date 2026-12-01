@@ -1,5 +1,6 @@
 // SANTO-CORE-2: OpenAPI -> pack. Every good fixture must validate, stay verified:false, never store a credential, and pass the mock proof;
 // every bad fixture must be refused with a named reason. Timing is measured and printed (not asserted to a made-up budget beyond a loose cap).
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../app.ts";

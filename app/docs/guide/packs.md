@@ -60,7 +60,11 @@ What each part does:
 - **`input_schema`** is a closed subset of JSON Schema (`type`, `enum`, `const`, `minLength`/`maxLength`,
   `minimum`/`maximum`, `properties`, `required`, `additionalProperties`, `items`, `minItems`/`maxItems`, and `format`
   `email`/`uri`/`ipv4`/`hostname`). Unknown keywords are refused, so a typo cannot silently disable a check. Input that
-  does not match fails the step before anything is sent.
+  does not match fails the step before anything is sent. A string field with `minLength` 1 or more also refuses blank
+  text, only spaces, control or zero-width characters, in actions, agent tool calls and rollbacks (cd927fe); give every
+  field that names a target a `minLength`, since a field without one may be blank. This is checked when the action runs,
+  so an approval before it can still be asked. An `integer` field refuses a whole number too large to hold exactly
+  (c89bb5f). Proof: `server/engine/blank_input.test.ts`.
 - **`http`** is the request template. It sees only `input` (already validated), `config` and its declared
   `secrets`: never the event or other steps. Values placed into the URL are percent-encoded (except `config.*`), so
   input like `../admin` stays one piece of the path. A value that would leave a path segment empty, `.` or `..` is
@@ -100,7 +104,8 @@ nothing. What a refusal does depends on the call:
   the step's record says `confirmed: false`, and the audit gets `action.unconfirmed`. A `foreach` or `parallel` step lists
   its unconfirmed calls in its record's `requests` (the first 20; the audit has every one). A step that fails partway
   keeps that list too, with `partway: true` (a63bea3). The run itself is marked
-  [`unconfirmed`](api.md#get-apiruns). On the run page, a failed loop or parallel step says that calls may have gone out
+  [`unconfirmed`](api.md#get-apiruns). A person who has looked in the other system can
+  [record that](api.md#post-apirunsidchecked); the mark stays. On the run page, a failed loop or parallel step says that calls may have gone out
   that are not all listed (134f5b5, a63bea3; read from the commits).
   The console's run page marks a step with an unconfirmed call, or an agent step's call, "not confirmed" (the console
   part was read from its source for loops).

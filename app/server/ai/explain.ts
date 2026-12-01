@@ -3,11 +3,12 @@
 // what it is based on (step:<id>, event.<path>, approval:<id>). A model may later rephrase it; it may not change it.
 import type { DatabaseSync } from "node:sqlite";
 import { evalExpr } from "../engine/expr.ts";
+import { oneLine } from "./harden.ts";
 
 export type WfStep = { id: string; type: string; when?: string; [k: string]: unknown };
 export type Wf = { id: string; name?: string; trigger: { hook: string; when?: string }; steps: WfStep[] };
 export type StepRow = { idx: number; step_id: string; type: string; status: string; error: string | null; output_json?: string | null; input_json?: string | null };
-export type RunRow = { id: string; status: string; error: string | null; cursor: number; wake_at?: number | null };
+export type RunRow = { id: string; status: string; error: string | null; cursor: number; wake_at?: number | null; checked_by?: string | null; checked_at?: number | null };
 export type ApprovalRow = { id: string; step_idx: number; status: string; decided_by: string | null; note?: string | null };
 export type Line = { step?: string; text: string; cites: string[] };
 export type Why = { headline: string; lines: Line[]; fixes: string[] };
@@ -142,7 +143,9 @@ export function explainRun(a: { run: RunRow; wf: Wf; steps: StepRow[]; approvals
   const lines: Line[] = [], fixes: string[] = [];
   let skipped = 0;
   const unsureSteps: string[] = [], wentOn: string[] = [];
-  const checkReply = (calls: string[], id: string) => { if (calls.length) fixes.push(`Check in the other system whether ${calls.join(", ")} happened (step "${id}").`); };
+  // A person recorded that they looked in the other system: do not ask for that again. What the record showed stays said.
+  const check = (words: string) => { if (run.checked_at == null) fixes.push(words); };
+  const checkReply = (calls: string[], id: string) => { if (calls.length) check(`Check in the other system whether ${calls.join(", ")} happened (step "${id}").`); };
   wf.steps.forEach((s, idx) => {
     const r = rows.get(idx);
     const c = [`step:${s.id}`];
@@ -156,7 +159,7 @@ export function explainRun(a: { run: RunRow; wf: Wf; steps: StepRow[]; approvals
       const m = marked(r.input_json), unlisted = partway(s, r);
       lines.push({ step: s.id, text: `"${s.id}" (${s.type}) ${f.text}${markWords(m)}${unlisted ? ` ${unlisted}` : ""}${s.continue_on_error ? " The workflow continued (continue_on_error)." : ""}`, cites: c });
       checkReply(m.unconfirmed, s.id);
-      if (unlisted) fixes.push(`Check in the other system what "${s.id}" sent before you run any of this again.`);
+      if (unlisted) check(`Check in the other system what "${s.id}" sent before you run any of this again.`);
       if (f.fix) fixes.push(f.fix);
       // Where the run stopped here, the headline already quotes this line.
       if (!(run.status === "failed" && idx === run.cursor)) {
@@ -165,7 +168,7 @@ export function explainRun(a: { run: RunRow; wf: Wf; steps: StepRow[]; approvals
       }
     } else if (r.status === "interrupted") {
       lines.push({ step: s.id, text: `"${s.id}" (${s.type}) ${CUT_OFF}`, cites: c });
-      fixes.push(`Check whether "${s.id}" took effect, in the system it acts on, before you run any of this again.`);
+      check(`Check whether "${s.id}" took effect, in the system it acts on, before you run any of this again.`);
     } else if (r.status === "waiting_approval") {
       lines.push({ step: s.id, text: `Waiting at "${s.id}" for a human decision.`, cites: c });
     } else if (r.status === "rejected") {
@@ -175,6 +178,7 @@ export function explainRun(a: { run: RunRow; wf: Wf; steps: StepRow[]; approvals
       let out: Record<string, unknown> = {};
       try { out = JSON.parse(r.output_json ?? "null") ?? {}; } catch { out = {}; }
       const detail = s.type === "ai" ? ` (model output is untrusted${(out.json as { severity?: string } | undefined)?.severity ? `; severity ${(out.json as { severity: string }).severity}` : ""})`
+        : s.type === "agent" && out.truncated === true && !out.status ? " (its record was too large to keep, so its conclusion is not here)"
         : s.type === "agent" ? ` (${String(out.status ?? "")}${(out.final as { verdict?: string } | undefined)?.verdict ? `, verdict ${(out.final as { verdict: string }).verdict}` : ""}${Array.isArray(out.proposed_actions) && out.proposed_actions.length ? `, ${out.proposed_actions.length} action(s) proposed for approval` : ""}${out.escalate ? ", escalated to a human" : ""})`
         : s.type === "http" && typeof out.status === "number" ? ` (HTTP ${out.status})`
         : s.type === "approval" && out.approved_by ? ` (approved by ${String(out.approved_by)})`
@@ -197,12 +201,15 @@ export function explainRun(a: { run: RunRow; wf: Wf; steps: StepRow[]; approvals
   // The console shows the headline on its own, so a run with a failed step or an unconfirmed call must not read as a plain success there.
   const past = wentOn.length ? ` Failed, and the run went on: ${wentOn.join(", ")}.` : "";
   const headline = unsureSteps.length ? `${state}${past} Not confirmed by the reply: ${unsureSteps.join(", ")}.` : `${state}${past}`;
-  return { headline, lines, fixes };
+  if (run.checked_at == null) return { headline, lines, fixes };
+  const who = oneLine(String(run.checked_by ?? "someone")).slice(0, 60);
+  lines.push({ text: `${who} recorded at ${new Date(run.checked_at).toISOString()} that they checked this run. SANTO did not verify what they found.`, cites: [`run:${run.id}`] });
+  return { headline: `${headline} ${who} recorded that they checked this run.`, lines, fixes };
 }
 
 /** Load everything for one run from the store and explain it. Uses the workflow version pinned on the run. */
 export function explainRunFromDb(db: DatabaseSync, runId: string): Why | undefined {
-  const run = db.prepare("SELECT id, status, error, cursor, wake_at, wf_json, workflow_id, ctx_json FROM runs WHERE id=?").get(runId) as (RunRow & { wf_json: string | null; workflow_id: string; ctx_json: string }) | undefined;
+  const run = db.prepare("SELECT id, status, error, cursor, wake_at, checked_by, checked_at, wf_json, workflow_id, ctx_json FROM runs WHERE id=?").get(runId) as (RunRow & { wf_json: string | null; workflow_id: string; ctx_json: string }) | undefined;
   if (!run) return undefined;
   const wfJson = run.wf_json ?? (db.prepare("SELECT json FROM workflows WHERE id=?").get(run.workflow_id) as { json: string } | undefined)?.json;
   if (!wfJson) return undefined;

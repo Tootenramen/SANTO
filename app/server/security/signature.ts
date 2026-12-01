@@ -24,7 +24,7 @@ export function sign(secret: string, body: Buffer | string, nowSeconds: number):
  * before reading the body. Kept next to `verify` so the two cannot drift (server/security/ingress_precheck.test.ts checks it).
  */
 export const SCHEME_HEADERS: Record<AuthMode, readonly string[]> = {
-  none: [], bearer: ["authorization"], github: ["x-hub-signature-256"], slack: ["x-slack-signature"],
+  none: [], bearer: ["authorization"], github: ["x-hub-signature-256", "x-hub-signature"], slack: ["x-slack-signature"],
   santo: ["x-santo-signature", "stripe-signature"],
 };
 
@@ -38,7 +38,9 @@ export function verify(mode: AuthMode, secret: string, body: Buffer, headers: Re
       return a.startsWith("Bearer ") && safeEqual(a.slice(7), secret) ? { ok: true, reason: "bearer" } : { ok: false, reason: "bad-bearer" };
     }
     case "github": {
-      const s = h(headers, "x-hub-signature-256");
+      // Some senders put the same HMAC-SHA256 under the older name (Snyk and Bitbucket Cloud document it). It is read only
+      // when the -256 header is absent. GitHub's own value there is SHA-1, which the "sha256=" test below refuses.
+      const s = h(headers, "x-hub-signature-256") || h(headers, "x-hub-signature");
       if (!s.startsWith("sha256=")) return { ok: false, reason: "missing-signature" };
       return safeEqual(s.slice(7), hex(secret, body)) ? { ok: true, reason: "github-hmac" } : { ok: false, reason: "bad-signature" };
     }

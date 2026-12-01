@@ -3,6 +3,7 @@
 // fixtures in packs/fixtures/<id>.json. Each fixture CALLS the action through a real workflow against a local mock and
 // asserts the exact request (method, path+query, auth header, body) and the mapped output, or the exact fail-closed
 // error for bad input. Proves the declared shape; does NOT prove the live API (every pack says verified: false).
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";

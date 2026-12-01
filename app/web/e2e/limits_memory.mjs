@@ -485,7 +485,7 @@ try {
   await page.getByTestId("unsure-scope").waitFor({ timeout: 8000 }).catch(() => {});
   const onlyRows = await page.locator("#view tbody tr").allInnerTexts();
   const scopeSaid = await text("[data-testid=unsure-scope]");
-  check("the Not confirmed filter lists only it and says what is not marked", onlyRows.length === 1 && /Tells the channel/.test(onlyRows[0]) && /plain web request.*are not marked.*cannot tell whether someone has checked/.test(scopeSaid), JSON.stringify(onlyRows) + " " + scopeSaid);
+  check("the Not confirmed filter lists only it and says what is not marked", onlyRows.length === 1 && /Tells the channel/.test(onlyRows[0]) && /plain web request.*are not marked.*A run a person recorded as checked also says "checked"/.test(scopeSaid), JSON.stringify(onlyRows) + " " + scopeSaid);
   await look("runs-filter-unconfirmed");
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.locator("#ana-btn").click();
@@ -494,6 +494,41 @@ try {
   const anaDoing = await text("[data-testid=ana]");
   check("ANA's account of what SANTO is doing says one of the successes was not confirmed", /In 1 of those, whatever the status says, a reply did not confirm a change/.test(anaDoing), anaDoing.slice(0, 900));
   await page.keyboard.press("Escape");
+
+  // "I checked": the person records it on the run, and the places that asked for a check stop asking for this run
+  await page.goto(admin.url + "/#/runs/" + said?.id); await page.reload();
+  await page.getByTestId("run-check").waitFor({ timeout: 8000 }).catch(() => {});
+  await look("run-offers-check");
+  await page.getByTestId("run-check").click();
+  const checkDialog = page.getByRole("dialog", { name: "Record that you checked" });
+  await checkDialog.waitFor({ timeout: 8000 }).catch(() => {});
+  const checkSaid = await text("[role=dialog]");
+  check("the dialog says SANTO looks nowhere, what changes, that it cannot be taken back and where the note goes", /SANTO does not look there, and this sends nothing and runs nothing.*leaves Home's note about changes that were not confirmed.*cannot be taken back.*do not put a password or a key/.test(checkSaid), checkSaid);
+  await page.locator("#check-note").fill("Seen in the channel: the message is there.");
+  await page.waitForTimeout(900);
+  await look("check-dialog");
+  const typed = await page.locator("#check-note").inputValue();
+  await page.getByTestId("check-send").click();
+  await page.getByTestId("run-checked").waitFor({ timeout: 8000 }).catch(() => {});
+  const checkedSaid = await text("[data-testid=run-checked]");
+  const stored = app.db.prepare("SELECT checked_by, unconfirmed FROM runs WHERE id=?").get(said?.id);
+  check("recording it from the run page stores the person and keeps the mark, and the page says whose word it is", typed.startsWith("Seen in the channel") && stored?.checked_by === "alex" && stored?.unconfirmed === 1 && /alex recorded on .* that they checked the other system[.] That is their word/.test(checkedSaid) && (await page.getByTestId("run-check").count()) === 0 && !/Check in the other system whether/.test(await text("[data-testid=step-unconfirmed]")), JSON.stringify(stored) + " " + checkedSaid);
+  await look("run-checked");
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  await page.locator(".statline").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  check("Home's note about changes not confirmed is gone once the only such run is checked", (await page.getByTestId("unsure-home").count()) === 0 && !/change not confirmed/.test(await text("[data-testid=home-needs]")), await text("#view"));
+  await page.goto(admin.url + "/#/briefing"); await page.reload();
+  await page.getByTestId("brief-needs").waitFor({ timeout: 8000 }).catch(() => {});
+  check("the briefing no longer labels it", (await page.getByTestId("brief-unconfirmed").count()) === 0);
+  await page.goto(admin.url + "/#/runs"); await page.reload();
+  await page.locator("#view tbody tr").first().waitFor({ timeout: 8000 }).catch(() => {});
+  const checkedRows = (await page.locator("#view tbody tr").allInnerTexts()).filter((r) => /Tells the channel/.test(r));
+  check("the Runs list marks it as not confirmed and checked", checkedRows.length === 1 && /not confirmed/i.test(checkedRows[0]) && /(^|\s)checked(\s|$)/i.test(checkedRows[0]), JSON.stringify(checkedRows));
+  await look("runs-list-checked");
+  await page.goto(admin.url + "/#/audit"); await page.reload();
+  await page.locator("tbody tr").first().waitFor({ timeout: 8000 });
+  check("the activity words say who recorded the check, with the note", /alex recorded that they checked the other system for a run: Seen in the channel: the message is there[.]/.test(await text("tbody")), (await text("tbody")).slice(0, 700));
 
   // a loop of 25 long posts: each mark is said once, and "at least 20" because the record lists only the first 20
   const manyWf = await call(alex, "POST", "/api/workflows", { id: "wf-many", name: "Tells many channels", trigger: { hook: hook.id, when: "event.body.host == 'many'" }, steps: [{ id: "each", type: "foreach", items: "{{ event.body.items }}", do: { id: "one", type: "action", action: "slack.post_message", input: { channel: "C0WALK", text: "{{ event.body.title }}" } } }] });
@@ -650,6 +685,17 @@ try {
   await page.locator("tbody tr").first().waitFor({ timeout: 8000 });
   const cutLog = await text("tbody");
   check("the activity words for it say the same", /A restart cut a run off during step isolate. It may or may not have taken effect/.test(cutLog), cutLog.slice(0, 700));
+  // the cut-off run is checked the same way, and leaves Home's note. Before the held request is released: this restart is
+  // only simulated, and the first execution, which a real restart would have ended, would write over the cut-off run.
+  await page.goto(admin.url + "/#/runs/" + cutRun); await page.reload();
+  await page.getByTestId("run-check").click({ timeout: 8000 }).catch(() => {});
+  const cutAsk = await text("[role=dialog]");
+  await page.getByTestId("check-send").click({ timeout: 8000 }).catch(() => {});
+  await page.getByTestId("run-checked").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  await page.locator(".statline").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  check("a cut-off run can be recorded as checked, its dialog says the failure stays, and Home's note leaves", /leaves Home's note about runs a restart cut off.*does not change how the run ended/.test(cutAsk) && app.db.prepare("SELECT checked_by FROM runs WHERE id=?").get(cutRun)?.checked_by === "alex" && (await page.getByTestId("cut-off").count()) === 0, cutAsk);
   isolateLetGo();
   await app.engine.idle();
   await call(alex, "PATCH", "/api/workflows/wf-isolate", { enabled: false });
@@ -818,6 +864,113 @@ try {
   const uncheckedSaid = await text("[data-testid=brief-memory-unchecked]");
   check("the briefing says how many events were not yet compared with the confirmed facts", waiting === 0 && newFact.status === 201 && /^[0-9]+ events? not yet compared with what your team confirmed, so a row can be missing its note or its place\./.test(uncheckedSaid), JSON.stringify([waiting, newFact.status]) + " " + uncheckedSaid);
   // no screenshots here: the next redraw compares the rest and the line is rightly gone before they could show it
+
+  // a busy hook: events keep arriving while Home is open
+  const busy = app.createHook({ name: "busy", auth: "none" });
+  const busySaved = app.saveWorkflow({ id: "wf-busy", name: "Busy", trigger: { hook: busy.id }, steps: [{ id: "open", type: "case", title: "One busy case", severity: "low" }] });
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  await page.locator("#view h1").first().waitFor({ timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { window.__redraws = 0; new MutationObserver(() => { window.__redraws++; }).observe(document.getElementById("view"), { childList: true }); });
+  let countReads = 0;
+  const countRead = (r) => { if (new URL(r.url()).pathname === "/api/hooks") countReads++; };
+  page.on("request", countRead);
+  const floodFrom = Date.now();
+  for (let i = 0; i < 80; i++) {
+    app.ingress.ingest(app.ingress.hook(busy.id), { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ n: i })), authReason: "t", source: "t" });
+    await page.waitForTimeout(100);
+  }
+  const floodMs = Date.now() - floodFrom, redraws = await page.evaluate(() => window.__redraws), readsDuring = countReads;
+  page.off("request", countRead);
+  // Home asks for the hooks itself on each redraw, and the counts ask once a second at most
+  check("while 80 events arrive, Home is still redrawn and the hooks are not asked for once per row", busySaved.errors.length === 0 && redraws >= 2 && readsDuring <= 2 * Math.ceil(floodMs / 1000) + 4, JSON.stringify({ floodMs, redraws, readsDuring }));
+
+  // an EventBridge delivery of a CloudTrail record: what SANTO reads has the record's fields at the top, the sender's text
+  // does not, and the opened event must not call the first "as received"
+  const awsHook = (await call(alex, "POST", "/api/hooks", { name: "Cloud audit" })).json;
+  const delivery = JSON.stringify({ version: "0", id: "env-1", "detail-type": "AWS Console Sign In via CloudTrail", source: "aws.signin", account: "999999999999", detail: { eventName: "ConsoleLogin", eventSource: "signin.amazonaws.com", userIdentity: { type: "Root", arn: "arn:aws:iam::111122223333:root" } } });
+  const awsEvent = app.ingress.ingest(app.ingress.hook(awsHook.id), { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(delivery), authReason: "t", source: "t" }).event_id;
+  await app.engine.idle();
+  await page.goto(admin.url + "/#/events/" + awsEvent); await page.reload();
+  await page.getByTestId("payload-added").waitFor({ timeout: 8000 }).catch(() => {});
+  const addedSaid = await text("[data-testid=payload-added]");
+  await page.locator("[data-testid=payload-stored] summary").click();
+  const storedShown = await page.locator("[data-testid=payload-stored] pre").innerText();
+  check("the opened delivery names the fields SANTO added, and shows the stored text exactly as sent", /did not put 3 fields at the top: eventName, eventSource, userIdentity/.test(addedSaid) && storedShown === delivery && !/as received/i.test(await text(".drawer")), addedSaid + " || " + storedShown.slice(0, 400));
+  await page.waitForTimeout(900);
+  const awsBad = await axe();
+  await page.screenshot({ path: join(OUT, "event-eventbridge-1280.png") });
+  await page.setViewportSize({ width: 375, height: 860 });
+  await page.waitForTimeout(900);
+  const awsOver = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.screenshot({ path: join(OUT, "event-eventbridge-375.png") });
+  awsBad.push(...(await axe()));
+  await page.setViewportSize({ width: 1280, height: 860 });
+  check("the opened delivery: axe 0 at both widths and no sideways scroll on a phone", awsBad.length === 0 && awsOver <= 1, (awsOver > 1 ? "overflow " + awsOver + "px " : "") + awsBad.join(" | "));
+  await page.keyboard.press("Escape");
+
+  // a GuardDuty finding: some names are not the ones under "detail", and "account" is not the one the sender wrote
+  const finding = JSON.stringify({ version: "0", id: "env-2", "detail-type": "GuardDuty Finding", source: "aws.guardduty", account: "999999999999", detail: { id: "fake-finding-1", accountId: "111111111111", type: "Recon:EC2/PortProbeUnprotectedPort", severity: 2, service: { detectorId: "fake-detector-1" } } });
+  const gdEvent = app.ingress.ingest(app.ingress.hook(awsHook.id), { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(finding), authReason: "t", source: "t" }).event_id;
+  await app.engine.idle();
+  const offWf = await call(alex, "POST", "/api/workflows", { id: "wf-aws-off", name: "AWS findings, switched off", trigger: { hook: awsHook.id }, steps: [{ id: "note", type: "log", message: "seen" }] });
+  await page.goto(admin.url + "/#/events/" + gdEvent); await page.reload();
+  await page.getByTestId("payload-added").waitFor({ timeout: 8000 }).catch(() => {});
+  const gdSaid = await text("[data-testid=payload-added]");
+  check("the opened GuardDuty finding names all four added fields and says account is not the sender's", /did not put 4 fields at the top: finding_id, detector_id, type, severity\./.test(gdSaid) && /some from a field with another name there/.test(gdSaid) && /At the top, "account" is not what the sender wrote/.test(gdSaid), gdSaid);
+  await page.setViewportSize({ width: 375, height: 860 });
+  await page.waitForTimeout(900);
+  const gdOver = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.getByTestId("payload-added").scrollIntoViewIfNeeded().catch(() => {});
+  await page.screenshot({ path: join(OUT, "event-guardduty-375.png") });
+  const gdBad = await axe();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  check("the opened GuardDuty finding: axe 0 and no sideways scroll on a phone", gdBad.length === 0 && gdOver <= 1, (gdOver > 1 ? "overflow " + gdOver + "px " : "") + gdBad.join(" | "));
+
+  // "why did it not start": this hook's own workflow comes first; the answer is the server's, with its fix
+  const runsBefore = app.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n;
+  await page.locator("[data-testid=why-not] > summary").click();
+  const firstGroup = await page.locator("[data-testid=why-pick] optgroup").first().getAttribute("label").catch(() => null);
+  const picked = await page.getByTestId("why-pick").inputValue().catch(() => null);
+  // it was made, switched on, after the finding arrived: the server's "Started" must not read as if it had run
+  await page.getByTestId("why-check").click();
+  await page.waitForFunction(() => /workflow is now/.test(document.querySelector("[data-testid=why-answer]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  const lateSaid = await text("[data-testid=why-answer]");
+  check("a workflow made after the event arrived is not said to have started: it fits now, and the event has no run of it", /As the workflow is now, its trigger fits this event, yet the event has no run of it\./.test(lateSaid) && !/Started/.test(lateSaid), lateSaid);
+  const switchedOff = await call(alex, "PATCH", "/api/workflows/wf-aws-off", { enabled: false });
+  await page.getByTestId("why-check").click();
+  await page.waitForFunction(() => /Not started/.test(document.querySelector("[data-testid=why-answer]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  const whyNotSaid = await text("[data-testid=why-answer]");
+  check("asked why a workflow did not start: this hook's switched-off one is offered first and the answer says it is off, with the fix and the as-it-is-now caution", offWf.status < 300 && switchedOff.status < 300 && firstGroup === "Listening to this hook" && picked === "wf-aws-off" && /Not started: workflow "wf-aws-off" is disabled\./.test(whyNotSaid) && /Enable workflow "wf-aws-off"./.test(whyNotSaid) && /reads the workflow as it is now/.test(whyNotSaid), JSON.stringify({ made: offWf.status, firstGroup, picked, whyNotSaid }));
+  await page.getByTestId("why-pick").selectOption("wf-other").catch(() => {});
+  check("choosing another workflow clears the earlier answer", (await text("[data-testid=why-answer]")).trim() === "");
+  await page.getByTestId("why-check").click();
+  await page.waitForFunction(() => /Not started/.test(document.querySelector("[data-testid=why-answer]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  const elsewhereSaid = await text("[data-testid=why-answer]");
+  await page.setViewportSize({ width: 375, height: 860 });
+  await page.waitForTimeout(900);
+  const whyOver = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.getByTestId("why-answer").scrollIntoViewIfNeeded().catch(() => {});
+  await page.screenshot({ path: join(OUT, "event-why-375.png") });
+  const whyBad = await axe();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  check("hooks are called by name in the answer", /from hook "Cloud audit"/.test(elsewhereSaid), elsewhereSaid);
+  check("one on another hook says so; asking ran nothing; axe 0 and no sideways scroll on a phone", /Not started: |disabled/.test(elsewhereSaid) && app.db.prepare("SELECT COUNT(*) AS n FROM runs").get().n === runsBefore && whyBad.length === 0 && whyOver <= 1, JSON.stringify({ elsewhereSaid, whyOver, whyBad }));
+  await page.keyboard.press("Escape");
+
+  // a word that only looks like "admin": the character drawn as nothing is shown for what it is, and stored as sent
+  const lookalike = JSON.stringify({ role: "adm" + String.fromCharCode(0x200b) + "in" });
+  const lookEvent = app.ingress.ingest(app.ingress.hook(awsHook.id), { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(lookalike), authReason: "t", source: "t" }).event_id;
+  await app.engine.idle();
+  await page.goto(admin.url + "/#/events/" + lookEvent); await page.reload();
+  await page.getByTestId("payload-stored").waitFor({ timeout: 8000 }).catch(() => {});
+  await page.getByTestId("payload-stored").waitFor({ timeout: 8000 }).catch(() => {});
+  const lookSaid = (await page.locator(".drawer").first().textContent().catch(() => "")) ?? "";
+  const lookKept = (await call(alex, "GET", "/api/events/" + lookEvent)).json;
+  check("a zero width space inside a word is drawn as a marker on screen; what is stored is unchanged", /adm\[U\+200B\]in/.test(lookSaid) && !/"admin"/.test(lookSaid) && lookKept.raw_text === lookalike, JSON.stringify({ near: lookSaid.match(/.{0,60}adm.{0,60}/s)?.[0] ?? lookSaid.slice(0, 300), kept: lookKept.raw_text }));
+  await page.keyboard.press("Escape");
+  await page.goto(admin.url + "/#/home"); await page.reload();
+  await page.locator(".statline").waitFor({ timeout: 8000 }).catch(() => {});
 
   // the address changes while the console is still starting (a bookmark, Back): no error, and the new page shows
   const errorsBefore = pageErrors.length;

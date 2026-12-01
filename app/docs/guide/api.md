@@ -35,7 +35,7 @@ Authentication schemes (`auth` on the hook):
 | `auth` | Header(s) checked | Replay window |
 |---|---|---|
 | `santo` (default) | `x-santo-signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, or the same format in `stripe-signature` | 300 s |
-| `github` | `x-hub-signature-256: sha256=<hex HMAC-SHA256 of body>` | none (GitHub does not sign a timestamp) |
+| `github` | `x-hub-signature-256: sha256=<hex HMAC-SHA256 of body>`; if that header is absent, the same value in `x-hub-signature` (b6f4f4d). SHA-1 is refused | none (GitHub does not sign a timestamp) |
 | `slack` | `x-slack-request-timestamp` + `x-slack-signature: v0=<hex HMAC-SHA256 of "v0:<ts>:<body>">` | 300 s |
 | `bearer` | `authorization: Bearer <secret>` | none |
 | `none` | nothing; the event is recorded with `auth_reason: "unauthenticated-by-config"` | none |
@@ -46,7 +46,8 @@ hook's `idempotency_path` (a dotted path into the parsed body, e.g. `alert.id`).
 Bodies: JSON (by content type or by a leading `{`/`[`), `application/x-www-form-urlencoded` (an object of fields),
 other text (`{"text": ...}`), or binary (`{"binary": true, "bytes": n}`; the raw bytes are still stored).
 Credential headers (`authorization`, `cookie`, signature headers) are dropped before headers are stored.
-JSON nested more than 100 levels is accepted: see [deeply nested events](concepts.md#events).
+JSON nested more than 100 levels is accepted: see [deeply nested events](concepts.md#events). An Amazon EventBridge
+delivery of a CloudTrail record is read with the [record's fields added at the top](concepts.md#events).
 
 **TLS.** Set `SANTO_TLS_CERT` and `SANTO_TLS_KEY` (PEM file paths) and ingress serves HTTPS (TLS 1.2 or newer);
 add `SANTO_TLS_CLIENT_CA` to require client certificates (mutual TLS). Setting only one of cert and key refuses to
@@ -204,6 +205,13 @@ These are field names only, so a match does not predict that the trigger will fi
 configured it or set every secret it declares. `?pack=a,b` (up to 20) also counts packs you say you are connecting,
 before any key is set. `?limit=` is 1 to 20 (default 5).
 
+`?recent=1` adds `recent: {"checked","matched"}` to each draft (9067e83): of the hook's newest stored events that were
+read, how many its start condition matches. At most the newest 50 are looked at and 2 MiB of bodies read. An event too
+large for what is left is passed over, so `checked` can be under 50 (or 0). Only the trigger is evaluated, as the engine
+does when an event arrives: no step runs, no model is called and nothing is stored. A condition that cannot be evaluated
+counts as no match, and a draft with no condition matches every event checked. Rate limits, dropped repeats and skipped
+steps are not counted. Without `recent=1` the answer has no `recent`. Proof: `server/drafted_recent.test.ts`.
+
 `200 {"hook","connected","drafts","not_shown","summary","coverage"}`; `404 no_such_hook`. Each draft has `template_id`,
 `template_sha256`, `title`, `because`, `trigger_never_seen` (trigger fields this hook has not sent), `also_needs` (packs
 it uses that are not connected), `settings` (secrets of its own), `calls` (`{action, known, requires_approval}`),
@@ -271,6 +279,11 @@ window (1 to 168, default 24). It stores and changes nothing.
 "do_first","approvals_waiting","open_cases","memory_not_checked","quiet_ticks","markdown","source":"offline-rules"}`. `markdown` is the
 report as text.
 
+Each row has `unconfirmed` (2ef4344): `true` when a run on its event, or on any event the row stands for (also those
+past `alike_ids`), is [marked `unconfirmed`](#get-apiruns) and no person has
+[recorded a check](#post-apirunsidchecked) on it. In the text such a row ends `(a change not confirmed)`. Only marked
+runs count, so `false` is not a confirmed change. Proof: `server/briefing_unconfirmed.test.ts`.
+
 A row that names something [confirmed](concepts.md#confirmed-facts) as important has `important` (the role labels). In
 `do_first` that adds 12 points, unless the row reads as routine; it changes no reading, count or place in `needs_you`.
 `memory_not_checked` counts open events not yet compared with the facts, because a call reads a bounded amount: ask
@@ -290,7 +303,7 @@ again to compare more.
   `needs_you_events` the events behind them. `routine` is not proof.
 - A [schedule](concepts.md#workflows)'s own tick is not listed, in `needs_you` or in `do_first`, unless it has a case, a
   run waiting for approval, a run rejected because its approval timed out unanswered, a run marked
-  [`unconfirmed`](#get-apiruns) (202342f; the mark is never cleared), or a failed run that nobody has
+  [`unconfirmed`](#get-apiruns) that nobody has [recorded a check](#post-apirunsidchecked) on (202342f, 2ef4344), or a failed run that nobody has
   [requeued](#post-apidead-lettersidrequeue). With a case, the rule above applies. An `ask` task that nobody answered
   does not keep a tick listed. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
   `by_verdict` and `without_a_workflow`, so those can be larger than the list suggests. Proof: `server/briefing.test.ts`.
@@ -304,7 +317,7 @@ again to compare more.
 
 One event as workflows see it (`id, hook, method, content_type, received_at, headers, query, body, raw_sha256`) plus
 `raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started (`id, workflow_id, status,
-unconfirmed`; see [`GET /api/runs`](#get-apiruns)). `memory` lists what the
+unconfirmed, checked_by, checked_at`; see [`GET /api/runs`](#get-apiruns)). `memory` lists what the
 [confirmed facts](concepts.md#confirmed-facts) say about things the event names, at most 12, important roles first:
 `[{"subject","value","role","important","text"}]`. It stands beside `answer` and changes nothing in it.
 
@@ -413,7 +426,8 @@ nothing is stored but one audit entry per dry run; AI steps do call the model. `
 Needs `workflows.write`. Body `{"text": "<what it should do, 1 to 2000 chars>", "hook_id"}`. The AI drafts a workflow
 from the text and the hook's learned event shape, validates it and repairs it. A model's draft is also sent back for
 repair when it would act (including from inside a loop or branch, or by starting another workflow) after AI output with
-no approval between, when it reads a step that has not run, a model reply from the wrong place or an event field the hook
+no approval between (an approval with a `when` counts only for a later step with the very same `when`, one that reads
+only the event and steps run before the approval, 349dfd1), when it reads a step that has not run, a model reply from the wrong place or an event field the hook
 has never sent, when it lacks a step the request asked for or adds one it gave no reason for, or when it uses a secret.
 It is also sent back when a condition would misread a yes or no: a comparison with `true` or `false` on a field the hook
 has sent as text or a number; a comparison with quoted `'true'` or `'false'` on a field that has arrived as a boolean;
@@ -421,6 +435,8 @@ or a field that has arrived as both, tested on its own with no `bool()` of it in
 [`bool()`](concepts.md#expressions-and-templates)). Only the types the hook has sent are checked. When the request seems to name a condition ("only", "if", "unless",
 "when", "where", "except") and the draft, from a model or offline, has none, `notes` says it **runs on every event** from
 the source. That is a note, not a refusal.
+A model's draft that passes may still keep an approval with a `when` followed by acting steps that are not skipped with
+it, for example when it has no AI step; `notes` then names the steps that can run with nobody asked. Proof: `server/ai/author_approval.test.ts`.
 In a model's draft, an `http` step keeps its web address only if you typed exactly that address in the text; any other
 is replaced with a placeholder, and `notes` says to fill it in. When the text has none of the request words the check for
 unasked steps knows (another language, say), it calls no step unasked.
@@ -435,7 +451,7 @@ separate, human, readiness-checked step.
 
 ### `GET /api/runs`
 
-`id, workflow_id, event_id, status, error, created_at, finished_at, unconfirmed`. `?status=` filters
+`id, workflow_id, event_id, status, error, created_at, finished_at, unconfirmed, checked_by, checked_at`. `?status=` filters
 (`queued`, `running`, `waiting_approval`, `waiting_timer`, `succeeded`, `failed`, `rejected`).
 
 `unconfirmed` is `true` when a reply in the run [left a call unconfirmed](packs.md#undo-and-acceptance), so check this
@@ -443,21 +459,30 @@ as well as `status`: such a run can be `succeeded`. `?unconfirmed=1` returns onl
 and not just the newest page; it works with `status` and `limit` (88d1889, 1c2b98b). `false` is not proof that a change
 happened: a run stored before this field existed is `false`, only a pack action with an `accepted_when` rule can set it,
 and a run cut off before a reply came is not marked. For older runs, search the audit for `action.unconfirmed`.
-In the console, the Runs list marks such a run "not confirmed" and has a **Not confirmed** filter, and Home names the
-marked runs that have not finished or finished in the last 7 days, from the 500 newest marked runs (beb496d; read from
-the code). The briefing's rows, on Home and on its own page, say "change not confirmed" when the row's own event has such
-a run (cb489a7; read from the commit). A row without the label is not a confirmed one: the briefing reply has no such
-field, older events folded into a row are not looked at, only the 500 newest marked runs are read, and if that list
-cannot be read no row is labelled.
-Proof: `server/engine/runs_unconfirmed.test.ts`.
+
+`checked_by` and `checked_at` are null until a person [records that they checked the run](#post-apirunsidchecked). A
+check does not clear `unconfirmed`, and `?unconfirmed=1` still returns checked runs.
+
+In the console, the Runs list marks an unconfirmed run "not confirmed", adds "checked" once someone has recorded a
+check, and has a **Not confirmed** filter. Home names the marked runs that nobody has recorded a check on and that have
+not finished or finished in the last 7 days, from the 500 newest marked runs (beb496d, 59afd2f). The briefing's rows,
+on Home and on its own page, say "change not confirmed" from the briefing's own [`unconfirmed`](#get-apibriefing) field
+(59afd2f). The console behaviour here is read from the code.
+Proof: `server/engine/runs_unconfirmed.test.ts`, `server/run_checked.test.ts`.
 
 ### `GET /api/runs/:id`
 
-The run (also `workflow_version, cursor, started_at, triggered_by, wake_at, unconfirmed`) and its `steps`: `idx, step_id, type,
+The run (also `workflow_version, cursor, started_at, triggered_by, wake_at, unconfirmed, checked_by, checked_at`) and its `steps`: `idx, step_id, type,
 status, input_json, output_json, error, started_at, finished_at`. Secrets used by a step appear as `***`.
 `not_undone` lists changes the run made that SANTO has [no undo for](guardrails.md#which-shipped-pack-actions-can-be-undone).
 A step's input or output record over 200,000 characters is not kept: it reads `{"truncated": true, "bytes"}`, plus
 `requests` naming the calls marked unconfirmed or cut, when the record had such marks (fdc5402).
+
+An `agent` step's output record over that size is first made to fit, so that the person who has to approve what it
+proposed still sees its conclusion (cc839f2). The model's raw replies are left out, so the step cannot be
+[replayed](#post-apirunsidstepsidreplay). If that is not enough, each lookup answer is cut to 1000 characters. The
+record's `record_cut` field says what was done. One that still does not fit is not kept, as above. It takes raised agent
+limits and long replies to get there. Proof: `server/engine/agent_record.test.ts`.
 
 A `foreach` or `parallel` step that failed has a null `input_json`, unless a call it had made was marked unconfirmed or
 cut. Then the record holds the loop's size or the branch ids, `"partway": true`, and the marked calls in `requests`
@@ -484,6 +509,9 @@ Each line cites the run, step or event ids it is based on. `404` if there is no 
 - After a 5xx from an `action` step, or from an `http` step other than `GET` or `HEAD`, the fix does not say to retry:
   the call may have taken effect, so check first. An `action` step is treated this way even when its action only reads
   (read from the code).
+- Once a person has [recorded that they checked the run](#post-apirunsidchecked), the fixes no longer ask for a check
+  of what it sent. What the records showed is still said, a last line says who recorded the check and when and that SANTO
+  did not verify what they found, and the headline says who (d4de758). Proof: `server/ai/records.test.ts`.
 
 ### `GET /api/runs/:id/receipt`
 
@@ -515,7 +543,32 @@ The AI calls the run made: `{"calls":[{"provider","model","ok","ms","input_token
 The investigation report for an `agent` step, worked out from its stored output with no further model call: a headline, the
 decision (`escalated`, `act-with-approval`, `close-candidate` or `monitor`, with its reason: nothing is closed or run
 automatically), the findings with their citations, a timeline and a Markdown rendering. `404 not_found` for an unknown run or step;
-`422` when the step is not an `agent` step or has no output yet.
+`422` when the step is not an `agent` step or has no output yet. A step that kept no result (it failed, or its record
+was too large to keep) gets a report headed `NO REPORT`, with the decision `escalated`; a record that was cut to fit says
+so in the Markdown (d4de758). Proof: `server/ai/records.test.ts`.
+
+### `POST /api/runs/:id/checked`
+
+A person records that they looked in the other system after this run (2ef4344). Body `{"note": "..."}`; the note is
+optional. SANTO looks nowhere, sends nothing and runs nothing. It stores your name and the time as the run's
+`checked_by` and `checked_at`, and writes one audit entry, `run.checked`, with the note. Needs `cases.write`
+(`analyst`, `approver` or `admin`, 07b206c) **and a person's own session**: an API token or the bootstrap token gets
+`403 human_session_required`. Returns `200 {"ok": true, "checked_by", "checked_at"}`. `404 not_found` for an unknown
+run; `409 not_finished` for a run that is not `succeeded`, `failed` or `rejected`; `409 already_checked` after the first
+check; `422 invalid` for a note that is not text. No route changes or removes a check.
+
+- It does not clear `unconfirmed` or change how the run ended. The [briefing](#get-apibriefing) stops counting the run
+  as unconfirmed but can still list the event, for example because the run failed. Home's notes about unconfirmed
+  changes and about runs a restart cut off leave the run out. The [case brief](#get-apicasesidbrief) and
+  [why](#get-apirunsidexplain) say who checked.
+- Any finished run can be checked through this route. The console offers **I checked the other system** only on a run
+  that has an unconfirmed call or that a restart cut off (59afd2f; read from the code).
+- **Do not put a password or a key in the note.** It is cut to 500 characters and links to end-user tasks are masked,
+  but secret values are not, and every role, `viewer` included, can read the audit.
+- `separation_of_duties` does not apply: someone who could not approve the run's action can still record the check
+  ([threat model](../security/THREAT_MODEL.md)).
+
+Proof: `server/run_checked.test.ts`, `server/security/admin_routes.test.ts`.
 
 ### `POST /api/runs/:id/steps/:id/replay`
 
@@ -620,11 +673,28 @@ One case with its links (events, runs, other cases) and its append-only timeline
 
 A handover brief built from the case record with no model: `{"case_id","headline","state","sla","ai",
 "waiting_on_humans","human_activity","evidence","open_questions","markdown"}`. `ai` repeats what agent steps on linked
-runs concluded, which is still untrusted AI output. When a run on the case did not finish
+runs concluded, which is still untrusted AI output. An agent step that failed or was cut off says it has no
+conclusion; one whose record was too large to keep says the conclusion is not available; a skipped one is left out
+(d4de758). When a run on the case did not finish
 ([`run_failed`](cases.md)), `open_questions` starts with it: the latest five such runs, and a count of any others.
 Next come the calls the reply [did not confirm](packs.md#undo-and-acceptance), from succeeded and failed steps on the
 case's runs: up to five lines, then one line counting the rest. A loop's record lists no more than 20 of them; the
 audit's `action.unconfirmed` entries have every one.
+
+When a person has [recorded a check](#post-apirunsidchecked) on a run, the brief stops asking about its unconfirmed
+calls. `human_activity` says who checked, and that SANTO did not verify what they found. A run that did not finish is
+still listed, since what it did not do may still be left to do (d4de758).
+
+What people answered on the approvals of the case's runs is in `human_activity` too (261e3eb): who, approved or
+rejected, the question and any note, the latest five and a count of earlier ones. An approval that the time limit refused
+is in `open_questions`, so it does not read as a person's refusal or as done.
+
+A [rollback](#post-apirunsidrollback) shows too (feaacd4). An undo that ran is listed in `human_activity` with who ran
+it (the latest five, and a count of earlier ones), so that change is not counted as still in place. An undo that failed,
+or is running or was cut off, is in `open_questions` (up to five lines, then a count), after the unfinished runs and the
+unconfirmed calls; where one failed, its line says how many undos on that run have not run. An undo that was only
+recorded is not mentioned. Proof: `server/ai/records.test.ts` (a real engine and a local stand-in).
+
 `404 not_found` for an unknown case.
 
 ### `PATCH /api/cases/:id`

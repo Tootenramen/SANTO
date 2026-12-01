@@ -3,6 +3,7 @@
 // sent, and the run must END failed so the lost notice is seen. Replies are our own stand-ins; no live API was called.
 // Not covered on purpose: lookups the decision rests on, and access-request-requester-check, whose approval GRANTS access
 // (stopping is the safe side there).
+import "./own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

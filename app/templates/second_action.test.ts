@@ -1,6 +1,7 @@
 // A person approves several independent response actions at once. One failing must not silently drop the others: each is
 // failed in turn, every later one must still be sent, and the run must still END failed (engine `fail_at_end`). A notice
 // that reports an action must stay quiet when that action failed. Replies are our own stand-ins; no live API was called.
+import "./own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

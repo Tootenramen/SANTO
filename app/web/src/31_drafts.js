@@ -2,6 +2,11 @@
 // SANTO writes the automation; a person reads exactly what would be turned on and presses one button. Nothing is saved
 // before that press. The approval carries the hash of what was on screen, so anything that changed since is refused.
 function draftsCard(hook) {
+  // how often each draft's start condition matched, kept current in place: it moves with new events and changes nothing a
+  // person would approve, so it is never offered as an update
+  const counted = new Map();
+  const recount = (r) => { for (const d of r.drafts) counted.get(d.template_id)?.(d); };
+  const ask = () => api("GET", `/api/hooks/${hook.id}/drafts?recent=1`);
   // The page redraws itself when something is recorded, and a dry run is recorded: keep the card that is already on
   // screen, or the result a person is reading disappears a moment after it arrives. One that is still waiting (nothing
   // drafted, or drafted before any event arrived) asks again, in place, once the hook has received more: the event it was
@@ -19,7 +24,7 @@ function draftsCard(hook) {
   const body = h("div", { class: "stack", role: "status", "aria-live": "polite" }, h("p", { class: "muted", style: "margin:0" }, "Looking for what SANTO can build…"));
   // a busy source asks often and mostly hears the same answer. How many events were counted is not shown anywhere, so it
   // alone is not a change.
-  const saying = (r) => JSON.stringify({ ...r, coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
+  const saying = (r) => JSON.stringify({ ...r, drafts: r.drafts.map((d) => ({ ...d, recent: undefined })), coverage: r.coverage && { ...r.coverage, events_seen: !!r.coverage.events_seen } });
   const newer = h("div", { style: "display:contents", "data-drafts-newer": "" });
   let drawn = "", lookedAt = 0, waiting = null;
   // At most one look every 30 s, and one that comes too soon is made later rather than dropped: it may be about the last event.
@@ -30,25 +35,26 @@ function draftsCard(hook) {
       if (!card.isConnected) return;
       lookedAt = Date.now();
       let r;
-      try { r = await api("GET", `/api/hooks/${hook.id}/drafts`); } catch { return; /* what is on screen stands; the next event looks again */ }
-      if (saying(r) === drawn) return newer.replaceChildren();
+      try { r = await ask(); } catch { return; /* what is on screen stands; the next event looks again */ }
+      if (saying(r) === drawn) { recount(r); return newer.replaceChildren(); }
       if (!newer.childNodes.length) newer.append(h("div", { class: "warnline" }, icon("alert"), h("span", { style: "flex:1;min-width:180px" }, "Newer events changed what SANTO says here."),
         h("button", { class: "btn sm", type: "button", "data-testid": "drafts-update", onclick: () => load() }, "Show the update")));
     }, Math.max(0, lookedAt + 30000 - Date.now()));
   };
   const load = async () => {
     try {
-      const r = await api("GET", `/api/hooks/${hook.id}/drafts`);
+      const r = await ask();
       card.dataset.settled = r.drafts.length && r.coverage && r.coverage.events_seen ? "yes" : "no";
       newer.replaceChildren();
       // the same answer: leave the screen, and what is unfolded on it, alone
       const says = saying(r);
-      if (says === drawn) return;
+      if (says === drawn) return recount(r);
       drawn = says;
+      counted.clear();
       add((body.replaceChildren(), body), [
         r.summary.map((s) => h("p", { class: "muted", style: "margin:0" }, s)),
         // one draft open at a time to start with: the first that is ready, so a phone is not handed every step of every draft at once
-        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)))),
+        r.drafts.map((d, n) => draftBlock(hook, d, load, n === Math.max(0, r.drafts.findIndex((x) => x.readiness.ready)), counted)),
         r.not_shown ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${r.not_shown} more not shown here. The gallery has every playbook.`) : null,
         r.drafts.length ? null : h("p", { class: "muted", style: "margin:0" }, r.coverage && r.coverage.events_seen ? "Connecting a tool under Settings can add drafts." : "No drafts yet. Send this hook a real or sample event, or connect a tool under Settings."),
         coverageBlock(r.coverage, !r.drafts.length)]);
@@ -62,13 +68,29 @@ function draftsCard(hook) {
   return card;
 }
 
-function draftBlock(hook, d, reload, open) {
+// What a draft's start condition matched among the hook's recent stored events (the server's recent: {checked, matched}).
+// Only the condition was read, so it never says a run would have happened.
+function recentWords(d) {
+  const r = d.recent;
+  if (!r) return "";
+  if (!r.checked) return "No recent stored event could be checked against its start condition.";
+  const among = r.checked === 1 ? "the 1 recent event checked on this hook" : `${r.checked} recent events checked on this hook`;
+  const always = !(d.trigger && d.trigger.when);
+  if (!r.matched) return `Its start condition matches none of ${among}. That is not a fault by itself: a playbook for something rare should seldom start.`;
+  const asks = r.matched > 1 && JSON.stringify(d.steps || []).includes('"type":"approval"') ? " Every run that reaches an approval waits for a person." : "";
+  return `${always ? "It has no start condition, so it matches" : "Its start condition matches"} ${r.matched} of ${among}.${asks} Rate limits, dropped repeats and steps that get skipped are not counted.`;
+}
+
+function draftBlock(hook, d, reload, open, counted) {
+  const often = h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "draft-recent" }, recentWords(d));
+  let now = d; // the latest count, for the dialog
+  counted.set(d.template_id, (next) => { now = next; often.textContent = recentWords(next); });
   const out = h("div", { class: "stack", role: "status", "aria-live": "polite", "data-draft-out": "" });
   const say = (lines) => out.replaceChildren(h("ul", { class: "errlist" }, lines.map((l) => h("li", null, l))));
   const will = consequences(d.steps, -1);
   const WHY = { changed: "It changed since it was shown. The list has been reloaded: read it again.", already_installed: "It is already installed on this hook.", not_ready: "It is not ready yet.", invalid: "It did not pass the workflow checks.", unknown_template: "That playbook is gone." };
   const approve = h("button", { class: "btn primary", type: "button", disabled: !d.readiness.ready, onclick: async () => {
-    if (!(await confirmDialog(`Turn on “${d.title}”?`, "It is saved and switched on. From then on, each event on this hook that matches its trigger starts it. It is recorded under your name.", "Turn it on"))) return;
+    if (!(await confirmDialog(`Turn on “${d.title}”?`, "It is saved and switched on. From then on, each event on this hook that matches its trigger starts it. It is recorded under your name." + (now.recent ? " " + recentWords(now) : ""), "Turn it on"))) return;
     approve.disabled = true;
     try {
       await api("POST", `/api/hooks/${hook.id}/drafts/approve`, { drafts: [{ template_id: d.template_id, hash: d.hash }] });
@@ -97,6 +119,7 @@ function draftBlock(hook, d, reload, open) {
     h("details", { open: open ? "" : null }, h("summary", { style: "cursor:pointer" }, h("b", { style: "font-size:15px;margin-right:8px;overflow-wrap:anywhere" }, d.title), d.readiness.ready ? h("span", { class: "b ok" }, icon("check"), "Ready") : h("span", { class: "b warn" }, "Needs setup")),
     h("div", { class: "stack", style: "gap:8px;margin-top:10px" },
     why ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Suggested because " + why + ".") : null,
+    d.recent ? often : null,
     d.trigger_never_seen.length ? h("p", { class: "warnline", style: "margin:0" }, icon("alert"), h("span", null, "This source has never sent " + d.trigger_never_seen.map(coverageField).join(", ") + ", so it may not start here.")) : null,
     h("div", { class: "consequence" }, h("div", { class: "lab" }, "Once it is on, each matching event does this"),
       will.map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block" }, c.t), c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null)))),

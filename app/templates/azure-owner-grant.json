@@ -38,7 +38,7 @@
           "owner": "{{ lower(event.body.roleName) == 'owner' }}"
         }
       },
-      {"id":"unjudged","type":"case","when":"default(event.body.roleName, '') == ''","title":"Role grant by {{ event.body.caller }}: NOT judged, the event has no roleName. Check it by hand, and check the source's field names.","severity":"medium","tags":["cloud","azure","privilege-escalation","missing-field"]},
+      {"id":"unjudged","type":"case","when":"trim(event.body.roleName) == ''","title":"Role grant by {{ event.body.caller }}: NOT judged, the event has no roleName. Check it by hand, and check the source's field names.","severity":"medium","tags":["cloud","azure","privilege-escalation","missing-field"]},
       {
         "id": "assignment",
         "type": "action",
@@ -81,7 +81,7 @@
       {
         "id": "note",
         "type": "log",
-        "when": "!vars.owner && !(default(event.body.roleName, '') == '')",
+        "when": "!vars.owner && !(trim(event.body.roleName) == '')",
         "message": "Role {{ event.body.roleName }} granted by {{ event.body.caller }}: not Owner."
       }
     ]

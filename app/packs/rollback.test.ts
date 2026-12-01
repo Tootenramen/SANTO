@@ -1,6 +1,7 @@
 // The shipped packs' reversible actions (CORE-14). For each declared pair: a real run calls the action against a local mock,
 // rollback calls the reverse, and the exact reverse request is asserted. A call the vendor refused records nothing to undo.
 // This proves what the platform would send; no pack is verified against its live API.
+import "../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

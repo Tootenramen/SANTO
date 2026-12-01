@@ -9,9 +9,153 @@ imported (2026-11-21), and when the repository was started again under the SANTO
 entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
 older entries were written under the engine's earlier name.
 
+## 2026-12-01
+
+**Access requests: the admin checks could be skipped by how the role was written** (8e92076)
+- **If you installed `access-request` or `access-request-requester-check` before this fix, your workflow still has the old
+  steps.** Reinstall it as described in the empty-target entry below.
+- A role sent as `["admin"]`, `{"name":"admin"}`, `"admin "`, `"viewer,admin"` or `"Administrator"` got one approval: no
+  security approval, and no "was this you?" question. Both ran only when the role, lower-cased, was exactly `admin`.
+  **Check past grants** if requesters could set the role text.
+- Now any role whose text holds `admin` gets those checks. A requester, resource or role that is missing or not one piece
+  of text goes to no approval and a case says so. **This includes a number:** if your form sends a numeric resource id,
+  send it as text. Other raw writes fixed under 8f0603d now take one value, never a list or an object.
+- **Look-alike spellings are covered too** (e9e8f96). That first fix still let through `admin` written with an invisible
+  character or a letter from another alphabet. Now a role with any character that is not plain unaccented text, control
+  characters included, gets the extra checks. **A real role with an accented or foreign letter gets them too.** An
+  install made before e9e8f96, even one made after 8e92076, keeps its old steps.
+- **Still open:** powerful roles with other names, such as `owner` or `root`, get one approval. Name yours in the
+  workflow's first step, `role_check`.
+- Tested by the packs lane with local stand-ins; no real access system was used.
+
+**The console shows characters that would be invisible** (5b680b7)
+- A zero-width space, soft hyphen, word joiner, direction mark, byte order mark or tag character shows as `[U+XXXX]`, so
+  a role with one inside no longer reads as `admin` on an approval card. The two joiners are marked only beside a plain
+  Latin letter or digit, so emoji and other scripts are left alone. Only the display changes.
+- **Not marked:** letters from another alphabet that look like Latin ones, control characters and variation selectors.
+  Read from the code and the commit; the documentation lane ran no browser.
+
+**A workflow drafted from your words can no longer skip the approval after an AI step** (349dfd1)
+- An approval with a `when` is skipped when that is false, perhaps on the AI's own answer, yet it counted as the
+  approval between the AI step and the step that acts. Now it counts only for a later step with the very same `when`,
+  reading only the event and steps that ran before the approval. Otherwise the draft is sent back for repair.
+- A draft with no AI step may keep such an approval; its notes say which steps can then run with nobody asked.
+- By the AI lane's reading, the engine's own rules still held for requests that use AI output and for pack actions that
+  require approval; the gap was other sends. Table writes after an AI step are not covered by this check.
+- This is a check on drafts. **A workflow saved earlier keeps its steps, and a hand-written one is not checked this
+  way:** look at any approval with a `when` that has acting steps after it, in your drafted workflows first
+  ([drafting](guide/api.md#post-apiaidraft-workflow)). Tested with a fake model; no live model was used.
+
+**A GuardDuty finding sent whole from Amazon EventBridge now starts the finding template** (468ded6)
+- No input transformer is needed; one you already have keeps working. Sending only `$.detail` still starts nothing.
+- **`event.body.account` is now the finding's own account** on such a delivery, not the envelope's. A condition of your
+  own that meant the account whose event bus sent it reads something else now ([what is read](guide/concepts.md#events)).
+- A `redact_paths` rule on `finding_id`, `detector_id`, `type`, `severity` or `account` also redacts the field it is
+  copied from.
+- If you were sending whole findings before, they started nothing, and nothing runs them later by itself.
+- The console's opened event says which fields SANTO added and which it reads differently from what the sender wrote
+  (ba29537). The AWS layout comes from a web search; no AWS account was used.
+
+**Blank and too-large values are refused before they are sent** (cd927fe, c89bb5f)
+- **This can stop a step that used to run.** A pack input with `minLength` 1 or more now refuses text that is only spaces,
+  control or zero-width characters: the step fails `input_invalid: input.<name>: blank` and sends nothing. It is checked
+  when the action runs, so an approval may be asked first. A field with no `minLength` may still be blank.
+- An `integer` field refuses a whole number too large to hold exactly, however it was written.
+- New expression function [`trim(x)`](guide/concepts.md#expressions-and-templates), for guarding a plain `http` step.
+- The console says in words why a call with a refused input was not sent, and puts the shipped templates' "this was sent
+  as one piece of text" conditions into words on the approval card (ba29537; read from the code).
+
+**The console answers "why did this workflow not start?"** (0bc6c65)
+- Open an event, pick a workflow and press **Check**: the console shows what the
+  [explain route](guide/api.md#get-apieventsidexplain) answers. It judges the workflow as it is now, not as it was when the
+  event arrived, and runs nothing.
+
+**A draft says how often it would have started** (9067e83, ba29537)
+- Before you turn a draft on, the console says how many of the hook's recent stored events (the newest 50 at most) match
+  its start condition. Nothing runs to find this out ([what it does not count](guide/concepts.md#drafts-santo-builds-for-you)).
+  In the API it is [`?recent=1`](guide/api.md#get-apihooksiddrafts).
+
+**Shipped templates could send a change with an empty target** (8f0603d)
+- **If you installed one of these before this fix, your workflow still has the old steps.** Installing saves a copy, and
+  SANTO does not update it: `phishing-triage`, `access-request`, `access-request-requester-check`, `cloud-admin-grant`,
+  `honeytoken-tripped`, `typosquat-domain`, `ddos-status-page`, `employee-offboarding`,
+  `offboarding-manager-handover`. To get the fix, [install](guide/api.md#post-apitemplatesidinstall) the template again
+  with another `workflow_id`, set it up and enable it in place of the old one, or add the same conditions to yours. A new
+  install makes a new hook unless you pass `hook_id`.
+- What could go out after an approval: `phishing-triage` sent the mail system's purge an empty `{}` for a report rated
+  high with no sender and no subject, which includes a report sent as raw mail. SANTO cannot say how your mail system
+  reads that, so **check what it did if you ran this.** The others sent an access grant, a policy detach, an address
+  block, a takedown, a file transfer or a public status notice with the deciding value empty or missing.
+- Now, in the shipped templates, no approval is asked for that change and a case says why. The offboarding templates act
+  only on what the event names: `employee-offboarding` still suspends and revokes, its approval card says what is
+  `MISSING`, and no files are transferred without a manager.
+- **In a shipped template's plain `http` step, a value made only of spaces still passed at this fix.** A workflow you or
+  ANA wrote can have the same gap: a plain `http` step has no input schema. Guard the step with `when`, for example
+  `trim(event.body.user) != ''` (`trim` came later the same day, cd927fe; what it does and does not check is in
+  [concepts](guide/concepts.md#expressions-and-templates)).
+- Tested by the packs lane with local stand-ins; nothing was sent to a real system.
+
+**You can record that you checked** (2ef4344, 07b206c, 59afd2f, f757e77)
+- After a run that has an unconfirmed call, or that a restart cut off, the run page has **I checked the other system**.
+  An analyst, approver or admin signed in as themselves can use it; an API token cannot. It keeps your name and the time,
+  and sends and runs nothing. It is recorded once and no route takes it back. The route is
+  [`POST /api/runs/:id/checked`](guide/api.md#post-apirunsidchecked).
+- The "not confirmed" mark stays, now beside **checked**. Home's notes leave the run out and the briefing stops counting
+  it as unconfirmed; a failed run is still listed.
+- **Do not put a password or key in the note:** every role, viewers included, can read it in the audit, and secret values
+  are not masked in it. Separation of duties does not apply to a check.
+- Each briefing row now has its own `unconfirmed` flag, so the limits of the "change not confirmed" label listed under
+  2026-11-30 are gone: older events folded into a row count too (2ef4344, 59afd2f). Only marked runs count.
+- Experience walked the button with three roles in one browser; the documentation lane has not run it in a browser.
+
+**A CloudTrail event sent whole from Amazon EventBridge now starts the CloudTrail templates** (4a9fc8c, 917faa4)
+- There is no target setting to change. The record's fields are added at the top of `event.body`; the stored bytes do not
+  change, and sending only `$.detail` still works ([which deliveries](guide/concepts.md#events)).
+- **If you were sending whole events before this change, they started nothing,** and nothing runs them later by itself.
+- The console's opened event now says **Payload as SANTO reads it**, names the fields SANTO added and shows the stored
+  text apart (59afd2f).
+- GuardDuty still needs the [input transformer](guide/troubleshooting.md#a-run-did-not-start). No AWS account was used.
+
+**The case brief and reports say more of what happened** (d4de758, 261e3eb, feaacd4, cc839f2)
+- The brief now lists who approved or rejected what. Before, it could say nobody had done anything after someone had
+  approved or refused a containment. An approval the time limit refused is listed as an open question.
+- A case brief no longer crashes on an agent step that failed, was cut off or was skipped, and the investigation report
+  answers `NO REPORT` for a record that was not kept instead of crashing.
+- The brief lists an undo that ran, and asks about one that failed or did not finish.
+- An agent step whose record is too large now keeps its conclusion; such a step cannot be replayed
+  ([step records](guide/api.md#get-apirunsid)). Before, nothing of the record was kept.
+
+**Long whole numbers written with `.0` are no longer rounded** (7ed8074)
+- `12345678901234567891.0` is kept as its digits, as text, so an integer field refuses it. The exponent spelling of such
+  a number can still be rounded.
+
+**A `github` hook also reads `X-Hub-Signature`** (b6f4f4d)
+- Only when `X-Hub-Signature-256` is absent, and only as `sha256=` with the HMAC-SHA256 of the body under the hook's
+  secret. SHA-1, which GitHub itself sends under that name, is still refused. By web search summaries, Snyk and
+  Bitbucket Cloud sign this way; no delivery from either has been seen. This does not make the Snyk template read Snyk's
+  webhook (below).
+
+**The two GitHub templates say which content type to choose** (ec90c1c)
+- With GitHub's form option, `dependency-advisory` and `github-secret-leak` start nothing and nothing says why. Their
+  labs and [troubleshooting](guide/troubleshooting.md#a-run-did-not-start) now say to choose `application/json`. No
+  GitHub delivery was received.
+
+**The Snyk template says it does not read Snyk's own webhook** (cbfd22f)
+- `snyk-critical-issue` starts on one issue per event in its own shape. Its lab used to say to point Snyk's webhook at
+  the hook. By Snyk's documentation, as a web search showed it, that webhook has another shape, so it would have started
+  nothing. The lab and summary now say so. No real Snyk delivery has been seen.
+
 ## 2026-11-30
 
+**On a busy install the open console showed stale pages** (df35d06)
+- While new audit entries kept arriving less than 400 ms apart, a live page such as Home, Runs or Approvals was never
+  redrawn, and the console asked its own server for counts again and again. **During a burst of events, what was on
+  screen may have been out of date.** Now such a page redraws at least every 2 seconds and the counts are read at most
+  once a second. Reload an open console to get the fix. Experience tested this in one browser; the documentation lane
+  has not run it.
+
 **CloudTrail and GuardDuty templates say how to send from Amazon EventBridge** (4b7cecc, 2f03df1)
+- The CloudTrail part below was true until 4a9fc8c: see 2026-12-01.
 - A CloudTrail event sent whole from EventBridge starts none of the four CloudTrail templates, and nothing says so.
   Their guided labs and [troubleshooting](guide/troubleshooting.md#a-run-did-not-start) now give the target setting that
   sends the record alone. Nothing about what the templates match changed. No AWS account was used.
@@ -25,7 +169,8 @@ older entries were written under the engine's earlier name.
 - The Runs list marks them and has a **Not confirmed** filter that asks every stored run and says what is never marked.
   Home names recent ones for 7 days after they finish, and ANA counts them. A missing mark is not proof that a
   change happened: a plain web request, a pack without an `accepted_when` rule, a run a restart cut off and older runs
-  are not marked. SANTO cannot tell whether someone has checked, so a mark stays.
+  are not marked. SANTO cannot tell whether someone has checked, so a mark stays (since 2026-12-01 a person can record
+  that they checked; the mark still stays).
 - Rows of the daily briefing, on Home too, say "change not confirmed" (cb489a7). A row without it is not confirmed:
   see [the limits](guide/api.md#get-apiruns).
 - The approval card no longer promises that a changed request asks again; it says the changed request is not sent on

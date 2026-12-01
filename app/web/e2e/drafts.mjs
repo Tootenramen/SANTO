@@ -145,8 +145,11 @@ try {
   // 6. one approval turns it on
   await approve.click();
   const asked = (await page.getByRole("dialog").innerText()).replace(/\s+/g, " ");
+  await page.waitForTimeout(900);
   await page.screenshot({ path: join(OUT, "drafts-confirm-1280.png") });
   check("the confirm names the automation and records who; nothing is on yet", asked.includes(pick.title) && /recorded under your name/.test(asked) && enabled() === 0, asked.slice(0, 300));
+  const oftenSaid = (await card.getByTestId("draft-recent").textContent().catch(() => "")) ?? "";
+  check("the draft says how many recent events its start condition matches, and the confirm repeats it", /^Its start condition matches [1-9]\d* of (the )?\d+ recent events? checked on this hook\./.test(oftenSaid) && asked.includes(oftenSaid), JSON.stringify({ oftenSaid, asked: asked.slice(0, 700) }));
   await confirm.click();
   await card.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   const by = app.db.prepare("SELECT actor FROM audit WHERE action='draft.approved'").all().map((a) => a.actor);
@@ -219,6 +222,17 @@ try {
   await page.waitForTimeout(900);
   const done = app.db.prepare("SELECT status,error FROM compensations WHERE run_id=?").all(firstRun);
   check("with it ticked the host is released at the fake, and the page still says what has no undo", lifts() === 1 && done.every((c) => c.status === "done") && /SANTO has no undo for what these steps changed/.test(await text("[data-testid=run-no-undo]")), JSON.stringify({ lifts: lifts(), done, said: (await dialog.count()) ? await dialog.innerText() : "" }));
+
+  // 8b. the next shift's brief for that run's case, as the console draws it: who approved, and that the change was undone
+  const briefCase = app.db.prepare("SELECT case_id FROM case_links WHERE kind='run' AND ref=? LIMIT 1").get(firstRun)?.case_id;
+  await page.goto(admin.url + "/#/cases/" + briefCase); await page.reload();
+  await page.locator("#case-brief").click({ timeout: 10000 }).catch(() => {});
+  await page.getByTestId("brief").waitFor({ timeout: 8000 }).catch(() => {});
+  const handover = await text("[data-testid=brief]");
+  check("the case brief says who answered the approval and that the containment was rolled back, as plain text", !!briefCase && /ago, (user:)?dana: approved on run run_/.test(handover) && /rolled back with crowdstrike\.\w+ for crowdstrike\.\w*contain\w* \(run run_\w+, step "\w+"\): do not count that change as still in place/.test(handover) && !/\\[_()*]/.test(handover) && /^Case brief: /.test(handover), handover.slice(0, 2500));
+  await look("brief-rolled-back");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
 
   // 9. a hand-made automation with a mistyped field: it is valid and may be turned on, and its approval would read blank
   const typo = { id: "typo-check", name: "Typo check", trigger: { hook: hook.id, when: "event.body.severity == 'never'" }, steps: [{ id: "ask", type: "approval", message: "Isolate {{ event.body.hostnmae }}?" }] };
@@ -338,16 +352,21 @@ try {
     // a source that is already settled: the same fields say nothing new; new fields are offered, not put in place
     await openHook(known.id);
     await cover.locator("summary").first().click();
-    const wasShown = await read();
+    // the counts move with every event, so what must stand still is everything else
+    const still = (t) => t.replace(/Its start condition matches (none of )?[^.]*checked on this hook\.( That is not[^.]*\.| Every run[^.]*\.)?( Rate limits[^.]*\.)?/g, "[count]");
+    const countsShown = async () => (await other.getByTestId("draft-recent").allTextContents()).join(" | ");
+    const wasShown = await read(), countedBefore = await countsShown();
     const note = other.getByTestId("drafts-update");
     await send2(known.id, paging);
     await other.locator("[data-testid=drafts][data-events='2']").waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
     await other.waitForTimeout(2500);
-    check("settled, the same fields again: no note, and the screen is as it was", (await note.count()) === 0 && (await read()) === wasShown && (await isOpen()), String(await note.count()));
+    check("settled, the same fields again: no note, and the screen is as it was but for the counts", (await note.count()) === 0 && still(await read()) === still(wasShown) && (await isOpen()), String(await note.count()));
+    const countedAfter = await countsShown();
+    check("the count moved on in place with the new event", /of 2 recent events/.test(countedAfter) && /the 1 recent event /.test(countedBefore), JSON.stringify({ countedBefore, countedAfter }));
     await send2(known.id, { ...paging, hostname: "web-02", user: "sam", src_ip: "203.0.113.7", command_line: "whoami" });
     await note.waitFor({ timeout: 45000 }).catch(() => {}); // the second look is held until 30 s after the first
     const offered = await read();
-    check("settled, new fields: a note offers the update and nothing else on screen moves", (await note.count()) === 1 && offered.replace(/Newer events changed what SANTO says here\. Show the update ?/, "") === wasShown && (await isOpen()), offered.slice(0, 900));
+    check("settled, new fields: a note offers the update and nothing else on screen moves", (await note.count()) === 1 && still(offered.replace(/Newer events changed what SANTO says here\. Show the update ?/, "")) === still(wasShown) && (await isOpen()), offered.slice(0, 900));
     await look("drafts-newer", other);
     await note.click().catch(() => {});
     await note.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});

@@ -1,6 +1,7 @@
 // FR33 Bible F12: connector generation. Every generated pack must (1) validate, (2) never contain a credential that was in the
 // example call, (3) be PROVEN against a local mock to send exactly what the example sent and to fail closed on bad input,
 // (4) stay verified:false. Refusals (cookie auth, raw bodies, a second host) must be explicit, never guessed.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../app.ts";

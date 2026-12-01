@@ -63,17 +63,19 @@ async function anaNow() {
 
 // "N succeeded" alone would hide the ones among them whose reply did not confirm a change.
 function anaUnsure(runs) {
-  const n = runs.filter((r) => r.unconfirmed === true).length;
-  return n ? [`In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.`] : [];
+  const marked = runs.filter((r) => r.unconfirmed === true), n = marked.filter((r) => !r.checked_by).length, seen = marked.length - n;
+  return [n ? `In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.` : "",
+    seen ? `In ${seen} of those, a reply did not confirm a change, and a person recorded that they checked the other system.` : ""].filter(Boolean);
 }
 
 // One step in ANA's words. "succeeded" alone would hide that the reply did not confirm the call, or that text was cut.
-function anaStepLine(s) {
+function anaStepLine(s, seen) {
+  const ask = seen ? "" : ". Check in the other system";
   let rec = null; try { rec = JSON.parse(s.input_json || "null"); } catch { rec = null; }
   const unsure = unconfirmedActions(rec), cut = counted(clippedFields(rec), (x, many) => `${x} in ${many}`);
   return [`${s.step_id}: ${String(s.status).replace(/_/g, " ")}`,
-    s.status === "interrupted" ? "it may or may not have taken effect. Check in the other system" : "",
-    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it. Check in the other system` : "",
+    s.status === "interrupted" ? "it may or may not have taken effect" + ask : "",
+    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it` + ask : "",
     cut.length ? `text was cut to fit a length limit: ${cut.join("; ")}` : ""].filter(Boolean).join("; ");
 }
 
@@ -85,9 +87,10 @@ async function anaRecord(name, arg) {
     const failed = run.steps.find((s) => s.status === "failed");
     return anaLine("The run you are looking at", [
       anaText(`“${wfName(run.workflow_id)}” is ${String(run.status).replace(/_/g, " ")}.`),
-      anaList(run.steps.map(anaStepLine)),
-      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it. Check in the other system.") : null,
-      wasCutOff(run) ? anaText(CUT_OFF_WHY) : null,
+      anaList(run.steps.map((s) => anaStepLine(s, run.checked_by))),
+      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it." + (run.checked_by ? "" : " Check in the other system.")) : null,
+      wasCutOff(run) && !run.checked_by ? anaText(CUT_OFF_WHY) : null,
+      run.checked_by ? anaText(`${run.checked_by} recorded that they checked the other system. What is listed above is only what SANTO saw.`) : null,
       failed ? anaText(`It stopped at ${failed.step_id}. Open that step for the reason.`) : null]);
   }
   if (name === "hooks") {
@@ -192,7 +195,7 @@ function anaDraft(d) {
 // above: fixed sentences and the server's records. Depth is one press away.
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
-const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed === true ? " A reply in that run did not confirm a change: check in the other system." : ""}`;
+const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed !== true ? "" : r.checked_by ? ` A reply in that run did not confirm a change. ${r.checked_by} recorded that they checked the other system.` : " A reply in that run did not confirm a change: check in the other system."}`;
 
 function anaEvent(e, caseId) {
   const a = e.answer;

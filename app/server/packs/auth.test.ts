@@ -1,5 +1,6 @@
 // CORE-8 proof: pack auth helpers. SigV4 against AWS's published test vector; OAuth2 client-credentials against a mock IdP
 // (fetched once, cached, refreshed on expiry and on a 401, never recorded); form-urlencoded bodies; loader refusals.
+import "../../templates/own_tmp.ts"; // first: temp folders go inside one that is removed
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

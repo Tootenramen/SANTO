@@ -138,6 +138,8 @@ function layout() {
 // on servers without it. Both feed ingest(), which drops anything at or below the last seen seq, so the two never double up.
 let liveTimer = null, liveBusy = false, softTimer = null, streamCtl = null, streamUp = false, streamRetry = null;
 const liveSubs = new Set();
+const COUNTS_GAP_MS = 1000, SOFT_WAIT_MS = 400, SOFT_MAX_MS = 2000, STUCK_MS = 30_000;
+let countsTimer = null, countsAt = 0, countsBusy = false, countsAgain = false, softSince = 0, softBusy = false, softAgain = false;
 const NOTABLE = {
   "approval.requested": ["Approval needed", "A workflow is waiting for a human decision.", "warn", "approve"],
   "case.created": ["Case opened", null, "info", "case"],
@@ -170,9 +172,41 @@ function ingest(entries, quiet = false) {
     if (n && (!quietNow() || n[2] === "bad")) toast(n[0], n[1] || describe(e).text, n[2], n[3]);
     liveSubs.forEach((f) => { try { f(e); } catch { /* ignore */ } });
   });
-  if (fresh.some((e) => /^(approval|run|hook|workflow)\./.test(e.action))) refreshCounts();
-  clearTimeout(softTimer);
-  softTimer = setTimeout(() => { const lv = ROUTES[S.route.name].live; if (!overlayStack.length && (typeof lv === "function" ? lv(S.route.arg) : lv)) render(true); }, 400);
+  if (fresh.some((e) => /^(approval|run|hook|workflow)\./.test(e.action))) countsSoon();
+  renderSoon();
+}
+// No request here has a time limit: one that never answers must not stop live updates for good.
+const settled = (work) => new Promise((done) => {
+  const t = setTimeout(done, STUCK_MS), end = () => { clearTimeout(t); done(); };
+  Promise.resolve(work).then(end, end);
+});
+// A busy hook writes many rows a second. The counts are three requests: one read at a time, a second apart, and one more
+// after a read that rows arrived during.
+function countsSoon() {
+  if (countsBusy) { countsAgain = true; return; }
+  if (countsTimer) return;
+  countsTimer = setTimeout(async () => {
+    countsTimer = null;
+    if (!S.token) return; // signed out while it waited
+    countsBusy = true; countsAt = Date.now();
+    await settled(refreshCounts());
+    countsBusy = false;
+    if (countsAgain) { countsAgain = false; countsSoon(); }
+  }, Math.max(0, countsAt + COUNTS_GAP_MS - Date.now()));
+}
+// Redraw once the rows pause, and while they do not, still every SOFT_MAX_MS: a timer that only restarts never fires.
+// One live redraw at a time: a newer render discards an unfinished one, so a page slower than that would never appear.
+function renderSoon() {
+  const now = Date.now();
+  if (softTimer) clearTimeout(softTimer); else softSince = now;
+  softTimer = setTimeout(() => {
+    softTimer = null;
+    if (softBusy) { softAgain = true; return; }
+    const lv = ROUTES[S.route.name].live;
+    if (overlayStack.length || !(typeof lv === "function" ? lv(S.route.arg) : lv)) return;
+    softBusy = true;
+    settled(render(true)).then(() => { softBusy = false; if (softAgain) { softAgain = false; renderSoon(); } });
+  }, Math.max(0, Math.min(SOFT_WAIT_MS, softSince + SOFT_MAX_MS - now)));
 }
 async function pollLive(first = false) {
   if (liveBusy || !S.token) return;
@@ -292,6 +326,7 @@ function describe(e) {
     case "workflow.breaker_tripped": return T(`${wfName(d.workflow)} reached its limit of ${d.cap} actions an hour, and a run was stopped before its next one`, "alert", "var(--bad)", ["runs", d.run]);
     case "compensation.failed": return T(`Undoing with ${d.undo} failed: ${d.error}. What it was undoing may still be in place`, "alert", "var(--bad)", ["runs", d.run]);
     case "hook.backpressure": return T(`${hookName(d.hook)} is refusing events because the run queue is full. A refused event is not stored`, "alert", "var(--bad)", ["runs"]);
+    case "run.checked": return T(`${who(e.actor)} recorded that they checked the other system for a run${d.note ? ": " + d.note : ""}`, "check", "var(--c-teal)", ["runs", d.run]);
     case "action.unconfirmed": return T(`The reply to ${d.action} does not show that the service accepted the change. Check in the other system`, "alert", "var(--warn)", ["runs", d.run]);
     case "source.failed": return T(`A poll source could not be read: ${d.error}. Next try in ${d.retry_in_s} s`, "alert", "var(--warn)");
     case "schedule.fired": return T(`${wfName(d.workflow)} started on its schedule${d.missed ? `. ${d.missed} more of its times had passed too; it ran once for all of them` : ""}`, "clock", "var(--c-blue)", ["events", d.event]);
