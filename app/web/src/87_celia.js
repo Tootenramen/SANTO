@@ -74,7 +74,7 @@ function grantsCard(grants, human, refresh) {
         // Revoke sits in the Expires cell so it stays on screen at 375px (the wide columns hide there)
         h("td", { title: fmtTime(g.expires_at) }, h("div", null, g.status === "active" ? leftText(g.expires_at - now) : fmtTime(g.expires_at)),
           human && g.status === "active" ? h("button", { class: "btn sm danger", type: "button", style: "margin-top:6px", onclick: async () => {
-            if (!(await confirmDialog("Revoke this grant?", `${g.proposer} will no longer be able to ${g.action} on ${g.resource}. Takes effect on the next request.`, "Revoke", true))) return;
+            if (!(await confirmDialog("Revoke this grant?", grantRevokeWords(g), "Revoke", true))) return;
             try { await api("POST", `/api/celia/grants/${g.id}/revoke`, {}); toast("Grant revoked", `${g.action} on ${g.resource}.`, "ok", "shield"); refresh(); } catch (x) { fail(x); }
           } }, "Revoke", h("span", { class: "sr-only" }, ` ${g.action} on ${g.resource}`)) : null),
         ))))) :

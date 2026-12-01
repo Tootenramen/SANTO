@@ -38,9 +38,11 @@ Use only an account you are allowed to use for this, with a **test host** you ca
    - **Where it starts.** The first time, one hour back. After that it resumes from the time saved in
      `data/crowdstrike-pull.json`, which holds no secret. There is one such file whatever the hook or account: delete it
      to start one hour back again, for example after you change either.
-   - **The count it prints includes repeats.** Each pass asks again for alerts at the saved time or later, so the newest
-     one is fetched again. SANTO recognises it by its alert id and starts nothing, but the line still counts it: "1
-     alert(s) handed to SANTO" every minute does not mean new alerts (read from the code).
+   - **The count it prints is of new alerts.** Each pass asks again for alerts at the saved time or later, so the newest
+     one is fetched again. SANTO recognises it by its alert id and starts nothing, and the line does not count it
+     (fe5b54d; tested with a stand-in).
+   - **A very large whole number in an alert is passed on as text.** One beyond 9007199254740991 keeps its digits
+     instead of being rounded (bc5b181). Whether CrowdStrike sends any such number is not known.
    - **An alert SANTO refuses.** If SANTO answers `400`, `413` or `422` for one alert (for example, it is larger than
      the hook accepts), the script names it as **NOT delivered** and goes on to the others. The saved time moves past it
      only if something else in that pass was accepted. Once it has, that alert is not asked for again, and the line in

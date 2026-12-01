@@ -50,3 +50,21 @@ test("parsing: code fences and prose around one object; the offline provider mee
   const c = await new OfflineProvider().complete(REQ);
   assert.deepEqual(checkOutput(JSON.parse(c.text), TRIAGE_SCHEMA), []);
 });
+
+// A bare number above 2^53 is rounded by JSON.parse without a word. It is kept as its digits, as events are (fd9f82e).
+const BIG = "12345678901234567891";
+
+test("a whole number too large to hold exactly keeps its digits, as text, bare, fenced or inside prose", () => {
+  for (const reply of [`{"user_id":${BIG},"n":7}`, "```json\n" + `{"user_id":${BIG},"n":7}` + "\n```", `Here: {"user_id":${BIG},"n":7} done`])
+    assert.deepEqual(parseJsonReply(reply).value, { user_id: BIG, n: 7 });
+});
+
+test("a schema asking for an integer refuses such a number instead of passing a rounded one", async () => {
+  const schema = { type: "object" as const, properties: { user_id: { type: "integer" as const } } };
+  const { p } = scripted([`{"user_id":${BIG}}`]);
+  const r = await completeStructured(p, REQ, schema);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.errors, ["output.user_id: expected integer, got string"]);
+  const asText = await completeStructured(scripted([`{"user_id":${BIG}}`]).p, REQ, { type: "object", properties: { user_id: { type: "string" } } });
+  assert.deepEqual(asText.value, { user_id: BIG });
+});

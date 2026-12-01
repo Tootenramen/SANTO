@@ -58,3 +58,39 @@ test("a clipped list that is only something sent, not the engine's record, claim
   assert.deepEqual(plain(ui.clippedFields({ action: "x", pack_sha256: "s", input: { clipped: ["title"] } })), []);
   assert.deepEqual(plain(ui.clippedFields(null)), []);
 });
+
+const insight = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "88_insight.js"), "utf8").replace(/\r\n/g, "\n");
+const card = vm.runInNewContext(`${insight.slice(insight.indexOf("// Calls in the preview whose text"), insight.indexOf("// What the approver is really approving"))};({ previewCuts, previewCutLine })`,
+  { parseJ: (s: string) => { try { return JSON.parse(s); } catch { return null; } } }) as { previewCuts(a: { preview_json: string }): string[]; previewCutLine(list: string[]): string };
+
+test("the real engine's approval preview and loop record are read: what will be cut is said before the buttons", async () => {
+  const app = makeApp({ packsDir: dir, fetcher: (async () => ({ status: 200, headers: { "content-type": "application/json" }, body: Buffer.from("{}"), truncated: false })) as never });
+  const hook = app.createHook({ name: "h", auth: "none" }).id;
+  const page = (id: string, title: string) => ({ id, type: "action", action: "t.page", input: { title } });
+  assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook }, steps: [
+    { id: "ask", type: "approval", message: "page?" },
+    page("one", "{{ event.body.title }}"), page("fits", "short"),
+    { id: "each", type: "foreach", items: "{{ event.body.names }}", do: page("inner", "{{ item }} is far too long") },
+  ] }).errors, []);
+  const run = app.ingress.ingest(app.ingress.hook(hook)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ title: "a title that is far too long", names: ["web-01", "web-02"] })), authReason: "t", source: "t" }).runs[0]!;
+  await app.engine.idle();
+  const ap = app.db.prepare("SELECT id, preview_json FROM approvals").get() as { id: string; preview_json: string };
+  const cuts = plain(card.previewCuts(ap));
+  assert.equal(cuts[0], "title (t.page, step one)", ap.preview_json);
+  assert.ok(!cuts.some((c) => c.includes("step fits")), cuts.join(" | "));
+  assert.match(card.previewCutLine(cuts), /^Cut to fit the service's length limit: title \(t\.page, step one\)[\s\S]*If you approve, the cut text is what is sent/);
+  app.engine.decide(ap.id, "approved", "alice");
+  await app.engine.idle();
+  const each = JSON.parse((app.db.prepare("SELECT input_json FROM run_steps WHERE run_id=? AND step_id='each'").get(run) as { input_json: string }).input_json) as unknown;
+  assert.deepEqual(plain(ui.clippedFields(each)), ["title (t.page)", "title (t.page)"], "a cut inside a loop is on the loop's record");
+});
+
+test("alike calls are counted, a long list is bounded, and a preview with nothing cut says nothing", () => {
+  const of = (items: unknown[]) => ({ preview_json: JSON.stringify({ items }) });
+  const item = (step: string) => ({ action: "t.page", step, clipped: ["title"] });
+  assert.deepEqual(plain(card.previewCuts(of([item("a"), item("a"), item("a")]))), ["title (t.page, step a), 3 requests"]);
+  assert.match(card.previewCutLine(card.previewCuts(of("abcdefg".split("").map(item)))), /step e\); and 2 more\. /);
+  assert.deepEqual(plain(card.previewCuts(of([{ action: "t.page", step: "a", input: { clipped: ["title"] } }, null, { action: "x", step: "b", clipped: [] }]))), []);
+  assert.deepEqual(plain(card.previewCuts({ preview_json: "not json" })), []);
+  assert.equal(card.previewCutLine([]), "");
+});

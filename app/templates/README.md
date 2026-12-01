@@ -71,7 +71,7 @@ from any vendor's library.
 
 `import.ts` sends a whole CSV or JSON file to a hook running [case-import-row](case-import-row.json), one row per
 request. Rename your export's columns to `title`, `severity`, `source`, `original_id` (only `title` is required;
-`--source <name>` fills a missing source). Other columns are **not sent**, and the report names them.
+`--source <name>` fills a missing source). Other columns are **not sent**, and the report names them. Fields may be separated by commas, semicolons or tabs (the header line says which). The file must be UTF-8, or UTF-16 with its byte order mark. Anything else is refused before anything is sent: Excel's plain "CSV" on Windows is not UTF-8, so save as "CSV UTF-8".
 
 1. Install `case-import-row` and **enable** it. Installing saves it disabled. Keep the hook secret shown at install.
 2. Check the file without sending anything: `node templates/import.ts export.csv --dry-run`

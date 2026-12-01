@@ -108,8 +108,9 @@ related alert 64
 
 ## 6. Merge the duplicate
 
-Both alerts are the same incident. Merging moves the second case's evidence and runs into the first, keeps the higher
-severity, and makes the second case read-only.
+Both alerts are the same incident. Merging adds the second case's evidence and run links to the first, gives the first
+the higher of the two severities, and makes the second case read-only. Comments and the timeline stay on the second
+case.
 
 ```sh
 curl -s -X POST "$ADMIN/api/cases/$C2/merge" -H "$AUTH" -H "$JSON" -d "{\"into\":\"$C1\"}" | show severity status
@@ -169,6 +170,12 @@ Every change is recorded under the identity of the token that made it (here `boo
 `templates/import.ts` sends a CSV or JSON export to a hook running the `case-import-row` template, one signed request
 per row. Name your export's columns `title`, `severity`, `source` and `original_id` (only `title` is required;
 `--source <name>` fills in a missing source). **Other columns are not sent**, and the report names them.
+
+**The file's format.** CSV fields may be separated by commas, semicolons or tabs; the header line says which. The file
+must be UTF-8, or UTF-16 with its byte order mark (Excel's "Unicode text"). Anything else is refused before anything is
+sent. Excel's plain "CSV" on Windows is not UTF-8: if the file has accented letters, save it as "CSV UTF-8" (a182366).
+Before this change such a file was imported with those letters replaced, and nothing said so, so check cases you
+imported from one. Tested with files made by a script, not with Excel. Proof: `templates/import.test.ts`.
 
 Install the template (it is saved disabled), keep the hook secret from the reply (it is shown once) and enable it:
 

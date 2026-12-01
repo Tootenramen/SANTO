@@ -10,6 +10,7 @@
   "packs": ["pagerduty"],
   "lab": [
     "Send the 'production trail stopped' fixture: a critical case and a page, then an approval.",
+    "From Amazon EventBridge: a target is sent the whole event unless you set otherwise, with the CloudTrail record under \"detail\". This template reads the record itself, so the whole event starts nothing: no run and no case. In the target's input settings, send only part of the matched event, with the path $.detail (InputPath).",
     "Approve: one call restarts logging on that trail.",
     "Send the 'sandbox trail deleted' fixture: trails named sandbox-* are logged only.",
     "Ask: why page before asking? (Losing the audit trail is time-critical; paging informs, it does not act.)"

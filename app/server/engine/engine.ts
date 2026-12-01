@@ -5,6 +5,8 @@
 //     approval step that comes later in the workflow than the AI step.
 //   * Secrets are available only inside http steps and are masked in everything that is recorded.
 //   * Every run, step, approval and decision is appended to the hash-chained audit log.
+import type { RunGate } from "./run_gate.ts";
+import { parseJsonExact } from "../hooks/exact_json.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -284,6 +286,8 @@ export type EngineDeps = {
   packs?: PackRegistry; packConfig?: (packId: string) => PackConfig | undefined;
   /** Runs executing at once (default 8). */
   maxConcurrent?: number;
+  /** Shared by every app in the process, on top of maxConcurrent (PAR-10). */
+  runGate?: RunGate;
   /** Queued runs beyond which ingress answers 429 (default 1000). */
   maxBacklog?: number;
   /** Seams for retry tests: backoff sleep and jitter source. */
@@ -428,6 +432,25 @@ function noteCalls(into: unknown[], record: unknown): void {
   }
 }
 
+/** What a loop or a parallel step that failed had noted on the calls it did send, kept beside the error it failed with.
+ *  `partway` says the list is not the whole account: the calls that passed are not in it. */
+const leftBehind = new WeakMap<object, { input: unknown; masks: string[] }>();
+function noteFailedGroup(e: unknown, size: Record<string, unknown>, noted: unknown[], masks: string[]): void {
+  if (noted.length && typeof e === "object" && e) leftBehind.set(e, { input: { ...size, partway: true, requests: noted }, masks });
+}
+
+/** A loop is asked about again only while nothing of it has gone out: an approval runs the step from
+ *  the start, so asking once calls have been made would send them a second time. */
+const changedMidway = () => new Error("changed_midway: a request changed after it was approved, after some of this step's calls had gone out. Nothing more is sent, and it is not asked again: approving would run the step from the start and send those calls twice. Check in the other system what was sent.");
+
+/** What stands in for a record too large to keep: its size, and what was marked on its calls. */
+function tooLarge(json: string): string {
+  const requests: unknown[] = [];
+  let partway = false;
+  try { const r = JSON.parse(json) as { partway?: unknown } | null; partway = r?.partway === true; noteCalls(requests, r); } catch { /* not readable once masked: the size is all that is left */ }
+  return JSON.stringify({ truncated: true, bytes: json.length, ...(partway ? { partway } : {}), ...(requests.length ? { requests } : {}) });
+}
+
 const HIGH_RATINGS = new Set(["high", "critical"]);
 /** What a model's reply answered a triage with: its verdict, or with no verdict its severity. Undefined: not a triage. */
 function triageAnswer(json: unknown): { said: unknown; alarms: Set<string> } | undefined {
@@ -493,7 +516,7 @@ export class Engine {
   d: EngineDeps;
   pending = new Set<Promise<void>>();
   queue: string[] = [];
-  queued = new Set<string>();
+  queued = new Map<string, number>(); // run -> when it joined the queue; insertion order is queue order
   active = 0;
   /** Secret values resolved by the step executing in each run, so a step that fails after resolving one is masked too. */
   inflight = new Map<string, string[]>();
@@ -518,9 +541,15 @@ export class Engine {
     const sub = (v: unknown): unknown => (typeof v === "string" ? v.replace(CAP_RE, (_m, i: string) => plain[Number(i)] ?? "") : Array.isArray(v) ? v.map(sub) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v);
     return sub(ctx.steps) as RunCtx["steps"];
   }
+  private eventText = new WeakMap<object, string>();
   /** ctx as persisted: any plaintext capability that reached a step output or a var goes back to its placeholder. */
   private ctxJson(runId: string, ctx: RunCtx): string {
-    let j = JSON.stringify(ctx);
+    // The event does not change while a run holds it, and it can be megabytes: it is turned into text once, not at every
+    // save. It stays first, where every ctx is built with it, so the saved text is what JSON.stringify(ctx) would give.
+    const { event, ...rest } = ctx;
+    let ev = this.eventText.get(event);
+    if (ev === undefined) this.eventText.set(event, (ev = JSON.stringify(event)));
+    let j = `{"event":${ev},${JSON.stringify(rest).slice(1)}`;
     (this.caps.get(runId) ?? []).forEach((tok, i) => { if (tok.length >= 16) j = j.split(tok).join(CAP_REF(i)); });
     return j;
   }
@@ -530,6 +559,12 @@ export class Engine {
   async idle() { while (this.pending.size) await Promise.allSettled([...this.pending]); }
   /** Runs waiting for a slot plus runs executing. */
   backlog() { return this.queue.length + this.active; }
+  /** How long the run at the head of the queue has waited for a place, in ms; null when nothing is queued. Counted from
+   *  when it joined this queue, so a long approval wait before that, or time before a restart, is not in it. */
+  oldestQueuedMs(): number | null {
+    const first = this.queued.values().next();
+    return first.done ? null : Math.max(0, this.now() - first.value);
+  }
   /** True when new work should be refused (ingress answers 429 with retry-after). */
   saturated() { return this.queue.length >= (this.d.maxBacklog ?? 1000); }
 
@@ -620,16 +655,27 @@ export class Engine {
     // A run scheduled BY an elevated (break-glass) request stays attributed as elevated; nothing else inherits it.
     if (auditScope.getStore()?.elevated) this.d.db.prepare("UPDATE runs SET elevated=1 WHERE id=?").run(runId);
     if (this.queued.has(runId)) return;
-    this.queued.add(runId);
+    this.queued.set(runId, this.now());
     this.queue.push(runId);
     this.pump();
   }
 
   private isElevated(runId: string): boolean { return (this.d.db.prepare("SELECT elevated FROM runs WHERE id=?").get(runId) as { elevated?: number } | undefined)?.elevated === 1; }
 
+  private wake = () => this.pump();
+  private halted = false;
+  private cut = new Set<string>(); // runs that were refused a send because of halt()
+  /** Start nothing more and begin no further send: queued runs stay queued, and a run under way stops once its current step
+   *  ends, or at the next HTTP request, pack call or model call that step would make. A model call already begun is the
+   *  provider's and is not taken back; the router is told (`stopped`) and tries no further route. A step stopped so is left marked as under way, so recover() at a later
+   *  start calls it interrupted and does not send it again. For an app that must no longer act (a removed tenant). */
+  halt() { this.halted = true; }
+
   private pump() {
     const max = Math.max(1, this.d.maxConcurrent ?? 8);
-    while (this.active < max && this.queue.length) {
+    while (!this.halted && this.active < max && this.queue.length) {
+      const gate = this.d.runGate;
+      if (gate && !gate.take(this.wake)) break;
       const runId = this.queue.shift()!;
       this.queued.delete(runId);
       this.active++;
@@ -637,7 +683,7 @@ export class Engine {
         const ended = this.d.db.prepare("UPDATE runs SET status='failed', error=?, finished_at=? WHERE id=? AND status NOT IN ('succeeded','rejected')").run(`internal: ${(e as Error).message}`, this.now(), runId);
         if (ended.changes) this.lastCheckStored(runId);
         this.deadLetter(runId, `internal: ${(e as Error).message}`);
-      }).finally(() => { this.active--; this.pending.delete(p); this.pump(); });
+      }).finally(() => { this.active--; this.pending.delete(p); gate?.release(); this.pump(); });
       this.pending.add(p);
     }
   }
@@ -724,7 +770,7 @@ export class Engine {
     // Every secret value this step touched (passed in, plus any resolved before a failure) is masked in every encoding.
     const masks = [...stepMasks, ...(this.inflight.get(runId) ?? []), ...(this.caps.get(runId) ?? [])];
     this.inflight.delete(runId);
-    const mask = (v: unknown) => { const j = maskTaskLinks(maskText(JSON.stringify(v ?? null), masks)); return j.length > MAX_JSON ? JSON.stringify({ truncated: true, bytes: j.length }) : j; };
+    const mask = (v: unknown) => { const j = maskTaskLinks(maskText(JSON.stringify(v ?? null), masks)); return j.length > MAX_JSON ? tooLarge(j) : j; };
     const error = errorRaw === undefined ? undefined : maskTaskLinks(maskText(errorRaw, masks));
     this.d.db.prepare("INSERT OR REPLACE INTO run_steps(run_id,idx,step_id,type,status,input_json,output_json,error,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
       .run(runId, idx, s.id, s.type, status, mask(input), mask(output), error ?? null, t0, this.now());
@@ -742,6 +788,7 @@ export class Engine {
     this.d.db.prepare("UPDATE runs SET status='running', started_at=COALESCE(started_at, ?) WHERE id=?").run(started, runId);
 
     for (let idx = run.cursor as number; idx < wf.steps.length; idx++) {
+      if (this.halted) return;
       const s = wf.steps[idx]!;
       if (this.now() - slice > RUN_DEADLINE_MS) { this.lastCheck(wf, runId, ctx); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, "run deadline exceeded")); return; }
       const t0 = this.now();
@@ -753,6 +800,7 @@ export class Engine {
         // Durable marker before a side effect: if the process dies now, recovery knows that step was in flight (at-most-once).
         if (SIDE_EFFECTS.has(s.type)) this.d.db.prepare("INSERT OR REPLACE INTO run_steps(run_id,idx,step_id,type,status,started_at) VALUES(?,?,?,?,?,?)").run(runId, idx, s.id, s.type, "running", t0);
         const r = await this.runStep(s, idx, ctx, base, refs, runId, wf);
+        if (this.cut.has(runId)) return;
         if (r.wait) {
           const ap = r.input as { approval_id: string; message: string };
           const preview = await this.previewFrom(wf, idx + 1, ctx, runId, idx);
@@ -786,6 +834,7 @@ export class Engine {
         // One transaction: a crash can never leave a step recorded as done with the cursor still pointing at it.
         this.tx(() => { this.recordStep(runId, idx, s, "succeeded", r.input, r.output, undefined, t0, r.masks); this.checkpoint(runId, idx + 1, ctx); });
       } catch (e) {
+        if (this.cut.has(runId)) return;
         if (e instanceof RebindNeeded) {
           const aid = id("apr");
           const rest = await this.previewFrom(wf, idx + 1, ctx, runId, idx);
@@ -810,9 +859,10 @@ export class Engine {
         // A triage that failed and let the run go on raised no alarm either: a gate on its verdict is simply never true.
         if (s.continue_on_error) noteFailedTriage(s, wf, ctx);
         if (s.continue_on_error && s.fail_at_end === true) (ctx.failures ??= []).push(`${s.id}: ${msg}`.slice(0, 300));
+        const left = typeof e === "object" && e ? leftBehind.get(e) : undefined;
         // Before the run is marked failed, so a case opened here also gets the note that the run did not finish.
-        if (!carriesOn(s)) { noteFailedTriage(s, wf, ctx); this.lastCheck(wf, runId, ctx); this.tx(() => { this.recordStep(runId, idx, s, "failed", null, null, msg, t0, []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
-        this.tx(() => { this.recordStep(runId, idx, s, "failed", null, failed, msg, t0, []); this.checkpoint(runId, idx + 1, ctx); });
+        if (!carriesOn(s)) { noteFailedTriage(s, wf, ctx); this.lastCheck(wf, runId, ctx); this.tx(() => { this.recordStep(runId, idx, s, "failed", left?.input ?? null, null, msg, t0, left?.masks ?? []); this.setRun(runId, "failed", idx, ctx, afterEarlier(ctx.failures, `${s.id}: ${msg}`)); }); return; }
+        this.tx(() => { this.recordStep(runId, idx, s, "failed", left?.input ?? null, failed, msg, t0, left?.masks ?? []); this.checkpoint(runId, idx + 1, ctx); });
       }
     }
     this.lastCheck(wf, runId, ctx);
@@ -1055,7 +1105,16 @@ export class Engine {
     if (t >= 0 && !ctx.approvals.some((a) => a > t)) throw new Error("tainted_input_requires_approval: add an approval step after the AI step");
   }
 
+  private refuseIfHalted() {
+    if (!this.halted) return;
+    // Noted by run, not only thrown: loops, retries and the agent catch errors, and none of them may record this step.
+    const at = runScope.getStore();
+    if (at) this.cut.add(at.run);
+    throw new Error("halted: this app sends nothing more");
+  }
+
   private async httpCall(q: HttpReq, allowFailure: boolean): Promise<{ status: number; body: unknown; truncated: boolean }> {
+    this.refuseIfHalted();
     const headers = { ...q.headers };
     let body: string | undefined;
     if (q.body !== undefined) { body = typeof q.body === "string" ? q.body : JSON.stringify(q.body); if (typeof q.body !== "string" && !Object.keys(headers).some((h) => h.toLowerCase() === "content-type")) headers["content-type"] = "application/json"; }
@@ -1065,7 +1124,7 @@ export class Engine {
     const r = await f(q.url, { method: q.method, headers, body, timeoutMs: Math.min(q.timeoutMs, 60_000), totalTimeoutMs, allowPrivate: this.d.allowPrivate, allowHosts: q.allowHosts });
     const text = r.body.toString("utf8");
     let parsed: unknown = text.slice(0, 64_000);
-    try { parsed = JSON.parse(text); } catch { /* keep text */ }
+    try { parsed = parseJsonExact(text); } catch { /* keep text */ }
     if (!(r.status >= 200 && r.status < 300) && !allowFailure) throw new HttpStatusError(r.status);
     return { status: r.status, body: parsed, truncated: r.truncated };
   }
@@ -1196,7 +1255,7 @@ export class Engine {
           c = st.completions.at(-1)!; json = st.value; attempts = st.attempts;
         } else {
           c = await this.aiFor(s, wf, runId, ctx).complete({ system: SYSTEM_GUARD, prompt });
-          try { json = JSON.parse(stripFence(c.text)); } catch { json = undefined; }
+          try { json = parseJsonExact(stripFence(c.text)); } catch { json = undefined; }
         }
         const need = Array.isArray(s.expect_keys) ? (s.expect_keys as string[]) : [];
         ctx.taint[s.id] = idx;
@@ -1275,41 +1334,50 @@ export class Engine {
         const out: unknown[] = new Array(items.length);
         const masks: string[] = [], noted: unknown[] = [];
         let next = 0;
+        let failure: { e: unknown } | undefined;
+        let mayHaveActed = false;
         const worker = async () => {
-          while (next < items.length) {
+          while (!failure && next < items.length) {
             const i = next++;
             // Each item inherits the refs of the items expression, so items derived from AI output stay tainted.
             const iref = new Set(refs);
             const ib: Ctx = { scope: { ...base.scope, item: items[i], index: i }, refs: iref, secretsOk: false };
             try {
               if (inner.when && !evalExpr(inner.when, ib)) out[i] = { skipped: true };
-              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); out[i] = r.output; masks.push(...r.masks); noteCalls(noted, r.input); }
+              else { const r = await this.runStep(inner, idx, ctx, ib, iref, runId, wf); mayHaveActed ||= SIDE_EFFECTS.has(inner.type); out[i] = r.output; masks.push(...r.masks); noteCalls(noted, r.input); }
             } catch (e) {
-              if (e instanceof RebindNeeded) throw e;
+              // Kept, not thrown: the step is not over while another worker's call is still out.
+              if (e instanceof RebindNeeded) { failure ??= { e }; return; }
+              mayHaveActed ||= SIDE_EFFECTS.has(inner.type); // a call that failed may still have reached the other system
               noteFailedTriage(inner, wf, ctx);
-              if (!inner.continue_on_error) throw new Error(`item ${i}: ${(e as Error).message}`);
+              if (!inner.continue_on_error) { failure ??= { e: new Error(`item ${i}: ${(e as Error).message}`) }; return; }
               out[i] = { error: (e as Error).message };
             } finally { for (const x of iref) refs.add(x); }
           }
         };
-        await Promise.all(Array.from({ length: Math.min(conc, items.length) }, worker));
+        await Promise.all(Array.from({ length: Math.min(conc, items.length) }, () => worker().catch((e: unknown) => { failure ??= { e }; })));
+        if (failure && failure.e instanceof RebindNeeded && mayHaveActed) failure = { e: changedMidway() };
+        if (failure) { noteFailedGroup(failure.e, { items: items.length, concurrency: conc, max_items: max }, noted, masks); throw failure.e; }
         return { output: { count: items.length, items: out }, input: { items: items.length, concurrency: conc, max_items: max, ...(noted.length ? { requests: noted } : {}) }, masks };
       }
       case "parallel": {
         const branches = (s.branches as Step[]).slice(0, LIMITS.parallelBranches);
         const masks: string[] = [], noted: unknown[] = [];
+        let mayHaveActed = false;
         const settled = await Promise.allSettled(branches.map(async (b) => {
           const bref = new Set<string>();
           const bb: Ctx = { scope: base.scope, refs: bref, secretsOk: false };
           try {
             if (b.when && !evalExpr(b.when, bb)) { ctx.steps[b.id] = { status: "skipped" }; return "skipped"; }
             const r = await this.runStep(b, idx, ctx, bb, bref, runId, wf);
+            mayHaveActed ||= SIDE_EFFECTS.has(b.type);
             ctx.steps[b.id] = { status: "succeeded", output: r.output };
             masks.push(...r.masks);
             noteCalls(noted, r.input);
             return "succeeded";
           } catch (e) {
             if (e instanceof RebindNeeded) throw e;
+            mayHaveActed ||= SIDE_EFFECTS.has(b.type); // a call that failed may still have reached the other system
             ctx.steps[b.id] = { status: "failed" };
             noteFailedTriage(b, wf, ctx);
             if (!b.continue_on_error) throw new Error(`${b.id}: ${(e as Error).message}`);
@@ -1317,7 +1385,11 @@ export class Engine {
           } finally { this.propagateTaint(b, bref, ctx); for (const x of bref) refs.add(x); }
         }));
         const bad = settled.find((x) => x.status === "rejected") as PromiseRejectedResult | undefined;
-        if (bad) throw bad.reason;
+        if (bad) {
+          // allSettled has waited for every branch, so what the others sent is known by now.
+          const why: unknown = bad.reason instanceof RebindNeeded && mayHaveActed ? changedMidway() : bad.reason;
+          noteFailedGroup(why, { branches: branches.map((b) => b.id) }, noted, masks); throw why;
+        }
         return { output: Object.fromEntries(branches.map((b, i) => [b.id, (settled[i] as PromiseFulfilledResult<string>).value])), input: { branches: branches.map((b) => b.id), ...(noted.length ? { requests: noted } : {}) }, masks };
       }
       case "http": {
@@ -1447,7 +1519,10 @@ export class Engine {
     // A reply the pack's own rule does not accept is marked, never failed: the change may have happened, so the step goes on
     // (and keeps its undo) while the record and the audit say it is not confirmed. A rollback judges its undo itself.
     const unconfirmed = !where.dry && where.compensate !== false && action.accepted_when !== undefined && !acceptedBy(action.accepted_when, output, input);
-    if (unconfirmed) this.d.audit.append("engine", "action.unconfirmed", { run: where.run, step: where.step, action: ref });
+    if (unconfirmed) {
+      this.d.db.prepare("UPDATE runs SET unconfirmed=1 WHERE id=?").run(where.run); // kept on the run, so a list of runs can say it
+      this.d.audit.append("engine", "action.unconfirmed", { run: where.run, step: where.step, action: ref });
+    }
     return { output, record: { action: ref, pack_version: pack.version, pack_sha256: pack.sha256, input, ...(clipped.length ? { clipped } : {}), request: { method: req.method, url: req.url, headers: req.headers, body: req.body }, ...(unconfirmed ? { confirmed: false } : {}) }, masks: used };
   }
 
@@ -1709,6 +1784,11 @@ export class Engine {
   /** AI-15: `budget_usd_per_day` on an ai/agent step. Over the cap this workflow's AI runs on the offline analyst until
    *  UTC midnight: triage continues, other workflows keep their budget, and the audit says why. */
   private aiFor(s: Step, wf: Workflow, runId: string, ctx: RunCtx): AIProvider {
+    const p = this.budgetedAi(s, wf, runId, ctx);
+    return { name: p.name, complete: async (req) => { this.refuseIfHalted(); try { return await p.complete({ ...req, stopped: () => this.halted }); } catch (e) { this.refuseIfHalted(); throw e; } } };
+  }
+
+  private budgetedAi(s: Step, wf: Workflow, runId: string, ctx: RunCtx): AIProvider {
     if (typeof s.budget_usd_per_day !== "number") return this.d.ai;
     const p = withWorkflowBudget(this.d.ai, new OfflineProvider(), { limitUsd: s.budget_usd_per_day, spent: () => workflowSpendToday(this.d.db, wf.id, this.now()) });
     if (!ctx.dry && p.capped()) this.d.audit.append("engine", "ai.workflow_budget_reached", { run: runId, step: s.id, workflow: wf.id, limit_usd: s.budget_usd_per_day });

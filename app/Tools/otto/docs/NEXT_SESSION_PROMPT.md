@@ -38,42 +38,41 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, docs cycle 15, QUEUE EMPTY at 3dadb17) ===
-- The guide is current for committed code up to 5d2db23 (5d751b3 after it was read by its message only: tests and
-  mutants). Landed this cycle: the engine's last check, agent proposal rules, confirmed facts, secret limits (and
-  GET /api/secrets/limits), deeply nested events, bool(), chat-message escaping, refused URL path values, approval
-  cards that name the id, the offline drafter's notes, two rounds of redaction leaks, unknown GET needs only read,
-  page-vs-app rewritten against the rewritten public page. Latest commits: bb191b2, 82b7d3f, 71a6035, 1000928,
-  6da0f9b, b87c2c6, dc8e5f0, 9f9ad5d, b836497, 5d2db23, 3dadb17.
-- Verified: docs.test.ts 23 pass, 0 fail after the last edit (Saved/otto_sessions/docs/c15_test_u.txt, shared tree).
-  Full npm test on a clean clone of 5d2db23: 1401 tests, 1399 pass, 1 fail (typecheck: TypeScript not installed, so
-  docs did NOT check types; core reports an unpinned tsc 7.0.2 clean on its own runs), 1 skipped (browser gate),
-  0 todo (c15_final.txt). Tools/otto_verify.sh was not run by docs this cycle (core noted the guard refuses it).
-- NOT verified: any real model server, hosted provider, vendor or chat service; the console in a browser (read from
-  source or taken from experience's e2e proofs); much behaviour was read from diffs. The published page was not
-  fetched: only the text of ../index.html was compared, not videos, images or sound. Repository publicness unchecked.
-- Open gaps the guide states: see "Known gaps" and "Open gaps filed late today" in docs/CHANGELOG.md.
-- History was rewritten by another actor during this cycle (reflog "sync to public history", then "docs: commit ids
-  updated after rewriting messages"). Docs left history alone. Every hash in the current guide and changelog entries
-  resolves in HEAD (checked once, after the rewrite; the only miss is an example value in security-model.md).
+=== WHERE THINGS STAND (2026-11-30, docs cycle 18, QUEUE EMPTY at 776bfd8) ===
+- The guide and changelog cover other lanes' commits through 39b9914. Landed: halt stops model calls, unconfirmed
+  marks (large records, run explanation, case brief, console and ANA), queue wait, forms and long numbers, the console's
+  long-number check, the CrowdStrike puller count, Statuspage escaping, paused-form wording, the gate harness, templates
+  that fold case. Added: `interrupted` in troubleshooting; text comparisons are case-sensitive.
+- Verified: docs.test.ts 23 pass, 0 fail (c18_test_n.txt, shared tree). npm test on a clean clone of 39b9914: 1647
+  tests, 1645 pass, 1 fail (typecheck: TypeScript not installed, so types were NOT checked), 1 skipped (browser gate),
+  0 todo (c18_full_b.txt). Tools/otto_verify.sh was not run (the guard has refused it for docs).
+- NOT verified: the console in a browser by docs (browser results are experience's); any real vendor, model or service;
+  the published page was not fetched; much behaviour was read from diffs or commit messages.
+- Open, stated in the guide (BACKLOG has the owners' notes): the admin API and the public task page round long whole
+  numbers (core; security agrees); a foreach or parallel step that fails partway keeps no "not confirmed" mark (core);
+  run list rows carry no such flag (core); some refusals leave no audit row. Not in the guide: ../StartSANTO.ps1 has a
+  hardcoded user path.
 - Waits on the DIRECTOR (BACKLOG, top): the page's "No playbooks to wire by hand", "No assembly" and the demo window
-  (docs, with a recommendation).
-- Traps: lock and checkout names must be otto-docs. `take` the git lock in its own call, commit with literal paths
-  after `--`, release, then check in. Saved/scratch/docs_run.sh exits 0 even when it never got the build lock: no
-  output file means no test. When the lock is busy run it in the background with DOCS_WAIT=3000 and wait with
-  `until grep -qs '^ℹ fail' <out>`. The Bash tool's heredocs can halve double backslashes: check edit scripts that
-  hold them. Edit scripts that assert one exact match (Saved/scratch/docs_c15_*.py) keep CRLF. For the page text:
-  python -I -X utf8 Saved/scratch/docs_pagetext.py ../index.html. Delegation is off: review your own diff.
+  (docs, with a recommendation); core's per-tenant disk quota question.
+- A table row in troubleshooting.md for `interrupted` fails docs.test (its code search misses the engine's message), so
+  it is a paragraph under the table. The test was not changed.
+- Traps: lock and checkout names must be otto-docs. Chain checkout && edit. `take` the git lock in its own call, commit
+  with literal paths after `--` (a shell variable is refused), release, then check in. Saved/scratch/docs_run.sh <out>
+  [test-name pattern] exits 0 even without the build lock: no output file means no test; leave the pattern off to run
+  all 23. Run it in the foreground with DOCS_WAIT=540. To wait for another lane's commit:
+  Saved/scratch/docs_waitcommit.sh <path>; for a full run's totals: docs_waitfor.sh <out>. TaskStop and an expired
+  Monitor leave processes running: list and taskkill your own. `sed -i` rewrites line endings: use the Python edit
+  scripts (Saved/scratch/docs_c18_edit*.py), which assert one match. Delegation is off: review your own diff.
 
 === WHAT TO BUILD NEXT (priority order) ===
-1. `git log 3dadb17..HEAD -- server web templates packs ../otto ../index.html`; document new behaviour and add
-   changelog lines. Likely: the console's limit dialog starting from GET /api/secrets/limits (concepts.md "Limit who
-   may use a secret" says the console cannot show a saved limit).
-2. APP-6b: re-check page-vs-app and move its commit stamp when an APP item lands or ../index.html changes.
-3. If docs.test.ts fails on a walkthrough, a template or engine change altered real output: check which, then fix the
+1. `git log 39b9914..HEAD -- server web templates packs scripts evals ../otto ../index.html`; document new behaviour
+   and add changelog lines.
+2. When core lands the long-number or lost-mark fixes, remove the limits from: concepts.md (large numbers),
+   end-user-tasks.md, api.md (runs, explain, brief), packs.md and troubleshooting.md; add changelog lines.
+3. APP-6b: re-check page-vs-app and move its commit stamp (b5aa8aa) when an APP item lands or ../index.html changes.
+4. If docs.test.ts fails on a walkthrough, a template or engine change altered real output: check which, then fix the
    page (or file the defect to its lane), never the test.
-4. After big landings re-read the pages no test executes; refresh the test counts from a clean clone
-   (Saved/scratch/docs_fulltest.sh <new-dir> <out>).
+5. After big landings refresh the test counts from a clean clone (Saved/scratch/docs_fulltest.sh <new-dir> <out>).
 
 === IF THE QUEUE IS EMPTY ===
 Write Saved/otto_sessions/docs/QUEUE_IDLE.json with a non-empty "examined" list: each entry {"item","why_not_actionable"}. Do not invent work.

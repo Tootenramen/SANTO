@@ -112,7 +112,9 @@ you roll back:
 - **Other actions stay as they are, and are named.** Disabled directory accounts, disabled cloud keys, revoked sessions,
   list changes and sent messages are not reversed. The run (`GET /api/runs/<run>`) and the rollback reply list them in
   `not_undone`, as `{"step_id","action","times"}`: pack actions with no `undo` that are not read-only, and `http` steps
-  with a method other than `GET` or `HEAD` (shown as the method and host), where the service answered with success. Up to
+  with a method other than `GET` or `HEAD` (shown as the method and host), where the service answered with success. A
+  success status is not proof: a call whose reply did not meet the pack's rule is listed too. The console then says
+  "changed or may have changed" (1c39e23; read from the commit); the API entry does not say which these are. Up to
   50 entries. It is not a full list of effects: cases, table writes, child runs and a request that failed or timed out
   after it was sent are not in it, and runs from before this was recorded show nothing. AWS access keys are left out on purpose, so that undoing a repeat
   alert cannot switch a leaked key back on.

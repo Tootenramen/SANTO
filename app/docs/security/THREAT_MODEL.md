@@ -66,6 +66,11 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   unauthenticated flood consumed the legitimate sender's budget, and every rejection appended an audit row (unbounded growth). Now the budget
   is charged after auth, failures have their own per-hook+address budget, and rejection rows are rolled up.
   Test: `server/hooks/flood.test.ts :: ingress flood: rate budget charged after auth; per-address failure budget; rejected rows rolled up`.
+- Not every refusal is audited (docs' run of the listener, 2026-11-29; the form case by reading): an unknown hook (404), a disabled hook
+  (404), a body over `max_body` (413), a wrong method (405) and a body a hook's form refuses (422) write no audit row. What a hook that
+  exists and is not a decoy turned away is counted in memory (`GET /api/hooks` `refused`: count, first and last time, last status and a
+  fixed reason word; nothing the sender wrote; a 405 is not among the refusals `ingress.ts` counts). The count is lost at a restart and
+  anyone who has the address can add to it, so it helps set a sender up and is not evidence. Test: `server/hooks/refused.test.ts`.
 - FIXED (QA-10, found by quality a058802, fixed by core 5ba5770): the failure budget was checked BEFORE verification, so 30 forgeries a
   minute from the sender's address (or anyone behind the same proxy) locked the real sender out. Now every request is verified first and
   only a FAILED attempt from a throttled address gets 429. Accepted tradeoff: a throttled forger's body (at most the hook's max_body) is

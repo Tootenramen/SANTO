@@ -28,7 +28,7 @@
     "name": "Owner role granted on an Azure subscription",
     "trigger": {
       "hook": "$HOOK",
-      "when": "event.body.operationName == 'Microsoft.Authorization/roleAssignments/write'"
+      "when": "lower(event.body.operationName) == 'microsoft.authorization/roleassignments/write'"
     },
     "steps": [
       {

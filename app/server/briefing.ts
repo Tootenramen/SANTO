@@ -37,8 +37,8 @@ export type Briefing = {
   /** Counts over the events that were read. */
   by_verdict: Record<Verdict, number>;
   without_a_workflow: number;
-  /** Schedule ticks left out of needs_you: SANTO's own timer events with no open case, nothing waiting on an approval and
-   *  no failed or timed-out run left to deal with. They still count in `read`, `by_verdict` and `without_a_workflow`. */
+  /** Schedule ticks left out of needs_you: SANTO's own timer events with no open case, nothing waiting on an approval, no
+   *  failed or timed-out run left to deal with and no unconfirmed call. They still count in `read`, `by_verdict` and `without_a_workflow`. */
   quiet_ticks: number;
   /** Malicious, suspicious and cannot-call events with no resolved case, worst first, then newest. Events with the same
    *  hook, title, reading and case state share a row, so a noisy rule cannot push everything else off the list.
@@ -97,8 +97,8 @@ export function watchBriefing(db: DatabaseSync, scopeOf: (id: string) => EventSc
   const caseOf = db.prepare("SELECT id, status FROM cases WHERE event_id = ? AND status != 'merged' ORDER BY created_at DESC LIMIT 1");
   const runsOf = db.prepare("SELECT COUNT(*) AS n FROM runs WHERE event_id = ?");
   // A failed run that was run again is settled: the new run is judged on its own. A person's refusal settles a run; the
-  // clock's does not, because nobody saw the question.
-  const stuckOf = db.prepare("SELECT 1 FROM runs r WHERE r.event_id = ? AND (r.status = 'waiting_approval' OR (r.status = 'failed' AND NOT EXISTS (SELECT 1 FROM dead_letters d WHERE d.run_id = r.id AND d.requeued_run IS NOT NULL)) OR (r.status = 'rejected' AND EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id AND a.decided_by = 'system-timeout'))) LIMIT 1");
+  // clock's does not, because nobody saw the question. A call its reply did not confirm is open however the run ended.
+  const stuckOf = db.prepare("SELECT 1 FROM runs r WHERE r.event_id = ? AND (r.status = 'waiting_approval' OR (r.status = 'failed' AND NOT EXISTS (SELECT 1 FROM dead_letters d WHERE d.run_id = r.id AND d.requeued_run IS NOT NULL)) OR (r.status = 'rejected' AND EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id AND a.decided_by = 'system-timeout')) OR r.unconfirmed = 1) LIMIT 1");
 
   const by_verdict: Record<Verdict, number> = { malicious: 0, suspicious: 0, unknown: 0, benign: 0 };
   const open: (Open & { bytes: number })[] = [];

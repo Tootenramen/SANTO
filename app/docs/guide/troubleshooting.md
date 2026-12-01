@@ -33,7 +33,7 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 | `url:` | A value in the path of an `http` step's or a pack's URL is missing, `.` or `..`, or holds `?` or `#`. It would have sent the request to a different address. Nothing was sent. | The message names the expression. Check that the event or earlier step has the value, or skip the step with `when`; wrap text that may hold those characters in `urlencode()` ([URL values](concepts.md#url-values)). |
 | `input_invalid` | The `action` step's input does not match the action's `input_schema`. Nothing was sent. | The message lists each mismatch; fix the step's `input`. |
 | `egress_blocked` | The request was refused by the egress guard. The code in brackets says why (below). Nothing was sent. | See [Egress refusals](#egress-refusals). |
-| `http <status>` | The service answered with a non-2xx status. | Fix the request, or set `"allow_failure": true` and branch on `steps.<id>.output.status`. 5xx and 429 can be retried with `retry`. |
+| `http <status>` | The service answered with a non-2xx status. | Fix the request, or set `"allow_failure": true` and branch on `steps.<id>.output.status`. 5xx and 429 can be retried with `retry`. A 5xx does not prove that nothing happened: for a call that changes something, check there before you send it again or add `retry`. |
 | `timeout` | The service did not answer within `timeout_ms` (default 10000). | Raise `timeout_ms`, or add `"retry": {"on": ["network"]}`. |
 | `ai_output_invalid` | The model's answer was not JSON with every key in `expect_keys` (after one repair attempt). | Make the instruction ask for exactly those keys, or relax `expect_keys`. |
 | `agent_tools_invalid` | An `agent` step names a tool that is missing, or declares a writing or approval-gated action as `read`. | The message names the tool; only literal `GET`/`HEAD` (or `read_only`) actions may be `read`. |
@@ -48,7 +48,13 @@ The run's `error` (in `GET /api/runs/<run-id>` and in the console's run view) st
 | `secrets are only available in http steps` | A template outside an `http` step (or a pack's own template) read `secrets.NAME`. | Move the value into the `http` step that needs it, or call a pack that declares the secret. |
 | `out_of_scope` | The secret exists but its scope does not include this workflow, poll source or pack. A run's error reads `expression: secret NAME is not available to workflow ...` (or `pack ...`); one for a name that does not exist reads `expression: unknown secret NAME`. Neither is a fault in a field name. | Set the limit again with every user of the secret on it ([`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes); it replaces the old list), or use a secret scoped to this consumer. |
 | `expired` | The secret version was retired and its grace period ended. | Rotate the secret and use the current version. |
+| `changed_midway` | A request of an approved `foreach` or `parallel` step changed (a rotated secret or a changed pack setting, say) after some of its calls may have gone out. Nothing more was started, and approval is not asked again, because approving would send the earlier calls twice. | Check in the other system what was sent, then decide what still needs doing. A requeue starts at the first step. See [approvals](concepts.md#approvals). |
 | `undo_not_accepted` | A rollback's request went through, but the reply did not meet the pack's [`accepted_when`](packs.md#undo-and-acceptance). The undo is `failed`, not done. | Check the target in the service itself, fix the cause, then call rollback again. |
+
+**Cut off by a restart.** One error names the step first: `<step>: interrupted: ...`. The server stopped while a step
+that can act (such as `http` or `action`) was under way. The step may or may not have taken effect, and SANTO does not
+try it again. **Check in the other system whether it happened before you requeue:** a requeue is a fresh run, so it can
+send the same change again. A `foreach` or `parallel` step may have sent some of its calls ([runs](concepts.md#runs)).
 
 ### Egress refusals
 
@@ -73,9 +79,25 @@ Ask `GET /api/events/<event-id>/explain?workflow=<id>`. The usual answers: the w
 `trigger.hook` names another hook, or `trigger.when` was false (the answer shows the values it compared). A run
 that is `waiting_approval` has started and is waiting in the Approvals inbox.
 
+**CloudTrail through Amazon EventBridge.** By default EventBridge sends the whole event, with the CloudTrail record under
+`detail`. The templates `cloud-admin-grant`, `cloud-audit-disabled`, `cloud-root-login` and `serverless-function-backdoor`
+read the record itself, so the whole event starts nothing: no run and no case. In the EventBridge target's input
+settings, send only part of the matched event, with the path `$.detail` (InputPath) (4b7cecc). The AWS side comes from a
+web search of AWS's documentation; no AWS account was used. Proof: `templates/eventbridge.test.ts`.
+
+**GuardDuty through Amazon EventBridge.** `guardduty-finding-triage` reads other field names than a GuardDuty finding
+uses, so a finding sent as it is starts nothing, and sending only `$.detail` does not help. On the target, use an input
+transformer that builds a JSON object with these five fields: `finding_id` = `$.detail.id`, `detector_id` =
+`$.detail.service.detectorId`, `type` = `$.detail.type`, `severity` = `$.detail.severity`, `account` =
+`$.detail.accountId` (2f03df1). The finding's shape comes from a web search; no AWS account was used. Proof:
+`templates/eventbridge.test.ts`.
+
 ## The listener refused a request
 
-The sender sees one of these; a refused request stores nothing and starts nothing, and the refusal is audited.
+The sender sees one of these. A refused request stores nothing and starts nothing. If a tool sends and nothing arrives,
+look at its hook in [`GET /api/hooks`](api.md#get-apihooks): `refused` says how many requests that hook turned away
+since the server started, and why the latest one was. The audit log has authentication, rate and full-queue refusals,
+but not `404`, `405`, `413` or (by reading) `422`.
 
 | Status | `error` | Meaning |
 |---|---|---|
@@ -83,6 +105,7 @@ The sender sees one of these; a refused request stores nothing and starts nothin
 | 429 | `too_many_failures` | Too many failed authentications for this hook from one address in a minute. Wait for `retry-after`. |
 | 429 | `rate_limited` | The hook's own rate limit. |
 | 429 | `busy` | The engine's backlog is full (backpressure). The sender should retry after `retry-after`. |
+| 422 | `invalid` | The hook has a form, and the body is not JSON or does not match it. |
 | 413 | `too_large` | The body is larger than the hook's `max_body`. |
 | 404 | `not_found` | No such hook, or the hook is disabled. |
 | 405 | `method_not_allowed` | Only `POST`, `PUT` and `PATCH`. |

@@ -19,6 +19,7 @@
   "egress_hosts": [],
   "lab": [
     "Point your cloud audit forwarder at a new hook; send the 'AdministratorAccess attached' fixture.",
+    "From Amazon EventBridge: a target is sent the whole event unless you set otherwise, with the CloudTrail record under \"detail\". This template reads the record itself, so the whole event starts nothing: no run and no case. In the target's input settings, send only part of the matched event, with the path $.detail (InputPath).",
     "Note there is no AI step: the decision is a plain expression on the event, so it is explainable by reading it.",
     "Approve the detach and see one call to your cloud admin endpoint.",
     "Send the 'read-only policy' fixture: the log step records it and nothing else happens."

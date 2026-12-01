@@ -5,6 +5,7 @@
 import type { AIProvider, Completion } from "./provider.ts";
 import { validate, checkSchema } from "../packs/schema.ts";
 import type { Schema } from "../packs/schema.ts";
+import { parseJsonExact } from "../hooks/exact_json.ts";
 
 export type Structured = { ok: boolean; value?: unknown; errors: string[]; attempts: number; completions: Completion[] };
 
@@ -15,12 +16,13 @@ export function stripFence(text: string): string {
   return t.endsWith("```") ? t.slice(0, -3).trimEnd() : t;
 }
 
+/** A reply's large whole numbers stay as their digits, as events' do: a rounded id would name somebody else. */
 export function parseJsonReply(text: string): { value?: unknown; error?: string } {
   const t = stripFence(text);
-  try { return { value: JSON.parse(t) }; } catch { /* fall through */ }
+  try { return { value: parseJsonExact(t) }; } catch { /* fall through */ }
   // Prose around one object: take the outermost {...} once, nothing cleverer.
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
-  if (a >= 0 && b > a) { try { return { value: JSON.parse(t.slice(a, b + 1)) }; } catch { /* fall through */ } }
+  if (a >= 0 && b > a) { try { return { value: parseJsonExact(t.slice(a, b + 1)) }; } catch { /* fall through */ } }
   return { error: "reply is not JSON" };
 }
 

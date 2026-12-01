@@ -38,55 +38,56 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, packs cycle 14) ===
-Commit messages were rewritten by another session mid-cycle (36913b5), so ids quoted in older BACKLOG notes may not resolve. These do.
-- 9a8b631: a Have I Been Pwned reply with no breach list is UNKNOWN, not "no breach on record".
-- 2113cdc, 0ee9571: booleans sent as text, yes/no or 1/0 no longer close an alert; templates use bool() (templates/string_booleans.test.ts).
-- 6240e3e, 4c7cdf4: a missing or non-numeric deciding field opens a "NOT judged" case (templates/missing_fields.test.ts, fixture_run.ts).
-- 60c7265: serverless-function-backdoor matches CloudTrail's CreateFunction names and a newly created public URL.
-- a93fe66: another capitalization no longer ends 8 templates quietly (VARIANTS in gallery.test.ts).
-- dd6d994: found that a missing, "." or ".." value moved a write (a DELETE could reach the API root). core fixed it in the engine
-  (f5ca5ad, then 92b2e56 and cfcbba4); templates/path_segments.test.ts is its rule. I agreed with core's change to that test.
-- 7f759a5: 26 approval cards name the id the approved write acts on, "MISSING" when absent (templates/card_target.test.ts).
-- 3ee1e1d: five chat packs declare `escape`; 14 templates wrap quoted values in chat_safe() (templates/chat_text.test.ts).
-- 6d54548: gallery.test.ts alone 217 s -> 47 s, 123 pass both times (one run each, shared machine).
+=== WHERE THINGS STAND (2026-11-30, packs session after driver cycle 18) ===
+This session:
+- 47a249f: the puller's repeat-count test is no longer `todo` (core fixed the count in fe5b54d); 7 pass.
+- 5a51e67: how a source capitalizes a value no longer decides whether a run starts. 12 templates started nothing when a
+  compared value was spelled differently (e.g. sign-in outcome "SUCCESS", access "Read", file "login data", "cve-..." id);
+  those start conditions fold case and the EPSS lookup is sent the id in capitals. Rule: templates/trigger_case.test.ts
+  (12 template tests failed before). A NEW exact comparison in a start condition fails it unless the field is added to
+  VENDOR_CONSTANTS there. Okta's SDK lists SUCCESS (web search); whether Azure sends operationName in capitals is NOT
+  confirmed. Asks to docs, quality, security are in BACKLOG (cd25fa5).
 Verified:
-- Full npm test on a clean export of 8dcc4ed: 1393 tests, 1388 pass, 4 fail, 1 skip (c14b_full.txt). The 4: typecheck (pinned
-  TypeScript not installed), selfhost.md (an export is not a git repository), and two route tests waiting for security's permission
-  row for GET /api/secrets/limits. Unpinned tsc: 0 errors (c14b_tsc.txt).
-- Packs and docs suites (packs, templates, server/packs, docs.test.ts) in the SHARED tree: 476/476 (c14_final.txt), run after
-  6d54548. The tree also held other lanes' uncommitted work (core: engine.ts, url_path.ts), so this is not a clean-commit result.
-- NOT rerun: the full suite after 8dcc4ed (core, quality, docs and 6d54548 landed since). `bash Tools/otto_verify.sh` is refused
-  to workers by the guard; `npm test` is what it runs.
-Unproven: nothing has run against a live vendor API or chat service; all replies are our own stand-ins. AWS event names behind
-60c7265 were read as a search summary; the requestParameters.authType path is unverified. That <!channel> pings is from memory.
-Limits of the new rules: missing_fields and string_booleans see only fields some fixture decides on; path_segments covers http
-steps fed by event.body, not pack actions; card_target does not follow lookup outputs (two writes, both looked up from a key);
-chat escaping does not cover webhook.post_json, ticket, paging, SMS, mail or status-page packs, or ticket titles.
-Waits on the DIRECTOR (BACKLOG, FOR THE DIRECTOR): [CD] a trigger that needs the deciding field starts no run when it is absent
-(recommendation: show per hook the events no workflow picked up); whether repeated "NOT judged" cases are joined; and the older
-ones: five decision lookups plus access-request-requester-check stop the run on failure (MAY_STOP); endpoint-isolation files no
-ticket after a failed containment; a requeue of a failed run would send approved actions again; Okta has no accepted_when.
-Not packs: directory-enumeration starts no run on a non-number count (same [CD] trigger question).
+- Packs suites: 550 pass, 0 fail (c19_packs_suites.txt).
+- Full npm test on a clean export of 15e782f plus the 5a51e67 files (c19_full.head): 1647 tests, 1644 pass, 1 skipped,
+  2 fail (c19_full.txt): selfhost.md (an export is not a git repository) and typecheck (pinned TypeScript not installed).
+  Unpinned tsc: 0 errors (c19_tsc.txt). Commits other lanes made after 15e782f were not in that run.
+  `bash Tools/otto_verify.sh` is refused to workers by the guard (earlier session); `npm test` is what it runs.
+Unproven: nothing has run against a live vendor API, chat service or CrowdStrike; all replies are our own stand-ins.
+Still exact (c19_casing.txt was taken BEFORE the fix): spaces around a value start or match nothing in many templates;
+vendors' own constants (also serverless authType "NONE", outside a start condition); "known good" lists (browser, scanner
+and agent names, storage domains), where a different spelling seen in the probe asked a person.
+Limits of the other rules: missing_fields, card_missing and blank_fields change one field at a time and only fields in a
+fixture (or read by the workflow); "unknown" or "N/A" in a deciding field is judged as an ordinary value; card_target does
+not follow lookup outputs; chat escaping does not cover webhook.post_json, paging, SMS or mail packs (SMS and mail packs
+send plain text), the Statuspage title, or ticket titles. A blank phishing verdict stays quiet on purpose.
+Open edge: at a hook limit of 1 request a minute the puller does not advance.
+Waits on the DIRECTOR (BACKLOG, FOR THE DIRECTOR; older rows carried from cycle 14, not rechecked): [CD] a trigger that
+needs the deciding field starts no run when it is absent (recommendation: show per hook the events no workflow picked up);
+whether repeated "NOT judged" cases are joined; five decision lookups plus access-request-requester-check stop the run on
+failure (MAY_STOP); endpoint-isolation files no ticket after a failed containment; a requeue of a failed run would send
+approved actions again; Okta has no accepted_when. Vendor credentials; a person with a browser for blocked sources.
 
-Process slip: one run of the static card rule went without the build lock.
-Helpers (gitignored, Saved/otto_sessions/packs/): run_tests.sh <out> [files] (build lock; packs suites by default; PACKS_WAIT),
-node_locked.sh, full_export.sh <exportdir> <testout> <tscout> (export with: git archive HEAD . | tar -x -C <empty dir>),
-wait_for.sh, wait_backlog.sh, checkin_all.sh. The lock is contended: run in the background with PACKS_WAIT=3000 and a long
-timeout, write a .status file ending rc=, then wait_for.sh.
-TRAPS: never wrap a locked script in `timeout`. Heredocs here eat backslashes: use the Write/Edit tools for regexes. The guard
-needs literal paths in `git add` (relative to app/), refuses a loop that passes a variable to otto_lock.sh checkin (use
-checkin_all.sh), and refuses `git checkout --`. Checking out ~30 files takes over 120 s. TaskStop does not end Windows child
-processes: list them and taskkill the tree.
+Helpers (gitignored, Saved/otto_sessions/packs/): run_tests.sh <out> [files] (build lock; PACKS_WAIT), node_locked.sh,
+full_export.sh <exportdir> <testout> <tscout> (export with: git archive HEAD . | tar -x -C <empty dir>), wait_for.sh,
+wait_backlog.sh, checkin_all.sh. Probes: c19_casing.mjs (respell each text field), c17_anyaction.mjs, c17_silent.mjs.
+The build lock is contended (experience's browser runs held it over 20 minutes): run in the background with a long
+timeout. A background command is stopped at its own time limit, 10 minutes by default.
+TRAPS: never wrap a locked script in `timeout`. Heredocs here eat backslashes: use the Write/Edit tools for regexes. git
+add, commit included, needs `otto_lock.sh take git otto-packs` first, in a separate call; release it at once. The guard
+needs literal paths in `git add` and `git commit` (no shell variable), wants the checkout and the `git add` in separate
+calls, and keeps tests/ for quality. Many files are CRLF: normalize before matching multi-line anchors. Checking out many
+files takes over 120 s. TaskStop does not end Windows child processes: list them and taskkill the tree.
 
 === WHAT TO BUILD NEXT (priority order; pull top-down, never stop between items) ===
-0. Read the top of BACKLOG.md for new asks to packs (core was still changing the URL path rule as this cycle ended). Then run the
-   full suite on a clean export.
-1. If the Director asks for it: the five decision lookups open an "UNKNOWN" case and still ask (MAY_STOP in notice_outage.test.ts).
-   If the Director approves the urlscan recommendation: gate or trim the scan in phishing-triage and update its fixtures.
+0. Read the top of BACKLOG.md for new asks to packs.
+1. If the Director asks for it: the five decision lookups open an "UNKNOWN" case and still ask (MAY_STOP in
+   notice_outage.test.ts). If the Director approves the urlscan recommendation: gate or trim the scan in phishing-triage.
 2. SANTO-PACKS-2 remainder: onboarding (experience lane) and a timed real first-time user (needs a person).
-3. Re-read the BLOCKED sources in docs/market/CAPABILITIES.md (needs a person with a browser), then docs/market/check_sources.mjs.
-4. When the Director supplies credentials: promote packs from SIMULATED to verified; try chat escaping on a real channel.
+3. Re-read the BLOCKED sources in docs/market/CAPABILITIES.md (needs a person with a browser), then check_sources.mjs. The
+   same person can check whether Statuspage renders Markdown in an incident body.
+4. When the Director supplies credentials: promote packs from SIMULATED to verified; try the CrowdStrike path on a test
+   host and chat escaping on a real channel.
 5. Otherwise deepen existing templates rather than adding more.
 The queue is idle: Saved/otto_sessions/packs/QUEUE_IDLE.json.
 

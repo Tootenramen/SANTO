@@ -10,6 +10,7 @@
   "packs": ["pagerduty"],
   "lab": [
     "Send the 'root without MFA' fixture: a critical case and a page.",
+    "From Amazon EventBridge: a target is sent the whole event unless you set otherwise, with the CloudTrail record under \"detail\". This template reads the record itself, so the whole event starts nothing: no run and no case. In the target's input settings, send only part of the matched event, with the path $.detail (InputPath).",
     "Send the 'root with MFA' fixture: a medium case only, so the account owner can confirm it was them.",
     "Note that the template has no approval step: it only tells people, and telling does not act.",
     "Discuss: what would you check first in the case (source IP, user agent, what root did next)?"

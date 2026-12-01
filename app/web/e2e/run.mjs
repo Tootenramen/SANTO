@@ -1325,8 +1325,8 @@ try {
     };
     const full = { backlog: 1004, active: 4, queued: 1000, saturated: true, waiting_timer: 0 }, calm = { backlog: 0, active: 0, queued: 0, saturated: false, waiting_timer: 3 };
     const onHome = await saying("#/home", full), onRuns = await saying("#/runs", full);
-    const slow = await saying("#/runs", { ...calm, queued: 7, active: 4 }), homeSlow = await saying("#/home", { ...calm, queued: 7 }), none = await saying("#/runs", calm);
-    check("queue: a full queue is said on Home and Runs, a short wait only on Runs, and nothing when there is none (SIMULATED queue status)", /refusing new events/.test(onHome) && /refusing new events/.test(onRuns) && /7 runs waiting/.test(slow) && !/refusing/.test(slow) && homeSlow === "" && none === "", JSON.stringify({ onHome, slow, homeSlow, none }));
+    const slow = await saying("#/runs", { ...calm, queued: 7, active: 4, oldest_queued_ms: 12 * 60000 + 4000 }), homeSlow = await saying("#/home", { ...calm, queued: 7 }), none = await saying("#/runs", calm);
+    check("queue: a full queue is said on Home and Runs, a short wait only on Runs, and nothing when there is none (SIMULATED queue status)", /refusing new events/.test(onHome) && /refusing new events/.test(onRuns) && /7 runs waiting/.test(slow) && /next in line had been in the queue for 12 minutes/.test(slow) && !/next in line/.test(onRuns) && !/refusing/.test(slow) && homeSlow === "" && none === "", JSON.stringify({ onHome, slow, homeSlow, none }));
   }
 
   // ---------- the signed audit export, from the console, checked by the offline verifier ----------

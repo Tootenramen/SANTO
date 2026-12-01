@@ -1,4 +1,14 @@
 // ---------- data tables (PAR-6): watchlists, allow-lists, lookups that workflows read and write ----------
+
+// A typed table value: a number, true, false, null or JSON, else text. A long whole number on its own is kept as the text
+// typed, so its digits are the ones a lookup returns. Inside JSON it cannot be kept, so the row is not saved.
+function tableValue(s) {
+  const t = s.trim();
+  if (/^-?\d+$/.test(t) && roundsAway(t)) return { value: t };
+  if (!/^(-?\d+(\.\d+)?|true|false|null)$/.test(t) && !/^[[{"]/.test(t)) return { value: s };
+  let parsed; try { parsed = JSON.parse(t); } catch { return { value: s }; }
+  return roundsAway(t) ? { error: "It holds a whole number too large to keep exactly. Put that number in quotes, and it is kept as text." } : { value: parsed };
+}
 // Rows typed here are human-entered and untainted. Rows a run wrote from AI data stay marked "AI data" until a person
 // overwrites them, because a later step that reads them inherits the taint.
 const TTL_CHOICES = [["", "Never expires"], ["3600", "1 hour"], ["86400", "1 day"], ["604800", "7 days"], ["2592000", "30 days"]];
@@ -7,7 +17,6 @@ function tableView(name, rows) {
   const k = h("input", { class: "input mono", id: "tr-key", required: true, maxlength: "200", placeholder: "203.0.113.7" });
   const v = h("input", { class: "input", id: "tr-val", placeholder: "known scanner (text, number or JSON)" });
   const ttl = h("select", { class: "input", id: "tr-ttl" }, TTL_CHOICES.map(([x, l]) => h("option", { value: x }, l)));
-  const parse = (s) => { const t = s.trim(); if (/^(-?\d+(\.\d+)?|true|false|null)$/.test(t) || /^[[{"]/.test(t)) { try { return JSON.parse(t); } catch { /* keep text */ } } return s; };
   const post = (body, msg) => api("POST", `/api/tables/${name}/rows`, body).then(() => { toast(msg, name, "ok", "set"); render(true); }, fail);
   return h("section", { class: "card flat stack", "data-table": name },
     h("div", { class: "card-head" }, h("h2", { class: "grow mono" }, name), h("span", { class: "muted" }, plural(rows.length, "row"))),
@@ -19,7 +28,7 @@ function tableView(name, rows) {
         h("td", { class: "hide-sm muted" }, r.expires_at ? ago(r.expires_at).replace(" ago", "") + (r.expires_at > Date.now() ? " left" : "") : "never"),
         h("td", { class: "hide-sm muted" }, r.updated_by),
         h("td", null, w ? h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Delete " + r.key, onclick: async () => { if (await confirmDialog("Delete " + r.key + "?", "Workflows that look it up will stop finding it.", "Delete", true)) post({ delete: [r.key] }, "Row deleted"); } }, icon("trash")) : null)))))) : h("p", { class: "muted", style: "margin:0" }, "Empty. Add a row below, or let a workflow write here with a “Write to a table” step."),
-    w ? h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); post({ rows: [{ key: k.value.trim(), value: parse(v.value), ...(ttl.value ? { ttl_s: Number(ttl.value) } : {}) }] }, "Row saved"); } },
+    w ? h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); const read = tableValue(v.value); if (read.error) return toast("Row not saved", read.error, "warn", "alert"); post({ rows: [{ key: k.value.trim(), value: read.value, ...(ttl.value ? { ttl_s: Number(ttl.value) } : {}) }] }, "Row saved"); } },
       h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "tr-key" }, "Key"), k), h("div", { class: "field" }, h("label", { for: "tr-val" }, "Value"), v), h("div", { class: "field" }, h("label", { for: "tr-ttl" }, "Expires"), ttl)),
       h("button", { class: "btn", type: "submit", style: "align-self:flex-start" }, icon("plus"), "Add or update row")) : null,
     h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "In a workflow: a “Look up a table” step with table ", h("span", { class: "mono" }, name), ", or the step output ", h("span", { class: "mono" }, "steps.<id>.output.value"), "."));

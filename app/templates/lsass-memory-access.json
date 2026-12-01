@@ -16,7 +16,7 @@
   "workflow": {
     "id": "lsass-memory-access",
     "name": "LSASS memory access",
-    "trigger": { "hook": "$HOOK", "when": "lower(event.body.target_process) == 'lsass.exe' && event.body.access == 'read'" },
+    "trigger": { "hook": "$HOOK", "when": "lower(event.body.target_process) == 'lsass.exe' && lower(event.body.access) == 'read'" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "suspicious": "{{ bool(event.body.signed) != true || !(event.body.process == 'MsMpEng.exe' || event.body.process == 'CSFalconService.exe') }}" } },
       { "id": "kase", "type": "case", "when": "vars.suspicious", "title": "{{ event.body.process }} read LSASS on {{ event.body.host }}", "severity": "critical", "tags": ["endpoint", "credential-access"] },

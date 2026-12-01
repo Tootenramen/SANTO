@@ -76,6 +76,9 @@ export function openDb(path: string): DatabaseSync {
   if (!runCols.has("wake_at")) db.exec("ALTER TABLE runs ADD COLUMN wake_at INTEGER");
   for (const c of ["triggered_by", "workflow_author"]) if (!runCols.has(c)) db.exec(`ALTER TABLE runs ADD COLUMN ${c} TEXT`);
   if (!runCols.has("elevated")) db.exec("ALTER TABLE runs ADD COLUMN elevated INTEGER NOT NULL DEFAULT 0"); // scheduled by a break-glass request
+  // Set when a pack's own rule did not accept a reply in this run. Runs made before this column existed stay unmarked.
+  if (!runCols.has("unconfirmed")) db.exec("ALTER TABLE runs ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
+  db.exec("CREATE INDEX IF NOT EXISTS runs_doubtful ON runs(created_at) WHERE unconfirmed=1"); // only the marked rows
   if (!cols("workflows").has("updated_by")) db.exec("ALTER TABLE workflows ADD COLUMN updated_by TEXT");
   const hookCols = cols("hooks");
   if (!hookCols.has("dedup_path")) db.exec("ALTER TABLE hooks ADD COLUMN dedup_path TEXT");

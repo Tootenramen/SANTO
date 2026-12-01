@@ -148,7 +148,8 @@ node --disable-warning=ExperimentalWarning scripts/send.ts "$INGRESS/hook/$HOOK"
 401 {"error":"unauthorized"}
 ```
 
-A rejected request stores nothing and starts nothing; the rejection itself is written to the audit log.
+A rejected request stores nothing and starts nothing. This one, a failed signature, is also written to the audit log
+([not every refusal is](security-model.md#1-deny-by-default-at-the-door)).
 
 ## 7. Approve
 

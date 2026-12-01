@@ -60,6 +60,11 @@ URL fragment, so browsers never send it to a server in a request line, a proxy l
 - An answer is checked against the form's schema: a wrong type or an unknown field is `422` with the list of
   errors and the task stays open. A valid answer is `200`, **once**: answering again is `404`.
 - Repeated wrong tokens from one address are cut off with `429` (`too_many_failures`, retry after 60 s).
+- **A very large whole number is not rounded** (bc5b181). Past 9007199254740991 either way, the task page sends the
+  digits as typed. An `integer` or `number` field refuses them with `422`, and a `string` field keeps them exactly, so
+  make an id field a `string`. A hook form's public page uses the same script. A number typed with a decimal point or an
+  exponent is still read as an ordinary number and can lose digits. Proof: `server/hooks/typed_numbers.test.ts` (it runs
+  the page's number function on its own; the page was not run in a browser).
 - An answer is not an approval. It resumes the run, and the audit records `task.answered` by `external`, never
   `approval.*`. If the answer feeds an action, either `ask` it with `"taint": true` (the answer is then untrusted
   like AI output and the next side effect needs a console approval: `tainted_input_requires_approval` otherwise)
@@ -104,7 +109,8 @@ signed (HMAC) hook is for machines and `setHookForm` refuses it.
 
 The schema is the hook's **input contract** as well as the page: a delivery that does not match is refused with
 `422 {"error":"invalid","errors":[...]}` (a body that is not JSON gets `body must be JSON`) and **stores nothing**, and unknown fields are
-refused even if the author's schema says `additionalProperties: true`. Removing the form lifts the contract.
+refused even if the author's schema says `additionalProperties: true`. Removing the form lifts the contract: the hook stays on and accepts any body again, from anyone if it has no
+authentication. To stop it accepting anything, disable the hook.
 
 | Request | Public hook (`auth: none`) | Bearer hook |
 |---|---|---|

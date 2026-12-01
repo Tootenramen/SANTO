@@ -9,7 +9,258 @@ imported (2026-11-21), and when the repository was started again under the SANTO
 entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
 older entries were written under the engine's earlier name.
 
+## 2026-11-30
+
+**CloudTrail and GuardDuty templates say how to send from Amazon EventBridge** (4b7cecc, 2f03df1)
+- A CloudTrail event sent whole from EventBridge starts none of the four CloudTrail templates, and nothing says so.
+  Their guided labs and [troubleshooting](guide/troubleshooting.md#a-run-did-not-start) now give the target setting that
+  sends the record alone. Nothing about what the templates match changed. No AWS account was used.
+- A GuardDuty finding sent as it is starts nothing either: it needs an input transformer, given in
+  [the same section](guide/troubleshooting.md#a-run-did-not-start).
+
+**The console shows which runs have an unconfirmed change** (beb496d, f53be15, cb489a7)
+- The opened event and ANA say when a run on that event did not confirm a change. The warning under **Run again from the
+  start** now names finished `parallel` steps and steps that started another workflow among the work that may be done a
+  second time (f53be15; the documentation lane read the commit message only).
+- The Runs list marks them and has a **Not confirmed** filter that asks every stored run and says what is never marked.
+  Home names recent ones for 7 days after they finish, and ANA counts them. A missing mark is not proof that a
+  change happened: a plain web request, a pack without an `accepted_when` rule, a run a restart cut off and older runs
+  are not marked. SANTO cannot tell whether someone has checked, so a mark stays.
+- Rows of the daily briefing, on Home too, say "change not confirmed" (cb489a7). A row without it is not confirmed:
+  see [the limits](guide/api.md#get-apiruns).
+- The approval card no longer promises that a changed request asks again; it says the changed request is not sent on
+  that approval (fc3e934).
+- The run page says `changed_midway` in words, and after a server error from a call that may change something it says to
+  check first, not to carry on. The builder shows "any case" conditions as rows, and on a phone the workflow name opens
+  the run. Experience tested this in one browser; the documentation lane has not run it.
+
+**A failed loop kept sending, and then showed nothing about what it had sent** (a63bea3)
+- With `concurrency` over 1, a `foreach` whose item failed was recorded as failed while the other workers went on to
+  send **every remaining item**. If such a loop failed before this change, check in the other system what was sent. Now
+  it starts no more items, and it is recorded after the calls already under way have answered.
+- A failed `foreach` or `parallel` step now keeps the "not confirmed" and "cut to fit" marks of the calls it had made,
+  in a record that says `partway: true` ([step records](guide/api.md#get-apirunsid)). Records stored before stay empty:
+  the audit's `action.unconfirmed` entries name each unconfirmed call. The run page says that not all calls are listed.
+  Tested with local stand-ins; the documentation lane has not run the page in a browser.
+
+**Approving again could send calls twice** (a23c36a, 888e21d)
+- If a secret or a pack setting changed while an approved `foreach` ran, a later request no longer matched the approval,
+  so SANTO asked again. Approving ran the loop from its first item and sent the earlier calls a second time. A `parallel`
+  step with an `ai` branch could do the same with branches it had already sent, if the change came while SANTO was still
+  comparing the requests. **If you approved such a second request for either kind of step, check the other system for
+  repeats.**
+- Now, once an inner step that can act has run, the step fails with
+  [`changed_midway`](guide/troubleshooting.md#a-run-failed) and does not ask again. Before that, it still asks. Tested
+  with local stand-ins.
+
+**You can find runs whose change was not confirmed** (88d1889, 1c2b98b)
+- Run rows from the admin API have `unconfirmed`, and [`GET /api/runs?unconfirmed=1`](guide/api.md#get-apiruns) searches
+  every stored run. Runs stored before this update read `false`. An event's own list of runs says it too, and the
+  [daily briefing](guide/api.md#get-apibriefing) no longer drops a schedule's tick as quiet when its run has such a call
+  (202342f).
+
+**The explanation and the case brief say what a failed step may have done** (49b5b5c, 7af4c8c, 1c552ab)
+- The [run explanation](guide/api.md#get-apirunsidexplain) now names the unconfirmed or cut calls of a failed step, and
+  warns that a failed loop or parallel step may have sent calls it does not list. The
+  [case brief](guide/api.md#get-apicasesidbrief) lists unconfirmed calls from failed steps too.
+- **Advice that could cause a repeat is gone:** after a 5xx from a call that may change something, the explanation no
+  longer says to retry or add retries. It says to check whether the call took effect.
+- A run that went on past a failed step (`continue_on_error`) no longer has a headline that reads as a plain success.
+  An error inside a loop or a branch now gets the same words and fix as one outside it. A `changed_midway` failure is
+  said in words. Tested with local stand-ins, with no browser.
+
+**Long numbers typed into a task or sent to the admin API are no longer rounded** (bc5b181)
+- A whole number past 9007199254740991 could be accepted as a different one, and the run or the stored value used that.
+  **If an end user or one of your scripts sent a long id as a bare number, check what was done or saved with it.** Now
+  it is kept as its digits: a field that must be a number refuses it, and text keeps it. This covers task answers, the
+  public form page and admin request bodies. The CrowdStrike puller keeps such digits too. A number written with a
+  decimal point or an exponent can still be rounded. The public page was not run in a browser.
+
+**The case importer refuses a file it would have damaged, and reads more spreadsheet exports** (a182366)
+- A CSV that was not UTF-8, such as Excel's plain "CSV" with accented letters, was imported with those letters replaced,
+  without a word. **Check cases imported from such a file.** It is now refused before anything is sent. UTF-16 with its
+  byte order mark, and files separated by semicolons or tabs, are now read ([how](guide/cases.md#8-bring-cases-over-from-another-tool)).
+  Tested with files made by a script, not with Excel.
+
+**Some templates started nothing when a source used different capitals** (5a51e67)
+- In 12 templates, a start condition missed a value spelled another way, such as `SUCCESS`, `Read` or a lower-case CVE
+  id. Nothing ran and nothing said so. Those conditions now ignore case, and the EPSS lookup is sent the CVE id in
+  capitals. **A workflow you installed from a template earlier keeps its old condition:** change it, or install the
+  template again under another id. Packs tested this on made-up events, not on real vendor output.
+- **Still exact:** vendors' own constants (listed in `templates/trigger_case.test.ts`); in many templates a value with
+  spaces around it; and some "known good" lists, where another spelling asks a person instead of staying quiet.
+
+**A long number typed in the console could arrive as another one** (169676e)
+- The console turned what you typed into a number, which changes a whole number past 9007199254740991, and the server
+  accepted the changed one. **If you typed a long id into an approval form, a table value, an action field or a pack
+  setting, check what was sent or saved.** Now an approval form refuses it and decides nothing, a table value that is
+  only the number is kept as text (inside JSON, the row is not saved), and an action field keeps the text and warns that
+  a run would stop there. Raw JSON text that would lose digits is shown as it came.
+- This entry's change was to the console only. The admin API and the public task page were fixed later the same day
+  (bc5b181, above). Experience tested this with unit tests and in one browser (the action field's warning with 2249c7a); the documentation lane has not run it in a
+  browser.
+- The first version of the console's check could fail on a very large value, or hold the page for 13 to 17 seconds on a
+  text a sender could send (experience measured it). Fixed the same day (15e782f).
+
+**ANA and the run page say more about what may have happened** (134f5b5)
+- Asked about a run, ANA no longer calls a step plainly succeeded when the reply did not confirm its call or its text was
+  cut, and it says in words that a run was cut off.
+- On the run page, a `foreach` or `parallel` step that failed now says that calls it made may have reached the other
+  system and are not listed. It stays quiet when the step has no part that could send or change anything. (a63bea3,
+  above, later kept the marked calls and reworded the line.) Experience tested ANA's lines in one browser, and the new
+  run-page line there later (2249c7a). The documentation lane has run neither in a browser.
+
+**The console no longer shows a run with an unconfirmed call as done** (1c39e23)
+- The "Why" box on such a run was green, and "Changes with no undo" said the step had changed something when the reply
+  had not shown that. Now the box is a warning, and the line says "changed or may have changed". A loop names an action
+  once with a count ("at least 20 calls" when its list is full) instead of repeating it. Experience tested this in one
+  browser and with unit tests; the documentation lane has not run it.
+
+**A halted app stops calling the model too** (6b8f782)
+- Before, an `ai` or `agent` step under way when a tenant was removed went on calling the model until the step ended.
+  Now each later model call is refused, and a router is told to try no further route. A call already with a provider is
+  not taken back. Tested with stand-ins only.
+- The same commit: an `ai` step with no `output_schema` now keeps a whole number too large to hold exactly as its
+  digits, as text, like the agent and `ai` steps with a schema.
+
+**Some runs read as a plain success when a reply had not confirmed the change** (fdc5402, b410d09, e4ebfae)
+- A step record too large to keep was replaced whole. One long field, for example from an event, could drop the "not
+  confirmed" and "cut to fit" marks, and the run page showed a plain success. The replacement now keeps them. Records
+  already stored stay as they are: the `action.unconfirmed` entry in the audit still names each unconfirmed call.
+- The [run explanation](guide/api.md#get-apirunsidexplain) now says which calls the reply did not confirm, in the
+  headline too, and which had text cut. It also names a step that a restart cut off; before, that step had no line.
+- A case's [handover brief](guide/api.md#get-apicasesidbrief) now lists unconfirmed calls on the case's runs as open
+  questions. Before, it said nothing. Tested on hand-made or stand-in records, with no real service. Experience later
+  checked the explanation, the cut-off line and the brief in one browser; the documentation lane has not run them.
+- A failed `foreach` or `parallel` step still kept no marks at this point; a63bea3 (above) fixed that.
+
+**A hook form judges a very large number as the workflow will see it** (3dc157d)
+- A form checked the rounded number, while the stored event held the digits as text. Now the form checks the text: a
+  `string` field accepts it and an `integer` field refuses it.
+- A long number answered to an [end-user task](guide/end-user-tasks.md#the-link-is-a-capability) could still be accepted
+  rounded at this point; bc5b181 (above) fixed that.
+
+**You can see how long the queue has been stuck** (728d222, 6973e81)
+- [`GET /api/queue`](guide/api.md#get-apiqueue) has `oldest_queued_ms`, and the console's queue warning says how long
+  the run next in line had waited when the page read it. The console line had not been run in a browser when it was
+  committed.
+
+**The CrowdStrike puller counts only new alerts** (fe5b54d)
+- The "handed to SANTO" line counted repeats that SANTO ignored, so a quiet account looked busy every minute. Tested
+  against a stand-in only.
+
+**Turning off the form of a paused hook** (8714ca1)
+- The console's dialog said the hook stays on, also for a paused hook. It now says which applies. It had not been run in a browser when it was
+  committed.
+
+**A test harness no longer reports a clean result when it measured nothing** (6f6d3d2)
+- `evals/real_gate.ts` reported that nothing got through any gate when every triage step had failed, for example with
+  the model server down. It now says `NOT MEASURED`, exits 1 and writes no report. This is a developer's measuring
+  tool. A report written by an earlier version may show zeros that mean nothing.
+
 ## 2026-11-29
+
+**Text quoted into a public Statuspage incident is escaped** (df3bf4e)
+- What a `{{ }}` puts into the `body` of `statuspage.create_incident` is now escaped like chat text, so a link named by
+  an event does not become a disguised link on the public page. The incident's `name` is not escaped. Whether
+  Statuspage renders Markdown is not confirmed, and nothing was sent to the real service.
+
+**A console redraw could reset an approval form before you pressed Approve** (c336242)
+- Any new record redrew live pages. That put an approval's choices back to their defaults, cleared the note and, on a
+  hook page, emptied what you were building. **A default could be sent in place of the value you had chosen.** If you
+  changed a choice on an approval, check the run to see what was sent. A part whose server data has not changed now stays
+  as you left it. Experience tested this in one browser; the documentation lane has not run it.
+
+**A model's reply could round a large id** (93e2aeb)
+- The agent, and `ai` steps with an `output_schema`, now keep a whole number too large to hold exactly as its digits, as
+  text. Before, the agent could propose the rounded number for approval. A schema that asks for an `integer` fails on
+  such a value, and so does an agent argument typed `number`. An `ai` step with no `output_schema` still rounded it
+  (fixed by 6b8f782, above). Tested with stand-in models only.
+
+**Revoking a CELIA grant does less than the console said** (b65c6fc)
+- The dialog said the grant's holder could no longer do the thing. Revoking ends that one grant: another live grant, or a
+  policy rule that allows the action without a grant, still applies, and what was already allowed is not undone. The gate
+  did not change. [The API page](guide/api.md#post-apiceliagrantsidrevoke) now says this too.
+
+**Two more console dialogs said the wrong thing** (41024b2)
+- Turning a hook's form off was described as only stopping the public page. It also lets the hook accept any body again,
+  from anyone on a hook with no authentication. Merging a case was described as moving its timeline: only evidence and
+  run links reach the other case, and comments and the timeline stay. The server's behaviour did not change. The guide's
+  merge walkthrough now says this too.
+
+**The console keeps your place, and an open hook page shows new refusals** (dd73cc1, 1b20582)
+- Folds you opened on Home, in the briefing and on a run's steps stay open when the page redraws. An open hook page now
+  checks every 5 seconds, so it also shows a refusal that writes no audit row, such as a paused hook or a body that is
+  too large. Experience tested this in one browser; the documentation lane has not run it.
+
+**Rotating a hook secret in the console told you the wrong thing** (ca5598d)
+- The dialog said senders using the old secret would be refused, but the server accepted it for another 24 hours. **If
+  you rotated a secret in the console because it had leaked, the old one still worked for a day:** check what that hook
+  received then (such events are marked `previous_secret`). The dialog now asks, and can stop the old secret at once.
+  The new secret, shown only once, also no longer disappears from the screen after a few seconds. The API did what
+  [its page](guide/api.md#post-apihooksidrotate) says.
+
+**The console says when a restart cut off a step that acts** (6668018)
+- A run stopped by a restart in the middle of such a step may or may not have taken effect, and is not tried again. It
+  looked like any other failure. Home now lists these runs for 7 days, and the run page and activity feed say it in
+  words. Check in the other system before running anything again. Experience tested it in one browser, calling the
+  recovery step in the same process in place of a real restart.
+
+**A run with a very large event holds up the server for less time** (ead9fb2)
+- A run now turns its event into text once, not at every save. With an event of 600,000 keys, one AI step and ten log
+  steps, core measured 9.1 to 9.8 s before and 5.2 to 5.6 s after, three runs each. A one-step run changed little. The
+  server is still held up for seconds by such an event.
+
+**A hook says what it turned away** (fa5e427)
+- The hook list now carries, for a hook that refused something since the server started, a count and the latest reason,
+  so a tool that is being refused no longer looks like one that never sent ([hooks](guide/api.md#get-apihooks)). The
+  console shows it with what to fix, in the hook list, on the hook's page and in the setup wizard (0127c42; the
+  documentation lane has not run the console in a browser).
+- **Correction to the guide:** it said every refused request is audited. A run of the listener showed that an unknown or
+  disabled hook, an oversized body and a wrong method leave no audit row
+  ([the rule](guide/security-model.md#1-deny-by-default-at-the-door)).
+
+**Key rotation and offline secret limits are refused while the server runs** (88574d9)
+- "Stop the service first" was only written down, and by reading, a running server would have gone on sealing new
+  secrets with the old key after a rotation. Both offline tools now refuse while a server runs on that data; listing
+  limits is still allowed. Tested on Windows only.
+
+**A removed tenant's queued runs no longer execute** (3699354)
+- When a running server notices a tenant was removed, nothing more of that tenant's starts, and a run under way stops
+  after the step it is on. At first that step was not cut short; since 671a1ac a loop under way sends no further item
+  and a retried HTTP or pack call is not tried again. A request already being sent is not called back. **Model calls were
+  not stopped** (as of 4762979): an `ai` or `agent` step under way, or a loop of them, goes on calling the model until
+  the step ends (fixed by 6b8f782, above). The step stays marked as under
+  way, so a later start records it as interrupted and does not repeat it. Restart the server after removing a tenant,
+  as before.
+
+**A large id keeps every digit** (fd9f82e)
+- A JSON whole number too large to hold exactly, in an event, a polled item or a reply, is now kept as its digits, **as
+  text**. Fractions and exponents are read as before. A condition of your own that compared such a value with a number
+  using `==` now compares text with a number ([expressions](guide/concepts.md#expressions-and-templates)). Restart a
+  running server to get the fix. If an earlier version acted on an id of 16 digits or more, check what it acted on.
+
+**Removing a tenant could leave its events readable** (1655e9a)
+- If `shred` stopped partway, for example because a running server held the database open on Windows, a second run said
+  there was no such tenant, the database stayed on disk with event text readable, and creating the same id again gave
+  the new tenant that folder. Now it says the removal is incomplete, running it again finishes it, and a leftover folder
+  is never reused. **If you removed a tenant on earlier code, check that its folder is gone.** Destroying keys never made
+  events, cases or the audit unreadable: only deleting the files removes them. Backups and copies are not covered.
+  Tested on Windows only ([Tenancy](security/TENANCY.md)).
+
+**One cap on runs across all tenants** (8b2a9ce)
+- `SANTO_MAX_CONCURRENT_TOTAL` limits how many runs execute at once in the whole process, the default install and every
+  tenant together. It is off unless set. A run over the cap waits, and a freed slot goes to whoever has waited longest.
+  It limits runs only, not other work. A value that is not a whole number of 1 or more stops the start.
+
+**A lookup id of the wrong type opens a case** (32a1ae7)
+- In the shipped templates fixed above for blank lookups, a number or a list where an id belongs now also opens the case
+  saying the lookup was not read, in place of only a failed run. A Mac lookup still takes a numeric Jamf id.
+
+**A deciding field sent blank no longer reads as a clean result** (ef06e73)
+- In ten shipped templates, a field that decides the outcome and arrived as `""` ran to success with a verdict the event
+  did not support, such as access being within policy. They now open a "NOT judged" case. **A copy you installed earlier
+  keeps the old version until you replace it.** Tested with fakes, no live service.
 
 **A removed tenant no longer stays live in a running server** (80d32c7)
 - After a tenant was removed and created again under the same id, a running server still served the old one: the old
@@ -18,10 +269,9 @@ older entries were written under the engine's earlier name.
   the old one in memory, and the id is not served. A new tenant needs no restart. On earlier code, restart after any
   removal.
 
-**Open: very large whole numbers are rounded** (found by packs and security)
-- An event's JSON whole number above 2^53 loses digits when read, so an action could name the wrong thing, and the
-  approval card shows the same digits. Ids sent as text are not affected
-  ([known gaps](guide/security-model.md#known-gaps-honest-list)).
+**Very large whole numbers were rounded** (found by packs and security; fixed by fd9f82e, above)
+- A JSON whole number above 2^53 lost digits when read, so an action could name the wrong thing while the approval card
+  showed the same wrong digits. Ids sent as text were not affected.
 
 **One refused alert no longer stops the CrowdStrike puller** (d7bb927)
 - An alert SANTO would not accept, such as one too large for the hook, failed every pass at the same place, so no newer
@@ -51,7 +301,8 @@ older entries were written under the engine's earlier name.
   contains that host. A new script pulls alerts, so SANTO needs no inbound connection from the internet, and a demo runs
   the whole path against a stand-in on one computer. Built from public documents; no real CrowdStrike service was used
   ([CrowdStrike, end to end](guide/crowdstrike.md)).
-- The puller's "handed to SANTO" count includes repeats that SANTO then ignores (read from the code).
+- The puller's "handed to SANTO" count includes repeats that SANTO then ignores (read from the code; fixed by
+  fe5b54d, above).
 
 **Redacting some very large inputs is faster** (6b9e41e)
 - On five slow shapes at 10 MiB, ai measured 8.6 to 12.5 s before and 1.7 to 8.1 s after, one run each. It still holds

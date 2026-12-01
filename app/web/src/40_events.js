@@ -24,7 +24,7 @@ async function openEvent(id) {
       h("div", { class: "field" }, h("span", { class: "lbl" }, "SHA-256 of the raw body"), h("pre", { class: "code" }, e.raw_sha256)),
       h("details", { class: "io" }, h("summary", null, "Headers and query"), h("pre", { class: "code" }, pretty({ headers: e.headers, query: e.query }))),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Runs it started"),
-        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), statusBadge(r.status))))
+        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), r.unconfirmed ? h("span", { class: "row", style: "gap:6px;justify-content:flex-end" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status))))
           : h("p", { class: "muted", style: "margin:0" }, "None. No enabled workflow matched.")),
       !can("runs.replay") ? null : h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: async () => {
         if (!(await confirmDialog("Replay this event?", "Every enabled workflow whose trigger matches will run again on the stored payload. The original event is not changed.", "Replay"))) return;

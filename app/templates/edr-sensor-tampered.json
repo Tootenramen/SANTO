@@ -17,7 +17,7 @@
   "workflow": {
     "id": "edr-sensor-tampered",
     "name": "EDR sensor stopped outside maintenance",
-    "trigger": { "hook": "$HOOK", "when": "event.body.status == 'sensor_stopped' || event.body.status == 'sensor_uninstalled'" },
+    "trigger": { "hook": "$HOOK", "when": "lower(event.body.status) == 'sensor_stopped' || lower(event.body.status) == 'sensor_uninstalled'" },
     "steps": [
       { "id": "kase", "type": "case", "when": "bool(event.body.maintenance_window) != true", "title": "EDR {{ event.body.status }} on {{ event.body.hostname }} (last user {{ event.body.last_user }})", "severity": "high", "tags": ["endpoint", "defense-evasion"] },
       { "id": "page", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "pagerduty.trigger", "when": "bool(event.body.maintenance_window) != true", "input": { "summary": "EDR {{ event.body.status }} on {{ event.body.hostname }}", "source": "{{ str(default(event.body.hostname, 'not in the event')) }}", "severity": "error", "dedup_key": "edr-tamper-{{ fit_key(default(event.body.machine_id, event.id), 244) }}" } },

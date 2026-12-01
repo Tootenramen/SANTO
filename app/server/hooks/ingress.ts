@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { redactBody, redactFields } from "./fieldredact.ts";
 import { handleTaskRequest } from "./taskpage.ts";
 import { parseEmail } from "./mime.ts";
+import { parseJsonExact } from "./exact_json.ts";
 import { validate } from "../packs/schema.ts";
 import type { Schema } from "../packs/schema.ts";
 import { createHash } from "node:crypto";
@@ -75,7 +76,7 @@ export function parseBody(contentType: string, buf: Buffer, opts: { authservId?:
   // PAR-8: raw mail (inbound-mail services POST message/rfc822) becomes {from, to, subject, text, html, urls, attachments, auth}.
   if (ct.startsWith("message/rfc822")) return { email: parseEmail(buf, opts) };
   const text = buf.toString("utf8");
-  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return boundDepth(JSON.parse(text)); } catch { /* fall through */ } }
+  if (ct.includes("json") || /^\s*[[{]/.test(text)) { try { return boundDepth(parseJsonExact(text)); } catch { /* fall through */ } }
   if (ct.includes("x-www-form-urlencoded")) return Object.fromEntries(new URLSearchParams(text));
   if (!text.includes("�") && !text.includes("\0")) return { text: text.slice(0, 200_000) };
   return { binary: true, bytes: buf.length };
@@ -114,7 +115,17 @@ function dig(v: unknown, path: string): unknown {
 
 export type IngestParts = { method: string; contentType: string; query: Record<string, string>; headers: Record<string, string | string[] | undefined>; body: Buffer; authReason: string; source: string; client?: { cn: string; fingerprint256: string; issuer_cn: string } | null };
 
+/** What a hook has refused since the server started: for the person who pointed a tool at it and sees nothing arrive.
+ *  Held in memory only (a refused request stores nothing); the reason is one of this file's or verify()'s own words. */
+export type Refusals = { count: number; first_at: number; last_at: number; status: number; reason: string };
+
 export class Ingress {
+  private refusals = new Map<string, Refusals>(); // keyed by existing hook ids only, so a sprayed path adds nothing
+  private refused(hid: string, status: number, reason: string) {
+    const at = this.now(), was = this.refusals.get(hid);
+    this.refusals.set(hid, { count: (was?.count ?? 0) + 1, first_at: was?.first_at ?? at, last_at: at, status, reason });
+  }
+  refusalsOf(hid: string): Refusals | undefined { const r = this.refusals.get(hid); return r && { ...r }; }
   db: DatabaseSync; audit: Audit; engine: Engine; key: Buffer; now: () => number;
   buckets = new Map<string, { tokens: number; at: number }>();
   failBuckets = new Map<string, { tokens: number; at: number }>();
@@ -258,7 +269,8 @@ export class Ingress {
       if (this.noisy("hook.canary_hit", h.id, { ...e, bytes: Number(req.headers["content-length"] ?? 0) || 0 })) { try { this.onCanaryHit?.(e); } catch { /* never affects the answer */ } }
       return send(404, { error: "not_found" });
     }
-    if (!h || !h.enabled) return send(404, { error: "not_found" });
+    if (!h) return send(404, { error: "not_found" });
+    if (!h.enabled) { this.refused(h.id, 404, "hook-disabled"); return send(404, { error: "not_found" }); }
     const ip = String(req.socket.remoteAddress ?? "?");
     const failKey = `${h.id}|${ip}`;
     // QA-10: the failure budget throttles FAILURES only. A correctly signed delivery is accepted even from an address that is
@@ -270,18 +282,19 @@ export class Ingress {
     // x-santo-signature OR stripe-signature, so only a request carrying NONE of a scheme's headers is refused here.
     const need = SCHEME_HEADERS[h.auth] ?? [];
     if (need.length && !need.some((n) => req.headers[n])) {
-      if (throttled) { this.noisy("hook.auth_throttled", h.id, { hook: h.id, ip }); res.setHeader("retry-after", "60"); return send(429, { error: "too_many_failures" }); }
+      if (throttled) { this.refused(h.id, 429, "too-many-failures"); this.noisy("hook.auth_throttled", h.id, { hook: h.id, ip }); res.setHeader("retry-after", "60"); return send(429, { error: "too_many_failures" }); }
       this.take(this.failBuckets, failKey, AUTH_FAILS_PER_MIN); this.noisy("hook.rejected", h.id, { hook: h.id, reason: "missing-header", ip });
+      this.refused(h.id, 401, "missing-header");
       return send(401, { error: "unauthorized" });
     }
     // Backpressure: when the run queue is full, refuse before reading or storing anything; senders retry.
-    if (this.engine.saturated()) { this.noisy("hook.backpressure", h.id, { hook: h.id, backlog: this.engine.backlog() }); res.setHeader("retry-after", "10"); return send(429, { error: "busy", retry_after_s: 10 }); }
+    if (this.engine.saturated()) { this.refused(h.id, 429, "busy"); this.noisy("hook.backpressure", h.id, { hook: h.id, backlog: this.engine.backlog() }); res.setHeader("retry-after", "10"); return send(429, { error: "busy", retry_after_s: 10 }); }
     const declared = Number(req.headers["content-length"] ?? 0);
-    if (declared > h.max_body) return send(413, { error: "too_large" });
+    if (declared > h.max_body) { this.refused(h.id, 413, "too-large"); return send(413, { error: "too_large" }); }
     const chunks: Buffer[] = [];
     let n = 0;
     try {
-      for await (const c of req) { n += (c as Buffer).length; if (n > h.max_body) { req.destroy(); return send(413, { error: "too_large" }); } chunks.push(c as Buffer); }
+      for await (const c of req) { n += (c as Buffer).length; if (n > h.max_body) { this.refused(h.id, 413, "too-large"); req.destroy(); return send(413, { error: "too_large" }); } chunks.push(c as Buffer); }
     } catch { return send(400, { error: "bad_request" }); }
     const body = Buffer.concat(chunks);
     const secret = h.secret_sealed ? open(this.key, h.secret_sealed) : "";
@@ -291,17 +304,18 @@ export class Ingress {
       const pv = verify(h.auth, open(this.key, h.prev_secret_sealed), body, req.headers, this.now());
       if (pv.ok) v = { ...pv, reason: "previous_secret" };
     }
-    if (!v.ok && throttled) { this.noisy("hook.auth_throttled", h.id, { hook: h.id, ip }); res.setHeader("retry-after", "60"); return send(429, { error: "too_many_failures" }); }
-    if (!v.ok) { this.take(this.failBuckets, failKey, AUTH_FAILS_PER_MIN); this.noisy("hook.rejected", h.id, { hook: h.id, reason: v.reason, ip }); return send(401, { error: "unauthorized" }); }
+    if (!v.ok && throttled) { this.refused(h.id, 429, "too-many-failures"); this.noisy("hook.auth_throttled", h.id, { hook: h.id, ip }); res.setHeader("retry-after", "60"); return send(429, { error: "too_many_failures" }); }
+    if (!v.ok) { this.refused(h.id, 401, v.reason); this.take(this.failBuckets, failKey, AUTH_FAILS_PER_MIN); this.noisy("hook.rejected", h.id, { hook: h.id, reason: v.reason, ip }); return send(401, { error: "unauthorized" }); }
     // The hook's rate budget is charged only by AUTHENTICATED requests: forged traffic cannot starve the real sender.
-    if (!this.allow(h)) { this.noisy("hook.rate_limited", h.id, { hook: h.id }); res.setHeader("retry-after", "5"); return send(429, { error: "rate_limited" }); }
+    if (!this.allow(h)) { this.refused(h.id, 429, "rate-limited"); this.noisy("hook.rate_limited", h.id, { hook: h.id }); res.setHeader("retry-after", "5"); return send(429, { error: "rate_limited" }); }
     // PAR-9: a hook with a form accepts only bodies that validate against it (closed schema); a refused body stores nothing.
     if (h.form_json) {
       const schema = (JSON.parse(h.form_json) as { schema: Schema }).schema;
       let v: unknown;
-      try { v = JSON.parse(body.toString("utf8")); } catch { return send(422, { error: "invalid", errors: ["body must be JSON"] }); }
+      // Read as the stored event will be: a number too large to hold exactly is text to the workflow, so the form judges text.
+      try { v = parseJsonExact(body.toString("utf8")); } catch { this.refused(h.id, 422, "not-the-form"); return send(422, { error: "invalid", errors: ["body must be JSON"] }); }
       const errors = validate(v, { ...schema, additionalProperties: false }, "body");
-      if (errors.length) return send(422, { error: "invalid", errors: errors.slice(0, 20) });
+      if (errors.length) { this.refused(h.id, 422, "not-the-form"); return send(422, { error: "invalid", errors: errors.slice(0, 20) }); }
     }
     const out = this.ingest(h, { method: req.method!, contentType: String(req.headers["content-type"] ?? ""), query: Object.fromEntries(u.searchParams), headers: req.headers, body, authReason: v.reason, source: "ingress", client: clientIdentity(req) });
     return send(out.duplicate ? 200 : 202, out);

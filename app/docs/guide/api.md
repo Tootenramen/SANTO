@@ -60,6 +60,11 @@ and a write whose `Origin` header names another site gets `403 {"error":"cross_o
 visits cannot drive this API. List routes take `?limit=` (1 to 500, default 100)
 and return newest first. An unexpected error inside a route returns `400 {"error": "<message>"}` and is audited.
 
+**Very large whole numbers in a request body.** One written without a decimal point or exponent, beyond
+9007199254740991 either way, is read as its digits in a string, so it is not rounded (bc5b181). An approval's `input`, a
+table value or a workflow literal keeps the digits as text. A field that must be a number refuses it. A fraction or a
+number with an exponent is read as ordinary JSON and can be rounded. Proof: `server/hooks/typed_numbers.test.ts`.
+
 ### Who you are
 
 Every `/api` route except `POST /api/login` needs `authorization: Bearer <token>`, checked afresh on every request (a
@@ -150,6 +155,15 @@ All hooks with `id, name, auth, enabled, rate_per_min, max_body, idempotency_pat
 `shape` (the learned payload shape: JSON path to the types seen, e.g. `{"$.user.email":["string"]}`). Never the secret.
 A caller with `users.manage` also gets `canary` (`true` for a decoy hook). For every other role the field is absent,
 which does not mean the hook is not a decoy.
+
+A hook that has turned something away since the server started also carries `refused`: `{"count", "first_at",
+"last_at", "status", "reason"}`, where `status` and `reason` are the latest refusal's. `reason` is `hook-disabled`,
+`missing-header`, `bad-bearer`, `bad-signature`, `missing-signature`, `stale-timestamp`, `too-large`, `busy`,
+`rate-limited`, `too-many-failures` or `not-the-form`. It is held in memory only and holds nothing the sender wrote. A
+decoy never has it. Anyone who can reach the hook's address can raise the count. It does not count requests to a hook
+that does not exist, wrong methods or a body that could not be read. The console shows the count and the latest reason,
+with what to fix, in the hook list, on the hook's page and in the setup wizard while it waits (0127c42; read from the
+commit). Proof of the field: `server/hooks/refused.test.ts`.
 
 ### `POST /api/hooks`
 
@@ -275,7 +289,8 @@ again to compare more.
   `alike` counts the others and `alike_ids` names up to 10 of them. `needs_you_total` counts all rows and
   `needs_you_events` the events behind them. `routine` is not proof.
 - A [schedule](concepts.md#workflows)'s own tick is not listed, in `needs_you` or in `do_first`, unless it has a case, a
-  run waiting for approval, a run rejected because its approval timed out unanswered, or a failed run that nobody has
+  run waiting for approval, a run rejected because its approval timed out unanswered, a run marked
+  [`unconfirmed`](#get-apiruns) (202342f; the mark is never cleared), or a failed run that nobody has
   [requeued](#post-apidead-lettersidrequeue). With a case, the rule above applies. An `ask` task that nobody answered
   does not keep a tick listed. `quiet_ticks` counts the ones left out and the text says how many. They still count in `read`,
   `by_verdict` and `without_a_workflow`, so those can be larger than the list suggests. Proof: `server/briefing.test.ts`.
@@ -288,7 +303,8 @@ again to compare more.
 ### `GET /api/events/:id`
 
 One event as workflows see it (`id, hook, method, content_type, received_at, headers, query, body, raw_sha256`) plus
-`raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started. `memory` lists what the
+`raw_text` (the stored bytes as UTF-8, first 200000 characters) and `runs` it started (`id, workflow_id, status,
+unconfirmed`; see [`GET /api/runs`](#get-apiruns)). `memory` lists what the
 [confirmed facts](concepts.md#confirmed-facts) say about things the event names, at most 12, important roles first:
 `[{"subject","value","role","important","text"}]`. It stands beside `answer` and changes nothing in it.
 
@@ -419,19 +435,55 @@ separate, human, readiness-checked step.
 
 ### `GET /api/runs`
 
-`id, workflow_id, event_id, status, error, created_at, finished_at`. `?status=` filters
+`id, workflow_id, event_id, status, error, created_at, finished_at, unconfirmed`. `?status=` filters
 (`queued`, `running`, `waiting_approval`, `waiting_timer`, `succeeded`, `failed`, `rejected`).
+
+`unconfirmed` is `true` when a reply in the run [left a call unconfirmed](packs.md#undo-and-acceptance), so check this
+as well as `status`: such a run can be `succeeded`. `?unconfirmed=1` returns only those runs, searching every stored run
+and not just the newest page; it works with `status` and `limit` (88d1889, 1c2b98b). `false` is not proof that a change
+happened: a run stored before this field existed is `false`, only a pack action with an `accepted_when` rule can set it,
+and a run cut off before a reply came is not marked. For older runs, search the audit for `action.unconfirmed`.
+In the console, the Runs list marks such a run "not confirmed" and has a **Not confirmed** filter, and Home names the
+marked runs that have not finished or finished in the last 7 days, from the 500 newest marked runs (beb496d; read from
+the code). The briefing's rows, on Home and on its own page, say "change not confirmed" when the row's own event has such
+a run (cb489a7; read from the commit). A row without the label is not a confirmed one: the briefing reply has no such
+field, older events folded into a row are not looked at, only the 500 newest marked runs are read, and if that list
+cannot be read no row is labelled.
+Proof: `server/engine/runs_unconfirmed.test.ts`.
 
 ### `GET /api/runs/:id`
 
-The run (also `workflow_version, cursor, started_at, triggered_by, wake_at`) and its `steps`: `idx, step_id, type,
+The run (also `workflow_version, cursor, started_at, triggered_by, wake_at, unconfirmed`) and its `steps`: `idx, step_id, type,
 status, input_json, output_json, error, started_at, finished_at`. Secrets used by a step appear as `***`.
 `not_undone` lists changes the run made that SANTO has [no undo for](guardrails.md#which-shipped-pack-actions-can-be-undone).
+A step's input or output record over 200,000 characters is not kept: it reads `{"truncated": true, "bytes"}`, plus
+`requests` naming the calls marked unconfirmed or cut, when the record had such marks (fdc5402).
+
+A `foreach` or `parallel` step that failed has a null `input_json`, unless a call it had made was marked unconfirmed or
+cut. Then the record holds the loop's size or the branch ids, `"partway": true`, and the marked calls in `requests`
+(a63bea3). `partway` means the list is not the whole account: calls that passed are not in it. Up to 20 unconfirmed
+calls and 20 with cut text are listed. Proof: `server/engine/failed_group.test.ts`.
 
 ### `GET /api/runs/:id/explain`
 
 Why the run ended the way it did, worked out from its stored records with no AI: `{"headline","lines":[{"text","cites"}],"fixes":[...]}`.
 Each line cites the run, step or event ids it is based on. `404` if there is no such run.
+
+- A step that a restart cut off has a line saying it may or may not have taken effect and was not tried again, with a
+  fix: check in the other system first.
+- A step, succeeded or failed, whose call the reply [did not confirm](packs.md#undo-and-acceptance) says so in its line
+  and gets a fix. A line also says which text was cut to fit a service's length limit. When the run succeeded or went on
+  past that step, the headline ends `Not confirmed by the reply: "<step>".`
+- A step that failed while the run went on (`continue_on_error`) is named in the headline: `Failed, and the run went on:
+  "<step>".` So such a run does not read as a plain success.
+- A failed `foreach` or `parallel` step says that calls it made before it failed may have reached the other system and
+  are not (or not all) listed, with a fix: check there before you run any of it again. It leaves this out when the item
+  list itself was refused or nothing inside the step can send or change anything.
+- An error from inside a loop or a branch (`item 3: ...`, or the branch's id) gets the same words and fix as the same
+  error outside one (1c552ab).
+- After a 5xx from an `action` step, or from an `http` step other than `GET` or `HEAD`, the fix does not say to retry:
+  the call may have taken effect, so check first. An `action` step is treated this way even when its action only reads
+  (read from the code).
 
 ### `GET /api/runs/:id/receipt`
 
@@ -499,7 +551,10 @@ secret is opened, so an address that comes whole from a secret is not seen.
 
 ### `GET /api/queue`
 
-`{"backlog","active","queued","saturated","waiting_timer"}`: runs executing, waiting for a slot, and sleeping.
+`{"backlog","active","queued","oldest_queued_ms","saturated","waiting_timer"}`: runs executing, waiting for a slot, and
+sleeping. `oldest_queued_ms` is how long the run next in line has waited for a slot, in milliseconds, or `null` when none
+waits. It counts from when that run joined this queue: time spent waiting for an approval before that, or before a
+restart, is not in it.
 
 ### `GET /api/dead-letters`
 
@@ -567,6 +622,9 @@ A handover brief built from the case record with no model: `{"case_id","headline
 "waiting_on_humans","human_activity","evidence","open_questions","markdown"}`. `ai` repeats what agent steps on linked
 runs concluded, which is still untrusted AI output. When a run on the case did not finish
 ([`run_failed`](cases.md)), `open_questions` starts with it: the latest five such runs, and a count of any others.
+Next come the calls the reply [did not confirm](packs.md#undo-and-acceptance), from succeeded and failed steps on the
+case's runs: up to five lines, then one line counting the rest. A loop's record lists no more than 20 of them; the
+audit's `action.unconfirmed` entries have every one.
 `404 not_found` for an unknown case.
 
 ### `PATCH /api/cases/:id`
@@ -591,6 +649,8 @@ Needs `cases.write`. Body `{"case": "<other case id>"}`. `201` with the case.
 ### `POST /api/cases/:id/merge`
 
 Needs `cases.write`. Body `{"into": "<case id>"}`. This case becomes `merged`; returns the case it was merged into.
+That case gets this one's evidence and run links and the higher of the two severities. Comments and the timeline are
+not copied.
 
 ### `GET /api/tables`
 
@@ -802,6 +862,9 @@ one action and one resource pattern, expires, and can be revoked.
 ### `POST /api/celia/grants/:id/revoke`
 
 Needs `approvals.decide`, and a signed-in person (`403 human_session_required` otherwise). Ends the grant `:id` (`gr_` and 16 hex).
+It ends that grant only. The gate looks at the one grant a request names, so a later request relying on a revoked grant
+is refused, but another live grant still works, and a policy rule that allows the action needs no grant at all. What the
+gate already allowed is not undone.
 
 ### `GET /api/celia/decisions`
 

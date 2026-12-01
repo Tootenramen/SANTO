@@ -17,6 +17,7 @@
       "description": "POST /v1/pages/{page_id}/incidents.",
       "requires_approval": true,
       "clip": ["name", "body"],
+      "escape": { "body": "any" },
       "input_schema": { "type": "object", "additionalProperties": false, "required": ["name", "body"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "body": { "type": "string", "minLength": 1, "maxLength": 5000 }, "status": { "type": "string", "enum": ["investigating", "identified", "monitoring", "resolved"] } } },
       "http": { "method": "POST", "url": "{{ config.base_url }}/v1/pages/{{ config.page_id }}/incidents", "headers": { "authorization": "OAuth {{ secrets.STATUSPAGE_API_KEY }}" }, "body": { "incident": { "name": "{{ input.name }}", "status": "{{ default(input.status, 'investigating') }}", "body": "{{ input.body }}" } } },
       "output": { "id": "{{ response.body.id }}", "shortlink": "{{ response.body.shortlink }}" }

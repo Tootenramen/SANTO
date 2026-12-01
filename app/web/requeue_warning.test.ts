@@ -20,6 +20,10 @@ test("steps that already acted are named; steps that only compute are not", () =
   assert.match(text, /failed may already have reached another system/);
 });
 
+test("a parallel step and a step that starts another workflow are named too: both can send again", () => {
+  assert.match(warn({ workflow_version: 1, steps: [step("both", "parallel"), step("child", "run_workflow")] }, 1), /may do their work a second time: "both", "child"\./);
+});
+
 test("an older version is said, so a fix made since is not assumed to be included", () => {
   assert.match(warn({ workflow_version: 1, steps: [] }, 3), /version 1, the one this run used, not your newer version 3\. A change you made since is not included/);
   assert.doesNotMatch(warn({ workflow_version: 3, steps: [] }, 3), /newer|second time/);

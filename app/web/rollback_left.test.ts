@@ -11,7 +11,7 @@ import vm from "node:vm";
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "60_runs.js"), "utf8").replace(/\r\n/g, "\n");
 const from = src.indexOf("const CAN_ACT"), to = src.indexOf("// Reversible actions a run took");
 const { leftInPlace, leftWarning, noUndoLine, sharedRuns } = vm.runInNewContext(`${src.slice(from, to)}\n({ leftInPlace, leftWarning, noUndoLine, sharedRuns })`) as {
-  noUndoLine: (l: unknown) => string; sharedRuns: (c: unknown[]) => string[];
+  noUndoLine: (l: unknown, s?: unknown[]) => string; sharedRuns: (c: unknown[]) => string[];
   leftInPlace: (r: unknown, d: unknown[], c: unknown[]) => string[]; leftWarning: (r: unknown, d: unknown[], c: unknown[]) => string;
 };
 const step = (idx: number, step_id: string, type: string, status = "succeeded") => ({ idx, step_id, type, status });
@@ -42,6 +42,21 @@ test("what the server says has no undo is named with its action and count, and n
   assert.equal(text.split(`"disable"`).length, 2);
   assert.equal(noUndoLine([]), "");
   assert.equal(noUndoLine(undefined), "");
+});
+
+test("a call its reply did not confirm is not said to have changed anything", () => {
+  const rec = (action: string, confirmed?: boolean) => JSON.stringify({ action, pack_sha256: "ab", ...(confirmed === false ? { confirmed } : {}) });
+  const row = (step_id: string, input_json: string) => ({ idx: 0, step_id, type: "action", status: "succeeded", input_json });
+  const posted = [{ step_id: "post", action: "slack.post_message", times: 1 }];
+  assert.equal(noUndoLine(posted, [row("post", rec("slack.post_message"))]), `SANTO has no undo for what these steps changed: "post" (slack.post_message). That stays until you reverse it in the other system.`);
+  assert.equal(noUndoLine(posted, [row("post", rec("slack.post_message", false))]), `SANTO has no undo for what these steps changed or may have changed: "post" (slack.post_message: the reply did not confirm it). What did happen stays until you reverse it in the other system.`);
+  // a loop: its row lists the calls that were not confirmed
+  const loop = row("each", JSON.stringify({ requests: [{ action: "okta.suspend", pack_sha256: "ab", confirmed: false }] }));
+  assert.match(noUndoLine([{ step_id: "each", action: "okta.suspend", times: 3 }], [loop]), /"each" \(okta\.suspend, 3 times: not every reply confirmed it\)/);
+  // a branch of a parallel step has no row of its own; a row of the same name elsewhere is not borrowed from
+  assert.match(noUndoLine([{ step_id: "branch", action: "okta.suspend", times: 1 }], [loop]), /may have changed: "branch" \(okta\.suspend: the reply did not confirm it\)/);
+  assert.doesNotMatch(noUndoLine(posted, [row("post", rec("slack.post_message")), row("other", rec("slack.post_message", false))]), /may have/);
+  assert.match(leftWarning({ steps: [row("post", rec("slack.post_message", false))], not_undone: posted }, [], []), /^SANTO has no undo for what these steps changed or may have changed/);
 });
 
 test("the other runs holding an open undo are listed once each; an undo already done holds nothing", () => {

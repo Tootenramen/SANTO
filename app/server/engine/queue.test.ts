@@ -137,3 +137,24 @@ test("a paused run keeps the workflow it started with, even if the workflow is e
   assert.deepEqual(steps.map((s) => s.step_id), ["ask", "after"]);
   assert.equal(JSON.parse(steps[1]!.output_json as string).message, "v1");
 });
+
+test("the queue says how long the run at its head has waited, and nothing when none waits", async () => {
+  let clock = 1_800_000_000_000;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const app = makeApp({ now: () => clock, maxConcurrent: 1, ai: { name: "held", async complete() { await gate; return { text: "{}", model: "m", provider: "held" }; } } });
+  const hook = app.createHook({ name: "h", auth: "none" });
+  assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [{ id: "a", type: "ai", instruction: "look" }] }).errors, []);
+  const send = (n: number) => app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify({ n })), authReason: "t", source: "t" });
+  assert.equal(app.engine.oldestQueuedMs(), null);
+  send(1); // takes the only place
+  assert.equal(app.engine.oldestQueuedMs(), null);
+  send(2);
+  clock += 30_000;
+  send(3);
+  clock += 5_000;
+  assert.equal(app.engine.oldestQueuedMs(), 35_000);
+  release();
+  await app.engine.idle();
+  assert.equal(app.engine.oldestQueuedMs(), null);
+});

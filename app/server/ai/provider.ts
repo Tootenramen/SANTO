@@ -7,7 +7,10 @@ import { assess, band3 } from "./analyst.ts";
 
 /** usage is reported by providers that know it; callers estimate (chars / 4) when it is absent. */
 export type Completion = { text: string; model: string; provider: string; usage?: { input_tokens: number; output_tokens: number } };
-export interface AIProvider { name: string; complete(req: { system: string; prompt: string }): Promise<Completion> }
+/** stopped: asked by a provider that would send the same prompt again (the router, before each route). True means the
+ *  caller must send nothing more. It cannot take back a call already begun. */
+export type AIRequest = { system: string; prompt: string; stopped?: () => boolean };
+export interface AIProvider { name: string; complete(req: AIRequest): Promise<Completion> }
 
 const HASH = /\b[a-f0-9]{64}\b|\b[a-f0-9]{40}\b|\b[a-f0-9]{32}\b/gi;
 const IP = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;

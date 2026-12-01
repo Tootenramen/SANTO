@@ -10,7 +10,55 @@ import { makeApp } from "../tests/helpers.ts";
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "60_runs.js"), "utf8").replace(/\r\n/g, "\n");
 const from = src.indexOf("function explainFailure"), to = src.indexOf("function stepWhy");
-const explain = vm.runInNewContext(src.slice(from, to) + "\nexplainFailure", {}) as (e: string) => string;
+const explain = vm.runInNewContext(src.slice(from, to) + "\nexplainFailure", {}) as (e: string, def?: unknown) => string;
+
+// What a real run records when the service answers `status`: the failed step's error, as the run page is given it.
+async function answered(status: number, step: Record<string, unknown>, body: unknown = {}): Promise<string> {
+  const app = makeApp({ dbPath: ":memory:", fetcher: (async () => ({ status, headers: {}, body: Buffer.from("{}"), truncated: false })) as never });
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [step as never] }).errors, []);
+    const run = app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(JSON.stringify(body)), authReason: "t", source: "t" }).runs[0]!;
+    await app.engine.idle();
+    return (app.db.prepare("SELECT error FROM run_steps WHERE run_id=? AND status='failed'").get(run) as { error: string }).error;
+  } finally { app.db.close(); }
+}
+
+test("a server error does not read as nothing having happened, unless the call only reads", async () => {
+  const post = { id: "s", type: "http", method: "POST", url: "https://edr.example.com/x", body: {} }, get = { id: "s", type: "http", url: "https://edr.example.com/x" };
+  const err = await answered(500, post);
+  assert.equal(err, "http 500");
+  assert.equal(explain(err, post), "The remote API answered 500. A server error does not show that nothing happened: if this call changes something, check in the other system before it is sent again.");
+  assert.doesNotMatch(explain(err, post), /keep going/);
+  assert.equal(explain(err, get), "The remote API answered 500. It failed on its side.", "no method is a GET");
+  assert.match(explain(err, { ...post, method: "head" }), /It failed on its side/);
+  assert.match(explain(err, { type: "action" }), /does not show that nothing happened/);
+  assert.match(explain(err), /does not show that nothing happened/, "a call that is not known may change something");
+  assert.equal(explain("http 404", get), 'The remote API answered 404. If that answer is expected, turn on "keep going on a non-2xx response" for this step.');
+  assert.equal(explain("http 401", { type: "action" }), "The remote API answered 401. Check the pack's settings and secrets, and the values this step sends.");
+  assert.equal(explain("http 401"), "The remote API answered 401.");
+});
+
+test("an error inside a loop is worded like one outside it, after the call it came from", async () => {
+  const loop = { id: "each", type: "foreach", items: "{{ event.body.ids }}", do: { id: "one", type: "http", method: "DELETE", url: "https://edr.example.com/x" } };
+  const err = await answered(503, loop, { ids: [1] });
+  assert.equal(err, "item 0: http 503");
+  assert.match(explain(err, loop), /^item 0: The remote API answered 503\. A server error does not show/);
+  const both = { id: "p", type: "parallel", branches: [{ id: "look", type: "http", url: "https://edr.example.com/x" }] };
+  const branch = await answered(502, both);
+  assert.equal(branch, "look: http 502");
+  assert.equal(explain(branch, both), "look: The remote API answered 502. It failed on its side.");
+  assert.equal(explain("item 0: something new", loop), "item 0: something new", "words it does not know are left whole");
+  assert.equal(explain("nobody: http 502", both), "nobody: http 502", "a prefix that names no call is not guessed at");
+});
+
+test("an approved loop stopped because a request changed is said in words", () => {
+  const raw = /new Error\("(changed_midway: [^"]+)"\)/.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "server", "engine", "engine.ts"), "utf8"))?.[1];
+  assert.ok(raw, "the engine's sentence");
+  const words = explain(raw, { type: "foreach", do: { type: "action" } });
+  assert.match(words, /^A request changed after it was approved, after some of this step's calls had gone out\. Nothing more was sent/);
+  assert.doesNotMatch(words, /changed_midway/);
+});
 
 async function failure(url: string, event: unknown, setup: (app: ReturnType<typeof makeApp>) => void = () => {}, allow?: string[]): Promise<string> {
   const app = makeApp({ dbPath: ":memory:" });

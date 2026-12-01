@@ -115,7 +115,7 @@ test("admin: bootstrap -> users -> login -> role checks; approver is the princip
 
     assert.deepEqual(Object.keys((await call("GET", "/api/packs", vee)).json).sort(), ["errors", "packs"]);
     assert.equal((await call("POST", "/api/packs/reload", ana)).status, 403);
-    assert.deepEqual(Object.keys((await call("GET", "/api/queue", vee)).json).sort(), ["active", "backlog", "queued", "saturated", "waiting_timer"]);
+    assert.deepEqual(Object.keys((await call("GET", "/api/queue", vee)).json).sort(), ["active", "backlog", "oldest_queued_ms", "queued", "saturated", "waiting_timer"]);
     const ev = (app.db.prepare("SELECT id FROM events").get() as { id: string }).id;
     const dry = await call("POST", "/api/workflows/dry-run", ana, { workflow_id: "w", event_id: ev });
     assert.equal(dry.status, 200);

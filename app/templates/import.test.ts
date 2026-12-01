@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp, startIngress, listen, tmp } from "../tests/helpers.ts";
-import { parseCsv, parseExport, rowKeys, importRows, MAX_ROWS } from "./import.ts";
+import { parseCsv, parseExport, decodeExport, rowKeys, importRows, MAX_ROWS } from "./import.ts";
 
 const CSV = "﻿Title,Severity,Source,Original_ID,assignee email\r\n"
   + "Domain controller offline,P1,oldtool,OT-1,a@example.test\r\n"
@@ -40,6 +40,36 @@ test("csv and json: broken input is refused, not guessed at", () => {
   const j = parseExport(JSON.stringify([{ Title: "n", original_id: 42, nested: { a: 1 } }, "junk", { severity: "low" }]), "json", { source: "legacy" });
   assert.deepEqual(j.rows, [{ at: 1, row: { title: "n", severity: "", source: "legacy", original_id: "42" } }]);
   assert.deepEqual(j.skipped, [{ at: 2, reason: "not an object" }, { at: 3, reason: "no title" }]);
+});
+
+/** UTF-16 with its byte order mark: what Excel's "Unicode text" and PowerShell 5.1's Out-File write. */
+const utf16 = (text: string, big = false) => {
+  const b = Buffer.from("﻿" + text, "utf16le");
+  return big ? b.swap16() : b;
+};
+
+test("a file's encoding is read, never guessed: UTF-8, or UTF-16 with its mark; anything else is refused", () => {
+  const text = "title,severity\r\nAcesso não autorizado,crítico\r\n";
+  for (const [how, bytes] of [["utf-8", Buffer.from(text)], ["utf-8 with a mark", Buffer.from("﻿" + text)], ["utf-16 le", utf16(text)], ["utf-16 be", utf16(text, true)]] as const) {
+    assert.deepEqual(parseExport(decodeExport(bytes), "csv").rows.map((r) => [r.row.title, r.row.severity]), [["Acesso não autorizado", "crítico"]], how);
+  }
+  assert.equal(decodeExport(utf16("a")), "a", "the mark is not part of the text");
+  // Excel's plain "CSV" on Windows: one byte per accented letter. Read as UTF-8 it became a replacement character.
+  assert.throws(() => decodeExport(Buffer.from(text, "latin1")), /not UTF-8.*CSV UTF-8/s);
+  assert.throws(() => decodeExport(utf16("a").subarray(0, 3)), /not valid UTF-16/);
+});
+
+test("csv: the header says whether fields are separated by commas, semicolons or tabs", () => {
+  const rows = (text: string) => parseExport(text, "csv").rows.map((r) => [r.row.title, r.row.severity]);
+  assert.deepEqual(rows("title;severity\r\nServer down, twice;P1\r\n"), [["Server down, twice", "P1"]]);
+  assert.deepEqual(rows("Severity\tTitle\nP1\tServer down; again, twice\n"), [["Server down; again, twice", "P1"]]);
+  assert.deepEqual(rows('"title";"severity"\n"a;b";low\n'), [["a;b", "low"]]);
+  assert.deepEqual(rows('"notes,title,x";title;severity\nn;real;low\n'), [["real", "low"]], "a separator inside a quoted name is not one");
+  assert.deepEqual(rows("title,severity;note\nt,high\n"), [["t", ""]], "commas stay the separator when they already give a title column");
+  const one = parseExport("title\nonly; one, column\n", "csv");
+  assert.deepEqual([one.rows, one.skipped], [[], [{ at: 2, reason: "2 fields, header has 1" }]], "one column and a comma in a value: not guessed at");
+  assert.throws(() => parseExport("name;severity\nx;low\n", "csv"), /no "title" column/);
+  assert.throws(() => parseExport("title|severity\nx|low\n", "csv"), /no "title" column/);
 });
 
 test("row keys: same source+id is the same record; identical rows without an id stay distinct and stable", () => {
@@ -150,6 +180,21 @@ test("command line: --dry-run reports what would be sent and sends nothing", asy
   assert.equal(usage.code, 2);
   assert.match(usage.err, /usage:/);
   assert.equal((await run([file, "ftp://x"])).code, 2);
+});
+
+test("command line: the file's bytes are checked: UTF-16 JSON is read, an ANSI CSV is refused before anything is sent", async () => {
+  const dir = tmp(), json = join(dir, "export.json"), ansi = join(dir, "ansi.csv");
+  writeFileSync(json, utf16(JSON.stringify([{ title: "Ação" }])));
+  writeFileSync(ansi, Buffer.from("title\r\nAção\r\n", "latin1"));
+  const run = (file: string) => new Promise<{ code: number; out: string; err: string }>((resolve) => {
+    execFile(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "import.ts"), file, "--dry-run"], (e, out, err) => resolve({ code: e ? Number(e.code) : 0, out, err }));
+  });
+  const good = await run(json);
+  assert.equal(good.code, 0, good.err);
+  assert.equal(JSON.parse(good.out).first.title, "Ação");
+  const bad = await run(ansi);
+  assert.deepEqual([bad.code, bad.out], [2, ""]);
+  assert.match(bad.err, /cannot read .*ansi\.csv: the file is not UTF-8/);
 });
 
 test("command line: a mistyped flag or an extra argument sends nothing", async () => {

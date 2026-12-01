@@ -13,7 +13,7 @@ type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => Promise<
 export type TenantParts = {
   ingress: { handle: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> };
   tick: () => unknown;
-  engine: { recover: () => { resumed: unknown[]; interrupted: unknown[] } };
+  engine: { recover: () => { resumed: unknown[]; interrupted: unknown[] }; halt: () => void };
   setPublicUrl: (u: string) => void;
 };
 
@@ -56,6 +56,7 @@ export function makeTenantRuntime<A extends TenantParts>(o: {
       if (existsSync(join(t.dir, ".tenant")) && readFileSync(join(t.dir, "api.token"), "utf8").trim() === t.token) return true;
     } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return false; }
     t.gone = true;
+    t.app.engine.halt(); // its queued runs would still send
     console.error(`tenant ${t.id} was removed or replaced while the server ran: it is not served until a restart`);
     return false;
   };

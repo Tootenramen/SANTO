@@ -4,6 +4,7 @@
 // no inline script, no framing, no referrer. Failed token checks are throttled per client address.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { TaskView } from "../store/tasks.ts";
+import { parseJsonExact } from "./exact_json.ts";
 
 export type TaskHandlers = {
   view(id: string, token: unknown): TaskView | undefined;
@@ -44,6 +45,8 @@ var hdr={"content-type":"application/json"};if(key)hdr.authorization="Bearer "+k
 function el(t,a,txt){var e=document.createElement(t);if(a)for(var k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=String(txt);return e}
 function show(nodes){card.textContent="";nodes.forEach(function(n){card.appendChild(n)})}
 function gone(){show([el("h1",null,"This link is no longer valid"),el("p",{"class":"muted"},"It may have expired or already been answered. Nothing else is needed from you.")])}
+// A whole number too large to hold goes as the digits typed: Number() would round it to another one.
+function typed(v){var n=Number(v);return /^-?[0-9]+$/.test(v)&&Math.abs(n)>9007199254740991?v:n}
 function post(path,body){return fetch(path,{method:"POST",headers:hdr,body:JSON.stringify(body),credentials:"omit",referrerPolicy:"no-referrer"})}
 if(!id||(tm&&!tok))return gone();
 post(tm?"/task/"+id+"/view":"/form/"+id+"/view",tm?{t:tok}:{}).then(function(r){return r.ok?r.json():null}).then(function(v){
@@ -61,7 +64,7 @@ Object.keys(props).forEach(function(k){var p=props[k]||{},fid="f_"+k,isReq=req.i
 var btn=el("button",{type:"submit"},"Send answer"),errs=el("div",{"class":"errors",role:"alert"});form.appendChild(btn);form.appendChild(errs);
 form.addEventListener("submit",function(e){e.preventDefault();var ans={};
  Object.keys(inputs).forEach(function(k){var i=inputs[k],t=i.p.type,v;
-  if(t==="boolean")v=i.el.checked;else{v=i.el.value;if(v==="")return;if(t==="integer"||t==="number"){v=Number(v)}else if(Array.isArray(i.p.enum)){var m=i.p.enum.filter(function(o){return String(o)===v});v=m.length?m[0]:v}}
+  if(t==="boolean")v=i.el.checked;else{v=i.el.value;if(v==="")return;if(t==="integer"||t==="number"){v=typed(v)}else if(Array.isArray(i.p.enum)){var m=i.p.enum.filter(function(o){return String(o)===v});v=m.length?m[0]:v}}
   ans[k]=v});
  btn.disabled=true;errs.textContent="";
  (tm?post("/task/"+id,{t:tok,answer:ans}):post("/hook/"+id,ans)).then(function(r){return r.json().then(function(b){return{s:r.status,b:b}},function(){return{s:r.status,b:{}}})}).then(function(x){
@@ -102,7 +105,7 @@ export async function handleTaskRequest(req: IncomingMessage, res: ServerRespons
   let n = 0;
   try { for await (const c of req) { n += (c as Buffer).length; if (n > MAX_BODY) { req.destroy(); return json(413, { error: "too_large" }), true; } chunks.push(c as Buffer); } } catch { return json(400, { error: "bad_request" }), true; }
   let body: { t?: unknown; answer?: unknown };
-  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return json(400, { error: "bad_json" }), true; }
+  try { body = parseJsonExact(Buffer.concat(chunks).toString("utf8")) as typeof body; } catch { return json(400, { error: "bad_json" }), true; }
   if (!body || typeof body !== "object") return json(400, { error: "bad_json" }), true;
   if (m[2]) {
     const v = h.view(m[1]!, body.t);

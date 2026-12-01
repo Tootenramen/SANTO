@@ -1,5 +1,17 @@
 // ===== Workflows: list + the visual builder (no JSON typed in normal use) =====
 
+// What a typed action field is saved as. Text that would lose digits as a number stays text. The workflow still saves; a run
+// then stops at that step with "expected ..., got string" before sending, and the field says so while it is typed.
+const tooLongFor = (type, v) => type !== "string" && roundsAway(v.trim());
+const TOO_LONG_WORDS = "This has more digits than a number field can carry exactly. It is kept as typed, so a run would stop at this step and send nothing.";
+function actionValue(type, v) {
+  const t = v.trim();
+  if (roundsAway(t) && type !== "string") return v;
+  if ((type === "number" || type === "integer") && /^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  if ((type === "object" || type === "array") && /^[[{]/.test(t)) { try { return JSON.parse(t); } catch { return v; } }
+  return v;
+}
+
 const STEP_META = {
   ai: { label: "Ask AI", ic: "ai", d: "Summarize, classify or extract. The answer is untrusted data." },
   approval: { label: "Ask a human", ic: "approve", d: "Pause until someone approves or rejects." },
@@ -167,10 +179,15 @@ function lint(wf) {
 }
 
 // ---------- condition builder: rows <-> expression ----------
-const OPS = [["==", "is"], ["!=", "is not"], ["contains", "contains"], [">", "greater than"], ["<", "less than"], ["exists", "exists"]];
-const lit = (v) => (/^-?\d+(\.\d+)?$/.test(v) ? v : v === "true" || v === "false" ? v : "'" + String(v).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'");
+// An "any case" row is written lower(field) against the value in small letters, as the shipped templates write it.
+const OPS = [["==", "is"], ["!=", "is not"], ["contains", "contains"], ["~==", "is (any case)"], ["~!=", "is not (any case)"], ["~contains", "contains (any case)"], [">", "greater than"], ["<", "less than"], ["exists", "exists"]];
+const quoted = (v) => "'" + String(v).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
+const lit = (v) => (/^-?\d+(\.\d+)?$/.test(v) ? v : v === "true" || v === "false" ? v : quoted(v));
 function rowsToExpr(rows) {
-  return rows.filter((r) => r.field).map((r) => (r.op === "exists" ? `exists(${r.field})` : `${r.field} ${r.op} ${lit(r.value ?? "")}`)).join(" && ");
+  return rows.filter((r) => r.field).map((r) => (r.op === "exists" ? `exists(${r.field})`
+    // always quoted: lower() gives text, which never equals a bare number or true
+    : r.op.startsWith("~") ? `lower(${r.field}) ${r.op.slice(1)} ${quoted(String(r.value ?? "").toLowerCase())}`
+    : `${r.field} ${r.op} ${lit(r.value ?? "")}`)).join(" && ");
 }
 function exprToRows(expr) {
   if (!expr) return [];
@@ -178,6 +195,13 @@ function exprToRows(expr) {
   for (const part of expr.split("&&").map((p) => p.trim())) {
     let m = /^exists\(([A-Za-z0-9_.-]+)\)$/.exec(part);
     if (m) { out.push({ field: m[1], op: "exists", value: "" }); continue; }
+    m = /^lower\(([A-Za-z0-9_.-]+)\)\s*(==|!=|contains)\s*'((?:[^'\\]|\\.)*)'$/.exec(part);
+    if (m) {
+      const value = m[3].replace(/\\(.)/g, "$1");
+      // a value with a capital in it can never match: saving it as a row would change what the condition does
+      if (value !== value.toLowerCase()) return null;
+      out.push({ field: m[1], op: "~" + m[2], value }); continue;
+    }
     m = /^([A-Za-z0-9_.-]+)\s*(==|!=|>|<|contains)\s*(?:'((?:[^'\\]|\\.)*)'|(-?\d+(?:\.\d+)?|true|false))$/.exec(part);
     if (!m) return null; // not representable as rows: keep the text editor
     out.push({ field: m[1], op: m[2], value: m[3] !== undefined ? m[3].replace(/\\(.)/g, "$1") : m[4] });
@@ -334,9 +358,10 @@ async function builder(arg) {
           return h("div", { class: "stack", style: "gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px" },
             h("select", { class: "input mono", "aria-label": "Field", onchange: (e) => { r.field = e.target.value; commit(); } },
               (fields.some((f) => f.path === r.field) ? fields : [{ path: r.field }, ...fields]).map((f) => h("option", { value: f.path, selected: f.path === r.field ? "" : null }, f.path))),
-            h("div", { class: "row", style: "flex-wrap:nowrap" },
+            // where the box for the value would be too narrow to read, it takes its own line (with the remove button)
+            h("div", { class: "row" },
               h("select", { class: "input", "aria-label": "Comparison", style: "width:auto", onchange: (e) => { r.op = e.target.value; commit(); draw(); } }, OPS.map(([v, l]) => h("option", { value: v, selected: v === r.op ? "" : null }, l))),
-              valIn, h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Remove condition", onclick: () => { rows.splice(idx, 1); commit(); draw(); } }, icon("trash"))));
+              h("div", { class: "row", style: "flex:1;flex-wrap:nowrap;min-width:190px" }, valIn, h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Remove condition", onclick: () => { rows.splice(idx, 1); commit(); draw(); } }, icon("trash")))));
         }),
         h("div", { class: "row" }, h("button", { class: "btn sm", type: "button", onclick: () => { rows.push({ field: (fields[0] || { path: "event.body" }).path, op: "==", value: "" }); draw(); } }, icon("plus"), "Add condition"),
           h("button", { class: "linkbtn", type: "button", style: "font-size:12.5px", onclick: () => { rows = null; draw(); } }, "Write an expression")));
@@ -400,8 +425,12 @@ async function builder(arg) {
       } else {
         const num = p.type === "number" || p.type === "integer";
         const shown = typeof s.input[k] === "string" ? s.input[k] : s.input[k] === undefined ? "" : JSON.stringify(s.input[k]);
-        const parse = (v) => { const t = v.trim(); if (num && /^-?\d+(\.\d+)?$/.test(t)) return Number(t); if ((p.type === "object" || p.type === "array") && /^[[{]/.test(t)) { try { return JSON.parse(t); } catch { return v; } } return v; };
-        out.push(textField(lbl, fid, shown, (v) => set(parse(v)), { hint: [p.description, num ? "a number" : null, p.maxLength ? `up to ${p.maxLength} characters` : null].filter(Boolean).join(" · ") || undefined }));
+        const long = h("span", { class: "hint", role: "alert", style: "color:var(--bad)", "data-testid": "too-long" });
+        const sayLong = (v) => { const bad = tooLongFor(p.type, v); long.textContent = bad ? TOO_LONG_WORDS : ""; long.style.display = bad ? "" : "none"; };
+        sayLong(shown);
+        const field = textField(lbl, fid, shown, (v) => { set(actionValue(p.type, v)); sayLong(v); }, { hint: [p.description, num ? "a number" : null, p.maxLength ? `up to ${p.maxLength} characters` : null].filter(Boolean).join(" · ") || undefined });
+        field.querySelector("input").after(long); // under the box, not under the "Insert field" button
+        out.push(field);
       }
     });
     out.push(h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Reaches only ", h("span", { class: "mono" }, (cur.pack.egress_hosts || []).join(", ") || "its declared hosts"), cur.pack.configured ? "." : ". This pack is not configured yet: an admin sets its secrets before it can run."));

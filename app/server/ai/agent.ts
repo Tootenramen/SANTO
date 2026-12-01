@@ -12,6 +12,7 @@
 //   * The conclusion must cite the event or observation ids; low confidence, no citations, refusals or a forced stop
 //     escalate to a human. The whole result is untrusted data to the engine.
 import { stripFence } from "./structured.ts";
+import { parseJsonExact } from "../hooks/exact_json.ts";
 import { occurs, valueSources } from "./sources.ts";
 import type { Looked, ValueSource } from "./sources.ts";
 import type { AIProvider } from "./provider.ts";
@@ -134,7 +135,7 @@ function firstOfSeveral(t: string): unknown {
       start = i; depth = 1;
     } else if (c === '"') quoted = true;
     else if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) { try { found.push(JSON.parse(t.slice(start, i + 1))); } catch { return undefined; } }
+    else if (c === "}" && --depth === 0) { try { found.push(parseJsonExact(t.slice(start, i + 1))); } catch { return undefined; } }
   }
   return depth === 0 && found.length > 1 ? found[0] : undefined;
 }
@@ -144,7 +145,7 @@ function firstOfSeveral(t: string): unknown {
 function parseReply(text: string): { call?: ToolCall; final?: Record<string, unknown>; extra?: boolean } | undefined {
   const t = stripFence(text);
   let j: unknown, extra = false;
-  try { j = JSON.parse(t); } catch { j = firstOfSeveral(t); extra = true; }
+  try { j = parseJsonExact(t); } catch { j = firstOfSeveral(t); extra = true; }
   if (!j || typeof j !== "object" || Array.isArray(j)) return undefined;
   const o = j as Record<string, unknown>;
   if (o.call && typeof o.call === "object" && !Array.isArray(o.call)) {

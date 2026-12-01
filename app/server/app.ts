@@ -1,4 +1,5 @@
 // Wires the platform together. Everything takes injected dependencies (clock, AI provider, fetcher) so tests are hermetic.
+import type { RunGate } from "./engine/run_gate.ts";
 import { randomBytes, createHash, hkdfSync } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,7 +48,7 @@ import type { Pack } from "./packs/packs.ts";
 export const DEFAULT_PACKS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "packs");
 export const DEFAULT_TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
-export type AppOpts = { /** The real app only: an unset local-model config means Tools/santo_<name>.json when that server's token variable is set. */ autoLocalModels?: boolean; dataDir: string; dbPath?: string; ai?: AIProvider; now?: () => number; fetcher?: typeof safeFetch; allowPrivate?: boolean; key?: Buffer; packsDir?: string; templatesDir?: string; publicUrl?: string; allowUnsignedPacks?: boolean; maxConcurrent?: number; maxBacklog?: number; sleep?: (ms: number) => Promise<void>; rand?: () => number };
+export type AppOpts = { /** The real app only: an unset local-model config means Tools/santo_<name>.json when that server's token variable is set. */ autoLocalModels?: boolean; dataDir: string; /** One cap on executing runs, shared between apps. */ runGate?: RunGate; dbPath?: string; ai?: AIProvider; now?: () => number; fetcher?: typeof safeFetch; allowPrivate?: boolean; key?: Buffer; packsDir?: string; templatesDir?: string; publicUrl?: string; allowUnsignedPacks?: boolean; maxConcurrent?: number; maxBacklog?: number; sleep?: (ms: number) => Promise<void>; rand?: () => number };
 
 /**
  * The app's secret surface, backed by the security lane's Vault (versions, rotation with grace, scopes, usage audit).
@@ -164,7 +165,7 @@ export function createApp(o: AppOpts) {
   /** A9: the signed audit export (verifier/verify-audit.ts checks it offline). The export itself is then audited. */
   const auditExport = (by: string) => { const x = exportAudit(db, (akey ??= loadAuditKey(o.dataDir)), o.now?.() ?? Date.now()); audit.append(`user:${by}`, "audit.exported", { entries: x.entries.length, head_seq: x.checkpoint.seq }); return x; };
   const auth = new Auth(db, audit, o.now);
-  const engine = new Engine({ db, audit, ai, salt, secrets, fetcher: o.fetcher, allowPrivate: o.allowPrivate, now: o.now, packs, packConfig, maxConcurrent: o.maxConcurrent, maxBacklog: o.maxBacklog, sleep: o.sleep, rand: o.rand, cases, tables, tasks, publicUrl: () => publicUrl,
+  const engine = new Engine({ db, audit, ai, salt, secrets, fetcher: o.fetcher, allowPrivate: o.allowPrivate, now: o.now, packs, packConfig, maxConcurrent: o.maxConcurrent, runGate: o.runGate, maxBacklog: o.maxBacklog, sleep: o.sleep, rand: o.rand, cases, tables, tasks, publicUrl: () => publicUrl,
     bindingKey: Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), "santo.binding/1", 32)), // keyed approval-binding digests
     capKey: Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), "santo.cap/1", 32)) }); // sealed task-link tokens in ctx_json
   const ingress = new Ingress({ db, audit, engine, key, now: o.now });

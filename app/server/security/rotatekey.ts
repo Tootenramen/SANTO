@@ -16,6 +16,7 @@ import { hkdfSync, randomBytes } from "node:crypto";
 import { openDb, Audit } from "../store/db.ts";
 import { loadMasterKey, open, seal } from "./secrets.ts";
 import { Vault } from "./vault.ts";
+import { whileStopped } from "./offline.ts";
 
 const capKey = (k: Buffer) => Buffer.from(hkdfSync("sha256", k, Buffer.alloc(0), "santo.cap/1", 32));
 const capAad = (run: string, task: string) => `santo.cap/1|${run}|${task}`;
@@ -24,8 +25,11 @@ const tableExists = (db: ReturnType<typeof openDb>, t: string) => !!db.prepare("
 
 export type RotateResult = { vault: number; hooks: number; legacy: number; capabilities: number; pending_approvals: number; key_file: string };
 
-/** Rotate the install's master key. `newKey` is for tests; normally 32 fresh random bytes. */
-export function rotateMasterKey(dataDir: string, o: { newKey?: Buffer; actor?: string; dbPath?: string } = {}): RotateResult {
+type RotateOpts = { newKey?: Buffer; actor?: string; dbPath?: string };
+/** Rotate the install's master key. `newKey` is for tests; normally 32 fresh random bytes. Refused while the server runs: it
+ *  would go on sealing new secrets with the old key it holds. */
+export const rotateMasterKey = (dataDir: string, o: RotateOpts = {}): RotateResult => whileStopped(dataDir, () => rotate(dataDir, o));
+function rotate(dataDir: string, o: RotateOpts): RotateResult {
   const next = join(dataDir, "master.key.next");
   if (existsSync(next)) throw new Error("master.key.next exists: a rotation was interrupted; run with --resume");
   const oldK = loadMasterKey(dataDir), newK = o.newKey ?? randomBytes(32);
@@ -73,7 +77,8 @@ function finish(dataDir: string): string {
 }
 
 /** An interrupted rotation (crash after the commit, before the rename): prove the DB opens under .next, then finish. */
-export function resumeRotation(dataDir: string, dbPath?: string): string {
+export const resumeRotation = (dataDir: string, dbPath?: string): string => whileStopped(dataDir, () => resume(dataDir, dbPath));
+function resume(dataDir: string, dbPath?: string): string {
   const next = join(dataDir, "master.key.next");
   if (!existsSync(next)) throw new Error("nothing to resume: no master.key.next");
   const k = Buffer.from(readFileSync(next, "utf8").trim(), "base64url");

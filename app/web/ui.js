@@ -119,9 +119,32 @@ function nestsDeeper(v, limit) {
 }
 const asJson = (v) => { try { return nestsDeeper(v, INDENT_DEPTH) ? `Nested more than ${INDENT_DEPTH} levels deep, so it is not indented:
 ${JSON.stringify(v)}` : JSON.stringify(v, null, 2); } catch { return "Too deeply nested to show here."; } };
-const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v !== "string") return asJson(v); let parsed; try { parsed = JSON.parse(v); } catch { return v; } return asJson(parsed); };
+// A whole number past 2^53 does not survive being read as a number: another account's id comes out. True when text (a
+// number on its own, or JSON) holds one outside quotes. The server reads what this console sends the plain way, so such
+// digits get through only as text.
+// One pass by hand: the text can be a sender's, and a pattern that matches a whole quoted string overflows on a long one
+// and takes quadratic time on one that never closes.
+function roundsAway(text) {
+  const s = String(text), next = /["\-0-9]/g, number = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+  for (let m = next.exec(s); m; m = next.exec(s)) {
+    if (m[0] === '"') {
+      let j = m.index + 1;
+      while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+      next.lastIndex = j + 1;
+      continue;
+    }
+    number.lastIndex = m.index;
+    const n = number.exec(s);
+    if (!n) continue; // a "-" with no digit after it
+    if (/^-?\d+$/.test(n[0]) && !Number.isSafeInteger(Number(n[0]))) return true;
+    next.lastIndex = number.lastIndex;
+  }
+  return false;
+}
+// Text that would lose digits if it were parsed is shown as it came.
+const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v !== "string") return asJson(v); if (roundsAway(v)) return v; let parsed; try { parsed = JSON.parse(v); } catch { return v; } return asJson(parsed); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const STATUS_TONE = { succeeded: "ok", failed: "bad", rejected: "bad", waiting_approval: "warn", running: "info", queued: "", skipped: "", pending: "warn", approved: "ok", open: "warn", closed: "ok" };
+const STATUS_TONE = { succeeded: "ok", failed: "bad", interrupted: "bad", rejected: "bad", waiting_approval: "warn", running: "info", queued: "", skipped: "", pending: "warn", approved: "ok", open: "warn", closed: "ok" };
 const statusBadge = (s) => h("span", { class: "b " + (STATUS_TONE[s] || "") }, String(s || "").replace(/_/g, " "));
 
 // Step types whose output is a model's: untrusted, tainted, never able to act without a later approval.
@@ -272,6 +295,20 @@ function parseHash() {
   const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash);
   return m && ROUTES[m[1]] ? { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : "" } : { name: "home", arg: "" };
 }
+// A redraw replaces the page, and live pages redraw whenever anything is recorded. A part marked data-keep, whose
+// data-sig (everything it shows from the server) is unchanged, stays the same element: what a person chose, typed or
+// unfolded there is still theirs. A part whose signature changed is built anew.
+// A fold marked data-fold stays open or shut as the person left it, though what is inside is built anew.
+function keepStanding(from, next) {
+  const folds = new Map([...from.querySelectorAll("details[data-fold]")].map((x) => [x.dataset.fold, x.open]));
+  for (const fresh of next.querySelectorAll("details[data-fold]")) if (folds.has(fresh.dataset.fold)) fresh.open = folds.get(fresh.dataset.fold);
+  for (const fresh of next.querySelectorAll("[data-keep]")) {
+    const old = [...from.querySelectorAll("[data-keep]")].find((x) => x.dataset.keep === fresh.dataset.keep);
+    if (!old || old.dataset.sig !== fresh.dataset.sig) continue;
+    fresh.replaceWith(old);
+    if (old.takeFrom) old.takeFrom(fresh);
+  }
+}
 let renderSeq = 0;
 async function render(soft = false) {
   // no shell yet: the address changed while boot() was still asking the server; it renders the address when it is ready
@@ -285,11 +322,12 @@ async function render(soft = false) {
   try {
     const node = await r.render(S.route.arg, soft);
     if (seq !== renderSeq || !node) return; // a newer render won
-    const focusId = soft && document.activeElement && document.activeElement.id;
+    const had = soft ? document.activeElement : null, focusId = had && had.id;
     const sy = window.scrollY;
+    if (soft) keepStanding(view, node);
     view.replaceChildren(node);
     document.title = (r.title || "SANTO") + " · SANTO";
-    if (soft) { window.scrollTo(0, sy); if (focusId) { const f = document.getElementById(focusId); if (f) f.focus(); } }
+    if (soft) { window.scrollTo(0, sy); const f = had && had !== document.body && view.contains(had) ? had : focusId ? document.getElementById(focusId) : null; if (f) f.focus({ preventScroll: true }); }
     else { window.scrollTo(0, 0); const h1 = view.querySelector("h1"); if (h1) { h1.setAttribute("tabindex", "-1"); h1.focus({ preventScroll: true }); } }
   } catch (e) {
     if (seq !== renderSeq) return;
@@ -453,6 +491,7 @@ function logout(reason) {
   // revoke the session server-side too (best effort; a rejected token has nothing to revoke)
   if (S.token && reason === "Disconnected.") fetch(BASE + "/api/logout", { method: "POST", headers: { authorization: "Bearer " + S.token } }).catch(() => {});
   S.token = null; S.me = null;
+  forgetShownSecret();
   tourStop();
   try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
   stopLive();
@@ -711,6 +750,7 @@ function describe(e) {
     case "workflow.dry_run": return T(`Dry run of ${wfName(d.workflow)}: nothing was sent`, "run", "var(--c-teal)");
     case "event.deduplicated": return T(`Duplicate event on ${hookName(d.hook)} ignored`, "event", "var(--idle)");
     case "run.dead_lettered": return T(`Run moved to dead letters after retries`, "alert", "var(--bad)", ["runs", d.run]);
+    case "run.interrupted": return T(`A restart cut a run off during step ${d.step}. It may or may not have taken effect and was not tried again. Check in the other system`, "alert", "var(--bad)", ["runs", d.run]);
     case "run.recovered": return T(`Run resumed after a restart`, "replay", "var(--c-purple)", ["runs", d.run]);
     case "step.retry": return T(`Retrying step ${d.step}`, "replay", "var(--warn)", ["runs", d.run]);
     case "approval.refused": return T(`Approval refused: ${d.reason || d.error || "not allowed"}`, "shield", "var(--bad)", ["approvals"]);
@@ -838,10 +878,12 @@ function greeting() { const hr = new Date().getHours(); return hr < 12 ? "Good m
 ROUTES.home = {
   title: "Home", live: true,
   async render() {
-    const [events, runs, cases, chain, po, brief, queue] = await Promise.all([api("GET", "/api/events?limit=500"), api("GET", "/api/runs?limit=500"), api("GET", "/api/cases?limit=500"), auditVerify(),
+    const [events, runs, cases, chain, po, brief, queue, failedRuns500, unsureRuns500] = await Promise.all([api("GET", "/api/events?limit=500"), api("GET", "/api/runs?limit=500"), api("GET", "/api/cases?limit=500"), auditVerify(),
       can("users.manage") ? api("GET", "/api/posture").catch(() => null) : Promise.resolve(null), // admin only: a 403 just hides the card
       api("GET", "/api/briefing?hours=24").catch(() => null), // a failure is said on the card, never read as "nothing needs you"
-      api("GET", "/api/queue").catch(() => null)]);
+      api("GET", "/api/queue").catch(() => null),
+      api("GET", "/api/runs?status=failed&limit=500").catch(() => null), // the newest 500 of every status can miss an old failure within hours
+      api("GET", "/api/runs?unconfirmed=1&limit=" + UNSURE_ASKED).catch(() => null)]);
     await refreshCounts();
     const drafted = can("workflows.write") ? await homeDraftData() : null;
     const running = runs.filter((r) => r.status === "running" || r.status === "queued").length;
@@ -872,7 +914,7 @@ ROUTES.home = {
     const toBriefing = events.length ? h("a", { class: "btn lg " + (pend.length ? "outline" : "primary"), href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Read the briefing") : null;
     const connect = !events.length && can("hooks.write") ? h("button", { class: "btn primary lg", type: "button", onclick: () => openWizard() }, icon("plus"), "Connect a tool") : null;
     const stat = (route, n, word) => h("a", { href: "#/" + route }, h("b", null, String(n)), " " + word);
-    const fold = (title, note, ...content) => h("details", { class: "fold" }, h("summary", null, h("h2", null, title), h("span", { class: "muted" }, note)), h("div", { class: "fold-body" }, content));
+    const fold = (title, note, ...content) => h("details", { class: "fold", "data-fold": "home:" + title }, h("summary", null, h("h2", null, title), h("span", { class: "muted" }, note)), h("div", { class: "fold-body" }, content));
 
     return h("div", { class: "home" },
       h("header", { class: "hero" }, h("p", { class: "gold-badge" }, "✦ The patron saint of security"),
@@ -880,7 +922,9 @@ ROUTES.home = {
         h("p", { class: "hero-sub" }, homeHeadline({ countsFailed: S.countsFailed, pending: title.includes("waiting for you") ? 0 : pend.length, events: events.length, brief })),
         toApprovals || toBriefing || connect ? h("div", { class: "hero-acts" }, toApprovals, toBriefing, connect) : null),
       queue && queue.saturated ? queueWarning(queue) : null,
-      events.length ? homeNeeds(brief) : null,
+      cutOffNotice(failedRuns500),
+      unsureNotice(unsureRuns500),
+      events.length ? homeNeeds(brief, unsureEvents(unsureRuns500)) : null,
       // a fresh install is the first run: the jewel greets here too, until the first event arrives
       events.length ? null : h("section", { class: "jewel-hero", "data-testid": "light-card", "data-theme": "dark", "aria-labelledby": "light-card-h" },
         h("div", { class: "copy-col" }, h("h2", { class: "tagline", id: "light-card-h" }, "Light in.", h("br"), h("em", null, "Color"), " out."),
@@ -924,23 +968,23 @@ function homeRows(b) {
   return [...picked, ...b.needs_you.filter((i) => !ids.has(i.event_id))].slice(0, HOME_BRIEF_ROWS);
 }
 // The top of the Briefing, on Home. Same rows and same server answer as the Briefing screen.
-function homeNeeds(b) {
+function homeNeeds(b, doubted) {
   if (!b) return notLoaded("The briefing");
   const rows = homeRows(b);
   if (!rows.length) return null;
   const more = b.needs_you_total - rows.length;
   return h("section", { class: "group", "aria-labelledby": "home-brief-h", "data-testid": "home-needs" },
     h("div", { class: "group-head" }, h("h2", { id: "home-brief-h" }, "Needs you first"), h("a", { class: "textlink", href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Whole briefing")),
-    h("ol", { class: "home-rows" }, rows.map(homeRow)),
+    h("ol", { class: "home-rows" }, rows.map((i) => homeRow(i, doubted))),
     h("p", { class: "group-note" }, `${more > 0 ? plural(more, "more row") + " in the briefing. " : ""}${b.not_read ? plural(b.not_read, "event") + " not read yet. " : ""}Read by fixed offline rules, not a model.${rows.some((i) => i.score !== undefined) ? " CELIA picked the rows marked Do first, by fixed points." : ""}`));
 }
 // Home's short row: the title, how it was read, and the way in. The reasons and the case button are on the answer and the briefing.
-function homeRow(i) {
+function homeRow(i, doubted) {
   return h("li", { "data-brief-row": i.event_id },
     h("button", { type: "button", onclick: () => openEvent(i.event_id) },
       h("i", { class: "mark " + (ANSWER_TONE[i.verdict] ?? "warn"), "aria-hidden": "true" }),
       h("span", { class: "what" }, h("b", null, rowName(i)),
-        h("span", null, [i.verdict, i.severity, ago(i.received_at), i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
+        h("span", null, [i.verdict, i.severity, ago(i.received_at), doubted && doubted.has(i.event_id) ? UNSURE_WORDS : null, i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
       h("span", { class: "go", "aria-hidden": "true" }, "Read")));
 }
 // What SANTO has drafted and nobody has turned on, so a person does not have to open each hook to find it. Listing drafts
@@ -984,7 +1028,7 @@ function homeDrafted({ list, unasked }) {
 // Security posture (admin only): every setting that weakens the stance, worst first, each with its exact fix.
 function postureCard(po) {
   const f = po.findings || [];
-  return h("details", { class: "fold", "data-posture": "" },
+  return h("details", { class: "fold", "data-posture": "", "data-fold": "home:posture" },
     h("summary", null, h("h2", { id: "posture-h" }, "Security posture"), h("span", { class: "state " + (f.length ? (po.ok ? "warn" : "bad") : "ok") }, f.length ? plural(f.length, "finding") : "No findings")),
     h("div", { class: "fold-body" },
       f.length ? h("ul", { class: "list plain" }, f.slice(0, 5).map((x) => h("li", { class: "li", style: "cursor:default;align-items:flex-start" },
@@ -1219,19 +1263,19 @@ const BRIEF_RANGES = [[24, "Last 24 hours"], [72, "Last 3 days"], [168, "Last 7 
 const ownTitle = (title, id) => (title === "Event " + id ? null : title);
 const rowName = (i) => ownTitle(i.title, i.event_id) ?? "Untitled event from " + hookName(i.hook);
 const scoreLine = (i) => `Score ${i.score}: ${(i.parts || []).map((x) => `${x.reason} +${x.points}`).join("; ")}`;
-function firstList(items) {
-  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true)));
+function firstList(items, doubted) {
+  return h("ol", { class: "light-samples brief-list" }, items.map((i) => briefingRow(i, true, doubted)));
 }
-function firstSection(b) {
+function firstSection(b, doubted) {
   const items = b.do_first || [];
   if (!items.length) return null;
   return h("section", { class: "card flat stack", "aria-labelledby": "brief-first-h", "data-testid": "brief-first" },
     h("h2", { id: "brief-first-h" }, "Do first"),
-    firstList(items),
+    firstList(items, doubted),
     h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, `Picked by CELIA: fixed points, no model. ${b.not_read ? "Only events read so far are scored. " : ""}It points; it changes nothing, and the list below keeps its own order.`));
 }
 
-function briefingRow(i, first = false) {
+function briefingRow(i, first = false, doubted) {
   const tail = first ? " (do first)" : "";
   const openCase = h("button", { class: "textlink", type: "button", "data-testid": "brief-open-case", "aria-label": "Open a case for " + rowName(i) + tail, onclick: async () => {
     openCase.disabled = true;
@@ -1246,13 +1290,14 @@ function briefingRow(i, first = false) {
   return h("li", first ? { "data-first-row": i.event_id } : { "data-brief-row": i.event_id },
     h("div", { class: "brow-top" }, h("span", { class: "state " + tone }, i.verdict), h("span", { class: "meta" }, "severity " + i.severity),
       i.score !== undefined && !first ? h("span", { class: "meta strong" }, "Do first") : null,
+      doubted && doubted.has(i.event_id) ? h("span", { class: "state warn", "data-testid": "brief-unconfirmed" }, UNSURE_WORDS) : null,
       i.simulated ? h("span", { class: "state warn" }, "SIMULATED") : null, i.complete ? null : h("span", { class: "state warn" }, "partly read"), i.case_id ? h("span", { class: "meta" }, "has a case") : null,
       i.important ? h("span", { class: "meta strong", "data-testid": "brief-important" }, "names " + i.important.join(", ")) : null,
       i.alike ? h("span", { class: "meta", "data-testid": "brief-alike" }, `+${i.alike} alike`) : null),
     h("b", { class: "brow-title" }, rowName(i)),
     h("span", { class: "brow-line" }, i.why.length ? plain(i.why[0]) : "No known pattern matched. That does not make it safe."),
     h("span", { class: "meta" }, `${i.hook} · ${ago(i.received_at)} · ${i.runs ? plural(i.runs, "run") : "no workflow ran"}`),
-    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why" }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
+    i.why.length || i.score !== undefined || i.alike ? h("details", { class: "why", "data-fold": "why:" + i.event_id + tail }, h("summary", { "aria-label": "Why: " + rowName(i) + tail }, "Why"),
       i.why.length ? h("p", null, i.why.join("; ")) : null,
       i.score !== undefined ? h("p", { "data-testid": "first-score" }, scoreLine(i)) : null,
       i.alike ? h("p", null, `Shown: the newest. ${plural(i.alike, "more event")} with the same hook, title and reading. ${i.case_id ? "" : "A case on this one leaves the others listed."}`) : null) : null,
@@ -1274,7 +1319,8 @@ ROUTES.briefing = {
   async render() {
     const stored = Number(store.get("briefing.hours", "24"));
     const hours = BRIEF_RANGES.some(([v]) => v === stored) ? stored : 24;
-    const b = await api("GET", "/api/briefing?hours=" + hours);
+    const [b, marked] = await Promise.all([api("GET", "/api/briefing?hours=" + hours), api("GET", "/api/runs?unconfirmed=1&limit=" + UNSURE_ASKED).catch(() => null)]);
+    const doubted = unsureEvents(marked);
     const all = b.not_read === 0;
     const range = h("div", { class: "chips", role: "group", "aria-label": "Time range" }, BRIEF_RANGES.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": v === hours ? "true" : "false", onclick: () => { store.set("briefing.hours", String(v)); render(true); } }, l)));
     const counts = h("div", { class: "row", style: "gap:8px", "data-testid": "brief-counts" },
@@ -1292,10 +1338,10 @@ ROUTES.briefing = {
               h("button", { class: "btn sm", type: "button", onclick: () => render(true) }, "Read more"))),
           // facts are compared with a bounded amount per request, like the reading itself
           b.memory_not_checked ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "brief-memory-unchecked" }, `${plural(b.memory_not_checked, "event")} not yet compared with what your team confirmed, so a row can be missing its note or its place.`) : null,
-          firstSection(b),
+          firstSection(b, doubted),
           h("section", { class: "card flat stack", "aria-labelledby": "brief-need-h", "data-testid": "brief-needs" },
             h("div", { class: "card-head" }, h("h2", { id: "brief-need-h", class: "grow" }, "Needs a person first"), b.needs_you_total ? h("span", { class: "b warn" }, plural(b.needs_you_events ?? b.needs_you_total, "event")) : null),
-            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i)))
+            b.needs_you.length ? h("ol", { class: "light-samples brief-list" }, b.needs_you.map((i) => briefingRow(i, false, doubted)))
               : h("p", { class: "muted", style: "margin:0" }, briefNothingText(b)),
             b.needs_you_total > b.needs_you.length ? h("p", { class: "muted", style: "margin:0;font-size:13px" }, `${plural(b.needs_you_total - b.needs_you.length, "more row")} not listed here. Opening and resolving cases brings them up.`) : null)],
         h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Read by fixed offline rules, not a model. Nothing left this server and nothing was changed or closed.")));
@@ -1437,7 +1483,7 @@ function hookCard(x) {
     h("div", { class: "row", style: "flex-wrap:nowrap" }, h("span", { class: "dot", style: "width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--info-bg);color:var(--info);flex:none" }, icon("hook")),
       h("div", { style: "flex:1;min-width:0" }, h("a", { href: "#/hooks/" + x.id, style: "font-weight:700;color:inherit;text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, x.name), h("span", { class: "mono muted", style: "font-size:12px" }, x.id)),
       enableSwitch(x.enabled, `Hook ${x.name} enabled`, async (v) => { await api("PATCH", "/api/hooks/" + x.id, { enabled: v }); toast(v ? "Hook enabled" : "Hook paused", x.name, "ok", "hook"); }, can("hooks.write"))),
-    h("div", { class: "row", style: "gap:6px" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth] || x.auth), h("span", { class: "b" }, plural(x.events, "event")), h("span", { class: "b" }, plural(fields, "field") + " learned")),
+    h("div", { class: "row", style: "gap:6px" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth] || x.auth), h("span", { class: "b" }, plural(x.events, "event")), h("span", { class: "b" }, plural(fields, "field") + " learned"), x.refused ? h("span", { class: "b warn", "data-testid": "card-refused", title: "Since the server started. Open Details for the latest reason." }, x.refused.count + " turned away") : null),
     h("div", { class: "row", style: "gap:6px" },
       h("button", { class: "btn sm", type: "button", onclick: () => copyText(hookUrl(x.id), "URL copied") }, icon("copy"), "Copy URL"),
       can("hooks.write") ? h("button", { class: "btn sm", type: "button", onclick: () => sendSample(x) }, icon("bolt"), "Send sample") : null,
@@ -1458,31 +1504,24 @@ async function hookDetail(id) {
   const x = S.hooks.find((k) => k.id === id);
   if (!x) return h("div", { class: "board" }, S.countsFailed ? notLoaded("This hook") : empty("hook", "Hook not found", "It may have been removed.", h("a", { class: "btn", href: "#/hooks" }, "All hooks")));
   if (x.canary) return decoyDetail(x);
+  watchHookPage(x);
   const events = await api("GET", "/api/events?hook=" + encodeURIComponent(id) + "&limit=20");
   setFlag("fields");
   const fields = shapeFields(x);
   const wfs = S.workflows.filter((w) => w.workflow.trigger.hook === id || w.workflow.trigger.hook === "*");
-  const secretBox = h("div", { class: "stack" });
-  const rotate = async () => {
-    if (!(await confirmDialog("Rotate the secret?", "Senders using the current secret will be refused until you update them. The new secret is shown once.", "Rotate", true))) return;
-    try {
-      const { secret } = await api("POST", `/api/hooks/${id}/rotate`);
-      const body = JSON.stringify((PRESETS.find((p) => p.auth === x.auth) || PRESETS[0]).sample);
-      secretBox.replaceChildren(h("div", { class: "warnline" }, icon("key"), "Copy this secret now. It is sealed after you leave this page and cannot be shown again."), copyBlock(secret, "Copy secret"), h("div", { class: "lab" }, "Signed test command"), snippetTabs(await senderSnippets(x, secret, body)));
-    } catch (e) { fail(e); }
-  };
   return h("div", null,
     pageHead(x.name, "Listening at " + hookUrl(x.id),
       can("hooks.write") ? h("button", { class: "btn", type: "button", onclick: () => sendSample(x) }, icon("bolt"), "Send sample") : null,
       !can("workflows.write") ? null : h("button", { class: "btn primary", type: "button", onclick: () => { S.draft = starterWorkflow("case", x); go("workflows", "new"); } }, icon("wf"), "Automate this hook")),
     h("div", { class: "board stack" },
+      refusedNotice(x, events.length ? events[0].received_at : 0),
       h("div", { class: "grid2" },
         h("section", { class: "card flat stack" }, h("h2", null, "Connection"),
           h("div", { class: "field" }, h("span", { class: "lbl" }, "URL"), copyBlock(hookUrl(x.id), "Copy URL")),
           h("div", { class: "row" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth]), h("span", { class: "b" }, `${x.rate_per_min}/min`), h("span", { class: "b" }, `max ${Math.round(x.max_body / 1024)} KB`), x.idempotency_path ? h("span", { class: "b" }, "dedup on " + x.idempotency_path) : null,
             h("span", { style: "margin-left:auto" }, enableSwitch(x.enabled, "Hook enabled", async (v) => { await api("PATCH", "/api/hooks/" + x.id, { enabled: v }); }, can("hooks.write")))),
-          x.auth !== "none" && can("hooks.write") ? h("div", { class: "row" }, h("button", { class: "btn sm danger", type: "button", onclick: rotate }, icon("key"), "Rotate secret and get a signed command"), h("span", { class: "muted", style: "font-size:12.5px" }, "Secrets are shown once, at creation or rotation.")) : null,
-          secretBox,
+          x.auth !== "none" && can("hooks.write") ? h("div", { class: "row" }, h("button", { class: "btn sm danger", type: "button", onclick: () => rotateDialog(x) }, icon("key"), "Rotate secret and get a signed command"), h("span", { class: "muted", style: "font-size:12.5px" }, "Secrets are shown once, at creation or rotation.")) : null,
+          heldSecretBox(id),
           Array.isArray(x.redact_paths) ? redactEditor(x, fields) : null,
           x.auth === "none" || x.auth === "bearer" ? formHookEditor(x) : null),
         h("section", { class: "card flat stack" }, h("h2", null, "Learned fields"),
@@ -1490,7 +1529,7 @@ async function hookDetail(id) {
             : h("p", { class: "muted", style: "margin:0" }, "No fields yet. The first JSON event teaches SANTO its shape; workflows then pick fields from this list."))),
       draftsCard(x),
       h("section", { class: "card flat" }, h("div", { class: "card-head" }, h("h2", { class: "grow" }, "Recent events"), h("a", { class: "btn sm ghost", href: "#/events" }, "All events", icon("arrow"))),
-        events.length ? eventTable(events) : h("p", { class: "muted" }, "Nothing received yet.")),
+        events.length ? eventTable(events) : h("p", { class: "muted" }, x.refused ? "No event is stored. Requests did reach this hook and were turned away; the note at the top says why the latest one was." : "Nothing received yet.")),
       h("section", { class: "card flat" }, h("h2", { style: "margin-bottom:8px" }, "Workflows listening"),
         wfs.length ? h("div", { class: "list" }, wfs.map((w) => h("a", { class: "li", href: "#/workflows/" + w.id }, h("span", { class: "dot", style: "--c:var(--c-teal)" }, icon("wf")), h("span", null, h("div", { class: "ttl" }, w.name), h("div", { class: "sub" }, plural(w.workflow.steps.length, "step"))), w.enabled ? h("span", { class: "b ok" }, "On") : h("span", { class: "b" }, "Paused"))))
           : h("p", { class: "muted", style: "margin:0" }, "No workflow listens to this hook yet. Events are still stored and their shape is learned."))));
@@ -1504,6 +1543,18 @@ function openWizard() {
   let step = 0, preset = PRESETS[0], hook = null, secret = null, gotEvent = null, close, unsub = null;
   const ind = h("div", { class: "steps-ind", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
   const status = h("p", { class: "sr", role: "status", "aria-live": "polite" });
+  // a refusal is not always an audit row, so the waiting step asks for it; the slot changes alone, the commands stay put
+  const turned = h("div", { role: "status" });
+  let watch = null, shown = "";
+  const lookForRefusals = async () => {
+    if (step !== 1 || !hook || gotEvent) return;
+    let found;
+    try { found = (await api("GET", "/api/hooks")).find((k) => k.id === hook.id); } catch { return; }
+    const r = found && found.refused, mark = r ? r.count + " " + r.reason : "";
+    if (gotEvent || mark === shown) return;
+    shown = mark;
+    add((turned.replaceChildren(), turned), [r ? refusedNotice(found) : null]);
+  };
   const body = h("div", { class: "stack" });
   const setStep = (n) => { step = n; [...ind.children].forEach((x, i) => x.classList.toggle("on", i <= n)); status.textContent = `Step ${n + 1} of 3`; draw(); };
 
@@ -1525,6 +1576,7 @@ function openWizard() {
         h("div", { class: "field" }, h("span", { class: "lbl" }, "Its URL"), copyBlock(hookUrl(hook.id), "Copy URL")),
         secret ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Its secret (shown once)"), copyBlock(secret, "Copy secret"), h("span", { class: "hint" }, "Sealed with AES-GCM once you close this. Rotate it from the hook page if you lose it.")) : null,
         h("div", { class: "field" }, h("span", { class: "lbl" }, "Send a signed test event"), snippetTabs(sn)),
+        gotEvent ? null : turned,
         gotEvent ? arrived() : h("div", { class: "listening", "data-testid": "listening" }, h("span", { class: "radar", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("b")),
           h("div", { style: "flex:1" }, h("b", null, "Waiting for the first event…"), h("div", { class: "muted", style: "font-size:13px" }, "Run the command above, or let SANTO send a sample for you.")),
           h("button", { class: "btn", type: "button", id: "wz-sample", onclick: () => sendSample(hook, preset.sample) }, icon("bolt"), "Send a sample")),
@@ -1578,12 +1630,13 @@ function openWizard() {
       };
       liveSubs.add(unsub);
       setStep(1);
+      watch = setInterval(lookForRefusals, 3000);
     } catch (e) { fail(e); if (btn) btn.disabled = false; }
   }
   const m = h("div", { class: "modal" },
     h("div", { class: "modal-h" }, h("h2", null, "Connect a tool"), h("button", { class: "btn ghost icon", type: "button", "aria-label": "Close", onclick: () => close() }, icon("x"))),
     ind, status, h("div", { class: "modal-b", style: "padding-top:16px" }, body));
-  close = openOverlay(m, { label: "Connect a tool", onClose: () => { if (unsub) liveSubs.delete(unsub); render(true); } });
+  close = openOverlay(m, { label: "Connect a tool", onClose: () => { if (unsub) liveSubs.delete(unsub); clearInterval(watch); render(true); } });
   setStep(0);
 }
 
@@ -1603,7 +1656,7 @@ function redactEditor(x, fields) {
       w ? h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Stop redacting " + p, style: "min-height:0;padding:0 2px", onclick: () => save(paths.filter((_, j) => j !== i), "Redaction removed") }, icon("x")) : null)))
       : h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Nothing is redacted: every field is stored as received."),
     sugg.length && w ? h("div", { class: "row", style: "gap:6px" }, h("span", { class: "muted", style: "font-size:12.5px" }, "Looks sensitive:"), sugg.map((p) => h("button", { class: "chip", type: "button", style: "font-size:12px", onclick: () => save([...paths, p], "Now redacting " + p) }, icon("plus"), p))) : null,
-    w ? h("form", { class: "row", style: "flex-wrap:nowrap", onsubmit: (e) => { e.preventDefault(); const p = inp.value.trim(); if (p && !paths.includes(p)) save([...paths, p], "Now redacting " + p); } },
+    w ? h("form", { class: "row", style: "flex-wrap:nowrap", "data-keep": "redact-add:" + x.id, "data-sig": JSON.stringify(paths), onsubmit: (e) => { e.preventDefault(); const p = inp.value.trim(); if (p && !paths.includes(p)) save([...paths, p], "Now redacting " + p); } },
       h("label", { class: "sr-only", for: "rd-path" }, "Field path to redact"), inp, h("button", { class: "btn sm", type: "submit" }, "Redact")) : null,
     h("span", { class: "hint" }, "Earlier events keep their original content: raw events are immutable."));
 }
@@ -1644,7 +1697,7 @@ function formHookEditor(x) {
     try { await api("PATCH", "/api/hooks/" + x.id, { form: { title: title.value.trim(), description: desc.value, schema: formSchema(cur && cur.schema, rows.filter((r) => r.k), hookField) } }); toast("Form saved", "Your form page is live. Copy its link from this card.", "ok", "check"); render(true); } catch (e) { fail(e); }
   };
   const link = ingressBase().replace(/[/]+$/, "") + "/form/" + x.id;
-  return h("div", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "hook-form" },
+  return h("div", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "hook-form", "data-keep": "hook-form:" + x.id, "data-sig": JSON.stringify([cur, x.auth, w, link]) },
     h("b", { style: "font-size:13.5px" }, icon("hook"), " Public form page"),
     cur ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Form link" + (x.auth === "bearer" ? " (append #k=<your key> for a bearer hook)" : "")), copyBlock(link, "Copy form link")) : h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Let people who are not console users start a run by filling in a small form. Off until you save one."),
     w ? h("div", { class: "stack", style: "gap:8px" },
@@ -1652,7 +1705,10 @@ function formHookEditor(x) {
       h("div", { class: "field" }, h("label", { for: "hf-desc" }, "Description"), desc),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Fields"), box, h("button", { class: "btn sm", type: "button", style: "align-self:flex-start", onclick: () => { rows.push({ k: "", t: "string", req: false }); draw(); } }, icon("plus"), "Add a field")),
       h("div", { class: "row" }, h("button", { class: "btn", type: "button", id: "hf-save", onclick: save }, "Save form"),
-        cur ? h("button", { class: "btn danger", type: "button", onclick: async () => { if (!(await confirmDialog("Turn the form off?", "The public page stops working. Events already received are kept.", "Turn off", true))) return; try { await api("PATCH", "/api/hooks/" + x.id, { form: null }); render(true); } catch (e) { fail(e); } } }, "Turn form off") : null)) : null);
+        cur ? h("button", { class: "btn danger", type: "button", onclick: async () => {
+          // paused or on is read now: this card is kept through redraws, so what it was built with can be old
+          const now = await api("GET", "/api/hooks").then((all) => all.find((y) => y.id === x.id), () => null);
+          if (!(await confirmDialog("Turn the form off?", formOffWords(x.auth, !!(now || x).enabled), "Turn off", true))) return; try { await api("PATCH", "/api/hooks/" + x.id, { form: null }); render(true); } catch (e) { fail(e); } } }, "Turn form off") : null)) : null);
 }
 
 // ---- 31_drafts.js ----
@@ -1803,6 +1859,136 @@ function coverageBlock(c, open) {
         (v.loose ? `${plural(v.loose, "other playbook")} ${v.loose === 1 ? "shares" : "share"} too few fields to be suggested. ` : "") + "A playbook that is not suggested can still be used: some have no trigger condition, and many use their own field names.")));
 }
 
+// ---- 33_refused.js ----
+// ===== What a hook turned away: a tool that is refused must not look like a tool that never sent =====
+// `hook.refused` is {count, first_at, last_at, status, reason}: counted since the server started, only the latest reason
+// kept, and anyone who can reach the hook's address can add to it. The words must claim no more than that.
+
+const SIGN_HEADER = {
+  bearer: "an Authorization: Bearer header with this hook's secret",
+  santo: "the x-santo-signature header (stripe-signature is accepted too)",
+  github: "the x-hub-signature-256 header",
+  slack: "the x-slack-signature and x-slack-request-timestamp headers",
+};
+function refusalWords(hook) {
+  const r = hook.refused;
+  const needs = SIGN_HEADER[hook.auth] || "this hook's authentication header";
+  const words = {
+    "missing-header": ["It carried no authentication header this hook checks.", `Set the tool to send ${needs}.`],
+    "bad-bearer": ["Its Authorization header did not carry this hook's token.", `Set the tool to send ${needs}. A lost secret can only be replaced: rotate it on the hook's page.`],
+    "bad-signature": ["Its signature did not match.", "Check that the tool holds this hook's current secret, and that nothing between it and SANTO rewrites the body after it is signed."],
+    "missing-signature": ["Its signature was missing, or not in the form this hook reads.", `The tool has to send ${needs}.`],
+    "stale-timestamp": ["Its signed time was more than 5 minutes away from this server's clock.", "Check the clock on the sender and on this server. A copied test command also stops working after 5 minutes."],
+    "too-large": [`Its body was larger than this hook accepts (${Math.round((hook.max_body || 0) / 1024)} KB).`, "Send a smaller body, or set the tool to send fewer items at a time."],
+    "hook-disabled": ["The hook was paused.", hook.enabled ? "It is on now." : "Turn the hook on to accept requests again."],
+    "busy": ["The queue of waiting runs was full.", "The sender was told to try again."],
+    "rate-limited": [`It went over this hook's limit of ${hook.rate_per_min} requests a minute.`, "The sender was told to try again."],
+    "too-many-failures": ["Its address had too many failed requests within a minute, so it was slowed down.", "A request that passes authentication is still accepted. Fix what is failing, then wait a minute."],
+    "not-the-form": ["Its body did not fit this hook's form.", "A hook with a form accepts only the form's own fields."],
+  };
+  const w = Object.hasOwn(words, r.reason) ? words[r.reason] : [`Reason given by the server: ${r.reason}.`, ""];
+  return { what: w[0], fix: w[1] };
+}
+// A paused hook and a body that is too large leave no audit row, so nothing would redraw the hook's page for them: while a
+// person is on it, it asks. A redraw keeps what they are typing there (keepStanding).
+const refusalMark = (hook) => (hook && hook.refused ? `${hook.refused.count} ${hook.refused.reason}` : "");
+let refusalWatch = null;
+function watchHookPage(hook) {
+  clearInterval(refusalWatch);
+  const seen = refusalMark(hook);
+  const timer = (refusalWatch = setInterval(async () => {
+    if (!S.token || S.route.name !== "hooks" || S.route.arg !== hook.id) return clearInterval(timer);
+    if (document.hidden || overlayStack.length) return;
+    let now;
+    try { now = (await api("GET", "/api/hooks")).find((k) => k.id === hook.id); } catch { return; }
+    if (timer === refusalWatch && now && refusalMark(now) !== seen && !overlayStack.length) render(true);
+  }, 5000));
+}
+const refusedHead = (r) => `${plural(r.count, "request")} turned away since the server started`;
+// lastStoredAt is the newest stored event's time (0 when there is none); with one after the refusal, it is history
+function refusedNotice(hook, lastStoredAt = 0) {
+  const r = hook && hook.refused;
+  if (!r) return null;
+  const old = lastStoredAt > r.last_at;
+  const w = refusalWords(hook);
+  return h("div", { class: old ? "stack" : "warnline", style: old ? "gap:4px;font-size:13px" : "align-items:flex-start", "data-testid": "refused" },
+    old ? null : icon("shield"),
+    h("div", { class: "stack", style: "gap:4px;flex:1;min-width:0" },
+      h("b", null, refusedHead(r)),
+      h("span", null, `The latest, ${ago(r.last_at)}, was answered ${r.status}. ${w.what}${w.fix ? " " + w.fix : ""}`),
+      old ? h("span", null, "An event has been stored since then.") : null,
+      h("span", { class: old ? "muted" : null, style: "font-size:12px" }, "Only the latest reason is kept. Anyone who can reach this address can add to the count, so it may not all be your tool.")));
+}
+
+// ---- 34_rotate.js ----
+// ===== Rotating a hook's secret: say what happens to the old one, and keep the new one on screen =====
+// The server keeps the old secret working for 24 hours unless told otherwise (grace_s: 0 ends it at once). A person
+// rotating because a secret leaked has to be able to say so. The new secret is shown once and the hook page redraws on
+// every record, the rotation's own included, so what is shown is held here until the person leaves that page.
+
+let shownSecret = null; // { hook, box }
+const forgetShownSecret = () => { shownSecret = null; };
+window.addEventListener("hashchange", () => {
+  const at = parseHash();
+  if (shownSecret && !(at.name === "hooks" && at.arg === shownSecret.hook)) forgetShownSecret();
+});
+const heldSecretBox = (hookId) => (shownSecret && shownSecret.hook === hookId ? shownSecret.box : null);
+
+const OLD_SECRET_DAY = 86_400;
+function oldSecretLine(previousUntil) {
+  return previousUntil
+    ? `The old secret keeps working until ${fmtTime(previousUntil)}. If it has leaked, rotate once more and choose to stop it now.`
+    : "The old secret is refused from now on.";
+}
+function rotateDialog(hook) {
+  const choice = (value, checked, title, text) => h("label", { class: "row", style: "gap:10px;align-items:flex-start;flex-wrap:nowrap" },
+    h("input", { type: "radio", name: "old-secret", value: String(value), checked, style: "margin-top:3px" }),
+    h("span", null, h("b", { style: "display:block" }, title), h("span", { class: "muted", style: "font-size:13px" }, text)));
+  const err = h("p", { role: "alert", style: "margin:0;color:var(--bad)" });
+  let close;
+  const form = h("form", { class: "stack", onsubmit: async (e) => {
+    e.preventDefault();
+    const go1 = e.submitter; if (go1) go1.disabled = true;
+    try {
+      const graceS = Number(new FormData(form).get("old-secret"));
+      const r = await api("POST", `/api/hooks/${hook.id}/rotate`, { grace_s: graceS });
+      const sample = JSON.stringify((PRESETS.find((p) => p.auth === hook.auth) || PRESETS[0]).sample);
+      const box = h("div", { class: "stack", tabindex: "-1", "data-testid": "rotated" },
+        h("div", { class: "warnline" }, icon("key"), "Copy this secret now. It is sealed after you leave this page and cannot be shown again."),
+        copyBlock(r.secret, "Copy secret"),
+        h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "old-secret" }, oldSecretLine(r.previous_valid_until)),
+        h("div", { class: "lab" }, "Signed test command"), snippetTabs(await senderSnippets(hook, r.secret, sample)));
+      shownSecret = { hook: hook.id, box };
+      close();
+      await render(true);
+      box.focus();
+    } catch (x) { if (go1) go1.disabled = false; err.textContent = x.message; }
+  } },
+    h("p", { class: "muted", style: "margin:0" }, "A new secret is made and shown once. What should happen to the old one?"),
+    choice(OLD_SECRET_DAY, true, "Keep the old one for 24 hours", "The tool keeps getting through while you update it. Whoever else holds the old secret gets through too."),
+    choice(0, false, "Stop accepting the old one now", "Choose this if it may have leaked. The tool is refused until you give it the new secret, and an event it does not send again is lost."),
+    err, h("button", { class: "btn danger", type: "submit", style: "align-self:flex-start" }, icon("key"), "Rotate"));
+  close = modal("Rotate the secret", form);
+}
+
+// ---- 35_claims.js ----
+// ===== Words in a dialog that promise what the server will do. web/dialog_claims.test.ts holds each to the real server =====
+
+// A form also closes the hook: while it is on, any other body is refused. Turning it off therefore opens the hook up.
+// A paused hook accepts nothing and serves no form page, so the same press changes only what happens when it is turned on.
+function formOffWords(auth, on) {
+  const who = auth === "bearer" ? "from anyone who holds its key" : "from anyone who has its address, because it has no authentication";
+  const any = `it accepts any body again, not only the form's fields, ${who}`;
+  return `${on ? `The public page stops working. The hook stays on, and without the form ${any}. To stop it accepting anything, pause the hook.`
+    : `The hook is paused, so it accepts nothing now. When it is turned on again without the form, ${any}.`} Events already received are kept.`;
+}
+const MERGE_WORDS = "Its evidence and run links are added to the other case, which takes the higher of the two severities. Its comments and timeline stay here, and this case becomes read-only. This cannot be undone from the console.";
+// The gate judges a request by the one grant it names, and a rule may allow an action with no grant at all. So revoking
+// ends this grant; it does not promise that its holder can no longer do the thing.
+function grantRevokeWords(g) {
+  return `From the next request on, the gate refuses one from ${g.proposer} that relies on this grant (${g.action} on ${g.resource}). It ends only this grant: another live grant, or a policy rule that allows the action without one, still applies. What the gate already allowed is not undone.`;
+}
+
 // ---- 40_events.js ----
 // ===== Events: the immutable raw store =====
 
@@ -1830,7 +2016,7 @@ async function openEvent(id) {
       h("div", { class: "field" }, h("span", { class: "lbl" }, "SHA-256 of the raw body"), h("pre", { class: "code" }, e.raw_sha256)),
       h("details", { class: "io" }, h("summary", null, "Headers and query"), h("pre", { class: "code" }, pretty({ headers: e.headers, query: e.query }))),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Runs it started"),
-        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), statusBadge(r.status))))
+        e.runs.length ? h("div", { class: "list" }, e.runs.map((r) => h("a", { class: "li", href: "#/runs/" + r.id }, h("span", { class: "dot", style: "--c:var(--c-purple)" }, icon("run")), h("span", null, h("div", { class: "ttl" }, wfName(r.workflow_id)), h("div", { class: "sub mono" }, r.id)), r.unconfirmed ? h("span", { class: "row", style: "gap:6px;justify-content:flex-end" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status))))
           : h("p", { class: "muted", style: "margin:0" }, "None. No enabled workflow matched.")),
       !can("runs.replay") ? null : h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: async () => {
         if (!(await confirmDialog("Replay this event?", "Every enabled workflow whose trigger matches will run again on the stored payload. The original event is not changed.", "Replay"))) return;
@@ -1857,6 +2043,18 @@ ROUTES.events = {
 
 // ---- 50_workflows.js ----
 // ===== Workflows: list + the visual builder (no JSON typed in normal use) =====
+
+// What a typed action field is saved as. Text that would lose digits as a number stays text. The workflow still saves; a run
+// then stops at that step with "expected ..., got string" before sending, and the field says so while it is typed.
+const tooLongFor = (type, v) => type !== "string" && roundsAway(v.trim());
+const TOO_LONG_WORDS = "This has more digits than a number field can carry exactly. It is kept as typed, so a run would stop at this step and send nothing.";
+function actionValue(type, v) {
+  const t = v.trim();
+  if (roundsAway(t) && type !== "string") return v;
+  if ((type === "number" || type === "integer") && /^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  if ((type === "object" || type === "array") && /^[[{]/.test(t)) { try { return JSON.parse(t); } catch { return v; } }
+  return v;
+}
 
 const STEP_META = {
   ai: { label: "Ask AI", ic: "ai", d: "Summarize, classify or extract. The answer is untrusted data." },
@@ -2025,10 +2223,15 @@ function lint(wf) {
 }
 
 // ---------- condition builder: rows <-> expression ----------
-const OPS = [["==", "is"], ["!=", "is not"], ["contains", "contains"], [">", "greater than"], ["<", "less than"], ["exists", "exists"]];
-const lit = (v) => (/^-?\d+(\.\d+)?$/.test(v) ? v : v === "true" || v === "false" ? v : "'" + String(v).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'");
+// An "any case" row is written lower(field) against the value in small letters, as the shipped templates write it.
+const OPS = [["==", "is"], ["!=", "is not"], ["contains", "contains"], ["~==", "is (any case)"], ["~!=", "is not (any case)"], ["~contains", "contains (any case)"], [">", "greater than"], ["<", "less than"], ["exists", "exists"]];
+const quoted = (v) => "'" + String(v).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
+const lit = (v) => (/^-?\d+(\.\d+)?$/.test(v) ? v : v === "true" || v === "false" ? v : quoted(v));
 function rowsToExpr(rows) {
-  return rows.filter((r) => r.field).map((r) => (r.op === "exists" ? `exists(${r.field})` : `${r.field} ${r.op} ${lit(r.value ?? "")}`)).join(" && ");
+  return rows.filter((r) => r.field).map((r) => (r.op === "exists" ? `exists(${r.field})`
+    // always quoted: lower() gives text, which never equals a bare number or true
+    : r.op.startsWith("~") ? `lower(${r.field}) ${r.op.slice(1)} ${quoted(String(r.value ?? "").toLowerCase())}`
+    : `${r.field} ${r.op} ${lit(r.value ?? "")}`)).join(" && ");
 }
 function exprToRows(expr) {
   if (!expr) return [];
@@ -2036,6 +2239,13 @@ function exprToRows(expr) {
   for (const part of expr.split("&&").map((p) => p.trim())) {
     let m = /^exists\(([A-Za-z0-9_.-]+)\)$/.exec(part);
     if (m) { out.push({ field: m[1], op: "exists", value: "" }); continue; }
+    m = /^lower\(([A-Za-z0-9_.-]+)\)\s*(==|!=|contains)\s*'((?:[^'\\]|\\.)*)'$/.exec(part);
+    if (m) {
+      const value = m[3].replace(/\\(.)/g, "$1");
+      // a value with a capital in it can never match: saving it as a row would change what the condition does
+      if (value !== value.toLowerCase()) return null;
+      out.push({ field: m[1], op: "~" + m[2], value }); continue;
+    }
     m = /^([A-Za-z0-9_.-]+)\s*(==|!=|>|<|contains)\s*(?:'((?:[^'\\]|\\.)*)'|(-?\d+(?:\.\d+)?|true|false))$/.exec(part);
     if (!m) return null; // not representable as rows: keep the text editor
     out.push({ field: m[1], op: m[2], value: m[3] !== undefined ? m[3].replace(/\\(.)/g, "$1") : m[4] });
@@ -2192,9 +2402,10 @@ async function builder(arg) {
           return h("div", { class: "stack", style: "gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px" },
             h("select", { class: "input mono", "aria-label": "Field", onchange: (e) => { r.field = e.target.value; commit(); } },
               (fields.some((f) => f.path === r.field) ? fields : [{ path: r.field }, ...fields]).map((f) => h("option", { value: f.path, selected: f.path === r.field ? "" : null }, f.path))),
-            h("div", { class: "row", style: "flex-wrap:nowrap" },
+            // where the box for the value would be too narrow to read, it takes its own line (with the remove button)
+            h("div", { class: "row" },
               h("select", { class: "input", "aria-label": "Comparison", style: "width:auto", onchange: (e) => { r.op = e.target.value; commit(); draw(); } }, OPS.map(([v, l]) => h("option", { value: v, selected: v === r.op ? "" : null }, l))),
-              valIn, h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Remove condition", onclick: () => { rows.splice(idx, 1); commit(); draw(); } }, icon("trash"))));
+              h("div", { class: "row", style: "flex:1;flex-wrap:nowrap;min-width:190px" }, valIn, h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Remove condition", onclick: () => { rows.splice(idx, 1); commit(); draw(); } }, icon("trash")))));
         }),
         h("div", { class: "row" }, h("button", { class: "btn sm", type: "button", onclick: () => { rows.push({ field: (fields[0] || { path: "event.body" }).path, op: "==", value: "" }); draw(); } }, icon("plus"), "Add condition"),
           h("button", { class: "linkbtn", type: "button", style: "font-size:12.5px", onclick: () => { rows = null; draw(); } }, "Write an expression")));
@@ -2258,8 +2469,12 @@ async function builder(arg) {
       } else {
         const num = p.type === "number" || p.type === "integer";
         const shown = typeof s.input[k] === "string" ? s.input[k] : s.input[k] === undefined ? "" : JSON.stringify(s.input[k]);
-        const parse = (v) => { const t = v.trim(); if (num && /^-?\d+(\.\d+)?$/.test(t)) return Number(t); if ((p.type === "object" || p.type === "array") && /^[[{]/.test(t)) { try { return JSON.parse(t); } catch { return v; } } return v; };
-        out.push(textField(lbl, fid, shown, (v) => set(parse(v)), { hint: [p.description, num ? "a number" : null, p.maxLength ? `up to ${p.maxLength} characters` : null].filter(Boolean).join(" · ") || undefined }));
+        const long = h("span", { class: "hint", role: "alert", style: "color:var(--bad)", "data-testid": "too-long" });
+        const sayLong = (v) => { const bad = tooLongFor(p.type, v); long.textContent = bad ? TOO_LONG_WORDS : ""; long.style.display = bad ? "" : "none"; };
+        sayLong(shown);
+        const field = textField(lbl, fid, shown, (v) => { set(actionValue(p.type, v)); sayLong(v); }, { hint: [p.description, num ? "a number" : null, p.maxLength ? `up to ${p.maxLength} characters` : null].filter(Boolean).join(" · ") || undefined });
+        field.querySelector("input").after(long); // under the box, not under the "Insert field" button
+        out.push(field);
       }
     });
     out.push(h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "Reaches only ", h("span", { class: "mono" }, (cur.pack.egress_hosts || []).join(", ") || "its declared hosts"), cur.pack.configured ? "." : ". This pack is not configured yet: an admin sets its secrets before it can run."));
@@ -2621,24 +2836,30 @@ async function enableWorkflow(w, v) {
 // ---- 60_runs.js ----
 // ===== Runs: list, step timeline, UNTRUSTED AI blocks, taint markers, the "why" explainer =====
 
-const RUN_FILTERS = [["", "All"], ["waiting_approval", "Waiting"], ["failed", "Failed"], ["succeeded", "Succeeded"], ["rejected", "Rejected"]];
+const RUN_FILTERS = [["", "All"], ["waiting_approval", "Waiting"], ["failed", "Failed"], ["succeeded", "Succeeded"], ["rejected", "Rejected"], ["unconfirmed", "Not confirmed"]];
+// "Not confirmed" is not a status: any status can carry it, and the server asks it of the whole table.
+const runsQuery = (f) => "/api/runs?limit=200" + (f === "unconfirmed" ? "&unconfirmed=1" : f ? "&status=" + f : "");
+// What the filtered list is, and what it is not: an empty or short one must not read as "everything else went through".
+const UNSURE_SCOPE = "A run is marked when a service's reply did not meet the pack's own rule for \"accepted\". A pack without such a rule, a plain web request, a run cut off by a restart and runs from before SANTO kept this mark are not marked.";
+const unsureBadge = () => h("span", { class: "b warn", title: "A reply in this run did not show that the service accepted a change" }, icon("alert"), "not confirmed");
 ROUTES.runs = {
   title: "Runs", live: true,
   async render(arg) {
     await refreshCounts();
     if (arg) return runDetail(arg);
     const f = store.get("runs.filter", "");
-    const [rows, queue] = await Promise.all([api("GET", "/api/runs?limit=200" + (f ? "&status=" + f : "")), api("GET", "/api/queue").catch(() => null)]);
+    const [rows, queue] = await Promise.all([api("GET", runsQuery(f)), api("GET", "/api/queue").catch(() => null)]);
     return h("div", null,
       pageHead("Runs", "Each event that matches a workflow starts a run. Open one to see every step, what the AI said, and why it went the way it did.",
         h("div", { class: "chips", role: "group", "aria-label": "Filter by status" }, RUN_FILTERS.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": f === v ? "true" : "false", onclick: () => { store.set("runs.filter", v); render(true); } }, l)))),
-      h("div", { class: "board stack" }, queueWarning(queue), rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
-        h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: c === "Took" || c === "Note" ? "hide-sm" : null }, c)))),
+      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay: SANTO cannot tell whether someone has checked." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: ["Took", "Note", "Run"].includes(c) ? "hide-sm" : null }, c)))),
         h("tbody", null, rows.map((r) => h("tr", null,
-          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, wfName(r.workflow_id)), h("td", null, statusBadge(r.status)),
+          // the name opens the run too: on a phone the Run column is not there, and used to sit off the screen
+          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status)),
           h("td", { class: "hide-sm" }, dur(r.created_at, r.finished_at)), h("td", { class: "hide-sm muted", style: "max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, r.error || ""),
-          h("td", null, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
-        : empty("run", f ? "No runs with that status" : "No runs yet", f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
+          h("td", { class: "hide-sm" }, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
+        : empty("run", f === "unconfirmed" ? "No run is marked" : f ? "No runs with that status" : "No runs yet", f === "unconfirmed" ? "That is not proof that every change happened." : f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
           h("a", { class: "btn", href: "#/hooks" }, "Go to hooks"))));
   },
 };
@@ -2646,7 +2867,7 @@ ROUTES.runs = {
 // A failed run can be started again by a person (the server's dead-letter queue, once per failed run). It begins at the
 // first step with the version this run used, so the dialog says what will be done twice and which fix it will not pick up.
 function requeueWarning(run, current) {
-  const acted = run.steps.filter((s) => s.status === "succeeded" && ["http", "action", "case", "foreach", "agent"].includes(s.type)).map((s) => `"${s.step_id}"`);
+  const acted = run.steps.filter((s) => s.status === "succeeded" && ["http", "action", "case", "foreach", "parallel", "run_workflow", "agent"].includes(s.type)).map((s) => `"${s.step_id}"`);
   return ["A new run starts for the same event, from the first step. This one stays as failed. Approvals are asked again.",
     acted.length ? `These steps already finished and may do their work a second time: ${acted.join(", ")}.` : "",
     "The step that failed may already have reached another system.",
@@ -2668,19 +2889,41 @@ function requeueControl(run, current, letters) {
   return h("div", { class: "row" }, h("button", { class: "btn", type: "button", "data-testid": "requeue", onclick: again }, icon("replay"), "Run again from the start"));
 }
 
+// How long the run at the head of the queue had waited (the server counts from when it joined this queue, so an approval
+// wait before that is not in it). A stuck queue may write no record, so the page may not redraw: say when it was true.
+function queueWait(ms) {
+  if (typeof ms !== "number" || !(ms >= 0)) return "";
+  const m = Math.floor(ms / 60000);
+  const span = ms < 60000 ? "less than a minute" : m < 120 ? plural(m, "minute") : m < 48 * 60 ? plural(Math.floor(m / 60), "hour") : plural(Math.floor(m / 1440), "day");
+  return ` When this was read, the one next in line had been in the queue for ${span}.`;
+}
+
 // The engine refuses new events when too many runs wait for a slot. That is data not coming in, so it is said out loud.
 // Nothing is shown when there is no wait; a status that could not be read shows nothing and claims nothing.
 function queueWarning(q) {
   if (!q || (!q.saturated && !q.queued)) return null;
   return h("p", { class: "warnline", style: q.saturated ? "margin:0;background:var(--bad-bg);color:var(--bad)" : "margin:0", role: q.saturated ? "alert" : "status", "data-testid": "queue-warning" }, icon("alert"),
-    h("span", { style: "flex:1;min-width:0" }, q.saturated
+    h("span", { style: "flex:1;min-width:0" }, (q.saturated
       ? `The run queue is full (${plural(q.queued, "run")} waiting). Until it drains, hooks are refusing new events with "try again later" (429) and storing nothing. A sender that does not retry loses that event.`
-      : `${plural(q.queued, "run")} waiting for a free slot; ${q.active} running now.`));
+      : `${plural(q.queued, "run")} waiting for a free slot; ${q.active} running now.`) + queueWait(q.oldest_queued_ms)));
+}
+
+// A loop or a parallel step that fails does not list all the calls it had already made (the engine keeps only the marked
+// ones, and says so with `partway`), so the page has to say they may exist. One whose inside can only compute says nothing; one the console cannot read (no definition) says it.
+function partwayLine(s, def) {
+  const kept = parseJ(s.input_json);
+  if (!["foreach", "parallel"].includes(s.type) || (kept && !kept.partway)) return "";
+  const inner = (s.type === "foreach" ? [def && def.do] : (def && def.branches)) || [null];
+  if (inner.every((d) => d && !["http", "action", "table_upsert", "table_delete", "run_workflow"].includes(d.type))) return "";
+  return `Calls it made before it failed may have reached the other system, and ${kept ? "not all of them are" : "they are not"} listed here. Check there before anything is run again.`;
 }
 
 const parseJ = (s) => { if (s === null || s === undefined) return undefined; try { return JSON.parse(s); } catch { return s; } };
-function explainFailure(err) {
+function explainFailure(err, def) {
   const e = String(err || "");
+  const within = failedCall(e, def);
+  if (within) { const words = explainFailure(within.rest, within.call); return words === within.rest ? e : within.at + ": " + words; }
+  if (e.startsWith("changed_midway:")) return "A request changed after it was approved, after some of this step's calls had gone out. Nothing more was sent, and approval was not asked again, because approving would run the step from the start and send those calls twice.";
   if (e.includes("tainted_input_requires_approval")) return "Blocked by the taint rule: this step tried to send data derived from an AI answer without a human approving it first. Add an approval step after the AI step.";
   const out = /egress_blocked \(([a-z_]+)\): ([^[]*)/.exec(e);
   if (out && /^(private|metadata)_address$/.test(out[1])) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
@@ -2695,8 +2938,28 @@ function explainFailure(err) {
   const moved = /^expression: url: (\{\{[\s\S]*?\}\}) would send the request to a different address/.exec(e);
   if (moved) return `Nothing was sent: what ${moved[1]} put into the web address would have changed where the request goes (in the path it was empty, "." or "..", or held "?" or "#"). Look at what the event sent in that field.`;
   if (e.startsWith("expression")) return "A {{ field }} or condition could not be evaluated. Check the field names in the builder.";
-  if (/^http \d+/.test(e)) return `The remote API answered ${e.slice(5)}. Turn on "keep going on a non-2xx response" if that is expected.`;
+  const status = /^http (\d{3})$/.exec(e);
+  if (status) return httpWords(status[1], def);
   return e;
+}
+// A loop's or a parallel step's error names the call that failed ("item 3: ...", or the branch's id) ahead of what went
+// wrong with it. `def` is the step as the run's version defines it; without it the call is not known.
+function failedCall(e, def) {
+  const m = /^([^:\n]+): ([\s\S]*)$/.exec(e);
+  if (!m || !def) return null;
+  const call = def.type === "foreach" && /^item \d+$/.test(m[1]) ? def.do : def.type === "parallel" ? (def.branches || []).find((b) => b && b.id === m[1]) : null;
+  return call ? { at: m[1], rest: m[2], call } : null;
+}
+// A server error does not say the call did nothing, so only a read is spoken of without that doubt. A call that is not
+// known counts as one that may change something.
+function httpWords(code, call) {
+  const type = call && call.type;
+  const reads = type === "http" && /^(get|head)$/i.test(String(call.method || "GET"));
+  const said = "The remote API answered " + code + ".";
+  if (Number(code) >= 500) return said + (reads ? " It failed on its side." : " A server error does not show that nothing happened: if this call changes something, check in the other system before it is sent again.");
+  if (type === "http") return said + ' If that answer is expected, turn on "keep going on a non-2xx response" for this step.';
+  if (type === "action") return said + " Check the pack's settings and secrets, and the values this step sends.";
+  return said;
 }
 function stepWhy(s, def, run) {
   const out = parseJ(s.output_json), inp = parseJ(s.input_json);
@@ -2704,7 +2967,8 @@ function stepWhy(s, def, run) {
     case "skipped": return `Skipped: its condition ${def && def.when ? `"${def.when}" ` : ""}was false for this event.`;
     case "waiting_approval": return "Paused here until a human approves or rejects.";
     case "rejected": return `Rejected by ${(inp && inp.by) || "a human"}. The run stopped here.`;
-    case "failed": return explainFailure(s.error);
+    case "failed": return [explainFailure(s.error, def), partwayLine(s, def)].filter(Boolean).join(" ");
+    case "interrupted": return CUT_OFF_WHY;
   }
   switch (s.type) {
     case "ai": return `Asked the AI${out && out.provider ? ` (${out.provider}${out.model ? " · " + out.model : ""})` : ""}. ${out && out.redactions ? `${out.redactions} personal value${out.redactions === 1 ? " was" : "s were"} pseudonymized before sending. ` : ""}The answer is untrusted data.`;
@@ -2747,10 +3011,13 @@ async function runDetail(id) {
   const items = defs.length ? defs.map((d, i) => byIdx.get(i) || { idx: i, step_id: d.id, type: d.type, status: i < run.cursor ? "skipped" : "not reached" }) : run.steps;
   if (items.some((s) => (isAiStep(s) || aiSources(defs[s.idx]).length) && s.status === "succeeded")) setFlag("untrusted");
   const pendingApproval = run.status === "waiting_approval";
+  // a run can succeed with a call its reply did not confirm: the line that says why must not be green then
+  const listedUnsure = run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length);
+  const unsureRun = !!run.unconfirmed || listedUnsure;
 
   const summaryLine = {
     succeeded: `Finished in ${dur(run.started_at || run.created_at, run.finished_at)}. Every step is recorded below and on the audit chain.`,
-    failed: `Stopped at step ${run.cursor + 1}. ${explainFailure((run.error || "").replace(/^[^:]+: /, ""))}`,
+    failed: `Stopped at step ${run.cursor + 1}. ${explainFailure((run.error || "").replace(/^[^:]+: /, ""), defs[run.cursor])}`,
     rejected: "A human rejected an approval, so nothing after it ran.",
     waiting_approval: "Waiting for a human decision. Nothing after the approval step runs until then.",
     running: "Running now.", queued: "Queued.",
@@ -2764,8 +3031,10 @@ async function runDetail(id) {
       ["succeeded", "failed", "rejected"].includes(run.status) ? h("button", { class: "btn", type: "button", id: "run-receipt", title: "A signed record of this run that anyone can verify offline with scripts/verify-receipt.ts", onclick: () => downloadAuthed(`/api/runs/${run.id}/receipt`, `receipt-${run.id}.json`, "application/json") }, icon("shield"), "Download proof") : null,
       h("a", { class: "btn ghost", href: "#/runs" }, "All runs")),
     h("div", { class: "board stack" },
-      h("div", { class: run.status === "failed" || run.status === "rejected" ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" }, h("b", null, "Why: "), why && why.headline ? why.headline : summaryLine),
-      why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain" }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
+      h("div", { class: run.status === "failed" || run.status === "rejected" || unsureRun ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" },
+        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("b", null, "Why: "), wasCutOff(run) ? `Cut off at step ${run.cursor + 1}. ${CUT_OFF_WHY}` : why && why.headline ? why.headline : summaryLine)),
+      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed). Check in the other system.")) : null,
+      why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain", "data-fold": "explain:" + run.id }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
         h("ol", { class: "explain" }, why.lines.map((l) => h("li", null, h("span", null, l.text), l.cites.length ? h("span", { class: "cites" }, l.cites.map((c) => h("span", { class: "b mono", title: "Based on " + c }, c))) : null))),
         why.fixes.length ? h("div", { class: "stack", style: "gap:4px;margin-top:8px" }, h("b", { style: "font-size:13px" }, "How to fix it"), h("ul", { style: "margin:0;padding-left:18px;font-size:13.5px" }, why.fixes.map((x) => h("li", null, x)))) : null) : null,
       cost && cost.calls && cost.calls.length ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "run-cost" }, icon("ai"), ` AI: ${plural(cost.calls.length, "call")} · ${cost.input_tokens.toLocaleString()} in / ${cost.output_tokens.toLocaleString()} out tokens · USD ${cost.cost_usd.toFixed(4)}${cost.calls.some((c) => c.estimated) ? " (estimated)" : ""}${cost.calls.some((c) => !c.ok) ? ` · ${cost.calls.filter((c) => !c.ok).length} failed over to the next provider` : ""}`) : null,
@@ -2775,11 +3044,11 @@ async function runDetail(id) {
       h("ol", { class: "timeline", "aria-label": "Steps" }, items.map((s, i) => {
         const def = defs[i] || {}, m = STEP_META[s.type] || { label: s.type, ic: "dot" };
         const t = taintOf(i), out = parseJ(s.output_json), inp = parseJ(s.input_json);
-        const stIcon = { succeeded: "check", failed: "x", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
+        const stIcon = { succeeded: "check", failed: "x", interrupted: "alert", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
         // a loop around an AI step returns the model's replies as its own output
         const isAi = s.type === "ai" || (def.type === "foreach" && isAiStep(def.do));
         const unsure = unconfirmedActions(inp), cut = clippedLine(clippedFields(inp));
-        return h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
+        const entry = h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
           h("span", { class: "ic", "aria-hidden": "true" }, icon(stIcon)),
           h("div", { class: "body" },
             h("div", { class: "row" }, h("b", null, `${i + 1}. ${m.label}`), h("span", { class: "mono muted", style: "font-size:12px" }, s.step_id), statusBadge(s.status),
@@ -2789,13 +3058,16 @@ async function runDetail(id) {
               s.started_at ? h("span", { class: "muted", style: "font-size:12px;margin-left:auto" }, dur(s.started_at, s.finished_at)) : null),
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
-            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsure.join(", ")} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
             cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
             reports[s.step_id] ? investigationCard(reports[s.step_id], s.step_id, run) : null,
             inp !== undefined && inp !== null ? h("details", { class: "io" }, h("summary", null, "Input"), h("pre", { class: "code" }, pretty(inp))) : null,
             !isAi && out !== undefined && out !== null ? h("details", { class: "io" }, h("summary", null, "Output"), h("pre", { class: "code" }, pretty(out))) : null));
+        entry.dataset.keep = `step:${run.id}:${s.idx}`;
+        entry.dataset.sig = JSON.stringify([entry.className, entry.textContent]);
+        return entry;
       }))));
 }
 
@@ -2850,24 +3122,40 @@ function unconfirmedActions(rec) {
   return records.filter((r) => r && r.confirmed === false && typeof r.pack_sha256 === "string").map((r) => String(r.action));
 }
 // Text the engine cut to a service's length limit before sending (the pack's clip list). The same records are read as for
-// unconfirmed calls. A loop keeps only its unconfirmed calls' records, so a cut inside one may not be listed.
+// unconfirmed calls. A loop or parallel step lists the first 20 calls it cut.
+// A loop lists one entry per call, and only the first 20 it marked, so each is named once and a full list says "at least".
+function counted(list, say) {
+  const times = new Map(); for (const x of list) times.set(x, (times.get(x) || 0) + 1);
+  return [...times].map(([x, n]) => (n === 1 ? x : say(x, `${n >= 20 ? "at least " : ""}${n} calls`)));
+}
+const unsureNames = (actions) => counted(actions, (x, many) => `${x} (${many})`).join(", ");
 function clippedFields(rec) {
   const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
   return records.filter((r) => r && typeof r.pack_sha256 === "string" && Array.isArray(r.clipped) && r.clipped.length).map((r) => `${r.clipped.map(String).join(", ")} (${String(r.action)})`);
 }
 function clippedLine(list, dry) {
   if (!list.length) return "";
-  return `Cut to fit the service's length limit: ${list.join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
+  return `Cut to fit the service's length limit: ${counted(list, (x, many) => `${x} in ${many}`).join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
 }
 // What a dry run puts where only a real reply (or a value made from one) could say what goes.
 const DRY_PLACEHOLDER = "NOT-KNOWN-IN-A-DRY-RUN";
 function dryPlaceholderLine(input) {
   return JSON.stringify(input ?? null).includes(DRY_PLACEHOLDER) ? `${DRY_PLACEHOLDER} marks a value the dry run cannot know: it depends on an earlier step, and a dry run gets no replies. It does not show that a real run will have the value.` : "";
 }
-// What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
-function noUndoLine(list) {
+// What the server knows this run changed and cannot undo, as it lists it: requests answered with success. One whose reply did not pass the
+// pack's own rule is listed too, since it may have happened; the line must not say it did. A call inside a parallel step
+// is listed under its own id, which has no row, so then every row's record is looked at.
+function noUndoLine(list, steps) {
   if (!list || !list.length) return "";
-  return `SANTO has no undo for what these steps changed: ${list.map((x) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""})`).join(", ")}. That stays until you reverse it in the other system.`;
+  const rows = steps || [];
+  const unsure = (x) => {
+    const own = rows.filter((s) => s.step_id === x.step_id);
+    return (own.length ? own : rows).some((s) => { try { return unconfirmedActions(JSON.parse(s.input_json || "null")).includes(x.action); } catch { return false; } });
+  };
+  const doubt = list.map(unsure), any = doubt.includes(true);
+  const named = list.map((x, i) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""}${doubt[i] ? (x.times > 1 ? ": not every reply confirmed it" : ": the reply did not confirm it") : ""})`).join(", ");
+  return any ? `SANTO has no undo for what these steps changed or may have changed: ${named}. What did happen stays until you reverse it in the other system.`
+    : `SANTO has no undo for what these steps changed: ${named}. That stays until you reverse it in the other system.`;
 }
 // Other runs still holding something this rollback would release (the server matches the undo and its targets).
 const sharedRuns = (comps) => [...new Set(comps.filter((c) => c.status === "pending" || c.status === "failed").flatMap((c) => c.shared_with || []))];
@@ -2875,7 +3163,7 @@ function leftWarning(run, defs, comps) {
   const known = new Set((run.not_undone || []).map((x) => x.step_id));
   const left = leftInPlace(run, defs, comps).filter((id) => !known.has(id)), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
   const quoted = (ids) => ids.map((x) => `"${x}"`).join(", ");
-  return [noUndoLine(run.not_undone), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
+  return [noUndoLine(run.not_undone, run.steps), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
     failed.length ? `${quoted(failed)} failed, and may still have reached another system. A rollback does not cover that.` : ""].filter(Boolean).join(" ");
 }
 
@@ -2884,7 +3172,7 @@ function leftWarning(run, defs, comps) {
 function compensationsCard(run, comps, defs) {
   const todo = comps.filter((c) => c.status === "pending" || c.status === "failed").length;
   const ended = ["succeeded", "failed", "rejected"].includes(run.status);
-  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone);
+  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone, run.steps);
   const open = () => {
     const shared = sharedRuns(comps);
     const sharedOk = shared.length ? h("input", { type: "checkbox", id: "rb-shared", required: true }) : null;
@@ -2915,6 +3203,69 @@ function compensationsCard(run, comps, defs) {
       statusBadge(c.status)))) : null,
     // said on the page too, so a finished rollback is never read as "everything is back"
     noUndo ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-no-undo" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, noUndo)) : null);
+}
+
+// ---- 61_interrupted.js ----
+// ===== A run cut off by a restart, in the middle of a step that acts =====
+// The engine does not try such a step again: the request may or may not have reached the other system. Only a person can
+// find out, so it is said on the run, in the activity feed and on Home. The run's error is the engine's own sentence; it is
+// matched from its start, so words an event or a service put inside another error do not count.
+
+const CUT_OFF_RUN = /^[A-Za-z0-9_-]+: interrupted: the process stopped during [a-z_]+ step "/;
+const CUT_OFF_DAYS = 7;
+const CUT_OFF_WHY = "SANTO stopped while this step was under way. It may or may not have taken effect, so SANTO did not try it again. Check in the other system before anything is run again.";
+const wasCutOff = (run) => !!run && run.status === "failed" && CUT_OFF_RUN.test(String(run.error || ""));
+function cutOffRuns(runs, now) {
+  return runs.filter((r) => wasCutOff(r) && now - (r.finished_at || r.created_at) < CUT_OFF_DAYS * 86_400_000);
+}
+// Home: nothing when there is none. It stays for the 7 days: SANTO cannot know that someone has checked.
+// `failed` is the newest failed runs, as many as one request gives (null: not read, which is not "none").
+const CUT_OFF_ASKED = 500;
+function cutOffNotice(failed) {
+  if (!failed) return notLoaded("Whether a restart cut a run off");
+  const list = cutOffRuns(failed, Date.now());
+  if (!list.length) return null;
+  const full = failed.length >= CUT_OFF_ASKED;
+  const shown = list.slice(0, 3);
+  return h("section", { class: "warnline", style: "align-items:flex-start;background:var(--bad-bg);color:var(--bad)", "data-testid": "cut-off" }, icon("alert"),
+    h("div", { class: "stack", style: "gap:6px;flex:1;min-width:0;overflow-wrap:anywhere" },
+      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} cut off by a restart in the last ${CUT_OFF_DAYS} days`),
+      h("span", null, "A step that acts was under way. It may or may not have taken effect, and SANTO did not try it again. Check in the other system."),
+      h("ul", { style: "margin:0;padding-left:18px" }, shown.map((r) => h("li", null, h("a", { href: "#/runs/" + r.id, style: "color:inherit;font-weight:700" }, `${wfName(r.workflow_id)}, ${ago(r.finished_at || r.created_at)}`)))),
+      list.length > shown.length ? h("a", { href: "#/runs", style: "color:inherit", onclick: () => store.set("runs.filter", "failed") }, `${list.length - shown.length} more under Runs, Failed`) : null,
+      h("span", { style: "font-size:12px" }, full ? `SANTO cannot tell whether someone has checked. Only the ${CUT_OFF_ASKED} newest failed runs are looked at, so there may be more, and this note can leave before ${CUT_OFF_DAYS} days.` : `This note stays for ${CUT_OFF_DAYS} days: SANTO cannot tell whether someone has checked.`)));
+}
+
+// ---- 62_unsure.js ----
+// ===== Runs with a call the reply did not confirm =====
+// Such a run usually reads "succeeded", so nobody opens it unless something says so. The server marks the run (`unconfirmed`)
+// when a pack's own rule did not accept a reply; only a person can find out in the other system whether it happened.
+
+const UNSURE_DAYS = 7;
+const UNSURE_ASKED = 500;
+// A run that has not finished stays in, however old: the call may have been made today.
+function recentUnsure(runs, now) {
+  return runs.filter((r) => r.unconfirmed === true && (!r.finished_at || now - r.finished_at < UNSURE_DAYS * 86_400_000));
+}
+// The events those runs read, for a row about an event. The briefing's own rows do not carry the mark, and a timer tick can
+// be on it for this reason alone. An event not in the set is not thereby confirmed (the list may be unread or cut).
+const unsureEvents = (marked) => new Set((marked || []).filter((r) => r.unconfirmed === true).map((r) => r.event_id));
+const UNSURE_WORDS = "change not confirmed";
+// Home: nothing when there is none. `marked` is the newest marked runs, as many as one request gives (null: not read,
+// which is not "none").
+function unsureNotice(marked) {
+  if (!marked) return notLoaded("Whether a change went unconfirmed");
+  const list = recentUnsure(marked, Date.now());
+  if (!list.length) return null;
+  const full = marked.length >= UNSURE_ASKED;
+  const shown = list.slice(0, 3);
+  return h("section", { class: "warnline", style: "align-items:flex-start", "data-testid": "unsure-home" }, icon("alert"),
+    h("div", { class: "stack", style: "gap:6px;flex:1;min-width:0;overflow-wrap:anywhere" },
+      h("h2", { style: "margin:0;font-size:15px;color:inherit" }, `${plural(list.length, "run")} with a change that was not confirmed`),
+      h("span", null, "A service's reply did not show that it accepted the change. It may or may not have happened, so check in the other system."),
+      h("ul", { style: "margin:0;padding-left:18px" }, shown.map((r) => h("li", null, h("a", { href: "#/runs/" + r.id, style: "color:inherit;font-weight:700" }, `${wfName(r.workflow_id)}, ${String(r.status).replace(/_/g, " ")}, ${ago(r.finished_at || r.created_at)}`)))),
+      list.length > shown.length ? h("a", { href: "#/runs", style: "color:inherit", onclick: () => store.set("runs.filter", "unconfirmed") }, `${list.length - shown.length} more under Runs, Not confirmed`) : null,
+      h("span", { style: "font-size:12px" }, `Finished runs stay in this note for ${UNSURE_DAYS} days: SANTO cannot tell whether someone has checked. After that they are under Runs, Not confirmed.${full ? ` Only the ${UNSURE_ASKED} newest marked runs are looked at, so there may be more.` : ""}`)));
 }
 
 // ---- 70_approvals.js ----
@@ -3050,7 +3401,14 @@ function schemaInputs(schema, idp) {
     }
     const num = p.type === "number" || p.type === "integer";
     const inp = h(p.maxLength && p.maxLength > 200 ? "textarea" : "input", { class: "input", id, type: num ? "number" : null, step: p.type === "integer" ? "1" : num ? "any" : null, min: p.minimum, max: p.maximum, maxlength: p.maxLength, required: req.has(k) ? "" : null, value: p.default !== undefined ? String(p.default) : null });
-    readers.push(() => [k, inp.value === "" ? undefined : num ? Number(inp.value) : inp.value]);
+    readers.push(() => {
+      if (num && roundsAway(inp.value)) {
+        // shaped like the server's refusal of a form, so every caller shows it where it shows those
+        const said = `${lbl}: ${inp.value.trim()} has more digits than a number field can carry exactly, so nothing was sent. Sent as a number, it would arrive as a different one.`;
+        throw Object.assign(new Error(said), { status: 422, body: { errors: [said] } });
+      }
+      return [k, inp.value === "" ? undefined : num ? Number(inp.value) : inp.value];
+    });
     return h("div", { class: "field" }, h("label", { for: id }, lbl), inp, hint);
   });
   const read = () => Object.fromEntries(readers.map((r) => r()).filter(([, v]) => v !== undefined));
@@ -3074,7 +3432,7 @@ function approvalCard(a, run, first, packs) {
   const note = h("input", { class: "input", id: "note-" + a.id, placeholder: "Optional note for the audit log", "aria-label": "Note", maxlength: "500" });
   const formSchema = a.form || (defs[a.step_idx] && defs[a.step_idx].form);
   const form = formSchema && can("approvals.decide") ? schemaInputs(formSchema, "fm-" + a.id) : null;
-  const formErr = h("ul", { class: "errlist", hidden: true, role: "alert" });
+  const formErr = h("ul", { class: "errlist", hidden: true }); // the live role sits on a wrapper: on the list it stops being one
   const decide = async (decision) => {
     try {
       formErr.hidden = true;
@@ -3087,7 +3445,7 @@ function approvalCard(a, run, first, packs) {
     }
   };
   const card = h("article", { class: "card approval", "aria-labelledby": "msg-" + a.id, "data-approval": a.id },
-    h("div", { class: "row" }, h("span", { class: "b warn" }, "Waiting " + ago(a.requested_at)), w ? h("span", { class: "muted" }, w.name) : null, h("button", { class: "btn ghost sm", type: "button", style: "margin-left:auto", "data-testid": "explain-approval", onclick: () => anaApproval(a, w ? w.name : "", defs.length ? defs : null) }, icon("ai"), "Explain this"), h("a", { class: "mono", href: "#/runs/" + a.run_id, style: "font-size:12.5px" }, "run " + short(a.run_id, 10))),
+    h("div", { class: "row" }, h("span", { class: "b warn", "data-waited": "" }, "Waiting " + ago(a.requested_at)), w ? h("span", { class: "muted" }, w.name) : null, h("button", { class: "btn ghost sm", type: "button", style: "margin-left:auto", "data-testid": "explain-approval", onclick: () => anaApproval(a, w ? w.name : "", defs.length ? defs : null) }, icon("ai"), "Explain this"), h("a", { class: "mono", href: "#/runs/" + a.run_id, style: "font-size:12.5px" }, "run " + short(a.run_id, 10))),
     h("div", { class: "msg", id: "msg-" + a.id }, a.message),
     pinned ? h("div", { class: "warnline" }, icon("alert"), run.definition ? `The workflow changed after this run started. Shown here is version ${run.workflow_version}, the one approving continues.` : "The workflow changed after this run started and its old version cannot be read. Check the exact requests below before deciding.") : null,
     aiSteps.map((s) => { const o = parseJ(s.output_json) || {}; return [h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), `What the AI said in "${s.step_id}" · untrusted`), h("pre", { class: "code", style: "max-height:200px" }, aiReply(s, defs[s.idx], o))), floorNote(o)]; }),
@@ -3095,13 +3453,22 @@ function approvalCard(a, run, first, packs) {
       consequencesFor(defs, a).map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block;overflow-wrap:anywhere" }, c.t), c.ai ? h("span", { class: "b warn", "data-testid": "case-from-ai" }, "uses AI output · untrusted") : null, c.ai ? " " : null, c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null, c.undo ? h("span", { class: "muted", style: "display:block;font-size:12.5px" }, "To undo: " + c.undo) : null))),
       packWords(consequencesFor(defs, a), packs).map((p) => h("div", { class: "stack", "data-testid": "approval-pack", style: "gap:2px;margin-top:8px;font-size:13px;overflow-wrap:anywhere" }, h("b", null, p.name), h("span", { class: "muted" }, p.words))),
       h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, "Nothing here has happened yet. It runs only if you press Approve; if you do nothing, nothing happens.")) : pinned ? null : h("div", { class: "warnline", "data-testid": "no-consequences" }, icon("alert"), "What approving would do could not be loaded. Reload before you decide."),
+    previewCuts(a).length ? h("div", { class: "warnline", "data-testid": "approval-cut" }, icon("alert"), h("div", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, previewCutLine(previewCuts(a)))) : null,
     approvalWhy(a),
-    form ? h("fieldset", { class: "stack", style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;gap:10px" }, h("legend", { class: "lab", style: "padding:0 6px" }, "The workflow needs your input to continue"), form.nodes, formErr) : null,
+    form ? h("fieldset", { class: "stack", style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;gap:10px" }, h("legend", { class: "lab", style: "padding:0 6px" }, "The workflow needs your input to continue"), form.nodes, h("div", { role: "alert" }, formErr)) : null,
     can("approvals.decide") ? note : null,
     !can("approvals.decide") ? h("div", { class: "warnline" }, icon("shield"), `Your role (${S.me && S.me.role}) can read this request but not decide it. An approver or admin will.`) : h("div", { class: "row", style: "justify-content:flex-end" },
-      h("button", { class: "btn danger", type: "button", onclick: () => decide("rejected") }, icon("x"), "Reject", first ? h("kbd", null, "R") : null),
-      h("button", { class: "btn ok", type: "button", onclick: () => decide("approved") }, icon("check"), "Approve as " + me(), first ? h("kbd", null, "A") : null)));
+      h("button", { class: "btn danger", type: "button", onclick: () => decide("rejected") }, icon("x"), "Reject", h("kbd", null, "R")),
+      h("button", { class: "btn ok", type: "button", onclick: () => decide("approved") }, icon("check"), "Approve as " + me(), h("kbd", null, "A"))));
   if (first) card.dataset.first = "1";
+  // kept across redraws while all it shows is the same (keepStanding); how long it has waited and its place may change
+  const waited = card.querySelector("[data-waited]");
+  card.dataset.keep = "approval:" + a.id;
+  card.dataset.sig = JSON.stringify([card.textContent.replace(waited.textContent, ""), formSchema || null, a.preview_json || null]);
+  card.takeFrom = (fresh) => {
+    card.querySelector("[data-waited]").textContent = fresh.querySelector("[data-waited]").textContent;
+    if (fresh.dataset.first) card.dataset.first = "1"; else delete card.dataset.first;
+  };
   return card;
 }
 document.addEventListener("keydown", (e) => {
@@ -3289,7 +3656,7 @@ function caseActions(c, others, refreshCase) {
         h("button", { class: "btn sm", type: "button", onclick: () => { if (ln.value) refreshCase(api("POST", `/api/cases/${c.id}/links`, { case: ln.value })); } }, "Link"))) : null,
       others.length ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Merge this case into another (duplicates)"), h("div", { class: "row", style: "flex-wrap:nowrap" }, mg,
         h("button", { class: "btn sm danger", type: "button", onclick: async () => {
-          if (!mg.value || !(await confirmDialog("Merge this case?", "Its timeline and evidence move into the other case and this one becomes read-only. This cannot be undone from the console.", "Merge", true))) return;
+          if (!mg.value || !(await confirmDialog("Merge this case?", MERGE_WORDS, "Merge", true))) return;
           refreshCase(api("POST", `/api/cases/${c.id}/merge`, { into: mg.value }));
         } }, "Merge"))) : null));
 }
@@ -3415,7 +3782,9 @@ async function packSettings(k) {
   let close;
   const save = async () => {
     err.textContent = "";
-    const config = form.read(), allowed = hostList(hosts.value);
+    let config;
+    try { config = form.read(); } catch (e) { err.textContent = e.message; return; }
+    const allowed = hostList(hosts.value);
     const missing = (schema.required || []).filter((n) => config[n] === undefined);
     const problem = missing.length ? `Fill in: ${missing.join(", ")}.` : packSettingsProblem(config, allowed);
     if (problem) { err.textContent = problem; return; }
@@ -4220,6 +4589,16 @@ function connectCard() {
 
 // ---- 84_tables.js ----
 // ---------- data tables (PAR-6): watchlists, allow-lists, lookups that workflows read and write ----------
+
+// A typed table value: a number, true, false, null or JSON, else text. A long whole number on its own is kept as the text
+// typed, so its digits are the ones a lookup returns. Inside JSON it cannot be kept, so the row is not saved.
+function tableValue(s) {
+  const t = s.trim();
+  if (/^-?\d+$/.test(t) && roundsAway(t)) return { value: t };
+  if (!/^(-?\d+(\.\d+)?|true|false|null)$/.test(t) && !/^[[{"]/.test(t)) return { value: s };
+  let parsed; try { parsed = JSON.parse(t); } catch { return { value: s }; }
+  return roundsAway(t) ? { error: "It holds a whole number too large to keep exactly. Put that number in quotes, and it is kept as text." } : { value: parsed };
+}
 // Rows typed here are human-entered and untainted. Rows a run wrote from AI data stay marked "AI data" until a person
 // overwrites them, because a later step that reads them inherits the taint.
 const TTL_CHOICES = [["", "Never expires"], ["3600", "1 hour"], ["86400", "1 day"], ["604800", "7 days"], ["2592000", "30 days"]];
@@ -4228,7 +4607,6 @@ function tableView(name, rows) {
   const k = h("input", { class: "input mono", id: "tr-key", required: true, maxlength: "200", placeholder: "203.0.113.7" });
   const v = h("input", { class: "input", id: "tr-val", placeholder: "known scanner (text, number or JSON)" });
   const ttl = h("select", { class: "input", id: "tr-ttl" }, TTL_CHOICES.map(([x, l]) => h("option", { value: x }, l)));
-  const parse = (s) => { const t = s.trim(); if (/^(-?\d+(\.\d+)?|true|false|null)$/.test(t) || /^[[{"]/.test(t)) { try { return JSON.parse(t); } catch { /* keep text */ } } return s; };
   const post = (body, msg) => api("POST", `/api/tables/${name}/rows`, body).then(() => { toast(msg, name, "ok", "set"); render(true); }, fail);
   return h("section", { class: "card flat stack", "data-table": name },
     h("div", { class: "card-head" }, h("h2", { class: "grow mono" }, name), h("span", { class: "muted" }, plural(rows.length, "row"))),
@@ -4240,7 +4618,7 @@ function tableView(name, rows) {
         h("td", { class: "hide-sm muted" }, r.expires_at ? ago(r.expires_at).replace(" ago", "") + (r.expires_at > Date.now() ? " left" : "") : "never"),
         h("td", { class: "hide-sm muted" }, r.updated_by),
         h("td", null, w ? h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Delete " + r.key, onclick: async () => { if (await confirmDialog("Delete " + r.key + "?", "Workflows that look it up will stop finding it.", "Delete", true)) post({ delete: [r.key] }, "Row deleted"); } }, icon("trash")) : null)))))) : h("p", { class: "muted", style: "margin:0" }, "Empty. Add a row below, or let a workflow write here with a “Write to a table” step."),
-    w ? h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); post({ rows: [{ key: k.value.trim(), value: parse(v.value), ...(ttl.value ? { ttl_s: Number(ttl.value) } : {}) }] }, "Row saved"); } },
+    w ? h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); const read = tableValue(v.value); if (read.error) return toast("Row not saved", read.error, "warn", "alert"); post({ rows: [{ key: k.value.trim(), value: read.value, ...(ttl.value ? { ttl_s: Number(ttl.value) } : {}) }] }, "Row saved"); } },
       h("div", { class: "fieldrow" }, h("div", { class: "field" }, h("label", { for: "tr-key" }, "Key"), k), h("div", { class: "field" }, h("label", { for: "tr-val" }, "Value"), v), h("div", { class: "field" }, h("label", { for: "tr-ttl" }, "Expires"), ttl)),
       h("button", { class: "btn", type: "submit", style: "align-self:flex-start" }, icon("plus"), "Add or update row")) : null,
     h("p", { class: "muted", style: "margin:0;font-size:12.5px" }, "In a workflow: a “Look up a table” step with table ", h("span", { class: "mono" }, name), ", or the step output ", h("span", { class: "mono" }, "steps.<id>.output.value"), "."));
@@ -4546,7 +4924,7 @@ function grantsCard(grants, human, refresh) {
         // Revoke sits in the Expires cell so it stays on screen at 375px (the wide columns hide there)
         h("td", { title: fmtTime(g.expires_at) }, h("div", null, g.status === "active" ? leftText(g.expires_at - now) : fmtTime(g.expires_at)),
           human && g.status === "active" ? h("button", { class: "btn sm danger", type: "button", style: "margin-top:6px", onclick: async () => {
-            if (!(await confirmDialog("Revoke this grant?", `${g.proposer} will no longer be able to ${g.action} on ${g.resource}. Takes effect on the next request.`, "Revoke", true))) return;
+            if (!(await confirmDialog("Revoke this grant?", grantRevokeWords(g), "Revoke", true))) return;
             try { await api("POST", `/api/celia/grants/${g.id}/revoke`, {}); toast("Grant revoked", `${g.action} on ${g.resource}.`, "ok", "shield"); refresh(); } catch (x) { fail(x); }
           } }, "Revoke", h("span", { class: "sr-only" }, ` ${g.action} on ${g.resource}`)) : null),
         ))))) :
@@ -4602,6 +4980,23 @@ function splitCautions(text) {
   return { body: lines.slice(0, at).concat(lines.slice(end)).join("\n"), cautions: lines.slice(at + 1, end).map((l) => l.slice(2)) };
 }
 
+// Calls in the preview whose text the engine has already cut to a service's length limit. Said outside the folded list,
+// before the buttons: a person must know it before approving. Calls alike in step, action and fields are counted, not repeated.
+function previewCuts(a) {
+  const p = parseJ(a.preview_json), seen = new Map();
+  for (const i of p && Array.isArray(p.items) ? p.items : []) {
+    if (!i || !Array.isArray(i.clipped) || !i.clipped.length) continue;
+    const what = `${i.clipped.map(String).join(", ")} (${String(i.action)}, step ${String(i.step)})`;
+    seen.set(what, (seen.get(what) || 0) + 1);
+  }
+  return [...seen].map(([what, n]) => (n > 1 ? `${what}, ${n} requests` : what));
+}
+function previewCutLine(list) {
+  if (!list.length) return "";
+  const shown = list.slice(0, 5), more = list.length - shown.length;
+  return `Cut to fit the service's length limit: ${shown.join("; ")}${more ? `; and ${more} more` : ""}. If you approve, the cut text is what is sent: it ends with "…" and the rest is left out. "Exactly what approving covers" shows it.`;
+}
+
 // What the approver is really approving: the previewed requests (secrets already masked by the server) and, for agent
 // proposals, the reason and evidence behind them. A preview that cannot be read just shows nothing extra.
 function approvalWhy(a) {
@@ -4619,10 +5014,10 @@ function approvalWhy(a) {
     items.length ? h("details", { class: "io", "data-testid": "preview-requests" }, h("summary", null, `Exactly what approving covers (${plural(items.length, "request")})`),
       h("ul", { style: "margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px" }, items.map((i) => h("li", null,
         h("b", { class: "mono", style: "font-size:12.5px;overflow-wrap:anywhere" }, i.action || `${i.method || ""} ${i.url || i.type || ""}`.trim()),
-        h("span", { class: "muted", style: "display:block;font-size:12px" }, [`step ${i.step}`, i.secrets && i.secrets.length ? "uses secret " + i.secrets.join(", ") + " (value never shown)" : "", typeof i.body_preview === "string" ? "body below, secrets masked; a different body asks again" : i.type === "http" && i.body_sha256 ? "body not shown here: it is fingerprinted, and a different body asks again" : ""].filter(Boolean).join(" · ")),
+        h("span", { class: "muted", style: "display:block;font-size:12px" }, [`step ${i.step}`, i.secrets && i.secrets.length ? "uses secret " + i.secrets.join(", ") + " (value never shown)" : "", Array.isArray(i.clipped) && i.clipped.length ? "cut to fit: " + i.clipped.join(", ") : "", typeof i.body_preview === "string" ? "body below, secrets masked; a different body is not sent on this approval" : i.type === "http" && i.body_sha256 ? "body not shown here: it is fingerprinted, and a different body is not sent on this approval" : ""].filter(Boolean).join(" · ")),
         i.input !== undefined ? h("pre", { class: "code", style: "max-height:160px" }, pretty(i.input)) : null,
         typeof i.body_preview === "string" ? h("pre", { class: "code", "data-testid": "preview-body", "aria-label": "Request body, secrets masked", style: "max-height:220px;white-space:pre-wrap;overflow-wrap:anywhere" }, i.body_preview) : null))),
-      p.complete === false ? h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, `The preview stops at step ${p.stopped_at || "?"}: what comes after it is decided later and asks again if it changes.`) : null) : null);
+      p.complete === false ? h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, `The preview stops at step ${p.stopped_at || "?"}: what comes after it is decided later, and this approval does not cover a request that changes.`) : null) : null);
 }
 
 // The plain "ask AI" step has a floor too: where the fixed rules read an event clearly higher, the engine RAISES the severity
@@ -4736,7 +5131,10 @@ function caseOfEvent(rows, eventId) {
 // What this event can give you, in the page's five words. It only offers what exists, and says what each other one needs.
 function actionState(runs) {
   const waiting = runs.filter((r) => r.status === "waiting_approval").length;
-  if (waiting) return { state: "waiting", text: `${plural(waiting, "run")} waiting for a person to approve before acting.` };
+  const unsure = runs.filter((r) => r.unconfirmed === true).length;
+  const doubt = unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "";
+  if (waiting) return { state: "waiting", text: [`${plural(waiting, "run")} waiting for a person to approve before acting.`, doubt].filter(Boolean).join(" ") };
+  if (unsure) return { state: "check", text: `${plural(runs.length, "run")} started. ${doubt}` };
   if (runs.length) return { state: "ran", text: `${plural(runs.length, "run")} started. What each one did is on its page, listed below.` };
   return { state: "none", text: "None proposed and none taken. An action needs a workflow that you switch on; anything built on an AI answer waits for your approval first." };
 }
@@ -4766,7 +5164,7 @@ function outputsBlock(eventId, a, close, ctx) {
           (caseId === null ? "" : "Whether this event already has a case could not be checked. Opening one never makes a second. ") + (open ? "Opens with this briefing as its first note." : "Your role cannot open one."), open),
       caseId ? row("report", "Report", "ready", "ok", "The case's handover report, written from its record with no model.", h("button", { class: "btn sm", type: "button", "aria-label": "Read the report for this event's case", onclick: () => openBrief(caseId) }, icon("log"), "Read the report"))
         : row("report", "Report", "needs a case", "", "A report is written from a case record."),
-      row("action", "Action", act.state === "waiting" ? "your call" : act.state === "ran" ? "see runs" : "needs a workflow", act.state === "waiting" ? "warn" : "", act.text,
+      row("action", "Action", act.state === "waiting" ? "your call" : act.state === "check" ? "not confirmed" : act.state === "ran" ? "see runs" : "needs a workflow", act.state === "waiting" || act.state === "check" ? "warn" : "", act.text,
         act.state === "waiting" ? h("button", { class: "btn sm", type: "button", onclick: () => { close(); go("approvals"); } }, icon("approve"), "Go to approvals")
           : act.state === "none" && can("workflows.write") ? h("button", { class: "btn sm", type: "button", onclick: () => { close(); go("power"); } }, icon("ai"), "Describe one to POWER") : null)), status);
   };
@@ -4875,8 +5273,25 @@ async function anaNow() {
       S.approvals.length ? `${plural(S.approvals.length, "decision")} waiting for you.` : "Nothing is waiting for your decision.",
       `${on} of ${plural(S.workflows.length, "automation")} switched on, listening to ${plural(S.hooks.length, "hook")}.`,
       runs ? `Of the last ${plural(runs.length, "run")}: ${n("succeeded")} succeeded, ${n("failed")} failed, ${n("running") + n("queued")} running or queued.` : "I could not read the runs.",
+      ...(runs ? anaUnsure(runs) : []),
     ]),
     S.feed.length ? anaLine("Latest on the record", anaList(S.feed.slice(0, 6).map((e) => describe(e).text))) : anaText("Nothing is on the live feed yet."));
+}
+
+// "N succeeded" alone would hide the ones among them whose reply did not confirm a change.
+function anaUnsure(runs) {
+  const n = runs.filter((r) => r.unconfirmed === true).length;
+  return n ? [`In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.`] : [];
+}
+
+// One step in ANA's words. "succeeded" alone would hide that the reply did not confirm the call, or that text was cut.
+function anaStepLine(s) {
+  let rec = null; try { rec = JSON.parse(s.input_json || "null"); } catch { rec = null; }
+  const unsure = unconfirmedActions(rec), cut = counted(clippedFields(rec), (x, many) => `${x} in ${many}`);
+  return [`${s.step_id}: ${String(s.status).replace(/_/g, " ")}`,
+    s.status === "interrupted" ? "it may or may not have taken effect. Check in the other system" : "",
+    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it. Check in the other system` : "",
+    cut.length ? `text was cut to fit a length limit: ${cut.join("; ")}` : ""].filter(Boolean).join("; ");
 }
 
 // The record the address points at, explained from its own fields. Returns null on pages with no single record.
@@ -4887,7 +5302,9 @@ async function anaRecord(name, arg) {
     const failed = run.steps.find((s) => s.status === "failed");
     return anaLine("The run you are looking at", [
       anaText(`“${wfName(run.workflow_id)}” is ${String(run.status).replace(/_/g, " ")}.`),
-      anaList(run.steps.map((s) => `${s.step_id}: ${String(s.status).replace(/_/g, " ")}`)),
+      anaList(run.steps.map(anaStepLine)),
+      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it. Check in the other system.") : null,
+      wasCutOff(run) ? anaText(CUT_OFF_WHY) : null,
       failed ? anaText(`It stopped at ${failed.step_id}. Open that step for the reason.`) : null]);
   }
   if (name === "hooks") {
@@ -4992,6 +5409,8 @@ function anaDraft(d) {
 // above: fixed sentences and the server's records. Depth is one press away.
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
+const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed === true ? " A reply in that run did not confirm a change: check in the other system." : ""}`;
+
 function anaEvent(e, caseId) {
   const a = e.answer;
   const checks = ((a && a.next_checks) || []).flatMap((n) => n.check);
@@ -5005,7 +5424,7 @@ function anaEvent(e, caseId) {
       a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
     e.memory && e.memory.length ? anaLine("What your team confirmed", anaList(e.memory.map((n) => n.text))) : null,
     anaLine("What SANTO did with it", anaList([
-      ...(runs.length ? runs.map((r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.`) : ["No run is recorded for it."]),
+      ...(runs.length ? runs.map(anaRanLine) : ["No run is recorded for it."]),
       caseId ? "A case is open for it." : caseId === null ? "No case is open for it." : "I could not tell whether it has a case."])),
     checks.length ? anaLine("What to check", [anaList(checks.slice(0, 3)),
       checks.length > 3 || alarms.length ? anaMore("More detail", [checks.length > 3 ? anaList(checks.slice(3)) : null,
@@ -5069,7 +5488,8 @@ function anaApproval(a, name, defs) {
     anaLine("What to check", anaList([
       risky ? "The exact target of each step that reaches outside SANTO or changes data." : "That each step listed is something you want.",
       "That the target in the question matches the event itself. Open the run to find it.",
-      "Anything the card marks as untrusted was written by a model. Check it against the event."])),
+      previewCuts(a).length ? previewCutLine(previewCuts(a)) : null,
+      "Anything the card marks as untrusted was written by a model. Check it against the event."].filter(Boolean))),
     anaLine("What is not known", anaText("I have not checked the target, and I cannot tell whether the event is true. The decision is yours; I cannot make it."))]);
 }
 

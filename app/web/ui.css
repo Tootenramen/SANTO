@@ -345,7 +345,7 @@ pre.code { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(-
 .tl:last-child::before { display: none; }
 .tl.taint::before { background: repeating-linear-gradient(180deg, var(--untrusted-line) 0 6px, transparent 6px 10px); }
 .tl .ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--idle-bg); color: var(--idle); }
-.tl.succeeded .ic { background: var(--ok-bg); color: var(--ok); } .tl.failed .ic, .tl.rejected .ic { background: var(--bad-bg); color: var(--bad); }
+.tl.succeeded .ic { background: var(--ok-bg); color: var(--ok); } .tl.failed .ic, .tl.rejected .ic, .tl.interrupted .ic { background: var(--bad-bg); color: var(--bad); }
 .tl.waiting_approval .ic { background: var(--warn-bg); color: var(--warn); } .tl.skipped .ic { background: var(--soft-2); color: var(--subtle); }
 .tl .body { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 .tl .why { color: var(--muted); font-size: 13px; }
@@ -354,6 +354,7 @@ details.io[open] summary { margin-bottom: 6px; }
 
 /* ---------- approvals ---------- */
 .approval { display: flex; flex-direction: column; gap: 12px; }
+.approval:not([data-first]) kbd { display: none; }
 .approval .msg { font-size: 16px; font-weight: 650; }
 .consequence { border: 1px dashed var(--line-strong); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--soft); }
 .consequence .act { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 13px; }

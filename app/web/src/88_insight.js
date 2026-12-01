@@ -15,6 +15,23 @@ function splitCautions(text) {
   return { body: lines.slice(0, at).concat(lines.slice(end)).join("\n"), cautions: lines.slice(at + 1, end).map((l) => l.slice(2)) };
 }
 
+// Calls in the preview whose text the engine has already cut to a service's length limit. Said outside the folded list,
+// before the buttons: a person must know it before approving. Calls alike in step, action and fields are counted, not repeated.
+function previewCuts(a) {
+  const p = parseJ(a.preview_json), seen = new Map();
+  for (const i of p && Array.isArray(p.items) ? p.items : []) {
+    if (!i || !Array.isArray(i.clipped) || !i.clipped.length) continue;
+    const what = `${i.clipped.map(String).join(", ")} (${String(i.action)}, step ${String(i.step)})`;
+    seen.set(what, (seen.get(what) || 0) + 1);
+  }
+  return [...seen].map(([what, n]) => (n > 1 ? `${what}, ${n} requests` : what));
+}
+function previewCutLine(list) {
+  if (!list.length) return "";
+  const shown = list.slice(0, 5), more = list.length - shown.length;
+  return `Cut to fit the service's length limit: ${shown.join("; ")}${more ? `; and ${more} more` : ""}. If you approve, the cut text is what is sent: it ends with "…" and the rest is left out. "Exactly what approving covers" shows it.`;
+}
+
 // What the approver is really approving: the previewed requests (secrets already masked by the server) and, for agent
 // proposals, the reason and evidence behind them. A preview that cannot be read just shows nothing extra.
 function approvalWhy(a) {
@@ -32,10 +49,10 @@ function approvalWhy(a) {
     items.length ? h("details", { class: "io", "data-testid": "preview-requests" }, h("summary", null, `Exactly what approving covers (${plural(items.length, "request")})`),
       h("ul", { style: "margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px" }, items.map((i) => h("li", null,
         h("b", { class: "mono", style: "font-size:12.5px;overflow-wrap:anywhere" }, i.action || `${i.method || ""} ${i.url || i.type || ""}`.trim()),
-        h("span", { class: "muted", style: "display:block;font-size:12px" }, [`step ${i.step}`, i.secrets && i.secrets.length ? "uses secret " + i.secrets.join(", ") + " (value never shown)" : "", typeof i.body_preview === "string" ? "body below, secrets masked; a different body asks again" : i.type === "http" && i.body_sha256 ? "body not shown here: it is fingerprinted, and a different body asks again" : ""].filter(Boolean).join(" · ")),
+        h("span", { class: "muted", style: "display:block;font-size:12px" }, [`step ${i.step}`, i.secrets && i.secrets.length ? "uses secret " + i.secrets.join(", ") + " (value never shown)" : "", Array.isArray(i.clipped) && i.clipped.length ? "cut to fit: " + i.clipped.join(", ") : "", typeof i.body_preview === "string" ? "body below, secrets masked; a different body is not sent on this approval" : i.type === "http" && i.body_sha256 ? "body not shown here: it is fingerprinted, and a different body is not sent on this approval" : ""].filter(Boolean).join(" · ")),
         i.input !== undefined ? h("pre", { class: "code", style: "max-height:160px" }, pretty(i.input)) : null,
         typeof i.body_preview === "string" ? h("pre", { class: "code", "data-testid": "preview-body", "aria-label": "Request body, secrets masked", style: "max-height:220px;white-space:pre-wrap;overflow-wrap:anywhere" }, i.body_preview) : null))),
-      p.complete === false ? h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, `The preview stops at step ${p.stopped_at || "?"}: what comes after it is decided later and asks again if it changes.`) : null) : null);
+      p.complete === false ? h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, `The preview stops at step ${p.stopped_at || "?"}: what comes after it is decided later, and this approval does not cover a request that changes.`) : null) : null);
 }
 
 // The plain "ask AI" step has a floor too: where the fixed rules read an event clearly higher, the engine RAISES the severity
@@ -149,7 +166,10 @@ function caseOfEvent(rows, eventId) {
 // What this event can give you, in the page's five words. It only offers what exists, and says what each other one needs.
 function actionState(runs) {
   const waiting = runs.filter((r) => r.status === "waiting_approval").length;
-  if (waiting) return { state: "waiting", text: `${plural(waiting, "run")} waiting for a person to approve before acting.` };
+  const unsure = runs.filter((r) => r.unconfirmed === true).length;
+  const doubt = unsure ? `In ${plural(unsure, "run")}, a reply did not confirm a change: check in the other system whether it happened.` : "";
+  if (waiting) return { state: "waiting", text: [`${plural(waiting, "run")} waiting for a person to approve before acting.`, doubt].filter(Boolean).join(" ") };
+  if (unsure) return { state: "check", text: `${plural(runs.length, "run")} started. ${doubt}` };
   if (runs.length) return { state: "ran", text: `${plural(runs.length, "run")} started. What each one did is on its page, listed below.` };
   return { state: "none", text: "None proposed and none taken. An action needs a workflow that you switch on; anything built on an AI answer waits for your approval first." };
 }
@@ -179,7 +199,7 @@ function outputsBlock(eventId, a, close, ctx) {
           (caseId === null ? "" : "Whether this event already has a case could not be checked. Opening one never makes a second. ") + (open ? "Opens with this briefing as its first note." : "Your role cannot open one."), open),
       caseId ? row("report", "Report", "ready", "ok", "The case's handover report, written from its record with no model.", h("button", { class: "btn sm", type: "button", "aria-label": "Read the report for this event's case", onclick: () => openBrief(caseId) }, icon("log"), "Read the report"))
         : row("report", "Report", "needs a case", "", "A report is written from a case record."),
-      row("action", "Action", act.state === "waiting" ? "your call" : act.state === "ran" ? "see runs" : "needs a workflow", act.state === "waiting" ? "warn" : "", act.text,
+      row("action", "Action", act.state === "waiting" ? "your call" : act.state === "check" ? "not confirmed" : act.state === "ran" ? "see runs" : "needs a workflow", act.state === "waiting" || act.state === "check" ? "warn" : "", act.text,
         act.state === "waiting" ? h("button", { class: "btn sm", type: "button", onclick: () => { close(); go("approvals"); } }, icon("approve"), "Go to approvals")
           : act.state === "none" && can("workflows.write") ? h("button", { class: "btn sm", type: "button", onclick: () => { close(); go("power"); } }, icon("ai"), "Describe one to POWER") : null)), status);
   };

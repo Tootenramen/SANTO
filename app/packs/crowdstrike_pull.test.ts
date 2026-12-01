@@ -2,13 +2,16 @@
 // for the hook, or refused by the hook's schema) failed the whole pass, that time would not move and no newer alert
 // would ever arrive. CrowdStrike here is a local stand-in.
 import test from "node:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { RequestListener, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { makeApp, startIngress } from "../tests/helpers.ts";
 import { crowdstrikeFake } from "./fakes/crowdstrike.ts";
-import { pullOnce } from "../scripts/crowdstrike_pull.ts";
+import { passAndSave, pullOnce } from "../scripts/crowdstrike_pull.ts";
 import type { PassStopped } from "../scripts/crowdstrike_pull.ts";
 
 const serve = (handler: RequestListener): Promise<{ url: string; server: Server }> => new Promise((resolve) => {
@@ -75,5 +78,39 @@ test("a pass stopped by the hook's rate limit keeps what it handed over, so late
       clock += 60_000;
     }
     assert.equal(x.stored(), 6);
+  } finally { await x.close(); }
+});
+
+// The same through what the command runs: the saved file is what the next start reads.
+test("the command saves the time of what was handed over when a pass stops, and names a refused alert", async () => {
+  const x = await setUp([alert(1, 30), alert(2, 20, "x".repeat(5000)), alert(3, 15), alert(4, 10), alert(5, 5)], { rate: 3 });
+  const state = join(mkdtempSync(join(tmpdir(), "santo-pull-")), "state.json");
+  const said: string[] = [];
+  try {
+    const r = await passAndSave(x.options, state, (line) => said.push(line));
+    assert.equal(r.clean, false);
+    assert.equal(x.stored(), 3);
+    assert.equal((JSON.parse(readFileSync(state, "utf8")) as { since: string }).since, r.since);
+    assert.notEqual(r.since, x.options.since);
+    assert.ok(said.some((l) => l.includes("3 alert(s) handed")), said.join("|"));
+    assert.ok(said.some((l) => l.includes("NOT delivered") && l.includes("standin:ind:2")), said.join("|"));
+    assert.ok(said.some((l) => l.includes("HTTP 429")), said.join("|"));
+  } finally { await x.close(); }
+});
+
+// Every pass asks again from the newest time it saved, so the newest alert comes back each minute. SANTO answers a
+// repeat 200 with `duplicate: true`; counting it said "1 alert(s) handed to SANTO" for a quiet account (docs' report).
+test("a repeat SANTO ignores is not counted as handed over, and still shows the hook is accepting", async () => {
+  const alerts = [alert(1, 30), alert(2, 10)];
+  const x = await setUp(alerts);
+  try {
+    const first = await pullOnce(x.options);
+    assert.equal(first.delivered, 2);
+    const quiet = await pullOnce({ ...x.options, since: first.since });
+    assert.deepEqual([quiet.delivered, quiet.since, x.stored()], [0, first.since, 2]);
+    // A refused alert after it: the accepted repeat is proof the hook works, so the time still moves to that repeat only.
+    alerts.push(alert(3, 5, "x".repeat(5000)));
+    const withRefused = await pullOnce({ ...x.options, since: first.since });
+    assert.deepEqual([withRefused.delivered, withRefused.refused.map((r) => r.status), withRefused.since], [0, [413], first.since]);
   } finally { await x.close(); }
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkTenantId, splitTenantPath, tenantDir, TenantHost, TenantError, NOT_FOUND, KEY_FILES } from "./tenancy.ts";
 import { createApp } from "../app.ts";
@@ -95,4 +95,44 @@ test("tenancy: offboarding crypto-shreds (every key file the app writes is in KE
   assert.deepEqual(host.list(), []);
   assert.equal(host.route("/t/acme/hook/x"), null);
   assert.equal(code(() => host.shred("acme")), "not_found");
+});
+
+test("tenancy: a folder left by a removal that did not finish is never adopted by a new tenant, and shred can finish it", () => {
+  const root = tmp();
+  const host = new TenantHost({ root, factory: () => ({}) });
+  const dir = host.provision("acme");
+  assert.equal(code(() => host.provision("acme")), "ok", "provisioning a live tenant again stays harmless");
+  // what a shred that stopped partway leaves: no marker, the old database still there
+  const left = tmp(), old = join(left, "tenants", "acme");
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "santo.db"), "the old tenant's events");
+  const again = new TenantHost({ root: left, factory: () => ({}) });
+  assert.equal(code(() => again.provision("acme")), "leftover");
+  assert.deepEqual([again.list(), again.get("acme")], [[], undefined]);
+  assert.equal(code(() => again.shred("acme")), "ok");
+  assert.equal(existsSync(old), false);
+  assert.equal(code(() => again.provision("acme")), "ok");
+  assert.deepEqual(readdirSync(old), [".tenant"]);
+  mkdirSync(join(left, "tenants", "empty"));
+  assert.equal(code(() => again.provision("empty")), "ok", "an empty folder holds nothing to adopt");
+  assert.equal(existsSync(dir), true);
+});
+
+// Windows will not delete a database another handle holds open: a running server's, when the operator shreds from the CLI.
+test("tenancy: a shred stopped by an open database says so, stops serving the tenant, and a second run finishes it", { skip: process.platform !== "win32" }, () => {
+  const root = tmp();
+  const host = new TenantHost({ root, factory: () => ({}) });
+  const dir = host.provision("acme");
+  const server = createApp({ dataDir: dir, allowPrivate: true });
+  let thrown: unknown;
+  try { host.shred("acme"); } catch (e) { thrown = e; }
+  assert.ok(thrown instanceof TenantError, String(thrown));
+  assert.equal((thrown as TenantError).code, "incomplete");
+  assert.match((thrown as TenantError).message, /readable/);
+  assert.deepEqual([host.list(), host.get("acme"), existsSync(join(dir, "master.key"))], [[], undefined, false]);
+  assert.equal(existsSync(join(dir, "santo.db")), true);
+  assert.equal(code(() => host.provision("acme")), "leftover");
+  server.db.close();
+  assert.equal(code(() => host.shred("acme")), "ok");
+  assert.equal(existsSync(dir), false);
 });

@@ -18,10 +18,10 @@
   "workflow": {
     "id": "lost-device-lock",
     "name": "Lost or stolen laptop: lock it remotely",
-    "trigger": { "hook": "$HOOK", "when": "event.body.report == 'lost_device' && exists(event.body.platform)" },
+    "trigger": { "hook": "$HOOK", "when": "lower(event.body.report) == 'lost_device' && exists(event.body.platform)" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "mac": "{{ lower(event.body.platform) == 'macos' }}", "named": "{{ event.body.device_id != null && event.body.device_id != '' }}" } },
-      { "id": "nameless", "type": "case", "when": "!vars.named", "title": "Lost {{ event.body.platform }} device reported by {{ event.body.reported_by }}: NOT looked up and NOT locked, the report names no device_id. Find the device and lock it in your MDM.", "severity": "medium", "tags": ["lost-device", "lookup-failed"] },
+      { "id": "flag", "type": "set", "vars": { "mac": "{{ lower(event.body.platform) == 'macos' }}", "named": "{{ event.body.device_id != null && event.body.device_id != '' && (str(event.body.device_id) == event.body.device_id || (lower(event.body.platform) == 'macos' && num(event.body.device_id) >= 1 && len(event.body.device_id) == 0)) }}" } },
+      { "id": "nameless", "type": "case", "when": "!vars.named", "title": "Lost {{ event.body.platform }} device reported by {{ event.body.reported_by }}: NOT looked up and NOT locked, the report has no usable device_id. Find the device and lock it in your MDM.", "severity": "medium", "tags": ["lost-device", "lookup-failed"] },
       { "id": "win_info", "type": "action", "action": "intune.get_device", "when": "vars.named && !vars.mac", "input": { "device_id": "{{ event.body.device_id }}" } },
       { "id": "mac_info", "type": "action", "action": "jamf.get_computer", "when": "vars.named && vars.mac", "input": { "computer_id": "{{ str(event.body.device_id) }}" } },
       { "id": "kase", "type": "case", "when": "vars.named", "title": "Lost {{ event.body.platform }} device {{ default(default(steps.win_info.output.name, steps.mac_info.output.name), \"(name not returned)\") }} reported by {{ event.body.reported_by }}", "severity": "medium", "tags": ["lost-device"] },

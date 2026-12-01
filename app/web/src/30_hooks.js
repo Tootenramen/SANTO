@@ -132,7 +132,7 @@ function hookCard(x) {
     h("div", { class: "row", style: "flex-wrap:nowrap" }, h("span", { class: "dot", style: "width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--info-bg);color:var(--info);flex:none" }, icon("hook")),
       h("div", { style: "flex:1;min-width:0" }, h("a", { href: "#/hooks/" + x.id, style: "font-weight:700;color:inherit;text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, x.name), h("span", { class: "mono muted", style: "font-size:12px" }, x.id)),
       enableSwitch(x.enabled, `Hook ${x.name} enabled`, async (v) => { await api("PATCH", "/api/hooks/" + x.id, { enabled: v }); toast(v ? "Hook enabled" : "Hook paused", x.name, "ok", "hook"); }, can("hooks.write"))),
-    h("div", { class: "row", style: "gap:6px" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth] || x.auth), h("span", { class: "b" }, plural(x.events, "event")), h("span", { class: "b" }, plural(fields, "field") + " learned")),
+    h("div", { class: "row", style: "gap:6px" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth] || x.auth), h("span", { class: "b" }, plural(x.events, "event")), h("span", { class: "b" }, plural(fields, "field") + " learned"), x.refused ? h("span", { class: "b warn", "data-testid": "card-refused", title: "Since the server started. Open Details for the latest reason." }, x.refused.count + " turned away") : null),
     h("div", { class: "row", style: "gap:6px" },
       h("button", { class: "btn sm", type: "button", onclick: () => copyText(hookUrl(x.id), "URL copied") }, icon("copy"), "Copy URL"),
       can("hooks.write") ? h("button", { class: "btn sm", type: "button", onclick: () => sendSample(x) }, icon("bolt"), "Send sample") : null,
@@ -153,31 +153,24 @@ async function hookDetail(id) {
   const x = S.hooks.find((k) => k.id === id);
   if (!x) return h("div", { class: "board" }, S.countsFailed ? notLoaded("This hook") : empty("hook", "Hook not found", "It may have been removed.", h("a", { class: "btn", href: "#/hooks" }, "All hooks")));
   if (x.canary) return decoyDetail(x);
+  watchHookPage(x);
   const events = await api("GET", "/api/events?hook=" + encodeURIComponent(id) + "&limit=20");
   setFlag("fields");
   const fields = shapeFields(x);
   const wfs = S.workflows.filter((w) => w.workflow.trigger.hook === id || w.workflow.trigger.hook === "*");
-  const secretBox = h("div", { class: "stack" });
-  const rotate = async () => {
-    if (!(await confirmDialog("Rotate the secret?", "Senders using the current secret will be refused until you update them. The new secret is shown once.", "Rotate", true))) return;
-    try {
-      const { secret } = await api("POST", `/api/hooks/${id}/rotate`);
-      const body = JSON.stringify((PRESETS.find((p) => p.auth === x.auth) || PRESETS[0]).sample);
-      secretBox.replaceChildren(h("div", { class: "warnline" }, icon("key"), "Copy this secret now. It is sealed after you leave this page and cannot be shown again."), copyBlock(secret, "Copy secret"), h("div", { class: "lab" }, "Signed test command"), snippetTabs(await senderSnippets(x, secret, body)));
-    } catch (e) { fail(e); }
-  };
   return h("div", null,
     pageHead(x.name, "Listening at " + hookUrl(x.id),
       can("hooks.write") ? h("button", { class: "btn", type: "button", onclick: () => sendSample(x) }, icon("bolt"), "Send sample") : null,
       !can("workflows.write") ? null : h("button", { class: "btn primary", type: "button", onclick: () => { S.draft = starterWorkflow("case", x); go("workflows", "new"); } }, icon("wf"), "Automate this hook")),
     h("div", { class: "board stack" },
+      refusedNotice(x, events.length ? events[0].received_at : 0),
       h("div", { class: "grid2" },
         h("section", { class: "card flat stack" }, h("h2", null, "Connection"),
           h("div", { class: "field" }, h("span", { class: "lbl" }, "URL"), copyBlock(hookUrl(x.id), "Copy URL")),
           h("div", { class: "row" }, h("span", { class: "b info" }, AUTH_LABEL[x.auth]), h("span", { class: "b" }, `${x.rate_per_min}/min`), h("span", { class: "b" }, `max ${Math.round(x.max_body / 1024)} KB`), x.idempotency_path ? h("span", { class: "b" }, "dedup on " + x.idempotency_path) : null,
             h("span", { style: "margin-left:auto" }, enableSwitch(x.enabled, "Hook enabled", async (v) => { await api("PATCH", "/api/hooks/" + x.id, { enabled: v }); }, can("hooks.write")))),
-          x.auth !== "none" && can("hooks.write") ? h("div", { class: "row" }, h("button", { class: "btn sm danger", type: "button", onclick: rotate }, icon("key"), "Rotate secret and get a signed command"), h("span", { class: "muted", style: "font-size:12.5px" }, "Secrets are shown once, at creation or rotation.")) : null,
-          secretBox,
+          x.auth !== "none" && can("hooks.write") ? h("div", { class: "row" }, h("button", { class: "btn sm danger", type: "button", onclick: () => rotateDialog(x) }, icon("key"), "Rotate secret and get a signed command"), h("span", { class: "muted", style: "font-size:12.5px" }, "Secrets are shown once, at creation or rotation.")) : null,
+          heldSecretBox(id),
           Array.isArray(x.redact_paths) ? redactEditor(x, fields) : null,
           x.auth === "none" || x.auth === "bearer" ? formHookEditor(x) : null),
         h("section", { class: "card flat stack" }, h("h2", null, "Learned fields"),
@@ -185,7 +178,7 @@ async function hookDetail(id) {
             : h("p", { class: "muted", style: "margin:0" }, "No fields yet. The first JSON event teaches SANTO its shape; workflows then pick fields from this list."))),
       draftsCard(x),
       h("section", { class: "card flat" }, h("div", { class: "card-head" }, h("h2", { class: "grow" }, "Recent events"), h("a", { class: "btn sm ghost", href: "#/events" }, "All events", icon("arrow"))),
-        events.length ? eventTable(events) : h("p", { class: "muted" }, "Nothing received yet.")),
+        events.length ? eventTable(events) : h("p", { class: "muted" }, x.refused ? "No event is stored. Requests did reach this hook and were turned away; the note at the top says why the latest one was." : "Nothing received yet.")),
       h("section", { class: "card flat" }, h("h2", { style: "margin-bottom:8px" }, "Workflows listening"),
         wfs.length ? h("div", { class: "list" }, wfs.map((w) => h("a", { class: "li", href: "#/workflows/" + w.id }, h("span", { class: "dot", style: "--c:var(--c-teal)" }, icon("wf")), h("span", null, h("div", { class: "ttl" }, w.name), h("div", { class: "sub" }, plural(w.workflow.steps.length, "step"))), w.enabled ? h("span", { class: "b ok" }, "On") : h("span", { class: "b" }, "Paused"))))
           : h("p", { class: "muted", style: "margin:0" }, "No workflow listens to this hook yet. Events are still stored and their shape is learned."))));
@@ -199,6 +192,18 @@ function openWizard() {
   let step = 0, preset = PRESETS[0], hook = null, secret = null, gotEvent = null, close, unsub = null;
   const ind = h("div", { class: "steps-ind", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
   const status = h("p", { class: "sr", role: "status", "aria-live": "polite" });
+  // a refusal is not always an audit row, so the waiting step asks for it; the slot changes alone, the commands stay put
+  const turned = h("div", { role: "status" });
+  let watch = null, shown = "";
+  const lookForRefusals = async () => {
+    if (step !== 1 || !hook || gotEvent) return;
+    let found;
+    try { found = (await api("GET", "/api/hooks")).find((k) => k.id === hook.id); } catch { return; }
+    const r = found && found.refused, mark = r ? r.count + " " + r.reason : "";
+    if (gotEvent || mark === shown) return;
+    shown = mark;
+    add((turned.replaceChildren(), turned), [r ? refusedNotice(found) : null]);
+  };
   const body = h("div", { class: "stack" });
   const setStep = (n) => { step = n; [...ind.children].forEach((x, i) => x.classList.toggle("on", i <= n)); status.textContent = `Step ${n + 1} of 3`; draw(); };
 
@@ -220,6 +225,7 @@ function openWizard() {
         h("div", { class: "field" }, h("span", { class: "lbl" }, "Its URL"), copyBlock(hookUrl(hook.id), "Copy URL")),
         secret ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Its secret (shown once)"), copyBlock(secret, "Copy secret"), h("span", { class: "hint" }, "Sealed with AES-GCM once you close this. Rotate it from the hook page if you lose it.")) : null,
         h("div", { class: "field" }, h("span", { class: "lbl" }, "Send a signed test event"), snippetTabs(sn)),
+        gotEvent ? null : turned,
         gotEvent ? arrived() : h("div", { class: "listening", "data-testid": "listening" }, h("span", { class: "radar", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("b")),
           h("div", { style: "flex:1" }, h("b", null, "Waiting for the first event…"), h("div", { class: "muted", style: "font-size:13px" }, "Run the command above, or let SANTO send a sample for you.")),
           h("button", { class: "btn", type: "button", id: "wz-sample", onclick: () => sendSample(hook, preset.sample) }, icon("bolt"), "Send a sample")),
@@ -273,12 +279,13 @@ function openWizard() {
       };
       liveSubs.add(unsub);
       setStep(1);
+      watch = setInterval(lookForRefusals, 3000);
     } catch (e) { fail(e); if (btn) btn.disabled = false; }
   }
   const m = h("div", { class: "modal" },
     h("div", { class: "modal-h" }, h("h2", null, "Connect a tool"), h("button", { class: "btn ghost icon", type: "button", "aria-label": "Close", onclick: () => close() }, icon("x"))),
     ind, status, h("div", { class: "modal-b", style: "padding-top:16px" }, body));
-  close = openOverlay(m, { label: "Connect a tool", onClose: () => { if (unsub) liveSubs.delete(unsub); render(true); } });
+  close = openOverlay(m, { label: "Connect a tool", onClose: () => { if (unsub) liveSubs.delete(unsub); clearInterval(watch); render(true); } });
   setStep(0);
 }
 
@@ -298,7 +305,7 @@ function redactEditor(x, fields) {
       w ? h("button", { class: "btn sm ghost icon", type: "button", "aria-label": "Stop redacting " + p, style: "min-height:0;padding:0 2px", onclick: () => save(paths.filter((_, j) => j !== i), "Redaction removed") }, icon("x")) : null)))
       : h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Nothing is redacted: every field is stored as received."),
     sugg.length && w ? h("div", { class: "row", style: "gap:6px" }, h("span", { class: "muted", style: "font-size:12.5px" }, "Looks sensitive:"), sugg.map((p) => h("button", { class: "chip", type: "button", style: "font-size:12px", onclick: () => save([...paths, p], "Now redacting " + p) }, icon("plus"), p))) : null,
-    w ? h("form", { class: "row", style: "flex-wrap:nowrap", onsubmit: (e) => { e.preventDefault(); const p = inp.value.trim(); if (p && !paths.includes(p)) save([...paths, p], "Now redacting " + p); } },
+    w ? h("form", { class: "row", style: "flex-wrap:nowrap", "data-keep": "redact-add:" + x.id, "data-sig": JSON.stringify(paths), onsubmit: (e) => { e.preventDefault(); const p = inp.value.trim(); if (p && !paths.includes(p)) save([...paths, p], "Now redacting " + p); } },
       h("label", { class: "sr-only", for: "rd-path" }, "Field path to redact"), inp, h("button", { class: "btn sm", type: "submit" }, "Redact")) : null,
     h("span", { class: "hint" }, "Earlier events keep their original content: raw events are immutable."));
 }
@@ -339,7 +346,7 @@ function formHookEditor(x) {
     try { await api("PATCH", "/api/hooks/" + x.id, { form: { title: title.value.trim(), description: desc.value, schema: formSchema(cur && cur.schema, rows.filter((r) => r.k), hookField) } }); toast("Form saved", "Your form page is live. Copy its link from this card.", "ok", "check"); render(true); } catch (e) { fail(e); }
   };
   const link = ingressBase().replace(/[/]+$/, "") + "/form/" + x.id;
-  return h("div", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "hook-form" },
+  return h("div", { class: "stack", style: "gap:8px;border-top:1px solid var(--line);padding-top:12px", "data-testid": "hook-form", "data-keep": "hook-form:" + x.id, "data-sig": JSON.stringify([cur, x.auth, w, link]) },
     h("b", { style: "font-size:13.5px" }, icon("hook"), " Public form page"),
     cur ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Form link" + (x.auth === "bearer" ? " (append #k=<your key> for a bearer hook)" : "")), copyBlock(link, "Copy form link")) : h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Let people who are not console users start a run by filling in a small form. Off until you save one."),
     w ? h("div", { class: "stack", style: "gap:8px" },
@@ -347,5 +354,8 @@ function formHookEditor(x) {
       h("div", { class: "field" }, h("label", { for: "hf-desc" }, "Description"), desc),
       h("div", { class: "field" }, h("span", { class: "lbl" }, "Fields"), box, h("button", { class: "btn sm", type: "button", style: "align-self:flex-start", onclick: () => { rows.push({ k: "", t: "string", req: false }); draw(); } }, icon("plus"), "Add a field")),
       h("div", { class: "row" }, h("button", { class: "btn", type: "button", id: "hf-save", onclick: save }, "Save form"),
-        cur ? h("button", { class: "btn danger", type: "button", onclick: async () => { if (!(await confirmDialog("Turn the form off?", "The public page stops working. Events already received are kept.", "Turn off", true))) return; try { await api("PATCH", "/api/hooks/" + x.id, { form: null }); render(true); } catch (e) { fail(e); } } }, "Turn form off") : null)) : null);
+        cur ? h("button", { class: "btn danger", type: "button", onclick: async () => {
+          // paused or on is read now: this card is kept through redraws, so what it was built with can be old
+          const now = await api("GET", "/api/hooks").then((all) => all.find((y) => y.id === x.id), () => null);
+          if (!(await confirmDialog("Turn the form off?", formOffWords(x.auth, !!(now || x).enabled), "Turn off", true))) return; try { await api("PATCH", "/api/hooks/" + x.id, { form: null }); render(true); } catch (e) { fail(e); } } }, "Turn form off") : null)) : null);
 }

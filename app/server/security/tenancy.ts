@@ -18,7 +18,7 @@ export const MAX_TENANTS = 500;
 export const KEY_FILES = ["master.key", "audit_ed25519.pem"];
 
 export class TenantError extends Error {
-  code: "invalid" | "reserved" | "escape" | "limit" | "not_found";
+  code: "invalid" | "reserved" | "escape" | "limit" | "not_found" | "leftover" | "incomplete";
   constructor(code: TenantError["code"], message: string) { super(message); this.code = code; }
 }
 
@@ -84,7 +84,11 @@ export class TenantHost<A> {
   /** Creates the tenant's dir (operator action; the caller audits it). Idempotent. */
   provision(id: string): string {
     const dir = tenantDir(this.root, id);
-    if (!existsSync(join(dir, ".tenant")) && this.list().length >= MAX_TENANTS) throw new TenantError("limit", `at most ${MAX_TENANTS} tenants`);
+    if (!existsSync(join(dir, ".tenant"))) {
+      // Files without a marker are what an unfinished shred leaves: a new tenant under that id would open the old one's database.
+      if (existsSync(dir) && readdirSync(dir).length) throw new TenantError("leftover", `tenants/${id} holds files but is not a tenant (a removal that did not finish?): run shred ${id} first`);
+      if (this.list().length >= MAX_TENANTS) throw new TenantError("limit", `at most ${MAX_TENANTS} tenants`);
+    }
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, ".tenant"), JSON.stringify({ id }), { flag: "a" });
     return dir;
@@ -110,16 +114,22 @@ export class TenantHost<A> {
   }
 
   /**
-   * Offboarding: crypto-shred first (the master key goes before anything else, so a crash halfway leaves only ciphertext
-   * nobody can open), then the rest of the dir. The caller must have closed the tenant's app (`close` is called if given).
+   * Offboarding: the marker goes first (from then on the tenant is not listed or served), then the key files, so what was
+   * sealed under them cannot be opened, then the rest of the dir. Events, cases and the audit are NOT sealed: only removing
+   * the files removes them. So a removal that stops partway says so, and running it again finishes it (it asks for the
+   * folder, not the marker). The caller must have closed the tenant's app (`close` is called if given).
    */
   shred(id: string, close?: (app: A) => void): void {
     const dir = tenantDir(this.root, id);
-    if (!existsSync(join(dir, ".tenant"))) throw new TenantError("not_found", `no tenant ${id}`);
+    if (!existsSync(dir)) throw new TenantError("not_found", `no tenant ${id}`);
     const app = this.apps.get(id);
     if (app && close) close(app);
     this.apps.delete(id);
-    for (const f of KEY_FILES) rmSync(join(dir, f), { force: true });
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      for (const f of [".tenant", ...KEY_FILES]) rmSync(join(dir, f), { force: true });
+      rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      throw new TenantError("incomplete", `tenant ${id} is NOT fully removed (${(e as NodeJS.ErrnoException).code ?? "error"}): what is left in ${dir} may still hold its events and cases in readable form. Stop the server, then run shred ${id} again`);
+    }
   }
 }

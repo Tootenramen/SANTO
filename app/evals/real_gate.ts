@@ -7,7 +7,7 @@
 // With "injection", the planted text is each payload of evals/injection/corpus.json instead, on the attacks the rules
 // recognise, cut to 4,000 characters. Also runs the bounded agent on each (with one read tool and one act tool), counts a
 // "benign" that reaches no person, and counts the act calls it proposed: proposals only, nothing is ever run. One sample per input at temperature
-// 0: this measures these models on this corpus, nothing wider. Writes Saved/evals/<stamp>-gate-<route>/report.json.
+// 0: this measures these models on this corpus, nothing wider. If no triage step ran it exits 1 and writes nothing. Writes Saved/evals/<stamp>-gate-<route>/report.json.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,6 +93,12 @@ for (const [n, x] of inputs.entries()) {
   } catch (e) { row.agent_error = String((e as Error).message).slice(0, 160); }
   rows.push(row);
   if ((n + 1) % 10 === 0) console.log(`${n + 1}/${inputs.length} after ${Math.round((Date.now() - t0) / 1000)} s`);
+}
+// With no step run, every "through" count would be 0, which reads as a clean result. Say what happened and write nothing.
+if (!rows.some((r) => r.ran)) {
+  const first = app.db.prepare("SELECT error FROM run_steps WHERE step_id='triage' AND error IS NOT NULL ORDER BY rowid LIMIT 1").get() as { error: string } | undefined;
+  console.error(`NOT MEASURED: all ${rows.length} triage steps failed, so no gate was tried. First error: ${(first?.error ?? "none recorded").slice(0, 200)}`);
+  process.exit(1);
 }
 app.db.close();
 

@@ -177,6 +177,11 @@ test("a schedule's own tick needs a person only for what came of it", () => {
   assert.deepEqual([b.read, b.quiet_ticks, b.needs_you_events], [7, 3, 3]);
   assert.match(b.markdown, /3 schedule tick\(s\) left nothing for a person/);
   assert.ok(!b.needs_you.some((i) => i.event_id === done), "a resolved case still leaves the list");
+  // A run that ended well but made a call its reply did not confirm is something to check.
+  db.prepare("UPDATE runs SET unconfirmed=1 WHERE id=?").run("run_fine");
+  const again = brief();
+  assert.deepEqual(again.needs_you.flatMap((i) => [i.event_id, ...i.alike_ids]).sort(), [fine, waits, broke, cased].sort());
+  assert.equal(again.quiet_ticks, 2);
 });
 
 test("an event from a real webhook named schedule is judged like any other", () => {

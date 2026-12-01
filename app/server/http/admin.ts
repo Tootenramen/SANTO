@@ -3,6 +3,7 @@
 // Authn/z (SEC-1): every /api request is authenticated afresh (never cached, so demotion and revocation take effect at
 // once) and authorized by `permissionFor(method, path)`. The bootstrap api.token is a break-glass admin ONLY while no
 // user exists; after that, people sign in (POST /api/login) or use their own scoped API tokens.
+import { parseJsonExact } from "../hooks/exact_json.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -45,6 +46,9 @@ const FILES: Record<string, [string, string]> = { "/": ["index.html", "text/html
 const BRAND: Record<string, [string, string]> = { "/brand/jewel.mp4": ["jewel.mp4", "video/mp4"], "/brand/poster.jpg": ["poster.jpg", "image/jpeg"] };
 const FONT_RE = /^\/fonts\/([A-Za-z0-9_-]{1,64}\.woff2)$/;
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+
+/** A run row as the API gives it: the stored mark as a yes or no. */
+const marked = (r: unknown) => { const row = r as { unconfirmed?: unknown }; return { ...row, unconfirmed: !!row.unconfirmed }; };
 
 /** One `bytes=` range (video players ask for them). null: send the whole file (no header, several ranges, or nonsense). */
 export function byteRange(header: string | undefined, size: number): [number, number] | "unsatisfiable" | null {
@@ -144,7 +148,8 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       const chunks: Buffer[] = []; let n = 0;
       for await (const c of req) { n += (c as Buffer).length; if (n > 262_144) return send(413, { error: "too_large" }); chunks.push(c as Buffer); }
       if (chunks.length && String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase() !== "application/json") return send(415, { error: "content_type_must_be_application_json" });
-      try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}; } catch { return send(400, { error: "bad_json" }); }
+      // A long id typed into an approval, a table row or a workflow literal stays its own digits (a number field refuses them).
+      try { body = chunks.length ? parseJsonExact(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown> : {}; } catch { return send(400, { error: "bad_json" }); }
       if (body === null || typeof body !== "object" || Array.isArray(body)) return send(400, { error: "body_must_be_object" }); // CORE-12: null.name threw pre-auth
     }
 
@@ -269,7 +274,7 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
       if (path === "/api/hooks" && req.method === "GET")
         // Which hooks are decoys is told only to users.manage; for anyone else the field is absent, never a false "no".
         return send(200, rows("SELECT h.id,h.name,h.auth,h.enabled,h.rate_per_min,h.max_body,h.idempotency_path,h.redact_paths,h.form_json,h.authserv_id,h.shape_json,h.created_at," + (authorize(p, "users.manage") ? "h.canary," : "") + "(SELECT COUNT(*) FROM events e WHERE e.hook_id=h.id) AS events FROM hooks h ORDER BY h.created_at DESC")
-          .map((r) => ({ ...(r as object), ...("canary" in (r as object) ? { canary: !!(r as { canary: number }).canary } : {}), shape: JSON.parse((r as { shape_json: string }).shape_json), shape_json: undefined, redact_paths: JSON.parse((r as { redact_paths: string | null }).redact_paths ?? "[]"), form: JSON.parse((r as { form_json: string | null }).form_json ?? "null"), form_json: undefined })));
+          .map((r) => ({ ...(r as object), refused: app.ingress.refusalsOf((r as { id: string }).id), ...("canary" in (r as object) ? { canary: !!(r as { canary: number }).canary } : {}), shape: JSON.parse((r as { shape_json: string }).shape_json), shape_json: undefined, redact_paths: JSON.parse((r as { redact_paths: string | null }).redact_paths ?? "[]"), form: JSON.parse((r as { form_json: string | null }).form_json ?? "null"), form_json: undefined })));
       if (path === "/api/hooks" && req.method === "POST") return send(201, app.createHook(body as never));
       if ((x = m(/^\/api\/hooks\/([a-z0-9_]+)$/)) && req.method === "PATCH") {
         if (body.redact_paths !== undefined) app.setHookRedaction(x[1]!, body.redact_paths, p.name);
@@ -319,7 +324,7 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });
         const raw = one("SELECT body FROM events WHERE id=?", x[1]!) as { body: Uint8Array };
         // `memory` stands beside the reading and never inside it: what a person confirmed about things named in the event.
-        return send(200, { ...s, answer: answerFor(s, raw.body), memory: notesFor(s.body, listFacts(db), Date.now()), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status FROM runs WHERE event_id=?", x[1]!) });
+        return send(200, { ...s, answer: answerFor(s, raw.body), memory: notesFor(s.body, listFacts(db), Date.now()), raw_text: Buffer.from(raw.body).toString("utf8").slice(0, 200_000), runs: rows("SELECT id,workflow_id,status,unconfirmed FROM runs WHERE event_id=?", x[1]!).map(marked) });
       }
       if ((x = m(/^\/api\/events\/(evt_[a-f0-9]+)\/replay$/)) && req.method === "POST") {
         const s = ingress.scopeOf(x[1]!); if (!s) return send(404, { error: "not_found" });
@@ -369,8 +374,12 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
         const r = app.installTemplate(x[1]!, { hook_id: typeof body.hook_id === "string" ? body.hook_id : undefined, workflow_id: typeof body.workflow_id === "string" ? body.workflow_id : undefined }, p.name);
         return send(r.ok ? 201 : r.status, r.ok ? r : { error: r.error, message: (r as { message?: string }).message, errors: (r as { errors?: string[] }).errors });
       }
-      if (path === "/api/runs" && req.method === "GET") { const st = u.searchParams.get("status"); return send(200, st ? rows("SELECT id,workflow_id,event_id,status,error,created_at,finished_at FROM runs WHERE status=? ORDER BY created_at DESC LIMIT ?", st, limit) : rows("SELECT id,workflow_id,event_id,status,error,created_at,finished_at FROM runs ORDER BY created_at DESC LIMIT ?", limit)); }
-      if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)$/)) && req.method === "GET") { const r = one("SELECT id,workflow_id,workflow_version,event_id,status,cursor,error,created_at,started_at,finished_at,triggered_by,wake_at FROM runs WHERE id=?", x[1]!); if (!r) return send(404, { error: "not_found" }); return send(200, { ...(r as object), steps: rows("SELECT idx,step_id,type,status,input_json,output_json,error,started_at,finished_at FROM run_steps WHERE run_id=? ORDER BY idx", x[1]!), not_undone: engine.notUndone(x[1]!) }); }
+      if (path === "/api/runs" && req.method === "GET") {
+        // ?unconfirmed=1 is asked of the whole table, not of the newest page: the run to check may be an old one.
+        const st = u.searchParams.get("status"), where = [...(st ? ["status=?"] : []), ...(u.searchParams.get("unconfirmed") === "1" ? ["unconfirmed=1"] : [])];
+        return send(200, rows(`SELECT id,workflow_id,event_id,status,error,created_at,finished_at,unconfirmed FROM runs${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...(st ? [st] : []), limit).map(marked));
+      }
+      if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)$/)) && req.method === "GET") { const r = one("SELECT id,workflow_id,workflow_version,event_id,status,cursor,error,created_at,started_at,finished_at,triggered_by,wake_at,unconfirmed FROM runs WHERE id=?", x[1]!); if (!r) return send(404, { error: "not_found" }); return send(200, { ...marked(r), steps: rows("SELECT idx,step_id,type,status,input_json,output_json,error,started_at,finished_at FROM run_steps WHERE run_id=? ORDER BY idx", x[1]!), not_undone: engine.notUndone(x[1]!) }); }
       // AI-6: deterministic "why" (no model call); every line cites the step/approval/field it rests on.
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/explain$/)) && req.method === "GET") { const w = explainRunFromDb(db, x[1]!); return w ? send(200, w) : send(404, { error: "not_found" }); }
       if ((x = m(/^\/api\/runs\/(run_[a-f0-9]+)\/steps\/([a-z0-9_-]+)\/report$/)) && req.method === "GET") {
@@ -433,7 +442,7 @@ export function makeAdmin(app: App, token: string, allowedHosts: string[], info:
         return send(200, mx);
       }
       if (path === "/api/waiting" && req.method === "GET") return send(200, engine.waiting(limit)); // the "waiting on" inbox: approvals, end-user tasks, timers
-      if (path === "/api/queue" && req.method === "GET") return send(200, { backlog: engine.backlog(), active: engine.active, queued: engine.queue.length, saturated: engine.saturated(), waiting_timer: (one("SELECT COUNT(*) AS n FROM runs WHERE status='waiting_timer'") as { n: number }).n });
+      if (path === "/api/queue" && req.method === "GET") return send(200, { backlog: engine.backlog(), active: engine.active, queued: engine.queue.length, oldest_queued_ms: engine.oldestQueuedMs(), saturated: engine.saturated(), waiting_timer: (one("SELECT COUNT(*) AS n FROM runs WHERE status='waiting_timer'") as { n: number }).n });
       if (path === "/api/dead-letters" && req.method === "GET") return send(200, engine.deadLetters(limit));
       if ((x = m(/^\/api\/dead-letters\/(run_[a-f0-9]+)\/requeue$/)) && req.method === "POST") { const r = engine.requeue(x[1]!, p.name); return send(r.ok ? 202 : 409, r); }
       if (path === "/api/approvals" && req.method === "GET") { const st = u.searchParams.get("status") ?? "pending"; return send(200, rows("SELECT * FROM approvals WHERE status=? ORDER BY requested_at DESC LIMIT ?", st, limit).map((r) => { const ap = r as { run_id: string; step_idx: number }; const form = engine.formOf(ap.run_id, ap.step_idx); return form ? { ...ap, form } : ap; })); }

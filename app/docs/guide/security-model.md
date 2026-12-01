@@ -21,8 +21,12 @@ file's input, and the network beyond egress. Signed-in users are trusted only as
 
 An unknown or disabled hook answers `404`. An oversized body answers `413`, cut off while it is still being read. A
 missing or wrong signature, or a signed timestamp more than 300 seconds from the server's clock, answers `401`.
-**A rejected request stores nothing and starts nothing**; the rejection (hook, reason, peer address) goes to the audit
-log. Signatures are compared in constant time.
+**A rejected request stores nothing and starts nothing.** A failed authentication goes to the audit log (hook, reason,
+peer address), and so do a request over the hook's rate limit, one over the failed-attempt budget and one refused
+because the run queue is full (hook, and the address for the budget). **Not every rejection is audited:** an unknown or
+disabled hook, an oversized body and a wrong method are answered without an audit row, and so, by reading, is a body
+that does not match a hook's form. While the server runs, [the hook list](api.md#get-apihooks) counts most of what an
+existing hook refused. Signatures are compared in constant time.
 
 Floods do not starve real senders: a hook's rate budget is spent only by requests that passed authentication, failed
 attempts have their own per-client budget (30 a minute, then `429`), and past a few audit rows per hook per minute
@@ -173,6 +177,6 @@ is failed as `interrupted`, never re-sent. Recorded step data is capped at 200 K
 | A secret has no limit until an admin sets one; master-key re-seal is not in the admin API | a new secret can be used by every workflow, poll source and pack ([limit it](concepts.md#secrets)) | SEC-4 |
 | Admin has no TLS | keep it on loopback (it refuses other hosts); reach it remotely only through an SSH tunnel or similar | SEC-5 |
 | `github` and `bearer` schemes have no replay window | a captured request can be replayed (`x-github-delivery` idempotency stops exact GitHub redeliveries) | not yet filed |
-| A very large whole number in an event is rounded when read | JSON numbers above 2^53 lose digits, so a workflow, an approval card, a lookup or a containment could name the wrong thing, and the card shows the same wrong digits. The stored bytes are right unless the hook uses `redact_paths` (by reading). Ids sent as text are not affected. Security ran the parser alone, not a workflow, and knows of no shipped source that sends such numbers | not yet filed |
+| Some refused requests leave no audit row | an unknown or disabled hook, an oversized body, a wrong method and (by reading) a body that does not match a hook's form. A count held in memory for each existing hook is lost at restart and leaves out unknown hooks and wrong methods | not yet filed |
 | Pseudonymization is pattern based | names, hostnames and free-text identifiers reach the model unchanged | not yet filed |
 | Pseudonymizing a very large input holds up the listener | an `ai` step redacts its whole input before cutting it to 60,000 characters. On a hook raised to 10 MiB, security measured 6.5 to 9.5 s on five chosen shapes (one run each), during which the server takes nothing else; at the 1 MiB default they stayed under 1 s. After 6b9e41e made redaction cheaper, ai measured the same five shapes at 1.7 to 8.1 s (8.6 to 12.5 s before, in the same one-off run). Before that change, core measured 0.7 to 1.8 s on three other shapes and kept the order, because cutting first could leave half a secret unrecognised. It needs a sender who passes the hook's check | not yet filed |

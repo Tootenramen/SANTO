@@ -67,7 +67,10 @@ and when. Revoke the leaked credential at the provider as well: rotating here do
 
 `data/master.key` (or `SANTO_KEY`) seals every secret at rest. Rotate it offline:
 
-1. Stop the service. Take a backup of `data/` and keep it offline (it is still readable with the OLD key).
+1. Stop the service. The tool refuses while it runs on that data (`SANTO is running`): it takes the lock the server holds on
+   `data/instance.lock`, and for a tenant's folder the one above it too (`server/security/offline.ts`; until 2026-11-29 this was only
+   written here, and a running server would have gone on sealing new secrets with the old key). Take a backup of `data/` and keep it
+   offline (it is still readable with the OLD key).
 2. `node --disable-warning=ExperimentalWarning server/security/rotatekey.ts data` re-seals, in one transaction, the vault, every hook
    secret (current and in-grace previous), legacy secrets and the task-link tokens of parked runs, proving each opens under the new key
    first. Any failure changes nothing. It prints the counts and audits `master_key.rotated`.
@@ -92,7 +95,8 @@ The rules of steps 3 to 5 below apply. Proof: `server/secret_scopes.test.ts`.
 
 Without the API, offline:
 
-1. Stop the service. An audit row written by a second process while it runs can break the hash chain.
+1. Stop the service. An audit row written by a second process while it runs can break the hash chain, so setting or clearing a
+   limit is refused while the server runs (listing is not). Proof: `server/security/offline.test.ts`.
 2. `node --disable-warning=ExperimentalWarning server/security/scopesecret.ts data` lists the secret names and their limits. It
    reads and prints no value.
 3. `... scopesecret.ts data SLACK_TOKEN --workflows triage,source:src_0123456789abcdef --packs slack` sets the limit, replacing any

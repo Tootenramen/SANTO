@@ -18,8 +18,36 @@ export type Parsed = { rows: { at: number; row: Row }[]; skipped: { at: number; 
 export const MAX_ROWS = 10_000;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-/** RFC 4180: quoted fields may hold commas, newlines and doubled quotes. A quote that never closes is an error, not data. */
-export function parseCsv(text: string): string[][] {
+/**
+ * The file's text. Never guessed: a wrong guess changes names and words and the cases would keep the damage. UTF-16 is
+ * read only with its byte order mark (Excel's "Unicode text", Windows PowerShell's Out-File); everything else must be
+ * UTF-8, so a file saved in a Windows code page is refused rather than imported with its accented letters replaced.
+ */
+export function decodeExport(bytes: Uint8Array): string {
+  const le = bytes[0] === 0xff && bytes[1] === 0xfe, be = bytes[0] === 0xfe && bytes[1] === 0xff;
+  const encoding = le || be ? "utf-16le" : "utf-8";
+  try {
+    const input = be ? Buffer.from(bytes).swap16() : bytes; // swap16 throws on an odd length
+    return new TextDecoder(encoding, { fatal: true }).decode(input);
+  } catch {
+    throw new Error(le || be ? "the file starts as UTF-16 but is not valid UTF-16" : 'the file is not UTF-8, so its accented letters cannot be read safely; save it again as "CSV UTF-8" (Excel: Save As) and run this again');
+  }
+}
+
+const SEPARATORS = [",", ";", "\t"] as const;
+
+/** Spreadsheets in many locales separate fields with ";", and "Unicode text" uses tabs. The header says which: the first
+ *  separator that gives it a "title" column. With none, a comma, and the caller says there is no title column. */
+function separatorOf(text: string): string {
+  const header = /^[\r\n]*((?:"(?:[^"]|"")*"|[^"\r\n])*)/.exec(text)![1]!;
+  const named = (sep: string) => {
+    try { return parseCsv(header, sep)[0]?.some((n) => n.trim().toLowerCase() === "title") === true; } catch { return false; }
+  };
+  return SEPARATORS.find(named) ?? ",";
+}
+
+/** RFC 4180: quoted fields may hold separators, newlines and doubled quotes. A quote that never closes is an error, not data. */
+export function parseCsv(text: string, sep = ","): string[][] {
   const out: string[][] = [];
   let rec: string[] = [], field = "", quoted = false, wasQuoted = false;
   const endField = () => { rec.push(field); field = ""; wasQuoted = false; };
@@ -32,10 +60,10 @@ export function parseCsv(text: string): string[][] {
       else {
         quoted = false;
         const next = text[i + 1];
-        if (next !== undefined && next !== "," && next !== "\n" && next !== "\r") throw new Error(`CSV record ${out.length + 1}: text after a closing quote`);
+        if (next !== undefined && next !== sep && next !== "\n" && next !== "\r") throw new Error(`CSV record ${out.length + 1}: text after a closing quote`);
       }
     } else if (c === '"' && field === "" && !wasQuoted) { quoted = true; wasQuoted = true; }
-    else if (c === ",") endField();
+    else if (c === sep) endField();
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; endRecord(); }
     else field += c;
   }
@@ -61,14 +89,14 @@ export function parseExport(text: string, format: "csv" | "json", o: { source?: 
       return { at: i + 1, get };
     });
   } else {
-    const [head, ...recs] = parseCsv(body);
+    const [head, ...recs] = parseCsv(body, separatorOf(body));
     if (!head) throw new Error("the file is empty");
     const names = head.map((h) => h.trim().toLowerCase());
     const twice = names.find((n, i) => (COLUMNS as readonly string[]).includes(n) && names.indexOf(n) !== i);
     if (twice) throw new Error(`column "${twice}" appears twice`);
     for (const n of names) seen.add(n);
     if (!seen.has("title")) throw new Error(`no "title" column; rename your export's columns to ${COLUMNS.join(", ")}`);
-    // A row with the wrong number of fields is usually an unquoted comma: its values are shifted, so it is not guessed at.
+    // A row with the wrong number of fields is usually an unquoted separator: its values are shifted, so it is not guessed at.
     items = recs.map((r, i) => ({ at: i + 2, get: new Map(names.map((n, j) => [n, r[j]])), bad: r.length === names.length ? undefined : `${r.length} fields, header has ${names.length}` }));
   }
   if (items.length > MAX_ROWS) throw new Error(`${items.length} rows; the limit is ${MAX_ROWS} per file (split the export)`);
@@ -167,7 +195,7 @@ if (import.meta.main) {
   let parsed!: Parsed;
   try {
     if (statSync(file!).size > MAX_FILE_BYTES) throw new Error("file is larger than 20 MB (split the export)");
-    parsed = parseExport(readFileSync(file!, "utf8"), /\.json$/i.test(file!) ? "json" : "csv", { source });
+    parsed = parseExport(decodeExport(readFileSync(file!)), /\.json$/i.test(file!) ? "json" : "csv", { source });
   } catch (e) { fail(`cannot read ${file}: ${(e as Error).message}`); }
   if (dry) console.log(JSON.stringify({ dry_run: true, would_send: parsed.rows.length, first: parsed.rows[0]?.row, skipped: parsed.skipped, ignored_columns: parsed.ignored_columns }, null, 2));
   else {

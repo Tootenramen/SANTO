@@ -70,3 +70,44 @@ test("a run that did not finish is the first open question, on a closed case too
     assert.ok(!/(?<!\\)<b>|(?<!\\)\*\*done|\nOpen questions:\n- none/.test(many.markdown), many.markdown);
   } finally { app.db.close(); }
 });
+
+test("a call on the case's run that the reply did not confirm is an open question, so it is not read as done", () => {
+  const app = makeApp({ dbPath: ":memory:" });
+  try {
+    const id = app.cases.create({ title: "Contain WS-9", severity: "high", run_id: "run_1" });
+    const call = (action: string, more: object) => ({ action, pack_version: "1", pack_sha256: "ab", ...more });
+    const add = (run: string, idx: number, step: string, type: string, record: unknown) =>
+      app.db.prepare("INSERT INTO run_steps(run_id,idx,step_id,type,status,input_json) VALUES(?,?,?,?,?,?)").run(run, idx, step, type, "succeeded", JSON.stringify(record));
+    app.db.prepare("INSERT INTO runs(id,workflow_id,workflow_version,event_id,status,ctx_json,created_at) VALUES('run_1','w',1,'e','succeeded','{}',1)").run();
+    add("run_1", 0, "isolate", "action", call("edr.isolate", { confirmed: false }));
+    add("run_1", 1, "tell", "action", call("chat.post", { clipped: ["text"] }));
+    add("run_1", 2, "note", "log", { confirmed: false, action: "sent.by_a_sender" });
+    add("run_other", 0, "elsewhere", "action", call("edr.release", { confirmed: false }));
+    const b = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in b));
+    const said = 'the reply to edr.isolate does not show that the service accepted the change (run run_1, step "isolate"): check in the other system whether it happened';
+    assert.deepEqual(b.open_questions.filter((q) => q.includes("does not show")), [said]);
+    assert.equal(b.open_questions[0], said);
+    // many are counted, not all listed; a run that did not finish still comes first
+    for (let i = 0; i < 8; i++) add("run_1", 10 + i, `s${i}`, "action", call("edr.isolate", { confirmed: false }));
+    app.cases.runFailed("run_1", "later step failed");
+    const many = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in many));
+    assert.match(many.open_questions[0]!, /^a run on this case did not finish/);
+    assert.equal(many.open_questions.filter((q) => q.includes("does not show")).length, 5);
+    assert.ok(many.open_questions.includes("4 more step(s) on this case have a call the reply does not confirm: see the run pages"), many.open_questions.join(" | "));
+  } finally { app.db.close(); }
+});
+
+test("a step that failed after a call its reply did not confirm is an open question too, even when the run went on", () => {
+  const app = makeApp({ dbPath: ":memory:" });
+  try {
+    const id = app.cases.create({ title: "Contain two hosts", severity: "high", run_id: "run_1" });
+    app.db.prepare("INSERT INTO runs(id,workflow_id,workflow_version,event_id,status,ctx_json,created_at) VALUES('run_1','w',1,'e','succeeded','{}',1)").run();
+    const record = { partway: true, requests: [{ action: "edr.isolate", pack_version: "1", pack_sha256: "ab", confirmed: false }] };
+    app.db.prepare("INSERT INTO run_steps(run_id,idx,step_id,type,status,input_json) VALUES('run_1',0,'each','foreach','failed',?)").run(JSON.stringify(record));
+    const b = caseBrief(app.db, id, Date.now());
+    assert.ok(!("error" in b));
+    assert.deepEqual(b.open_questions.filter((q) => q.includes("does not show")), ['the reply to edr.isolate does not show that the service accepted the change (run run_1, step "each"): check in the other system whether it happened']);
+  } finally { app.db.close(); }
+});

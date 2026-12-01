@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { openDb, Audit } from "../store/db.ts";
 import { Vault } from "./vault.ts";
+import { whileStopped } from "./offline.ts";
 import type { Scopes } from "./vault.ts";
 
 function withVault<T>(dataDir: string, work: (v: Vault, db: ReturnType<typeof openDb>) => T): T {
@@ -26,7 +27,8 @@ export function listScopes(dataDir: string): { name: string; scopes: Scopes | nu
 /** Replace a secret's limit (null removes it). A workflow or source id that is not in the install is refused: a typo would
  *  cut a running workflow off from its secret. Pack ids are not checked (packs are files, not rows). */
 export function scopeSecret(dataDir: string, name: string, scopes: Scopes | null, actor = "operator"): void {
-  withVault(dataDir, (vault, db) => {
+  // Refused while the server runs: a second writer can fork the audit chain. Listing only reads and is not.
+  whileStopped(dataDir, () => withVault(dataDir, (vault, db) => {
     // A deleted secret keeps its rows, so the vault would "limit" it and say nothing.
     if (!vault.list().some((r) => r.name === name)) throw new Error(`unknown secret ${name}`);
     if (scopes) {
@@ -38,7 +40,7 @@ export function scopeSecret(dataDir: string, name: string, scopes: Scopes | null
     }
     db.exec("BEGIN IMMEDIATE"); // the change and its audit row commit together
     try { vault.setScopes(name, scopes, actor); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
-  });
+  }));
 }
 
 const USAGE = "usage: node server/security/scopesecret.ts <dataDir> [<NAME> (--workflows id,id [--packs id,id] | --clear)]   (stop the service first)";

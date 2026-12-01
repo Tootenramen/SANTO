@@ -28,7 +28,7 @@
     "name": "New internet-facing asset: check its vulnerabilities",
     "trigger": {
       "hook": "$HOOK",
-      "when": "event.body.change == 'became_public' && exists(event.body.asset_uuid)"
+      "when": "lower(event.body.change) == 'became_public' && exists(event.body.asset_uuid)"
     },
     "steps": [
       {

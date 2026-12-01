@@ -27,7 +27,7 @@
     "name": "Unapproved USB storage connected",
     "trigger": {
       "hook": "$HOOK",
-      "when": "event.body.device_class == 'mass_storage'"
+      "when": "lower(event.body.device_class) == 'mass_storage'"
     },
     "steps": [
       {

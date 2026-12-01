@@ -291,3 +291,24 @@ test("an action cannot be aimed at a value nobody gave the agent; the goal count
   const read = await runAgent({ provider: { name: "m", async complete() { return { text: JSON.stringify({ call: { tool: "lookup_ip", args: { ip: "192.0.2.7" } } }), model: "m", provider: "m" }; } }, goal: "Look up 192.0.2.7.", context: { title: "x" }, tools: [{ name: "lookup_ip", description: "d", kind: "read", args: { ip: { type: "string", format: "ipv4" } }, required: ["ip"] }], salt: "s", redact: false, exec: async () => ({}) });
     assert.equal(read.trace[0]!.detail, 'argument "ip" does not occur in the event or a tool result');
 });
+
+// An event holds a whole number above 2^53 as its digits, as text. A model may write it back as a bare number.
+const BIG = "12345678901234567891";
+const idTool = (type: "string" | "number"): ToolSpec => ({ name: "disable_user", description: "Disable a user", kind: "act", args: { user_id: { type } }, required: ["user_id"] });
+const CONCLUDE = { final: { verdict: "suspicious", severity: "high", confidence: 0.9, summary: "x", citations: ["event"] } };
+const bigRun = (type: "string" | "number", replies: unknown[]) => runAgent(opts(scripted(replies).p, [], { context: { alert: "x", user_id: BIG }, tools: [idTool(type)] }));
+
+test("a large id written as a bare number reaches the proposal with its own digits", async () => {
+  const call = `{"call":{"tool":"disable_user","args":{"user_id":${BIG}}}}`;
+  for (const reply of [call, `${call}\n${JSON.stringify(CONCLUDE)}`]) {
+    const r = await bigRun("string", [reply, CONCLUDE]);
+    assert.deepEqual(r.proposed_actions, [{ tool: "disable_user", args: { user_id: BIG } }]);
+  }
+});
+
+test("a number argument too large to hold exactly is refused, never proposed rounded", async () => {
+  const r = await bigRun("number", [`{"call":{"tool":"disable_user","args":{"user_id":${BIG}}}}`, CONCLUDE]);
+  assert.deepEqual(r.proposed_actions, []);
+  assert.equal(r.trace[0]!.detail, 'argument "user_id" must be a number');
+  assert.equal(r.escalate, true);
+});

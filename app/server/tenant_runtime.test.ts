@@ -113,7 +113,9 @@ for (const [name, seenGap] of [["removed, then provisioned again", true], ["repl
         rt.tick();
         assert.deepEqual(ticked, [join(root, "tenants", "globex")], "a removed tenant's schedules stop; others go on");
         assert.deepEqual([await get(old), await send()], [404, 404]);
-        rt.host.provision("acme");
+        // While files are left the id cannot be provisioned (security, tenancy.ts). The marker can still come back by hand.
+        assert.throws(() => rt.host.provision("acme"), (e: unknown) => (e as { code?: string }).code === "leftover");
+        writeFileSync(join(dir, ".tenant"), "{}");
       }
       writeFileSync(join(dir, "api.token"), "f".repeat(48));
       assert.deepEqual([await get(old), await get("f".repeat(48)), await send()], [404, 404, 404], "neither token: the app in memory is the old tenant's");
@@ -126,3 +128,34 @@ for (const [name, seenGap] of [["removed, then provisioned again", true], ["repl
     } finally { await ing.close(); await adm.close(); }
   });
 }
+
+test("tenant runtime: once a tenant is seen to be removed, nothing more of it is sent: not its queued runs, not the next step of one under way", async () => {
+  const seen: string[] = [], held: import("node:http").ServerResponse[] = [];
+  const mock = await listen((req, res) => { seen.push(req.url!); held.push(res); });
+  const root = tmp();
+  const mk = (dataDir: string) => createApp({ dataDir, allowPrivate: true, maxConcurrent: 1 });
+  const defaultApp = mk(root);
+  const rt = makeTenantRuntime({
+    dataDir: root, ingressBase: "http://127.0.0.1:1", defaultApp, create: mk,
+    makeAdmin: (app, token) => makeAdmin(app, token, []), defaultAdmin: makeAdmin(defaultApp, "default-token", []),
+  });
+  const dir = rt.host.provision("acme");
+  rt.loadAll();
+  const app = rt.host.get("acme")!.app;
+  try {
+    const hook = app.createHook({ name: "h", auth: "none" });
+    assert.deepEqual(app.saveWorkflow({ id: "w", name: "w", trigger: { hook: hook.id }, steps: [
+      { id: "one", type: "http", method: "GET", url: `${mock.url}/one` }, { id: "two", type: "http", method: "GET", url: `${mock.url}/two` },
+    ] }).errors, []);
+    for (let i = 0; i < 3; i++) app.ingress.ingest(app.ingress.hook(hook.id)!, { method: "POST", contentType: "application/json", query: {}, headers: {}, body: Buffer.from(`{"i":${i}}`), authReason: "t", source: "t" });
+    for (let i = 0; i < 400 && !held.length; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(seen, ["/one"]);
+    rmSync(join(dir, ".tenant"));
+    rt.tick();
+    held.shift()!.end("{}");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(seen, ["/one"]);
+    // Nothing is thrown away: the runs are still there for a restart, should the tenant turn out to be wanted.
+    assert.deepEqual(app.db.prepare("SELECT status, cursor FROM runs ORDER BY rowid").all().map((r) => Object.values(r as object)), [["running", 1], ["queued", 0], ["queued", 0]]);
+  } finally { await mock.close(); }
+});

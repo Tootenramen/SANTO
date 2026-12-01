@@ -130,7 +130,14 @@ function schemaInputs(schema, idp) {
     }
     const num = p.type === "number" || p.type === "integer";
     const inp = h(p.maxLength && p.maxLength > 200 ? "textarea" : "input", { class: "input", id, type: num ? "number" : null, step: p.type === "integer" ? "1" : num ? "any" : null, min: p.minimum, max: p.maximum, maxlength: p.maxLength, required: req.has(k) ? "" : null, value: p.default !== undefined ? String(p.default) : null });
-    readers.push(() => [k, inp.value === "" ? undefined : num ? Number(inp.value) : inp.value]);
+    readers.push(() => {
+      if (num && roundsAway(inp.value)) {
+        // shaped like the server's refusal of a form, so every caller shows it where it shows those
+        const said = `${lbl}: ${inp.value.trim()} has more digits than a number field can carry exactly, so nothing was sent. Sent as a number, it would arrive as a different one.`;
+        throw Object.assign(new Error(said), { status: 422, body: { errors: [said] } });
+      }
+      return [k, inp.value === "" ? undefined : num ? Number(inp.value) : inp.value];
+    });
     return h("div", { class: "field" }, h("label", { for: id }, lbl), inp, hint);
   });
   const read = () => Object.fromEntries(readers.map((r) => r()).filter(([, v]) => v !== undefined));
@@ -154,7 +161,7 @@ function approvalCard(a, run, first, packs) {
   const note = h("input", { class: "input", id: "note-" + a.id, placeholder: "Optional note for the audit log", "aria-label": "Note", maxlength: "500" });
   const formSchema = a.form || (defs[a.step_idx] && defs[a.step_idx].form);
   const form = formSchema && can("approvals.decide") ? schemaInputs(formSchema, "fm-" + a.id) : null;
-  const formErr = h("ul", { class: "errlist", hidden: true, role: "alert" });
+  const formErr = h("ul", { class: "errlist", hidden: true }); // the live role sits on a wrapper: on the list it stops being one
   const decide = async (decision) => {
     try {
       formErr.hidden = true;
@@ -167,7 +174,7 @@ function approvalCard(a, run, first, packs) {
     }
   };
   const card = h("article", { class: "card approval", "aria-labelledby": "msg-" + a.id, "data-approval": a.id },
-    h("div", { class: "row" }, h("span", { class: "b warn" }, "Waiting " + ago(a.requested_at)), w ? h("span", { class: "muted" }, w.name) : null, h("button", { class: "btn ghost sm", type: "button", style: "margin-left:auto", "data-testid": "explain-approval", onclick: () => anaApproval(a, w ? w.name : "", defs.length ? defs : null) }, icon("ai"), "Explain this"), h("a", { class: "mono", href: "#/runs/" + a.run_id, style: "font-size:12.5px" }, "run " + short(a.run_id, 10))),
+    h("div", { class: "row" }, h("span", { class: "b warn", "data-waited": "" }, "Waiting " + ago(a.requested_at)), w ? h("span", { class: "muted" }, w.name) : null, h("button", { class: "btn ghost sm", type: "button", style: "margin-left:auto", "data-testid": "explain-approval", onclick: () => anaApproval(a, w ? w.name : "", defs.length ? defs : null) }, icon("ai"), "Explain this"), h("a", { class: "mono", href: "#/runs/" + a.run_id, style: "font-size:12.5px" }, "run " + short(a.run_id, 10))),
     h("div", { class: "msg", id: "msg-" + a.id }, a.message),
     pinned ? h("div", { class: "warnline" }, icon("alert"), run.definition ? `The workflow changed after this run started. Shown here is version ${run.workflow_version}, the one approving continues.` : "The workflow changed after this run started and its old version cannot be read. Check the exact requests below before deciding.") : null,
     aiSteps.map((s) => { const o = parseJ(s.output_json) || {}; return [h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), `What the AI said in "${s.step_id}" · untrusted`), h("pre", { class: "code", style: "max-height:200px" }, aiReply(s, defs[s.idx], o))), floorNote(o)]; }),
@@ -175,13 +182,22 @@ function approvalCard(a, run, first, packs) {
       consequencesFor(defs, a).map((c) => h("div", { class: "act" }, h("span", { style: c.danger ? "color:var(--c-orange)" : "color:var(--muted)" }, icon(c.ic)), h("div", null, h("b", { style: "display:block;overflow-wrap:anywhere" }, c.t), c.ai ? h("span", { class: "b warn", "data-testid": "case-from-ai" }, "uses AI output · untrusted") : null, c.ai ? " " : null, c.d ? h("span", { class: "muted mono", style: "font-size:12px;overflow-wrap:anywhere" }, c.d) : null, c.undo ? h("span", { class: "muted", style: "display:block;font-size:12.5px" }, "To undo: " + c.undo) : null))),
       packWords(consequencesFor(defs, a), packs).map((p) => h("div", { class: "stack", "data-testid": "approval-pack", style: "gap:2px;margin-top:8px;font-size:13px;overflow-wrap:anywhere" }, h("b", null, p.name), h("span", { class: "muted" }, p.words))),
       h("p", { class: "muted", style: "margin:8px 0 0;font-size:12.5px" }, "Nothing here has happened yet. It runs only if you press Approve; if you do nothing, nothing happens.")) : pinned ? null : h("div", { class: "warnline", "data-testid": "no-consequences" }, icon("alert"), "What approving would do could not be loaded. Reload before you decide."),
+    previewCuts(a).length ? h("div", { class: "warnline", "data-testid": "approval-cut" }, icon("alert"), h("div", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, previewCutLine(previewCuts(a)))) : null,
     approvalWhy(a),
-    form ? h("fieldset", { class: "stack", style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;gap:10px" }, h("legend", { class: "lab", style: "padding:0 6px" }, "The workflow needs your input to continue"), form.nodes, formErr) : null,
+    form ? h("fieldset", { class: "stack", style: "border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;gap:10px" }, h("legend", { class: "lab", style: "padding:0 6px" }, "The workflow needs your input to continue"), form.nodes, h("div", { role: "alert" }, formErr)) : null,
     can("approvals.decide") ? note : null,
     !can("approvals.decide") ? h("div", { class: "warnline" }, icon("shield"), `Your role (${S.me && S.me.role}) can read this request but not decide it. An approver or admin will.`) : h("div", { class: "row", style: "justify-content:flex-end" },
-      h("button", { class: "btn danger", type: "button", onclick: () => decide("rejected") }, icon("x"), "Reject", first ? h("kbd", null, "R") : null),
-      h("button", { class: "btn ok", type: "button", onclick: () => decide("approved") }, icon("check"), "Approve as " + me(), first ? h("kbd", null, "A") : null)));
+      h("button", { class: "btn danger", type: "button", onclick: () => decide("rejected") }, icon("x"), "Reject", h("kbd", null, "R")),
+      h("button", { class: "btn ok", type: "button", onclick: () => decide("approved") }, icon("check"), "Approve as " + me(), h("kbd", null, "A"))));
   if (first) card.dataset.first = "1";
+  // kept across redraws while all it shows is the same (keepStanding); how long it has waited and its place may change
+  const waited = card.querySelector("[data-waited]");
+  card.dataset.keep = "approval:" + a.id;
+  card.dataset.sig = JSON.stringify([card.textContent.replace(waited.textContent, ""), formSchema || null, a.preview_json || null]);
+  card.takeFrom = (fresh) => {
+    card.querySelector("[data-waited]").textContent = fresh.querySelector("[data-waited]").textContent;
+    if (fresh.dataset.first) card.dataset.first = "1"; else delete card.dataset.first;
+  };
   return card;
 }
 document.addEventListener("keydown", (e) => {

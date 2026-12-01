@@ -171,7 +171,7 @@ function caseActions(c, others, refreshCase) {
         h("button", { class: "btn sm", type: "button", onclick: () => { if (ln.value) refreshCase(api("POST", `/api/cases/${c.id}/links`, { case: ln.value })); } }, "Link"))) : null,
       others.length ? h("div", { class: "field" }, h("span", { class: "lbl" }, "Merge this case into another (duplicates)"), h("div", { class: "row", style: "flex-wrap:nowrap" }, mg,
         h("button", { class: "btn sm danger", type: "button", onclick: async () => {
-          if (!mg.value || !(await confirmDialog("Merge this case?", "Its timeline and evidence move into the other case and this one becomes read-only. This cannot be undone from the console.", "Merge", true))) return;
+          if (!mg.value || !(await confirmDialog("Merge this case?", MERGE_WORDS, "Merge", true))) return;
           refreshCase(api("POST", `/api/cases/${c.id}/merge`, { into: mg.value }));
         } }, "Merge"))) : null));
 }
@@ -297,7 +297,9 @@ async function packSettings(k) {
   let close;
   const save = async () => {
     err.textContent = "";
-    const config = form.read(), allowed = hostList(hosts.value);
+    let config;
+    try { config = form.read(); } catch (e) { err.textContent = e.message; return; }
+    const allowed = hostList(hosts.value);
     const missing = (schema.required || []).filter((n) => config[n] === undefined);
     const problem = missing.length ? `Fill in: ${missing.join(", ")}.` : packSettingsProblem(config, allowed);
     if (problem) { err.textContent = problem; return; }

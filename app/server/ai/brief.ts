@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { nextChecks } from "./guidance.ts";
 import { oneLine } from "./harden.ts";
+import { marked } from "./explain.ts";
 
 type AgentOut = { status?: string; stop_reason?: string; final?: { verdict?: string; severity?: string; confidence?: number; summary?: string; findings?: { claim?: string }[] }; escalate_reasons?: string[]; proposed_actions?: { tool?: string }[]; floor?: { verdict?: string; severity?: string; disagreements?: string[] } };
 
@@ -44,6 +45,15 @@ export function caseBrief(db: DatabaseSync, caseId: string, now: number): Brief 
       if (a.status === "pending") waiting.push(`approval ${a.id} on run ${run}, waiting ${ago(now - a.requested_at)}: ${inert(a.message, 140)}`);
   }
 
+  // A step can succeed, or fail partway, while a reply never showed that the change was accepted: a containment must not read as done.
+  const unsure: string[] = [];
+  for (const run of runIds)
+    for (const s of db.prepare("SELECT step_id, input_json FROM run_steps WHERE run_id = ? AND status IN ('succeeded', 'failed') ORDER BY idx").all(run) as { step_id: string; input_json: string | null }[]) {
+      const calls = marked(s.input_json).unconfirmed;
+      if (calls.length) unsure.push(`the reply to ${inert(calls.join(", "), 120)} does not show that the service accepted the change (run ${/^[A-Za-z0-9_-]{1,60}$/.test(run) ? run : "unknown"}, step "${inert(s.step_id, 60)}"): check in the other system whether it happened`);
+    }
+  if (unsure.length > 5) unsure.splice(5, unsure.length, `${unsure.length - 5} more step(s) on this case have a call the reply does not confirm: see the run pages`);
+
   const human = timeline.filter((t) => t.actor !== "engine" && t.actor !== "system");
   const comments = human.filter((t) => t.kind === "comment");
   const activity = human.filter((t) => !["comment", "evidence", "created"].includes(t.kind)).map((t) => { // evidence and opening have their own lines
@@ -71,7 +81,7 @@ export function caseBrief(db: DatabaseSync, caseId: string, now: number): Brief 
   }
   const stopped = [...unfinished].slice(-5).map(([run, why]) => `a run on this case did not finish (run ${run}: ${why}): check what it did and did not do`);
   if (unfinished.size > 5) stopped.push(`${unfinished.size - 5} more run(s) on this case did not finish: see the timeline`);
-  open.unshift(...stopped);
+  open.unshift(...stopped, ...unsure);
 
   const headline = `${inert(c.title, 120)} (${inert(c.severity, 12)}, ${inert(status, 20)}, opened ${ago(now - Number(c.created_at))} ago)`;
   const state = `${inert(status, 20)}; ${c.assignee ? `assigned to ${inert(c.assignee, 60)}` : "unassigned"}${c.merged_into ? `; merged into ${inert(c.merged_into, 40)}` : ""}`;

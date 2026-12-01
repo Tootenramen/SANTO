@@ -17,6 +17,9 @@ const CHAT: Record<string, Record<string, "slack" | "any">> = {
   "mattermost.post_message": { text: "any" },
   "google_chat.post_message": { text: "any" },
   "discord.send_message": { content: "any" },
+  // Not a chat: the public incident page. Whether Statuspage renders Markdown there is not confirmed (no vendor page
+  // read), and anyone may be reading, so a link named by an event must not become one under the company's name.
+  "statuspage.create_incident": { body: "any" },
 };
 /** Raw `http` destinations where a person reads `text`. */
 const PEOPLE = ["{{ secrets.CHAT_WEBHOOK_URL }}", "{{ secrets.NOTIFY_USER_URL }}"];

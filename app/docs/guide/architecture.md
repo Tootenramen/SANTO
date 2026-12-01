@@ -65,8 +65,8 @@ What exists in the tree today, each with a test:
 
 **Verified**: a test in this tree proves it. The full suite is run by `npm test`; the numbers below are from one run.
 
-**Measured 2026-11-29**, `npm test` on a clean clone of `fa71064` (committed work only), Windows:
-**1543 tests: 1541 pass, 1 fail, 1 skipped, 0 `todo`**, 407 s (evidence `Saved/otto_sessions/docs/c17_full_a.txt`,
+**Measured 2026-11-30**, `npm test` on a clean clone of `39b9914` (committed work only), Windows:
+**1647 tests: 1645 pass, 1 fail, 1 skipped, 0 `todo`**, 488 s (evidence `Saved/otto_sessions/docs/c18_full_b.txt`,
 local; other work may have been running on the machine). Not passing:
 
 - Failed, `typecheck`: TypeScript is not installed on this machine, so the types were **not checked** in this run.
@@ -96,6 +96,6 @@ The counts are a snapshot, not a promise: rerun `npm test` for today's.
 | The running app: a signed webhook gets an offline verdict, nothing acts until a person approves, and a local-model config whose dialled address is not private is refused | verified by one end-to-end test of `server/main.ts` | `tests/app_e2e.test.ts` |
 | One command starts the app on a copy without `Tools/` | verified | `server/main.test.ts` |
 | Behaviour outside Windows | **not tested** | threat model, "Open gaps" |
-| Multi-tenancy | **partly built**: `main.ts` serves each tenant under `/t/<id>/`, each limited to 2 runs at once unless `SANTO_TENANT_MAX_CONCURRENT` says otherwise; the residual gaps are listed in the tenancy page | `server/tenant_runtime.test.ts`, `server/security/tenant_isolation.test.ts`, [Tenancy](../security/TENANCY.md) |
+| Multi-tenancy | **partly built**: `main.ts` serves each tenant under `/t/<id>/`, each limited to 2 runs at once unless `SANTO_TENANT_MAX_CONCURRENT` says otherwise. `SANTO_MAX_CONCURRENT_TOTAL`, unset by default, also caps runs across the default install and every tenant together: a run over it waits and is not refused, and a value that is not a whole number of 1 or more stops the start (`server/engine/run_gate.test.ts`). It limits run concurrency only; the residual gaps are listed in the tenancy page | `server/tenant_runtime.test.ts`, `server/security/tenant_isolation.test.ts`, [Tenancy](../security/TENANCY.md) |
 
 A claim that is not in the Verified rows above has no proof in this tree, whatever else you have read.

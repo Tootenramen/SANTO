@@ -122,6 +122,11 @@ Inner steps of `foreach` and `parallel` may be `http`, `action`, `log`, `ai`, `c
 `table_delete`. An `http` step fails the run on a non-2xx status unless `allow_failure` is true. An `ai` step with `expect_keys` fails if the model's JSON lacks any of
 them. A `foreach` over more items than `max_items` fails rather than silently truncating.
 
+When an inner step without `continue_on_error` fails, a `foreach` starts no more items and is recorded failed once the
+calls already under way have answered; a `parallel` step's branches all run to their end before it is recorded. Calls
+already sent are not taken back. The failed step's record keeps the calls marked unconfirmed or cut
+([step records](api.md#get-apirunsid)).
+
 When a step with `continue_on_error` fails, later steps can read `steps.<id>.output.failed` (`true`) and, when the
 failure was an HTTP status, `steps.<id>.output.status`, so a 404 can be told from a rejected key or a rate limit. The
 error message and the response body are not passed on.
@@ -366,7 +371,9 @@ one with `{"type": "action", "action": "discord.send_message", "input": {"conten
   the invisible space too. The shipped Slack, Teams, Mattermost, Google Chat and Discord
   packs mark their message fields, and so do some ticket texts: GitHub's `create_issue` and `comment` `body`; the
   `description` of GitLab's `create_issue` (format `gitlab`) and Linear's; TheHive's alert `description` and case
-  comment `message`; Zendesk's `create_ticket` `body`; Jira's `create_issue` `description` and `add_comment` `body`
+  comment `message`; Zendesk's `create_ticket` `body`; the `body` of Statuspage's `create_incident` (`any`; the
+  incident's `name` is not marked, and whether Statuspage renders Markdown is not confirmed); Jira's
+  `create_issue` `description` and `add_comment` `body`
   (`jira`); and ServiceNow's `create_incident` `description` and `add_work_note` `note` (`servicenow`). A field that is
   not marked is not escaped: the PagerDuty and Opsgenie packs mark none, and the ticket packs do not mark titles or
   summaries. `any` does nothing against Jira wiki markup, ServiceNow `[code]` blocks or a GitLab quick action, so
@@ -410,6 +417,10 @@ The language is small and has no way to run code: paths (`event.body.user.email`
 treat it as `null`: for an event with no `alert`, `event.body.alert == null` is true and `event.body.alert != null` is
 false.
 
+**Capitals count.** `==`, `!=`, `in`, `contains`, `startswith` and `endswith` treat `'SUCCESS'` and `'success'` as
+different. A start condition that misses for this reason starts nothing and raises no error. When a source may spell a
+value either way, compare folded text: `lower(event.body.outcome) == 'success'`.
+
 **Yes or no, however the source wrote it.** Many tools send `"false"` as text, and then `!x` is false and `x == true`
 may not match what the source meant. `bool(x)` is `true` for `true`, `1`, `"true"`, `"yes"` and `"1"`, `false` for
 `false`, `0`, `"false"`, `"no"` and `"0"` (case and outer spaces ignored), and `null` for anything else. Write
@@ -423,6 +434,16 @@ that differ only at the end. `fit_key(value, length)` leaves a value that fits a
 `~` and the first 128 bits of the SHA-256 of the whole value, `length` characters at most. `length` is a whole number
 from 48 to 4096. It refuses a secret, because records mask only a whole secret and part of one would show.
 Proof: `server/engine/fit_key.test.ts`.
+
+**Very large numbers arrive as text.** A JSON whole number outside the range that can be held exactly (beyond
+9007199254740991 either way), in an event, a polled item or an HTTP reply, is kept as its digits in a string, so an id
+is not rounded. As text it is never `==` to a number; compare it with quoted digits, and a pack field typed as a whole
+number refuses it. A model's reply is read the same way by the agent and by `ai` steps, with or without an
+`output_schema` (93e2aeb, 6b8f782), so a schema that asks for an `integer` fails on such a value. Admin API request
+bodies and answers to an [end-user task](end-user-tasks.md#the-link-is-a-capability) are read this way too (bc5b181).
+A number written with a decimal point or an exponent is not, and can be rounded: send a long id as a whole number or as a
+string. The console's own inputs refuse such a number, keep it as text or warn (169676e; read from the commit). Proof:
+`server/hooks/exact_json.test.ts`, `server/hooks/typed_numbers.test.ts`.
 
 `secrets.NAME` is available **only** inside `http` steps.
 
@@ -444,7 +465,10 @@ values in those records are replaced with `***`.
 Runs are **durable**: the position is saved after every step, and at startup queued and running runs resume where they
 stopped. The one exception is a run that stopped *inside* a step with an outside effect (`http`, `action`, `case`,
 `foreach`, `parallel`, `run_workflow`): the request may or may not have landed, so the run is failed as `interrupted`
-rather than repeated (at most once is the safe default for security actions). Every failed run also lands in a
+rather than repeated (at most once is the safe default for security actions). The console says so on the run page and
+in the activity feed, and lists such runs on Home for 7 days, whether or not anyone has checked them. It looks only at
+the 500 newest failed runs and says so when that list is full, so there a run can leave sooner (6668018, f57858d; read
+from the commits). Every failed run also lands in a
 **dead-letter** list ([`GET /api/dead-letters`](api.md#get-apidead-letters)) from which it can be
 [requeued](api.md#post-apidead-lettersidrequeue) as a fresh run of the same event and workflow version. A requeue
 starts at the first step. For a `fail_at_end` run that means the actions that had succeeded are attempted again, once
@@ -473,6 +497,12 @@ while the approval waited), it is **not sent**: the run pauses on a new approval
 request, audited as `approval.rebind_requested`. For a `foreach` or `parallel` step that the preview covered, all its
 requests are compared before the first one is sent, including items added since, and any difference sends none of them
 and asks again for the whole step.
+
+A request can also change **while** such a step runs, for example when a secret it uses is rotated. While no inner step
+that can act has run, it asks again as above. Once one has, whether it succeeded or failed, approval is not asked again:
+the step fails with `changed_midway`, because approving would run it from the start and send those calls twice
+(a23c36a for `foreach`, 888e21d for `parallel`). A `foreach` starts no more items. In both, calls already under way are
+not taken back, so check in the other system what was sent. Proof: `server/engine/midway_rebind.test.ts`.
 
 Only requests the preview could compute are compared. The preview stops at the next `approval`, `ask`, `wait`, `ai`,
 `agent` or `run_workflow` step, at a step that reads the reply of a previewed step or the approval's own output (such
@@ -565,7 +595,8 @@ not in the admin API.
 **Limit who may use a secret.** A new secret can be used by every workflow, poll source and pack, and the
 [posture check](api.md#get-apiposture) reports that as `secrets.unscoped`. An admin can name the ones that may use it,
 with [`POST /api/secrets/:id/scopes`](api.md#post-apisecretsidscopes) while the service runs, or with
-`server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c). List everything that uses the
+`server/security/scopesecret.ts` while it is stopped (`docs/security/OPERATIONS.md`, 4c; setting or clearing a limit
+that way is refused while the server runs on that data). List everything that uses the
 secret: a use the list does not cover fails with `out_of_scope`, audited as `secret.denied`. A pack action in a workflow
 is let through when either the pack or that workflow is listed, so a listed workflow may use the secret through a pack
 you left out. A workflow added later is not on the list until you add it. In the console, each secret in Settings has a **Limit…** button for admins, which

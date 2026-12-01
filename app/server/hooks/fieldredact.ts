@@ -3,6 +3,7 @@
 // on disk. The stored bytes are the redacted bytes; they are then immutable like every raw event, and their sha256 is what
 // the audit records. A body that cannot be parsed (not JSON or form) cannot be redacted field by field, so it is dropped.
 import { redactJsonText } from "../security/redact_span.ts";
+import { parseJsonExact } from "./exact_json.ts";
 
 export const REDACTED = "[redacted]";
 export const MAX_REDACT_PATHS = 32;
@@ -41,7 +42,7 @@ export function redactBody(contentType: string, raw: Buffer, paths: string[]): {
   // JSON: only the redacted value spans change; every other byte is kept (big integers, number formatting, key order and
   // duplicate keys survive exactly as received). server/security/redact_span.ts, property-tested against redactFields.
   const j = redactJsonText(text, paths);
-  if (j) return { body: Buffer.from(j.text, "utf8"), parsed: JSON.parse(j.text), count: j.count, dropped: false };
+  if (j) return { body: Buffer.from(j.text, "utf8"), parsed: parseJsonExact(j.text), count: j.count, dropped: false };
   if (contentType.toLowerCase().includes("x-www-form-urlencoded")) {
     const r = redactFields(Object.fromEntries(new URLSearchParams(text)), paths);
     return { body: Buffer.from(new URLSearchParams(r.value as Record<string, string>).toString()), parsed: r.value, count: r.count, dropped: false };

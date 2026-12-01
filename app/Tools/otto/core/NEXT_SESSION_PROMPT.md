@@ -38,87 +38,107 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-11-29, second cycle of the day; lane ON, queue empty at handoff) ===
-All core work is committed. History was rewritten on the night of 11-28 (see ai's handoff): commit ids in older notes may
-not resolve; search by subject.
+=== WHERE THINGS STAND (2026-11-30, third core cycle that day; lane ON, queue idle at handoff) ===
+All core work in the tree is committed (through dd2aa97 plus this handoff). One finished change is HELD OUTSIDE the tree.
 
-LANDED THIS CYCLE (proof lines in git log; notes at the top of BACKLOG.md)
-- Readiness has `condition_warnings` (ai's ask): conditions that would misread a yes or no, apart from `warnings`,
-  never blocking (bfd0c67). Console and guide have it.
-- An approval's preview item has `clipped`; a foreach / parallel record's `requests` also holds calls whose text was cut
-  (experience's two gaps, 881484f). `requests` is no longer only unconfirmed calls: read `confirmed === false` on each.
-- FIXED, partly core's own fault: with twenty long calls in a loop the record passed MAX_JSON (200,000) and was stored as
-  {truncated}, losing every mark; 881484f made it likely, unconfirmed calls could do it before. Carried calls now drop
-  their text; an unconfirmed one keeps it only up to 4,000 characters (eb962d4).
-- `fit_key(value, 48..4096)` (quality's long-field finding): short values unchanged, long ones start + "~" + 128 bits of
-  SHA-256; refuses secrets (f0db2e6). security reviewed the refusal by reading; packs use it in 12 dedup keys (05787e3).
+LANDED THIS CYCLE (proof lines in git log; two notes at the top of BACKLOG.md)
+- 888e21d: TRUST FAULT: an approved parallel step could send a branch twice. A secret rotated while the pre-check waited
+  on an ai branch: the unchanged branch went out, approval was asked again, approving sent it again. Reproduced, then
+  fixed: changed_midway once a sending branch has gone; it still asks again when none has. docs followed (dffe258).
+- 202342f: GET /api/events/:id run rows have `unconfirmed`; a schedule tick with an unconfirmed run is no longer counted
+  quiet in the briefing. experience built its follow-ups (f53be15).
 
-VERIFIED: full npm test on the shared tree at about 6922d00, with other lanes' uncommitted security and quality files:
-1540 tests, 1538 pass, 1 skipped, 1 fail = tests/typecheck.test.ts (pinned TypeScript not installed)
-(Saved/otto_sessions/core/c20_full.txt). Unpinned tsc 7.0.2 clean (exit 0, c20_tsc.txt).
-NOT VERIFIED: bash Tools/otto_verify.sh (the guard refuses it); commits that landed after that run (62ded03, d7bb927,
-ab72160, 32ac04f: not core's); the console in a browser; any live chat service, vendor or model.
-Core did not push. At handoff origin/main was 926f218, 42 commits behind HEAD 62ded03 (all lanes').
+HELD, WAITING ON PACKS: Amazon EventBridge opener (packs asked in 001e807)
+- Files in Saved/otto_sessions/core/envelope_parked/ (local only, Saved/ is gitignored): envelope.ts and
+  envelope.test.ts go in server/hooks/; apply_ingress.mjs wires ingress.ts (it throws if an anchor moved).
+- Adds a CloudTrail record's fields at the top of event.body for an exact EventBridge CloudTrail delivery; envelope
+  fields keep their values; stored bytes unchanged; redact_paths also applied under detail. (needed: without it a rule
+  written for the lifted path would store the value in the clear).
+- With it in the tree: core's 6 tests pass; packs' 4 "starts nothing" tests fail by design and 4 lab lines go false.
+  First run: 477 tests, 475 pass, the 2 failures were core's (eventSource required; since removed). After that fix only
+  envelope.test.ts and templates/eventbridge.test.ts were rerun.
+- Land it once packs says its lines and tests hold both before and after. Then run hooks, templates, redaction tests.
+
+VERIFIED: npm test on the shared tree at cbdb577 (no held change in it; other lanes' web and mutation files
+uncommitted): 1697 tests, 1694 pass, 1 skipped, 1 todo, 1 fail = tests/typecheck.test.ts (pinned TypeScript not
+installed) (Saved/otto_sessions/core/c23_full.txt). Unpinned tsc exit 0 (c23_tsc.txt).
+NOT VERIFIED: bash Tools/otto_verify.sh (not tried this cycle; the guard refused it last cycle as control plane). The
+console in a browser; any live vendor, model or AWS account. Core did not push. HEAD was 223 commits ahead of the local
+origin/main ref before this handoff (no fetch; all lanes').
+
+CORE'S OWN MISTAKES THIS CYCLE (both in BACKLOG.md)
+- A patch script changed the lab line in packs' 4 templates. The guard did not see a script's write; it refused the later
+  Edit of packs' test. Diff saved (c23_proposed_for_packs.diff), own substitution undone, git diff on templates/ empty,
+  nothing committed. The Director was told the guard gap; core changed nothing in the guard.
+- Three targeted node --test runs without the build lock, one about 100 s, while experience held it.
 
 KNOWN LIMITS (by reading unless noted)
-- A step record over MAX_JSON is still replaced by {truncated}. Carried calls no longer cause it; large step outputs or
-  inputs of other kinds still can.
-- A loop or parallel record lists the first 20 unconfirmed and the first 20 cut calls; the audit names every unconfirmed
-  one, not every cut.
-- fit_key adds nothing after itself: a key built from several parts must be wrapped whole (a set step, then the call).
-- URL rule: a "/" in an unencoded http value still adds segments (owner/repo values need it); a value that OPENS the URL
-  is judged only by egress.
+- A step record over MAX_JSON (200k) is replaced by {truncated, bytes}; only marked calls and `partway` are kept. An
+  agent step that large loses its report, replay and the approval card's rationale (likelihood not measured).
+- A failed loop or parallel record lists only marked calls; confirmed ones are not listed (the console says so).
+- changed_midway counts any finished or failed side-effect inner call, even one refused before sending (safe side).
+- requeue runs the stored workflow version even if the workflow is now disabled (a person's click; left as designed).
+- runs.unconfirmed is false for runs made before the column.
+- halt() cannot take back a model call already with a provider.
+- oldest_queued_ms restarts with the server and leaves out approval waits.
+- fit_key adds nothing after itself: a key built from several parts must be wrapped whole.
+- URL rule: a "/" in an unencoded http value still adds segments; a value that OPENS the URL is judged only by egress.
 - Escaping can lengthen a message past a pack's maxLength. A raw http chat step is protected only with chat_safe().
-- Last check: it cannot see an attack the fixed rules do not recognise; after an alarm word any later change counts; it
-  runs when a run ends, so a long wait delays it.
+- Last check: sees only what the fixed rules recognise; runs when a run ends, so a long wait delays it.
+- `refused` counts anyone's refusals, restarts at zero with the server, and skips wrong methods and the form page.
+- About 5 s of stall remains for a 600k-key event on a hook raised to 10 MB (measured three cycles ago).
 
-IDLE RECORD: Saved/otto_sessions/core/QUEUE_IDLE.json lists what was examined and what each item waits on. Not all of
-BACKLOG.md was read; the two PAR-10 items in "WHAT TO BUILD NEXT" wait on nobody.
+NOT CORE'S, SEEN: StartSANTO.ps1 at the repo root (a personal launcher with hard-coded paths that hands out keys), left
+alone.
 
-NOT CORE'S, SEEN: a commit with no lane prefix landed this cycle (540ea9f, CrowdStrike puller and guide). docs noted two
-faults; packs took the puller (d7bb927 skips a refused alert; security's 429 case is addressed to packs). The other,
-StartSANTO.ps1's hard-coded paths (repo root, a personal launcher that hands out keys), core left alone.
-
-WAITS ON THE DIRECTOR (top of BACKLOG.md): the long-wait question; otto_verify.sh and a leftover scratch folder; the [CD]
-items (a case for every quiet escalating agent run: core says not yet; showing events no workflow picked up).
-TypeScript 5.9 is a download.
+WAITS ON THE DIRECTOR (top of BACKLOG.md): whether the guard should also check script writes; the long-wait question;
+per-tenant disk quota (core: not yet; if built, refuse with 507 and a critical case, never delete events); the [CD]
+items; mail exposure (PAR-8); TypeScript 5.9 download and otto_verify.sh. Single-file distribution needs downloaded
+build tools or a newer Node.
 
 === WHAT TO BUILD NEXT (priority order) ===
-1. New "-> core" requests anywhere in BACKLOG.md and in new commits (security files trust gaps; trust fixes come first).
-   Check again after other lanes commit: requests keep arriving DURING a cycle (three this time).
-2. OPEN, NOT BLOCKED, not taken this cycle (BACKLOG PAR-10; docs/security/TENANCY.md "Wiring (core) and what is still
-   open"). Found while correcting the idle record at the end of the cycle; earlier "queue empty" notes did not name them.
-   a. Adding a tenant without a restart: the doc says restart after provisioning. By reading server/tenant_runtime.ts
-      the router may already build a new tenant on its first request (its tick and recover with it). NOT TESTED: write
-      that test first, then fix what it shows and tell security and docs.
-   b. Process-wide limits: open SQLite handles, a global run concurrency cap, per-tenant disk quota. The design gives
-      no values; a default that refuses work changes behaviour (00_RULES ask-first 1), so check that before choosing.
-3. The long-wait case, if the Director says yes.
-4. The 10 MB stall: ai made its rules cheaper (6b9e41e); events that large still run on the loop. Core measured and
-   chose not to cut before redacting.
+1. New "-> core" requests anywhere in BACKLOG.md and in new commits (trust fixes first). Requests arrive DURING a cycle.
+2. Land the held EventBridge opener once packs says so.
+3. "I checked" on a cut-off or unconfirmed run, once security agrees. Proposed in 7f4df45: POST /api/runs/:id/checked,
+   permission runs.replay, audit run.checked, adds checked_by/checked_at to the run row.
+4. The long-wait case or the disk quota, if the Director says yes.
+5. The IDEAS loop's next pass (it repeats each cycle). Check what exists before building.
 
 === OLDER TRAPS (still true; full cycle history is in git log of this file) ===
-- A bare `python -` or python3 heredoc hangs the Bash tool. The guard refuses `git commit --amend` and `git checkout <file>`.
+- A bare `python -` or python3 heredoc hangs the Bash tool. The guard refuses `git commit --amend`, `git restore` and
+  `git checkout <file>`: to undo your own uncommitted edit, save the diff, then edit the lines back.
 - The guard also refuses commands whose TEXT names a control-plane file or looks like one (inline node -e, sed, grep).
   Edit with the Edit tool, or Write a patch script under Saved/otto_sessions/core/ and run it.
+- docs/** belongs to docs, server/security/** to security: the guard refuses the edit; ask in BACKLOG.md.
 - Do not unpack a copy of the repo into a temp folder and expect to delete it: the guard refuses (it holds control files).
-- A new file needs its exact path checked out. No git identity is configured: Saved/otto_sessions/core/commit.sh
-  "<msg>" <files> commits as otto-core, after `take git` (`git add` a new file first).
+- After editing web/src, run node web/build.mjs and commit web/ui.js. A refused command runs NONE of its parts, so a
+  lock release chained before a refused call did not happen.
+- A new file needs its exact path checked out. Check out in a command of its own BEFORE the command that runs git add.
+  No git identity is configured: Saved/otto_sessions/core/commit.sh "<msg>" <files> commits as otto-core, after `take git`.
 - For node --test: Saved/otto_sessions/core/waitlong.sh <out> <cmd...> waits for the build lock (up to 12 rounds), runs
-  and releases. Run it in the BACKGROUND with a long timeout, then `block.sh <task output file>` waits for it.
+  and releases. It NEEDS both arguments. Run it in the BACKGROUND with a long timeout; keep any foreground wait loop
+  under 590 s.
 - For tsc or npm test the guard wants the lock taken first, in its own command; then run, then release.
 - Unpinned type check: node ../otto/dashboard/node_modules/typescript/bin/tsc -p tsconfig.json
   --typeRoots ../otto/dashboard/node_modules/@types --noEmit
-- server/security/** is security's: a new admin route turns their route test red until their row lands, so tell them in
-  BACKLOG.md when you commit one. An unknown GET defaults to `read`, not admin.
+- A new `.complete(` call anywhere turns security's model_routes tripwire red. Do not reword code to slip past it.
+- server/security/** route tests: a new admin route turns them red until security's row lands. An unknown GET defaults to
+  `read`, not admin.
 - A test that starts server/main.ts must set SANTO_LABASE_CONFIG="" and SANTO_VERDE_CONFIG="".
 - A new index can change other queries' plans: run server/store/query_plans.test.ts and EXPLAIN anything that sorts.
 - docs/guide/*.md pages are executed by docs.test.ts: changing output order or wording can turn a docs-owned page red.
-- Backslash-u escapes in source can turn into literal or replacement characters, through the Write tool AND through a
-  patch script's template string (it happened this cycle). Check the bytes; build the backslash with String.fromCharCode(92).
+- Backslashes get mangled by Bash heredocs, patch-script template strings and sometimes the Write tool. Check the bytes;
+  build a backslash or CR with String.fromCharCode.
 - TaskStop leaves the processes running: list with Get-CimInstance, taskkill /T /F your own, release the lock, rerun.
+- waitlong.sh is refused when the command it is given is npm test (the guard reads the text): take the build lock in
+  its own command, then run npm test and tsc, then release.
 - BACKLOG.md can be held by another lane for 30 minutes. Check it in within minutes of checking it out.
+- templates/** is packs'. A script's write there is NOT stopped by the guard: check every path a patch script writes
+  is core's before running it. A checkout is not ownership.
+- When other lanes queue for the build lock, a 5 s poll loses every time. Poll as waitfast.sh does (0.7 s).
+- A secret-rotation race test must arm AFTER the approval: the approval preview calls the model too.
 
 === IF THE QUEUE IS EMPTY ===
-Write `Saved/otto_sessions/core/QUEUE_IDLE.json` stating, per remaining item, what it waits on (a decision, a
-device, new input). Do not invent work. The supervisor reads this file; an unexplained idle is a defect.
+Write `Saved/otto_sessions/core/QUEUE_IDLE.json` (plain JSON, written during this session): a non-empty "examined" list
+where EVERY entry has "item" (the backlog item by name) and "why_not_actionable" (a true sentence), and rewrite this
+handoff. If you cannot write a true sentence for an item, do that work instead. Do not invent work.

@@ -19,10 +19,10 @@
     "name": "Entra ID Protection flags a high-risk user: read the risk, revoke sessions after approval",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.user_id) && exists(event.body.upn)" },
     "steps": [
-      { "id": "live", "type": "action", "action": "entra_id.get_risky_user", "when": "event.body.user_id != ''", "input": { "user_id": "{{ event.body.user_id }}" } },
-      { "id": "unasked", "type": "case", "when": "event.body.user_id == ''", "title": "{{ default(event.body.upn, 'A user') }}: Entra ID risk NOT read, the event's user_id is empty. Check the user in Entra ID.", "severity": "medium", "tags": ["identity", "entra", "lookup-failed"] },
+      { "id": "live", "type": "action", "action": "entra_id.get_risky_user", "when": "event.body.user_id != '' && str(event.body.user_id) == event.body.user_id", "input": { "user_id": "{{ event.body.user_id }}" } },
+      { "id": "unasked", "type": "case", "when": "!(event.body.user_id != '' && str(event.body.user_id) == event.body.user_id)", "title": "{{ default(event.body.upn, 'A user') }}: Entra ID risk NOT read, the event's user_id is empty or not text. Check the user in Entra ID.", "severity": "medium", "tags": ["identity", "entra", "lookup-failed"] },
       { "id": "flag", "type": "set", "vars": { "high": "{{ steps.live.output.risk_level == 'high' }}" } },
-      {"id":"unknown","type":"case","when":"event.body.user_id != '' && !exists(steps.live.output.risk_level)","title":"{{ event.body.upn }}: Entra ID risk level UNKNOWN, the reply held no risk level","severity":"medium","tags":["identity","entra","lookup-failed"]},
+      {"id":"unknown","type":"case","when":"event.body.user_id != '' && str(event.body.user_id) == event.body.user_id && !exists(steps.live.output.risk_level)","title":"{{ event.body.upn }}: Entra ID risk level UNKNOWN, the reply held no risk level","severity":"medium","tags":["identity","entra","lookup-failed"]},
       { "id": "kase", "type": "case", "when": "vars.high", "title": "{{ event.body.upn }} is high risk in Entra ID Protection ({{ steps.live.output.risk_state }})", "severity": "high", "tags": ["identity", "entra"] },
       { "id": "approve", "type": "approval", "when": "vars.high", "message": "Revoke sign-in sessions for {{ default(event.body.upn, 'MISSING') }}? Live risk level is high." },
       { "id": "revoke", "type": "action", "action": "entra_id.revoke_sessions", "when": "vars.high", "input": { "user": "{{ event.body.upn }}" } },

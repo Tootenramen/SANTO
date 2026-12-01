@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { createApp } from "./app.ts";
 import { makeAdmin } from "./http/admin.ts";
 import { makeTenantRuntime } from "./tenant_runtime.ts";
+import { runGateFrom } from "./engine/run_gate.ts";
 
 const arg = (n: string, d: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1]! : d; };
 const dataDir = resolve(arg("data", "./data"));
@@ -29,7 +30,8 @@ catch (e) {
 }
 process.on("exit", () => instance.close()); // also keeps the handle, and so the lock, alive for the whole run
 
-const app = createApp({ dataDir, autoLocalModels: true }); // tenants do not pick local models up by themselves: only an explicit config reaches them
+const runGate = runGateFrom(process.env.SANTO_MAX_CONCURRENT_TOTAL); // the default app and every tenant together; unset: no cap
+const app = createApp({ dataDir, autoLocalModels: true, runGate }); // tenants do not pick local models up by themselves: only an explicit config reaches them
 const tokenPath = join(dataDir, "api.token");
 if (!existsSync(tokenPath)) writeFileSync(tokenPath, randomBytes(24).toString("hex"), { mode: 0o600 });
 const token = readFileSync(tokenPath, "utf8").trim();
@@ -41,7 +43,7 @@ const ingressBase = `${tls ? "https" : "http"}://${ingressHost}:${ingressPort}`;
 const adminInfo = { ingress_base: ingressBase, ingress_host: ingressHost, data_dir: dataDir, claude_url: process.env.SANTO_CLAUDE_URL, mission_control_url: process.env.SANTO_MISSION_CONTROL_URL };
 const handleAdmin = makeAdmin(app, token, adminHosts, adminInfo);
 const tenants = makeTenantRuntime({
-  dataDir, ingressBase, defaultApp: app, create: (dir) => createApp({ dataDir: dir, maxConcurrent: Math.max(1, Number(process.env.SANTO_TENANT_MAX_CONCURRENT) || 2) }), // per-tenant run cap so one tenant cannot starve the host
+  dataDir, ingressBase, defaultApp: app, create: (dir) => createApp({ dataDir: dir, runGate, maxConcurrent: Math.max(1, Number(process.env.SANTO_TENANT_MAX_CONCURRENT) || 2) }), // per-tenant run cap so one tenant cannot starve the host
   makeAdmin: (a, tok, dir, base) => makeAdmin(a, tok, adminHosts, { ...adminInfo, claude_url: undefined, mission_control_url: undefined, data_dir: dir, ingress_base: base }), defaultAdmin: handleAdmin,
 });
 // Nothing touches stored runs until BOTH ports are ours: a second `npm start` on the same data would otherwise "recover" the

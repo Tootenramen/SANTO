@@ -29,7 +29,7 @@
     "name": "Sign-in from an anonymizing network",
     "trigger": {
       "hook": "$HOOK",
-      "when": "event.body.outcome == 'success' && exists(event.body.network_type)"
+      "when": "lower(event.body.outcome) == 'success' && exists(event.body.network_type)"
     },
     "steps": [
       {

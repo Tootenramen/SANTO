@@ -56,8 +56,25 @@ async function anaNow() {
       S.approvals.length ? `${plural(S.approvals.length, "decision")} waiting for you.` : "Nothing is waiting for your decision.",
       `${on} of ${plural(S.workflows.length, "automation")} switched on, listening to ${plural(S.hooks.length, "hook")}.`,
       runs ? `Of the last ${plural(runs.length, "run")}: ${n("succeeded")} succeeded, ${n("failed")} failed, ${n("running") + n("queued")} running or queued.` : "I could not read the runs.",
+      ...(runs ? anaUnsure(runs) : []),
     ]),
     S.feed.length ? anaLine("Latest on the record", anaList(S.feed.slice(0, 6).map((e) => describe(e).text))) : anaText("Nothing is on the live feed yet."));
+}
+
+// "N succeeded" alone would hide the ones among them whose reply did not confirm a change.
+function anaUnsure(runs) {
+  const n = runs.filter((r) => r.unconfirmed === true).length;
+  return n ? [`In ${n} of those, whatever the status says, a reply did not confirm a change. See Runs, Not confirmed, and check in the other system.`] : [];
+}
+
+// One step in ANA's words. "succeeded" alone would hide that the reply did not confirm the call, or that text was cut.
+function anaStepLine(s) {
+  let rec = null; try { rec = JSON.parse(s.input_json || "null"); } catch { rec = null; }
+  const unsure = unconfirmedActions(rec), cut = counted(clippedFields(rec), (x, many) => `${x} in ${many}`);
+  return [`${s.step_id}: ${String(s.status).replace(/_/g, " ")}`,
+    s.status === "interrupted" ? "it may or may not have taken effect. Check in the other system" : "",
+    unsure.length ? `but the reply to ${unsureNames(unsure)} does not confirm it. Check in the other system` : "",
+    cut.length ? `text was cut to fit a length limit: ${cut.join("; ")}` : ""].filter(Boolean).join("; ");
 }
 
 // The record the address points at, explained from its own fields. Returns null on pages with no single record.
@@ -68,7 +85,9 @@ async function anaRecord(name, arg) {
     const failed = run.steps.find((s) => s.status === "failed");
     return anaLine("The run you are looking at", [
       anaText(`“${wfName(run.workflow_id)}” is ${String(run.status).replace(/_/g, " ")}.`),
-      anaList(run.steps.map((s) => `${s.step_id}: ${String(s.status).replace(/_/g, " ")}`)),
+      anaList(run.steps.map(anaStepLine)),
+      run.unconfirmed && !run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length) ? anaText("A reply in this run did not confirm a change, and no step's record lists which call. The audit chain names it. Check in the other system.") : null,
+      wasCutOff(run) ? anaText(CUT_OFF_WHY) : null,
       failed ? anaText(`It stopped at ${failed.step_id}. Open that step for the reason.`) : null]);
   }
   if (name === "hooks") {
@@ -173,6 +192,8 @@ function anaDraft(d) {
 // above: fixed sentences and the server's records. Depth is one press away.
 const anaWalk = (parts) => anaPanel(h("div", { class: "stack", "data-testid": "ana-walk" }, parts));
 
+const anaRanLine = (r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.${r.unconfirmed === true ? " A reply in that run did not confirm a change: check in the other system." : ""}`;
+
 function anaEvent(e, caseId) {
   const a = e.answer;
   const checks = ((a && a.next_checks) || []).flatMap((n) => n.check);
@@ -186,7 +207,7 @@ function anaEvent(e, caseId) {
       a.why.length ? anaList(a.why) : anaText("No known pattern matched. That does not make it safe.")]),
     e.memory && e.memory.length ? anaLine("What your team confirmed", anaList(e.memory.map((n) => n.text))) : null,
     anaLine("What SANTO did with it", anaList([
-      ...(runs.length ? runs.map((r) => `The automation “${wfName(r.workflow_id)}” ran on it: ${String(r.status).replace(/_/g, " ")}.`) : ["No run is recorded for it."]),
+      ...(runs.length ? runs.map(anaRanLine) : ["No run is recorded for it."]),
       caseId ? "A case is open for it." : caseId === null ? "No case is open for it." : "I could not tell whether it has a case."])),
     checks.length ? anaLine("What to check", [anaList(checks.slice(0, 3)),
       checks.length > 3 || alarms.length ? anaMore("More detail", [checks.length > 3 ? anaList(checks.slice(3)) : null,
@@ -250,7 +271,8 @@ function anaApproval(a, name, defs) {
     anaLine("What to check", anaList([
       risky ? "The exact target of each step that reaches outside SANTO or changes data." : "That each step listed is something you want.",
       "That the target in the question matches the event itself. Open the run to find it.",
-      "Anything the card marks as untrusted was written by a model. Check it against the event."])),
+      previewCuts(a).length ? previewCutLine(previewCuts(a)) : null,
+      "Anything the card marks as untrusted was written by a model. Check it against the event."].filter(Boolean))),
     anaLine("What is not known", anaText("I have not checked the target, and I cannot tell whether the event is true. The decision is yours; I cannot make it."))]);
 }
 

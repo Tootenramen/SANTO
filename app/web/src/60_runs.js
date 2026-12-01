@@ -1,23 +1,29 @@
 // ===== Runs: list, step timeline, UNTRUSTED AI blocks, taint markers, the "why" explainer =====
 
-const RUN_FILTERS = [["", "All"], ["waiting_approval", "Waiting"], ["failed", "Failed"], ["succeeded", "Succeeded"], ["rejected", "Rejected"]];
+const RUN_FILTERS = [["", "All"], ["waiting_approval", "Waiting"], ["failed", "Failed"], ["succeeded", "Succeeded"], ["rejected", "Rejected"], ["unconfirmed", "Not confirmed"]];
+// "Not confirmed" is not a status: any status can carry it, and the server asks it of the whole table.
+const runsQuery = (f) => "/api/runs?limit=200" + (f === "unconfirmed" ? "&unconfirmed=1" : f ? "&status=" + f : "");
+// What the filtered list is, and what it is not: an empty or short one must not read as "everything else went through".
+const UNSURE_SCOPE = "A run is marked when a service's reply did not meet the pack's own rule for \"accepted\". A pack without such a rule, a plain web request, a run cut off by a restart and runs from before SANTO kept this mark are not marked.";
+const unsureBadge = () => h("span", { class: "b warn", title: "A reply in this run did not show that the service accepted a change" }, icon("alert"), "not confirmed");
 ROUTES.runs = {
   title: "Runs", live: true,
   async render(arg) {
     await refreshCounts();
     if (arg) return runDetail(arg);
     const f = store.get("runs.filter", "");
-    const [rows, queue] = await Promise.all([api("GET", "/api/runs?limit=200" + (f ? "&status=" + f : "")), api("GET", "/api/queue").catch(() => null)]);
+    const [rows, queue] = await Promise.all([api("GET", runsQuery(f)), api("GET", "/api/queue").catch(() => null)]);
     return h("div", null,
       pageHead("Runs", "Each event that matches a workflow starts a run. Open one to see every step, what the AI said, and why it went the way it did.",
         h("div", { class: "chips", role: "group", "aria-label": "Filter by status" }, RUN_FILTERS.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": f === v ? "true" : "false", onclick: () => { store.set("runs.filter", v); render(true); } }, l)))),
-      h("div", { class: "board stack" }, queueWarning(queue), rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
-        h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: c === "Took" || c === "Note" ? "hide-sm" : null }, c)))),
+      h("div", { class: "board stack" }, queueWarning(queue), f === "unconfirmed" ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "unsure-scope" }, UNSURE_SCOPE + " Marks stay: SANTO cannot tell whether someone has checked." + (rows.length >= 200 ? " Only the 200 newest are listed." : "")) : null, rows.length ? h("div", { class: "tbl-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Started", "Workflow", "Status", "Took", "Note", "Run"].map((c) => h("th", { scope: "col", class: ["Took", "Note", "Run"].includes(c) ? "hide-sm" : null }, c)))),
         h("tbody", null, rows.map((r) => h("tr", null,
-          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, wfName(r.workflow_id)), h("td", null, statusBadge(r.status)),
+          // the name opens the run too: on a phone the Run column is not there, and used to sit off the screen
+          h("td", { title: fmtTime(r.created_at) }, ago(r.created_at)), h("td", null, h("a", { class: "textlink", "data-run": r.id, href: "#/runs/" + r.id }, wfName(r.workflow_id))),h("td", null, r.unconfirmed ? h("div", { class: "row", style: "gap:6px" }, statusBadge(r.status), unsureBadge()) : statusBadge(r.status)),
           h("td", { class: "hide-sm" }, dur(r.created_at, r.finished_at)), h("td", { class: "hide-sm muted", style: "max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, r.error || ""),
-          h("td", null, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
-        : empty("run", f ? "No runs with that status" : "No runs yet", f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
+          h("td", { class: "hide-sm" }, h("a", { class: "mono", href: "#/runs/" + r.id }, short(r.id, 12))))))))
+        : empty("run", f === "unconfirmed" ? "No run is marked" : f ? "No runs with that status" : "No runs yet", f === "unconfirmed" ? "That is not proof that every change happened." : f ? "Try another filter." : "Runs start when an event matches an enabled workflow. Send a sample event to a hook to see one.",
           h("a", { class: "btn", href: "#/hooks" }, "Go to hooks"))));
   },
 };
@@ -25,7 +31,7 @@ ROUTES.runs = {
 // A failed run can be started again by a person (the server's dead-letter queue, once per failed run). It begins at the
 // first step with the version this run used, so the dialog says what will be done twice and which fix it will not pick up.
 function requeueWarning(run, current) {
-  const acted = run.steps.filter((s) => s.status === "succeeded" && ["http", "action", "case", "foreach", "agent"].includes(s.type)).map((s) => `"${s.step_id}"`);
+  const acted = run.steps.filter((s) => s.status === "succeeded" && ["http", "action", "case", "foreach", "parallel", "run_workflow", "agent"].includes(s.type)).map((s) => `"${s.step_id}"`);
   return ["A new run starts for the same event, from the first step. This one stays as failed. Approvals are asked again.",
     acted.length ? `These steps already finished and may do their work a second time: ${acted.join(", ")}.` : "",
     "The step that failed may already have reached another system.",
@@ -47,19 +53,41 @@ function requeueControl(run, current, letters) {
   return h("div", { class: "row" }, h("button", { class: "btn", type: "button", "data-testid": "requeue", onclick: again }, icon("replay"), "Run again from the start"));
 }
 
+// How long the run at the head of the queue had waited (the server counts from when it joined this queue, so an approval
+// wait before that is not in it). A stuck queue may write no record, so the page may not redraw: say when it was true.
+function queueWait(ms) {
+  if (typeof ms !== "number" || !(ms >= 0)) return "";
+  const m = Math.floor(ms / 60000);
+  const span = ms < 60000 ? "less than a minute" : m < 120 ? plural(m, "minute") : m < 48 * 60 ? plural(Math.floor(m / 60), "hour") : plural(Math.floor(m / 1440), "day");
+  return ` When this was read, the one next in line had been in the queue for ${span}.`;
+}
+
 // The engine refuses new events when too many runs wait for a slot. That is data not coming in, so it is said out loud.
 // Nothing is shown when there is no wait; a status that could not be read shows nothing and claims nothing.
 function queueWarning(q) {
   if (!q || (!q.saturated && !q.queued)) return null;
   return h("p", { class: "warnline", style: q.saturated ? "margin:0;background:var(--bad-bg);color:var(--bad)" : "margin:0", role: q.saturated ? "alert" : "status", "data-testid": "queue-warning" }, icon("alert"),
-    h("span", { style: "flex:1;min-width:0" }, q.saturated
+    h("span", { style: "flex:1;min-width:0" }, (q.saturated
       ? `The run queue is full (${plural(q.queued, "run")} waiting). Until it drains, hooks are refusing new events with "try again later" (429) and storing nothing. A sender that does not retry loses that event.`
-      : `${plural(q.queued, "run")} waiting for a free slot; ${q.active} running now.`));
+      : `${plural(q.queued, "run")} waiting for a free slot; ${q.active} running now.`) + queueWait(q.oldest_queued_ms)));
+}
+
+// A loop or a parallel step that fails does not list all the calls it had already made (the engine keeps only the marked
+// ones, and says so with `partway`), so the page has to say they may exist. One whose inside can only compute says nothing; one the console cannot read (no definition) says it.
+function partwayLine(s, def) {
+  const kept = parseJ(s.input_json);
+  if (!["foreach", "parallel"].includes(s.type) || (kept && !kept.partway)) return "";
+  const inner = (s.type === "foreach" ? [def && def.do] : (def && def.branches)) || [null];
+  if (inner.every((d) => d && !["http", "action", "table_upsert", "table_delete", "run_workflow"].includes(d.type))) return "";
+  return `Calls it made before it failed may have reached the other system, and ${kept ? "not all of them are" : "they are not"} listed here. Check there before anything is run again.`;
 }
 
 const parseJ = (s) => { if (s === null || s === undefined) return undefined; try { return JSON.parse(s); } catch { return s; } };
-function explainFailure(err) {
+function explainFailure(err, def) {
   const e = String(err || "");
+  const within = failedCall(e, def);
+  if (within) { const words = explainFailure(within.rest, within.call); return words === within.rest ? e : within.at + ": " + words; }
+  if (e.startsWith("changed_midway:")) return "A request changed after it was approved, after some of this step's calls had gone out. Nothing more was sent, and approval was not asked again, because approving would run the step from the start and send those calls twice.";
   if (e.includes("tainted_input_requires_approval")) return "Blocked by the taint rule: this step tried to send data derived from an AI answer without a human approving it first. Add an approval step after the AI step.";
   const out = /egress_blocked \(([a-z_]+)\): ([^[]*)/.exec(e);
   if (out && /^(private|metadata)_address$/.test(out[1])) return "Blocked by the egress guard: the address is private or a cloud metadata endpoint.";
@@ -74,8 +102,28 @@ function explainFailure(err) {
   const moved = /^expression: url: (\{\{[\s\S]*?\}\}) would send the request to a different address/.exec(e);
   if (moved) return `Nothing was sent: what ${moved[1]} put into the web address would have changed where the request goes (in the path it was empty, "." or "..", or held "?" or "#"). Look at what the event sent in that field.`;
   if (e.startsWith("expression")) return "A {{ field }} or condition could not be evaluated. Check the field names in the builder.";
-  if (/^http \d+/.test(e)) return `The remote API answered ${e.slice(5)}. Turn on "keep going on a non-2xx response" if that is expected.`;
+  const status = /^http (\d{3})$/.exec(e);
+  if (status) return httpWords(status[1], def);
   return e;
+}
+// A loop's or a parallel step's error names the call that failed ("item 3: ...", or the branch's id) ahead of what went
+// wrong with it. `def` is the step as the run's version defines it; without it the call is not known.
+function failedCall(e, def) {
+  const m = /^([^:\n]+): ([\s\S]*)$/.exec(e);
+  if (!m || !def) return null;
+  const call = def.type === "foreach" && /^item \d+$/.test(m[1]) ? def.do : def.type === "parallel" ? (def.branches || []).find((b) => b && b.id === m[1]) : null;
+  return call ? { at: m[1], rest: m[2], call } : null;
+}
+// A server error does not say the call did nothing, so only a read is spoken of without that doubt. A call that is not
+// known counts as one that may change something.
+function httpWords(code, call) {
+  const type = call && call.type;
+  const reads = type === "http" && /^(get|head)$/i.test(String(call.method || "GET"));
+  const said = "The remote API answered " + code + ".";
+  if (Number(code) >= 500) return said + (reads ? " It failed on its side." : " A server error does not show that nothing happened: if this call changes something, check in the other system before it is sent again.");
+  if (type === "http") return said + ' If that answer is expected, turn on "keep going on a non-2xx response" for this step.';
+  if (type === "action") return said + " Check the pack's settings and secrets, and the values this step sends.";
+  return said;
 }
 function stepWhy(s, def, run) {
   const out = parseJ(s.output_json), inp = parseJ(s.input_json);
@@ -83,7 +131,8 @@ function stepWhy(s, def, run) {
     case "skipped": return `Skipped: its condition ${def && def.when ? `"${def.when}" ` : ""}was false for this event.`;
     case "waiting_approval": return "Paused here until a human approves or rejects.";
     case "rejected": return `Rejected by ${(inp && inp.by) || "a human"}. The run stopped here.`;
-    case "failed": return explainFailure(s.error);
+    case "failed": return [explainFailure(s.error, def), partwayLine(s, def)].filter(Boolean).join(" ");
+    case "interrupted": return CUT_OFF_WHY;
   }
   switch (s.type) {
     case "ai": return `Asked the AI${out && out.provider ? ` (${out.provider}${out.model ? " · " + out.model : ""})` : ""}. ${out && out.redactions ? `${out.redactions} personal value${out.redactions === 1 ? " was" : "s were"} pseudonymized before sending. ` : ""}The answer is untrusted data.`;
@@ -126,10 +175,13 @@ async function runDetail(id) {
   const items = defs.length ? defs.map((d, i) => byIdx.get(i) || { idx: i, step_id: d.id, type: d.type, status: i < run.cursor ? "skipped" : "not reached" }) : run.steps;
   if (items.some((s) => (isAiStep(s) || aiSources(defs[s.idx]).length) && s.status === "succeeded")) setFlag("untrusted");
   const pendingApproval = run.status === "waiting_approval";
+  // a run can succeed with a call its reply did not confirm: the line that says why must not be green then
+  const listedUnsure = run.steps.some((s) => unconfirmedActions(parseJ(s.input_json)).length);
+  const unsureRun = !!run.unconfirmed || listedUnsure;
 
   const summaryLine = {
     succeeded: `Finished in ${dur(run.started_at || run.created_at, run.finished_at)}. Every step is recorded below and on the audit chain.`,
-    failed: `Stopped at step ${run.cursor + 1}. ${explainFailure((run.error || "").replace(/^[^:]+: /, ""))}`,
+    failed: `Stopped at step ${run.cursor + 1}. ${explainFailure((run.error || "").replace(/^[^:]+: /, ""), defs[run.cursor])}`,
     rejected: "A human rejected an approval, so nothing after it ran.",
     waiting_approval: "Waiting for a human decision. Nothing after the approval step runs until then.",
     running: "Running now.", queued: "Queued.",
@@ -143,8 +195,10 @@ async function runDetail(id) {
       ["succeeded", "failed", "rejected"].includes(run.status) ? h("button", { class: "btn", type: "button", id: "run-receipt", title: "A signed record of this run that anyone can verify offline with scripts/verify-receipt.ts", onclick: () => downloadAuthed(`/api/runs/${run.id}/receipt`, `receipt-${run.id}.json`, "application/json") }, icon("shield"), "Download proof") : null,
       h("a", { class: "btn ghost", href: "#/runs" }, "All runs")),
     h("div", { class: "board stack" },
-      h("div", { class: run.status === "failed" || run.status === "rejected" ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" }, h("b", null, "Why: "), why && why.headline ? why.headline : summaryLine),
-      why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain" }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
+      h("div", { class: run.status === "failed" || run.status === "rejected" || unsureRun ? "warnline" : "okline", style: run.status === "failed" ? "background:var(--bad-bg);color:var(--bad)" : null, "data-testid": "run-why" },
+        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("b", null, "Why: "), wasCutOff(run) ? `Cut off at step ${run.cursor + 1}. ${CUT_OFF_WHY}` : why && why.headline ? why.headline : summaryLine)),
+      run.unconfirmed && !listedUnsure ? h("p", { class: "warnline", style: "margin:0", "data-testid": "run-unlisted" }, icon("alert"), h("span", { style: "flex:1;min-width:0" }, "A reply in this run did not show that the service accepted a change, and no step below lists which call. The audit chain names it (action.unconfirmed). Check in the other system.")) : null,
+      why && (why.lines.length || why.fixes.length) ? h("details", { class: "io", "data-testid": "run-explain", "data-fold": "explain:" + run.id }, h("summary", null, "How we know (" + plural(why.lines.length, "fact") + ", no AI involved)"),
         h("ol", { class: "explain" }, why.lines.map((l) => h("li", null, h("span", null, l.text), l.cites.length ? h("span", { class: "cites" }, l.cites.map((c) => h("span", { class: "b mono", title: "Based on " + c }, c))) : null))),
         why.fixes.length ? h("div", { class: "stack", style: "gap:4px;margin-top:8px" }, h("b", { style: "font-size:13px" }, "How to fix it"), h("ul", { style: "margin:0;padding-left:18px;font-size:13.5px" }, why.fixes.map((x) => h("li", null, x)))) : null) : null,
       cost && cost.calls && cost.calls.length ? h("p", { class: "muted", style: "margin:0;font-size:13px", "data-testid": "run-cost" }, icon("ai"), ` AI: ${plural(cost.calls.length, "call")} · ${cost.input_tokens.toLocaleString()} in / ${cost.output_tokens.toLocaleString()} out tokens · USD ${cost.cost_usd.toFixed(4)}${cost.calls.some((c) => c.estimated) ? " (estimated)" : ""}${cost.calls.some((c) => !c.ok) ? ` · ${cost.calls.filter((c) => !c.ok).length} failed over to the next provider` : ""}`) : null,
@@ -154,11 +208,11 @@ async function runDetail(id) {
       h("ol", { class: "timeline", "aria-label": "Steps" }, items.map((s, i) => {
         const def = defs[i] || {}, m = STEP_META[s.type] || { label: s.type, ic: "dot" };
         const t = taintOf(i), out = parseJ(s.output_json), inp = parseJ(s.input_json);
-        const stIcon = { succeeded: "check", failed: "x", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
+        const stIcon = { succeeded: "check", failed: "x", interrupted: "alert", rejected: "x", waiting_approval: "wait", skipped: "skip" }[s.status] || m.ic;
         // a loop around an AI step returns the model's replies as its own output
         const isAi = s.type === "ai" || (def.type === "foreach" && isAiStep(def.do));
         const unsure = unconfirmedActions(inp), cut = clippedLine(clippedFields(inp));
-        return h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
+        const entry = h("li", { class: "tl " + s.status + (t && !t.approved ? " taint" : "") },
           h("span", { class: "ic", "aria-hidden": "true" }, icon(stIcon)),
           h("div", { class: "body" },
             h("div", { class: "row" }, h("b", null, `${i + 1}. ${m.label}`), h("span", { class: "mono muted", style: "font-size:12px" }, s.step_id), statusBadge(s.status),
@@ -168,13 +222,16 @@ async function runDetail(id) {
               s.started_at ? h("span", { class: "muted", style: "font-size:12px;margin-left:auto" }, dur(s.started_at, s.finished_at)) : null),
             h("div", { class: "why" }, stepWhy(s, def, run)),
             s.error ? h("pre", { class: "code", style: "color:var(--bad)" }, s.error) : null,
-            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsure.join(", ")} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
+            unsure.length ? h("p", { class: "warnline", style: "margin:0", "data-testid": "step-unconfirmed" }, icon("alert"), h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, `The reply to ${unsureNames(unsure)} does not show that the service accepted the change. The step still counts as succeeded and the run did not stop for this. Check in the other system whether it happened.`)) : null,
             cut ? h("p", { class: "muted", style: "margin:0;font-size:13px;overflow-wrap:anywhere", "data-testid": "step-clipped" }, cut) : null,
             isAi && out ? h("div", { class: "untrusted" }, h("div", { class: "ub" }, icon("shield"), "Untrusted AI output · rendered as text · cannot act without approval"), h("pre", { class: "code" }, aiReply(s, def, out))) : null,
             isAi ? floorNote(out) : null,
             reports[s.step_id] ? investigationCard(reports[s.step_id], s.step_id, run) : null,
             inp !== undefined && inp !== null ? h("details", { class: "io" }, h("summary", null, "Input"), h("pre", { class: "code" }, pretty(inp))) : null,
             !isAi && out !== undefined && out !== null ? h("details", { class: "io" }, h("summary", null, "Output"), h("pre", { class: "code" }, pretty(out))) : null));
+        entry.dataset.keep = `step:${run.id}:${s.idx}`;
+        entry.dataset.sig = JSON.stringify([entry.className, entry.textContent]);
+        return entry;
       }))));
 }
 
@@ -229,24 +286,40 @@ function unconfirmedActions(rec) {
   return records.filter((r) => r && r.confirmed === false && typeof r.pack_sha256 === "string").map((r) => String(r.action));
 }
 // Text the engine cut to a service's length limit before sending (the pack's clip list). The same records are read as for
-// unconfirmed calls. A loop keeps only its unconfirmed calls' records, so a cut inside one may not be listed.
+// unconfirmed calls. A loop or parallel step lists the first 20 calls it cut.
+// A loop lists one entry per call, and only the first 20 it marked, so each is named once and a full list says "at least".
+function counted(list, say) {
+  const times = new Map(); for (const x of list) times.set(x, (times.get(x) || 0) + 1);
+  return [...times].map(([x, n]) => (n === 1 ? x : say(x, `${n >= 20 ? "at least " : ""}${n} calls`)));
+}
+const unsureNames = (actions) => counted(actions, (x, many) => `${x} (${many})`).join(", ");
 function clippedFields(rec) {
   const records = [rec, ...(rec && Array.isArray(rec.requests) ? rec.requests : [])];
   return records.filter((r) => r && typeof r.pack_sha256 === "string" && Array.isArray(r.clipped) && r.clipped.length).map((r) => `${r.clipped.map(String).join(", ")} (${String(r.action)})`);
 }
 function clippedLine(list, dry) {
   if (!list.length) return "";
-  return `Cut to fit the service's length limit: ${list.join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
+  return `Cut to fit the service's length limit: ${counted(list, (x, many) => `${x} in ${many}`).join("; ")}. The cut text ends with "…" and the rest ${dry ? "would not be" : "was not"} sent.`;
 }
 // What a dry run puts where only a real reply (or a value made from one) could say what goes.
 const DRY_PLACEHOLDER = "NOT-KNOWN-IN-A-DRY-RUN";
 function dryPlaceholderLine(input) {
   return JSON.stringify(input ?? null).includes(DRY_PLACEHOLDER) ? `${DRY_PLACEHOLDER} marks a value the dry run cannot know: it depends on an earlier step, and a dry run gets no replies. It does not show that a real run will have the value.` : "";
 }
-// What the server knows this run changed and cannot undo: only requests the other system accepted are in it.
-function noUndoLine(list) {
+// What the server knows this run changed and cannot undo, as it lists it: requests answered with success. One whose reply did not pass the
+// pack's own rule is listed too, since it may have happened; the line must not say it did. A call inside a parallel step
+// is listed under its own id, which has no row, so then every row's record is looked at.
+function noUndoLine(list, steps) {
   if (!list || !list.length) return "";
-  return `SANTO has no undo for what these steps changed: ${list.map((x) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""})`).join(", ")}. That stays until you reverse it in the other system.`;
+  const rows = steps || [];
+  const unsure = (x) => {
+    const own = rows.filter((s) => s.step_id === x.step_id);
+    return (own.length ? own : rows).some((s) => { try { return unconfirmedActions(JSON.parse(s.input_json || "null")).includes(x.action); } catch { return false; } });
+  };
+  const doubt = list.map(unsure), any = doubt.includes(true);
+  const named = list.map((x, i) => `"${x.step_id}" (${x.action}${x.times > 1 ? `, ${x.times} times` : ""}${doubt[i] ? (x.times > 1 ? ": not every reply confirmed it" : ": the reply did not confirm it") : ""})`).join(", ");
+  return any ? `SANTO has no undo for what these steps changed or may have changed: ${named}. What did happen stays until you reverse it in the other system.`
+    : `SANTO has no undo for what these steps changed: ${named}. That stays until you reverse it in the other system.`;
 }
 // Other runs still holding something this rollback would release (the server matches the undo and its targets).
 const sharedRuns = (comps) => [...new Set(comps.filter((c) => c.status === "pending" || c.status === "failed").flatMap((c) => c.shared_with || []))];
@@ -254,7 +327,7 @@ function leftWarning(run, defs, comps) {
   const known = new Set((run.not_undone || []).map((x) => x.step_id));
   const left = leftInPlace(run, defs, comps).filter((id) => !known.has(id)), failed = run.steps.filter((s) => s.status === "failed" && CAN_ACT.concat("foreach", "parallel").includes(s.type)).map((s) => s.step_id);
   const quoted = (ids) => ids.map((x) => `"${x}"`).join(", ");
-  return [noUndoLine(run.not_undone), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
+  return [noUndoLine(run.not_undone, run.steps), left.length ? `${known.size ? "Also not" : "Not"} reversed by this: ${quoted(left)}. ${left.length === 1 ? "It" : "Each"} finished and has no undo here; if it changed something, that stays until you reverse it in the other system. A step that only looked something up changed nothing.` : "",
     failed.length ? `${quoted(failed)} failed, and may still have reached another system. A rollback does not cover that.` : ""].filter(Boolean).join(" ");
 }
 
@@ -263,7 +336,7 @@ function leftWarning(run, defs, comps) {
 function compensationsCard(run, comps, defs) {
   const todo = comps.filter((c) => c.status === "pending" || c.status === "failed").length;
   const ended = ["succeeded", "failed", "rejected"].includes(run.status);
-  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone);
+  const left = leftWarning(run, defs, comps), noUndo = noUndoLine(run.not_undone, run.steps);
   const open = () => {
     const shared = sharedRuns(comps);
     const sharedOk = shared.length ? h("input", { type: "checkbox", id: "rb-shared", required: true }) : null;

@@ -14,6 +14,7 @@ function logout(reason) {
   // revoke the session server-side too (best effort; a rejected token has nothing to revoke)
   if (S.token && reason === "Disconnected.") fetch(BASE + "/api/logout", { method: "POST", headers: { authorization: "Bearer " + S.token } }).catch(() => {});
   S.token = null; S.me = null;
+  forgetShownSecret();
   tourStop();
   try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
   stopLive();
@@ -272,6 +273,7 @@ function describe(e) {
     case "workflow.dry_run": return T(`Dry run of ${wfName(d.workflow)}: nothing was sent`, "run", "var(--c-teal)");
     case "event.deduplicated": return T(`Duplicate event on ${hookName(d.hook)} ignored`, "event", "var(--idle)");
     case "run.dead_lettered": return T(`Run moved to dead letters after retries`, "alert", "var(--bad)", ["runs", d.run]);
+    case "run.interrupted": return T(`A restart cut a run off during step ${d.step}. It may or may not have taken effect and was not tried again. Check in the other system`, "alert", "var(--bad)", ["runs", d.run]);
     case "run.recovered": return T(`Run resumed after a restart`, "replay", "var(--c-purple)", ["runs", d.run]);
     case "step.retry": return T(`Retrying step ${d.step}`, "replay", "var(--warn)", ["runs", d.run]);
     case "approval.refused": return T(`Approval refused: ${d.reason || d.error || "not allowed"}`, "shield", "var(--bad)", ["approvals"]);

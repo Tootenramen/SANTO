@@ -17,7 +17,7 @@
   "workflow": {
     "id": "persistence-new-service",
     "name": "Unsigned service or scheduled task created on a server",
-    "trigger": { "hook": "$HOOK", "when": "event.body.event_type == 'service_created' || event.body.event_type == 'scheduled_task_created'" },
+    "trigger": { "hook": "$HOOK", "when": "lower(event.body.event_type) == 'service_created' || lower(event.body.event_type) == 'scheduled_task_created'" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "untrusted": "{{ event.body.signature_status != 'signed_trusted' }}" } },
       { "id": "kase", "type": "case", "when": "vars.untrusted", "title": "{{ event.body.event_type }} '{{ event.body.name }}' on {{ event.body.hostname }} ({{ event.body.signature_status }})", "severity": "high", "tags": ["endpoint", "persistence"] },

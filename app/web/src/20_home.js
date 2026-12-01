@@ -10,10 +10,12 @@ function greeting() { const hr = new Date().getHours(); return hr < 12 ? "Good m
 ROUTES.home = {
   title: "Home", live: true,
   async render() {
-    const [events, runs, cases, chain, po, brief, queue] = await Promise.all([api("GET", "/api/events?limit=500"), api("GET", "/api/runs?limit=500"), api("GET", "/api/cases?limit=500"), auditVerify(),
+    const [events, runs, cases, chain, po, brief, queue, failedRuns500, unsureRuns500] = await Promise.all([api("GET", "/api/events?limit=500"), api("GET", "/api/runs?limit=500"), api("GET", "/api/cases?limit=500"), auditVerify(),
       can("users.manage") ? api("GET", "/api/posture").catch(() => null) : Promise.resolve(null), // admin only: a 403 just hides the card
       api("GET", "/api/briefing?hours=24").catch(() => null), // a failure is said on the card, never read as "nothing needs you"
-      api("GET", "/api/queue").catch(() => null)]);
+      api("GET", "/api/queue").catch(() => null),
+      api("GET", "/api/runs?status=failed&limit=500").catch(() => null), // the newest 500 of every status can miss an old failure within hours
+      api("GET", "/api/runs?unconfirmed=1&limit=" + UNSURE_ASKED).catch(() => null)]);
     await refreshCounts();
     const drafted = can("workflows.write") ? await homeDraftData() : null;
     const running = runs.filter((r) => r.status === "running" || r.status === "queued").length;
@@ -44,7 +46,7 @@ ROUTES.home = {
     const toBriefing = events.length ? h("a", { class: "btn lg " + (pend.length ? "outline" : "primary"), href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Read the briefing") : null;
     const connect = !events.length && can("hooks.write") ? h("button", { class: "btn primary lg", type: "button", onclick: () => openWizard() }, icon("plus"), "Connect a tool") : null;
     const stat = (route, n, word) => h("a", { href: "#/" + route }, h("b", null, String(n)), " " + word);
-    const fold = (title, note, ...content) => h("details", { class: "fold" }, h("summary", null, h("h2", null, title), h("span", { class: "muted" }, note)), h("div", { class: "fold-body" }, content));
+    const fold = (title, note, ...content) => h("details", { class: "fold", "data-fold": "home:" + title }, h("summary", null, h("h2", null, title), h("span", { class: "muted" }, note)), h("div", { class: "fold-body" }, content));
 
     return h("div", { class: "home" },
       h("header", { class: "hero" }, h("p", { class: "gold-badge" }, "✦ The patron saint of security"),
@@ -52,7 +54,9 @@ ROUTES.home = {
         h("p", { class: "hero-sub" }, homeHeadline({ countsFailed: S.countsFailed, pending: title.includes("waiting for you") ? 0 : pend.length, events: events.length, brief })),
         toApprovals || toBriefing || connect ? h("div", { class: "hero-acts" }, toApprovals, toBriefing, connect) : null),
       queue && queue.saturated ? queueWarning(queue) : null,
-      events.length ? homeNeeds(brief) : null,
+      cutOffNotice(failedRuns500),
+      unsureNotice(unsureRuns500),
+      events.length ? homeNeeds(brief, unsureEvents(unsureRuns500)) : null,
       // a fresh install is the first run: the jewel greets here too, until the first event arrives
       events.length ? null : h("section", { class: "jewel-hero", "data-testid": "light-card", "data-theme": "dark", "aria-labelledby": "light-card-h" },
         h("div", { class: "copy-col" }, h("h2", { class: "tagline", id: "light-card-h" }, "Light in.", h("br"), h("em", null, "Color"), " out."),
@@ -96,23 +100,23 @@ function homeRows(b) {
   return [...picked, ...b.needs_you.filter((i) => !ids.has(i.event_id))].slice(0, HOME_BRIEF_ROWS);
 }
 // The top of the Briefing, on Home. Same rows and same server answer as the Briefing screen.
-function homeNeeds(b) {
+function homeNeeds(b, doubted) {
   if (!b) return notLoaded("The briefing");
   const rows = homeRows(b);
   if (!rows.length) return null;
   const more = b.needs_you_total - rows.length;
   return h("section", { class: "group", "aria-labelledby": "home-brief-h", "data-testid": "home-needs" },
     h("div", { class: "group-head" }, h("h2", { id: "home-brief-h" }, "Needs you first"), h("a", { class: "textlink", href: "#/briefing", onclick: () => store.set("briefing.hours", "24") }, "Whole briefing")),
-    h("ol", { class: "home-rows" }, rows.map(homeRow)),
+    h("ol", { class: "home-rows" }, rows.map((i) => homeRow(i, doubted))),
     h("p", { class: "group-note" }, `${more > 0 ? plural(more, "more row") + " in the briefing. " : ""}${b.not_read ? plural(b.not_read, "event") + " not read yet. " : ""}Read by fixed offline rules, not a model.${rows.some((i) => i.score !== undefined) ? " CELIA picked the rows marked Do first, by fixed points." : ""}`));
 }
 // Home's short row: the title, how it was read, and the way in. The reasons and the case button are on the answer and the briefing.
-function homeRow(i) {
+function homeRow(i, doubted) {
   return h("li", { "data-brief-row": i.event_id },
     h("button", { type: "button", onclick: () => openEvent(i.event_id) },
       h("i", { class: "mark " + (ANSWER_TONE[i.verdict] ?? "warn"), "aria-hidden": "true" }),
       h("span", { class: "what" }, h("b", null, rowName(i)),
-        h("span", null, [i.verdict, i.severity, ago(i.received_at), i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
+        h("span", null, [i.verdict, i.severity, ago(i.received_at), doubted && doubted.has(i.event_id) ? UNSURE_WORDS : null, i.score !== undefined ? "do first" : null, i.case_id ? "has a case" : null, i.alike ? "+" + i.alike + " alike" : null, i.simulated ? "SIMULATED" : null, i.complete ? null : "partly read"].filter(Boolean).join(" · "))),
       h("span", { class: "go", "aria-hidden": "true" }, "Read")));
 }
 // What SANTO has drafted and nobody has turned on, so a person does not have to open each hook to find it. Listing drafts
@@ -156,7 +160,7 @@ function homeDrafted({ list, unasked }) {
 // Security posture (admin only): every setting that weakens the stance, worst first, each with its exact fix.
 function postureCard(po) {
   const f = po.findings || [];
-  return h("details", { class: "fold", "data-posture": "" },
+  return h("details", { class: "fold", "data-posture": "", "data-fold": "home:posture" },
     h("summary", null, h("h2", { id: "posture-h" }, "Security posture"), h("span", { class: "state " + (f.length ? (po.ok ? "warn" : "bad") : "ok") }, f.length ? plural(f.length, "finding") : "No findings")),
     h("div", { class: "fold-body" },
       f.length ? h("ul", { class: "list plain" }, f.slice(0, 5).map((x) => h("li", { class: "li", style: "cursor:default;align-items:flex-start" },

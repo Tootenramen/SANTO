@@ -100,3 +100,25 @@ test("daily budget: a route that reached its UTC-day spend is skipped until midn
   assert.throws(() => new RoutedProvider([{ provider: paid, daily_budget_usd: -1 }]), /must be a number >= 0/);
   assert.throws(() => new RoutedProvider([{ provider: paid, daily_budget_usd: Number.NaN }]), /must be a number >= 0/);
 });
+
+// A caller that must no longer send (a removed tenant's halted engine) says so through the request: a call already begun
+// is the provider's, but the router must not carry the same prompt on to another one.
+test("once the request says stopped, no further route is tried", async () => {
+  for (const first of ["fail", "hang"] as const) {
+    let stopped = false;
+    const a = flaky("primary", [first]), b = flaky("secondary", ["ok"]);
+    const wrapped: AIProvider = { name: a.name, complete: (req) => { stopped = true; return a.complete(req); } };
+    const r = new RoutedProvider([{ provider: wrapped, timeout_ms: 20 }, { provider: b }]);
+    await assert.rejects(r.complete({ ...REQ, stopped: () => stopped }), /^Error: stopped: no further AI route is tried/);
+    assert.deepEqual([a.calls, b.calls], [1, 0], first);
+    assert.deepEqual(r.ledger.map((x) => [x.provider, x.ok]), [["primary", false]], "the call that did go out is still recorded");
+  }
+});
+
+test("a request already stopped reaches no route; one that is not stopped falls back as before", async () => {
+  const a = flaky("primary", ["fail"]), b = flaky("secondary", ["ok"]);
+  const r = new RoutedProvider([{ provider: a }, { provider: b }]);
+  await assert.rejects(r.complete({ ...REQ, stopped: () => true }), /^Error: stopped: no further AI route is tried/);
+  assert.deepEqual([a.calls, b.calls, r.ledger.length], [0, 0, 0]);
+  assert.equal((await r.complete({ ...REQ, stopped: () => false })).provider, "secondary");
+});

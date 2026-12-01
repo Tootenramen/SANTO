@@ -19,8 +19,8 @@
     "name": "Reported phish in Microsoft 365: read it, then move it to Junk after approval",
     "trigger": { "hook": "$HOOK", "when": "exists(event.body.mailbox)" },
     "steps": [
-      { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) && event.body.message_id != '' && event.body.mailbox != '' }}" } },
-      { "id": "unread", "type": "case", "when": "!vars.actionable && exists(event.body.message_id)", "title": "A reported message was NOT read: the report's mailbox or message id is empty (mailbox: {{ default(event.body.mailbox, 'MISSING') }}). Find the message and check it.", "severity": "medium", "tags": ["phishing", "m365", "lookup-failed"] },
+      { "id": "flag", "type": "set", "vars": { "actionable": "{{ exists(event.body.message_id) && event.body.message_id != '' && event.body.mailbox != '' && str(event.body.message_id) == event.body.message_id && str(event.body.mailbox) == event.body.mailbox }}" } },
+      { "id": "unread", "type": "case", "when": "!vars.actionable && exists(event.body.message_id)", "title": "A reported message was NOT read: the report's mailbox or message id is empty or not text (mailbox: {{ default(event.body.mailbox, 'MISSING') }}). Find the message and check it.", "severity": "medium", "tags": ["phishing", "m365", "lookup-failed"] },
       { "id": "msg", "type": "action", "action": "m365_mail.get_message", "when": "vars.actionable", "input": { "user": "{{ event.body.mailbox }}", "message_id": "{{ event.body.message_id }}" } },
       { "id": "kase", "type": "case", "when": "vars.actionable", "title": "Reported message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }}", "severity": "medium", "tags": ["phishing", "m365"] },
       { "id": "approve", "type": "approval", "when": "vars.actionable", "message": "Move the message from {{ default(steps.msg.output.from, \"(sender not returned)\") }} in {{ event.body.mailbox }} to Junk? Acts on: message_id {{ default(event.body.message_id, 'MISSING') }}." },

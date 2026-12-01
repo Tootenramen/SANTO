@@ -4,6 +4,7 @@
 // nobody can POST into a source. Rules: egress is allowlisted per source (every hop); secrets come from the Vault as
 // consumer `source:<id>` and are masked in everything recorded; each item's id (id_path) is its idempotency key, so a
 // re-poll never duplicates; a failing source backs off (doubling, capped at 1 h) and records why.
+import { parseJsonExact } from "./exact_json.ts";
 import { boundDepth } from "./ingress.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
@@ -85,7 +86,7 @@ export class Sources {
       const r = await this.fetcher(url, { method: "GET", headers: { accept: "application/json", ...headers }, timeoutMs: 15_000, allowHosts: def.egress_allow, allowPrivate: this.allowPrivate });
       if (r.status < 200 || r.status >= 300) throw new Error(`http ${r.status}`);
       let body: unknown;
-      try { body = JSON.parse(r.body.toString("utf8")); } catch { throw new Error("response is not JSON"); }
+      try { body = parseJsonExact(r.body.toString("utf8")); } catch { throw new Error("response is not JSON"); }
       const list = def.items_path ? dig(body, def.items_path) : body;
       const items = (Array.isArray(list) ? list : [list]).slice(0, Math.min(def.max_items ?? 100, SOURCE_LIMITS.maxItems));
       const hook = this.ingress.hook(s.hook_id)!;

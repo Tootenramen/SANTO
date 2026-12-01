@@ -1,7 +1,7 @@
 // AI-4 provider routing. One AIProvider that tries an ordered list of providers with a per-call timeout and a
 // per-provider circuit breaker, and records every call (provider, model, tokens, cost, latency, outcome) in a ledger.
 // The offline provider is the natural last route: the platform degrades to deterministic triage, never to silence.
-import type { AIProvider, Completion } from "./provider.ts";
+import type { AIProvider, AIRequest, Completion } from "./provider.ts";
 import type { Price } from "./agent.ts";
 import { completionPrice } from "./prices.ts";
 
@@ -67,9 +67,10 @@ export class RoutedProvider implements AIProvider {
     this.onCall?.(r);
   }
 
-  async complete(req: { system: string; prompt: string }): Promise<Completion> {
+  async complete(req: AIRequest): Promise<Completion> {
     const errors: string[] = [];
     for (const route of this.routes) {
+      if (req.stopped?.()) throw new Error(["stopped: no further AI route is tried", ...errors].join("; "));
       const p = route.provider;
       const at = this.now();
       if (this.state(p.name) === "open") {

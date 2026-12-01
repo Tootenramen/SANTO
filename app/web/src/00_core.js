@@ -113,9 +113,32 @@ function nestsDeeper(v, limit) {
 }
 const asJson = (v) => { try { return nestsDeeper(v, INDENT_DEPTH) ? `Nested more than ${INDENT_DEPTH} levels deep, so it is not indented:
 ${JSON.stringify(v)}` : JSON.stringify(v, null, 2); } catch { return "Too deeply nested to show here."; } };
-const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v !== "string") return asJson(v); let parsed; try { parsed = JSON.parse(v); } catch { return v; } return asJson(parsed); };
+// A whole number past 2^53 does not survive being read as a number: another account's id comes out. True when text (a
+// number on its own, or JSON) holds one outside quotes. The server reads what this console sends the plain way, so such
+// digits get through only as text.
+// One pass by hand: the text can be a sender's, and a pattern that matches a whole quoted string overflows on a long one
+// and takes quadratic time on one that never closes.
+function roundsAway(text) {
+  const s = String(text), next = /["\-0-9]/g, number = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+  for (let m = next.exec(s); m; m = next.exec(s)) {
+    if (m[0] === '"') {
+      let j = m.index + 1;
+      while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+      next.lastIndex = j + 1;
+      continue;
+    }
+    number.lastIndex = m.index;
+    const n = number.exec(s);
+    if (!n) continue; // a "-" with no digit after it
+    if (/^-?\d+$/.test(n[0]) && !Number.isSafeInteger(Number(n[0]))) return true;
+    next.lastIndex = number.lastIndex;
+  }
+  return false;
+}
+// Text that would lose digits if it were parsed is shown as it came.
+const pretty = (v) => { if (v === undefined || v === null || v === "") return "—"; if (typeof v !== "string") return asJson(v); if (roundsAway(v)) return v; let parsed; try { parsed = JSON.parse(v); } catch { return v; } return asJson(parsed); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const STATUS_TONE = { succeeded: "ok", failed: "bad", rejected: "bad", waiting_approval: "warn", running: "info", queued: "", skipped: "", pending: "warn", approved: "ok", open: "warn", closed: "ok" };
+const STATUS_TONE = { succeeded: "ok", failed: "bad", interrupted: "bad", rejected: "bad", waiting_approval: "warn", running: "info", queued: "", skipped: "", pending: "warn", approved: "ok", open: "warn", closed: "ok" };
 const statusBadge = (s) => h("span", { class: "b " + (STATUS_TONE[s] || "") }, String(s || "").replace(/_/g, " "));
 
 // Step types whose output is a model's: untrusted, tainted, never able to act without a later approval.
@@ -266,6 +289,20 @@ function parseHash() {
   const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash);
   return m && ROUTES[m[1]] ? { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : "" } : { name: "home", arg: "" };
 }
+// A redraw replaces the page, and live pages redraw whenever anything is recorded. A part marked data-keep, whose
+// data-sig (everything it shows from the server) is unchanged, stays the same element: what a person chose, typed or
+// unfolded there is still theirs. A part whose signature changed is built anew.
+// A fold marked data-fold stays open or shut as the person left it, though what is inside is built anew.
+function keepStanding(from, next) {
+  const folds = new Map([...from.querySelectorAll("details[data-fold]")].map((x) => [x.dataset.fold, x.open]));
+  for (const fresh of next.querySelectorAll("details[data-fold]")) if (folds.has(fresh.dataset.fold)) fresh.open = folds.get(fresh.dataset.fold);
+  for (const fresh of next.querySelectorAll("[data-keep]")) {
+    const old = [...from.querySelectorAll("[data-keep]")].find((x) => x.dataset.keep === fresh.dataset.keep);
+    if (!old || old.dataset.sig !== fresh.dataset.sig) continue;
+    fresh.replaceWith(old);
+    if (old.takeFrom) old.takeFrom(fresh);
+  }
+}
 let renderSeq = 0;
 async function render(soft = false) {
   // no shell yet: the address changed while boot() was still asking the server; it renders the address when it is ready
@@ -279,11 +316,12 @@ async function render(soft = false) {
   try {
     const node = await r.render(S.route.arg, soft);
     if (seq !== renderSeq || !node) return; // a newer render won
-    const focusId = soft && document.activeElement && document.activeElement.id;
+    const had = soft ? document.activeElement : null, focusId = had && had.id;
     const sy = window.scrollY;
+    if (soft) keepStanding(view, node);
     view.replaceChildren(node);
     document.title = (r.title || "SANTO") + " · SANTO";
-    if (soft) { window.scrollTo(0, sy); if (focusId) { const f = document.getElementById(focusId); if (f) f.focus(); } }
+    if (soft) { window.scrollTo(0, sy); const f = had && had !== document.body && view.contains(had) ? had : focusId ? document.getElementById(focusId) : null; if (f) f.focus({ preventScroll: true }); }
     else { window.scrollTo(0, 0); const h1 = view.querySelector("h1"); if (h1) { h1.setAttribute("tabindex", "-1"); h1.focus({ preventScroll: true }); } }
   } catch (e) {
     if (seq !== renderSeq) return;
