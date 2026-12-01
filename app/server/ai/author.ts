@@ -154,7 +154,7 @@ export function requestedKinds(text: string): { ai: boolean; case: boolean; send
 /** Wording that could be asking for a kind of step. Deliberately wider than requestedKinds: it only decides that a step
  *  the model added was NOT asked for, so a doubt counts as asked. */
 const MIGHT_ASK: { types: string[]; what: string; words: string[] }[] = [
-  { types: ["http", "action"], what: "send, post or notify anything", words: ["post", "notify", "notification", "send", "slack", "teams", "webhook", "page", "alert me", "message", "forward", "e-?mail", "mail", "tell", "report to", "escalat", "ping", "call", "inform", "block", "isolat", "disabl", "contain", "quarantin", "revok", "push", "http", "api"] },
+  { types: ["http", "action"], what: "send, post or notify anything", words: ["post", "notify", "notification", "send", "slack", "teams", "webhook", "page", "alert me", "message", "forward", "e-?mail", "mail", "tell", "report to", "escalat", "ping", "call", "inform", "block", "isolat", "disabl", "contain", "quarantin", "disconnect", "sign", "log.{0,3} out", "zscaler", "crowdstrike", "sentinel", "active directory", "okta", "entra", "revok", "push", "http", "api"] },
   { types: ["case"], what: "open a case", words: ["case", "incident", "ticket", "escalat", "track"] },
   { types: ["ai", "agent"], what: "use AI", words: ["triage", "summar", "classif", "analy", "ai\\b", "agent", "enrich", "investigat", "assess", "explain", "describ", "categori", "priorit", "decid", "judg", "draft", "model", "score it", "look into"] },
   { types: ["table_upsert", "table_delete"], what: "change a table", words: ["table", "list", "allow-?list", "block-?list", "watch-?list", "add", "remov", "delet", "updat", "sav", "stor", "remember", "mark"] },
@@ -181,7 +181,14 @@ export function intentGaps(text: string, w: { trigger: { when?: string }; steps:
   const lower = text.toLowerCase();
   // One typed word (a status, a kind) is a value the person asked for; a quoted phrase is the request pasted back.
   for (const m of (w.trigger.when ?? "").matchAll(/'([^']{12,})'/g)) if (/\s/.test(m[1]!.trim()) && lower.includes(m[1]!.toLowerCase())) gaps.push("the trigger compares a field to wording copied from the request; use a real event field and value, or leave the trigger out");
-  const types = new Set(w.steps.flatMap((s) => within(s)).map((s) => s.type)), k = requestedKinds(text);
+  const inner = w.steps.flatMap((s) => within(s));
+  const types = new Set(inner.map((s) => s.type)), k = requestedKinds(text);
+  // A named tool and action must be there (the engine itself refuses an action with no approval before it).
+  for (const a of KNOWN_ACTIONS) {
+    if (!a.tool.test(text) || !new RegExp(`\\b(?:${a.verb})\\b`, "i").test(text)) continue;
+    if (new RegExp(`\\b(?:not|never|don't|do not|without)\\b[^,.;]{0,24}\\b(?:${a.verb})\\b`, "i").test(text)) continue;
+    if (!inner.some((x) => x.type === "action" && x.action === a.action)) gaps.push(`the request asks to ${a.label.toLowerCase()} but the draft has no "${a.action}" action step`);
+  }
   if (k.ai && !types.has("ai")) gaps.push("the request asks for AI analysis but the draft has no ai step");
   if (k.case && !types.has("case")) gaps.push("the request asks for a case but the draft has no case step");
   if (k.send && !types.has("http") && !types.has("action")) gaps.push("the request asks to send or notify but the draft has no http or action step");
@@ -370,6 +377,8 @@ const DRAFT_GUIDE = [
   `4. Read an earlier AI reply as {{ steps.<id>.output.json.summary }}, where <id> is that ai step's id.`,
   `5. If the request names a condition (when, if, only), put it in "trigger" as "when". It is a bare expression with NO {{ }}, using only the listed event fields. Examples: {"when":"event.body.temperature > 90"} or {"when":"lower(event.body.door) == 'open'"} or {"when":"event.body.count >= 5"}. If the request names no condition, write "trigger":{}.`,
   `6. Never use secrets.`,
+  `7. To act in a named security tool, use an "action" step, ONLY for these actions, ONLY when the request names that tool and what to do in it, and ONLY after an "approval" step whose message says what it will act on. Fill each input from the listed event fields only: never invent a field and never write a literal id.`,
+  ...KNOWN_ACTIONS.map((a) => `{"id":"act","type":"action","action":"${a.action}","input":{${a.targets.map((t) => `"${t.input}":${t.list ? "[" : ""}"{{ event.body.FIELD }}"${t.list ? "]" : ""}`).join(",")}}}  (${a.label})`),
 ].join("\n");
 
 export async function draftWorkflow(o: { text: string; hookId: string; shape: Shape; provider?: AIProvider; validate: (w: unknown) => string[]; repairs?: number }): Promise<Draft> {
