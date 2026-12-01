@@ -1,6 +1,6 @@
 ﻿# Starts the SANTO app (if it is not already up) and opens it. -Unlock gives this browser the key to Claude Code again.
 param([switch]$Unlock)
-$root='C:\Users\gusta\Desktop\SANTO\app'
+$root = Join-Path $PSScriptRoot 'app'
 # Local model tokens: read from your Windows user settings, so the app sees them even if this shell started earlier.
 foreach ($n in 'SANTO_LABASE_TOKEN','SANTO_VERDE_TOKEN') { $v = [Environment]::GetEnvironmentVariable($n,'User'); if ($v) { Set-Item "env:$n" $v.Trim() } }
 # Claude Code inside SANTO: its own local program, running your installed and signed-in Claude Code on this folder.
@@ -8,7 +8,7 @@ $claude = $false; $claudeData = "$env:LOCALAPPDATA\SantoClaude"
 function Test-Claude { try { Invoke-WebRequest 'http://127.0.0.1:4760/' -UseBasicParsing -TimeoutSec 4 | Out-Null; $true } catch { $false } }
 if (Get-Command claude -ErrorAction SilentlyContinue) {
     if (-not (Test-Claude)) {
-        Start-Process node -ArgumentList 'otto\claude\server.mjs' -WorkingDirectory 'C:\Users\gusta\Desktop\SANTO' -WindowStyle Hidden
+        Start-Process node -ArgumentList 'otto\claude\server.mjs' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
         foreach ($i in 1..10) { Start-Sleep 1; if (Test-Claude) { break } }
     }
     $claude = Test-Claude

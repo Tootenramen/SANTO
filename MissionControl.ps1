@@ -1,8 +1,8 @@
 ﻿# Starts SANTO Mission Control (if it is not already up) and opens it in the browser.
 # -NoOpen is used by the logon task.
 param([switch]$NoOpen)
-$app  = 'C:\Users\gusta\Desktop\SANTO\otto\dashboard'
-$env:OTTO_ROOT = 'C:\Users\gusta\Desktop\SANTO\app'
+$app  = Join-Path $PSScriptRoot 'otto\dashboard'
+$env:OTTO_ROOT = Join-Path $PSScriptRoot 'app'
 $urlFile = Join-Path $env:OTTO_ROOT 'Saved\otto_mission_control_url.txt'
 function Test-Up { try { $u = (Get-Content $urlFile -Raw).Trim(); Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 4 | Out-Null; return $u } catch { return $null } }
 $url = Test-Up
