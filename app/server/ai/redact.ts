@@ -190,22 +190,64 @@ function asWritten(edits: [number, number, number, number][], at: number, isEnd:
 }
 
 /** False for "basic authentication": what follows the word must decode to printable text with a colon in it. */
-const isBasic = (m: string) => !/^basic/i.test(m) || /^[^\u0000-\u001f\ufffd]*:[^\u0000-\u001f\ufffd]*$/.test(Buffer.from(m.slice(5).trim(), "base64").toString("utf8"));
+// "user:password" with no control character in it. Written as a test for a colon and one for a bad character, not as one
+// pattern with a colon between two runs: that costs its square on many colons and a bad character at the end.
+const CONTROL = /[\u0000-\u001f\ufffd]/;
+const isBasic = (m: string) => {
+  if (!/^basic/i.test(m)) return true;
+  const decoded = Buffer.from(m.slice(5).trim(), "base64").toString("utf8");
+  return decoded.includes(":") && !CONTROL.test(decoded);
+};
 
 /** Labels a tool argument may never carry (agent.ts refuses them). Only such a placeholder may stand for text that held
  *  another one, so that a placeholder an argument may carry never maps back to a credential. */
 const CREDENTIAL = new Set(["URLCRED", "CRED", "SECRET", "BEARER", "JWT", "CARD", "SSN"]);
 
-/** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back. */
+/** An unbroken run this long is no text anyone wrote. It is hidden whole, as a token, but only when the rules cannot read
+ *  the text as it is (see `pseudonymize`): the rules' own patterns run out of stack on a run of millions of characters. */
+const LONG_RUN = 100_000;
+/** What ends a run: white space (the whole of JavaScript's \s, by code), a quote, a backslash or a backtick. */
+const endsRun = (c: number) => c <= 0x20 || c === 0x22 || c === 0x27 || c === 0x5c || c === 0x60 || (c >= 0x7f && c <= 0xa0) || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+/** [from, to) of every run of at least LONG_RUN characters. A loop, not a pattern: a pattern is what ran out of stack. */
+function longRuns(text: string): [number, number][] {
+  const runs: [number, number][] = [];
+  let from = -1;
+  for (let i = 0; i <= text.length; i++) {
+    if (i === text.length || endsRun(text.charCodeAt(i))) {
+      if (from >= 0 && i - from >= LONG_RUN) runs.push([from, i]);
+      from = -1;
+    } else if (from < 0) from = i;
+  }
+  return runs;
+}
+
+/** `map`, when given, collects placeholder -> original so trusted code (never the model) can map a value back.
+ *  The text is read as it is. Only if a rule then runs out of stack (a body raised to millions of characters, with one
+ *  unbroken run in it), it is read again with each run of LONG_RUN characters or more hidden whole: where the first reading
+ *  answers nothing changes, and where it did not, the event is read instead of stopping the step that asked. */
 export function pseudonymize(text: string, salt: string, map?: Map<string, string>): { text: string; count: number } {
+  const first = map && new Map<string, string>();
+  try {
+    const r = once(text, salt, first, false);
+    if (map && first) for (const [k, v] of first) map.set(k, v);
+    return r;
+  } catch (e) {
+    if (!(e instanceof RangeError) || !longRuns(text).length) throw e;
+    const again = map && new Map<string, string>();
+    const r = once(text, salt, again, true);
+    if (map && again) for (const [k, v] of again) map.set(k, v);
+    return r;
+  }
+}
+
+function once(input: string, salt: string, map: Map<string, string> | undefined, collapse: boolean): { text: string; count: number } {
+  let text = input;
   let count = 0;
   const made = new Map<string, string>(); // placeholder -> what it stands for, as the sender wrote it
   // The keyed hash was half the cost of a large event that hides much, and most of what such an event hides repeats.
   // Where little repeats, looking costs time and saves none, so after a fair try it stops.
   const known = new Map<string, string>(); // label and original -> placeholder
   let looked = 0, found = 0;
-  // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
-  const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
   const hide = (label: string, original: string) => {
     count++;
     const of = label + original;
@@ -224,6 +266,14 @@ export function pseudonymize(text: string, salt: string, map?: Map<string, strin
     map?.set(ph, original);
     return ph;
   };
+  if (collapse) {
+    const parts: string[] = [];
+    let done = 0;
+    for (const [from, to] of longRuns(text)) parts.push(text.slice(done, from), hide("TOKEN", text.slice(from, to))), done = to;
+    text = parts.join("") + text.slice(done);
+  }
+  // Text that already holds one of the stand-ins is read as it is, so that nothing of the sender's is rewritten.
+  const json = LOOKS_JSON.test(text) && text.search(STAND_IN) < 0;
   const skipped = (label: string, m: string, offset: number, whole: string) =>
     (label === "TOKEN" && isNamedHash(m, offset, whole)) || (label === "BEARER" && !isBasic(m));
   /** A piece of the output as the sender wrote it, and whether it held a placeholder of ours. */

@@ -62,17 +62,18 @@
           "guardduty"
         ]
       },
+      {"id":"unnamed_archive","type":"case","when":"(!vars.high) && !(trim(event.body.detector_id) != '' && trim(event.body.finding_id) != '')","title":"NOT put to approval and nothing done: the event's detector_id, finding_id is missing or blank, so aws_guardduty.archive_findings has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "!vars.high",
+        "when": "(!vars.high) && trim(event.body.detector_id) != '' && trim(event.body.finding_id) != ''",
         "message": "Archive GuardDuty finding {{ default(event.body.finding_id, 'MISSING') }} ({{ event.body.type }}, severity {{ event.body.severity }})? Finding detail lookup failed: {{ !exists(steps.detail.output.findings) }}. Acts on: detector_id {{ default(event.body.detector_id, 'MISSING') }}."
       },
       {
         "id": "archive",
         "type": "action",
         "action": "aws_guardduty.archive_findings",
-        "when": "!vars.high",
+        "when": "(!vars.high) && trim(event.body.detector_id) != '' && trim(event.body.finding_id) != ''",
         "input": {
           "detector_id": "{{ event.body.detector_id }}",
           "finding_ids": [
@@ -108,6 +109,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_archive": "skipped",
           "detail": "succeeded",
           "flag": "succeeded",
           "kase": "succeeded",
@@ -152,6 +154,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_archive": "skipped",
           "detail": "succeeded",
           "flag": "succeeded",
           "kase": "skipped",
@@ -184,6 +187,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_archive": "skipped",
           "detail": "failed",
           "flag": "succeeded",
           "kase": "succeeded",

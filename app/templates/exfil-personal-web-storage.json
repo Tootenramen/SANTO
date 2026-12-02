@@ -23,8 +23,9 @@
       {"id":"unjudged","type":"case","when":"!vars.bulk && !(event.body.bytes_out < 500000000) && (trim(event.body.category) == '' || lower(event.body.category) == 'personal-storage')","title":"{{ event.body.user }} to {{ event.body.domain }}: NOT judged, a value that decides it is missing or unreadable (destination category, bytes sent). Check it by hand, and check the source's field names.","severity":"medium","tags":["data-protection","exfiltration","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.bulk", "title": "{{ event.body.user }} sent {{ event.body.bytes_out }} bytes to {{ event.body.domain }}", "severity": "medium", "tags": ["data-protection", "exfiltration"] },
       { "id": "tell", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "slack.post_message", "when": "vars.bulk", "input": { "channel": "#soc", "text": "{{ event.body.user }} uploaded {{ event.body.bytes_out }} bytes to {{ event.body.domain }}. Case {{ steps.kase.output.case_id }}." } },
-      { "id": "approve", "type": "approval", "when": "vars.bulk", "message": "Block {{ default(event.body.domain, 'MISSING') }} at the web proxy? {{ event.body.user }} sent {{ event.body.bytes_out }} bytes there. Slack notice not confirmed: {{ steps.tell.output.sent != false && steps.tell.output.ok != true }}." },
-      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "vars.bulk", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
+      {"id":"unnamed_add","type":"case","when":"(vars.bulk) && !(trim(event.body.domain) != '')","title":"NOT put to approval and nothing done: the event's domain is missing or blank, so netskope.append_urls has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(vars.bulk) && trim(event.body.domain) != ''", "message": "Block {{ default(event.body.domain, 'MISSING') }} at the web proxy? {{ event.body.user }} sent {{ event.body.bytes_out }} bytes there. Slack notice not confirmed: {{ steps.tell.output.sent != false && steps.tell.output.ok != true }}." },
+      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "(vars.bulk) && trim(event.body.domain) != ''", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
       { "id": "deploy", "type": "action", "action": "netskope.deploy", "when": "vars.bulk", "input": {} },
       { "id": "note", "type": "log", "when": "!vars.bulk && !(!vars.bulk && !(event.body.bytes_out < 500000000) && (trim(event.body.category) == '' || lower(event.body.category) == 'personal-storage'))", "message": "{{ event.body.user }} to {{ event.body.domain }}: {{ event.body.bytes_out }} bytes, under the threshold." }
     ]
@@ -36,7 +37,8 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "note": "skipped" },
+        "steps": {
+          "unnamed_add": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "tell": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "note": "skipped" },
         "http": ["POST slack.com/api/chat.postMessage", "PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append", "POST your-tenant.goskope.com/api/v2/policy/urllist/deploy"],
         "cases": [{ "severity": "medium" }]
       }
@@ -46,11 +48,12 @@
       "event": { "user": "bo@corp.example", "domain": "paste.consumer-share.example", "category": "personal-storage", "bytes_out": 4200 },
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "add": "skipped", "deploy": "skipped", "note": "succeeded" },
+        "steps": {
+          "unnamed_add": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "tell": "skipped", "approve": "skipped", "add": "skipped", "deploy": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
     },
-    {"name":"slack refuses the notice","event":{"user":"ana@corp.example","domain":"files.consumer-share.example","category":"personal-storage","bytes_out":2100000000},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "flag":"succeeded","kase":"succeeded","tell":"succeeded","approve":"succeeded","add":"succeeded","deploy":"succeeded","note":"skipped"},"http":["POST slack.com/api/chat.postMessage","PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append","POST your-tenant.goskope.com/api/v2/policy/urllist/deploy"],"cases":[{"severity":"medium"}]},"mocks":[{"url_contains":"chat.postMessage","body":{"ok":false,"error":"channel_not_found"}}]}
+    {"name":"slack refuses the notice","event":{"user":"ana@corp.example","domain":"files.consumer-share.example","category":"personal-storage","bytes_out":2100000000},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_add": "skipped","unjudged": "skipped", "flag":"succeeded","kase":"succeeded","tell":"succeeded","approve":"succeeded","add":"succeeded","deploy":"succeeded","note":"skipped"},"http":["POST slack.com/api/chat.postMessage","PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append","POST your-tenant.goskope.com/api/v2/policy/urllist/deploy"],"cases":[{"severity":"medium"}]},"mocks":[{"url_contains":"chat.postMessage","body":{"ok":false,"error":"channel_not_found"}}]}
   ]
 }

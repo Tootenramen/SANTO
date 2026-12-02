@@ -39,6 +39,20 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
 === WHERE THINGS STAND (2026-12-01, core cycle; lane ON, queue idle at handoff) ===
+UPDATE, later on 2026-12-01 (cycle 26): two more commits, both verified (server/packs + engine floor suites 77/77, unpinned tsc
+exit 0, Saved/otto_sessions/core/c26/green.txt; red run c26/red.txt):
+- c795085: isBlank (cd927fe) asks "is there one visible character" instead of the anchored pattern that threw on ~8.4M
+  two-byte characters (security's finding; their test is server/packs/blank_cost.test.ts).
+- 1e31d5a: plainWord (engine.ts, a model's verdict word) was quadratic on a run of "." or "!" followed by a letter (100k:
+  13.5 s); now a loop from the end; timed test server/engine/ai_word_cost.test.ts. Found by hunting that class in core's
+  files; the ingress and mail parsers were timed on 1 MB hostile bodies and are fine (Saved/otto_sessions/core/parse_cost.mjs).
+- Note in BACKLOG.md (48913f1). Nothing of core's is uncommitted. npm test (whole tree) was NOT rerun after these two.
+TRAP LEARNED: the build lock was starved for ~3 hours by other lanes' long runs. Use waitlong.sh with a script file
+(Saved/otto_sessions/core/c26/blank_run.sh is the pattern: tests + tsc in one script) in the BACKGROUND with timeout
+7200000; a TaskStop'd or timed-out takelock.sh can still take the lock later and exit WITHOUT releasing it: check
+"bash Tools/otto_lock.sh status" for an otto-core hold with no process and release it. Check out stale (>90 min) claims again.
+
+(The older text below is still the base; what it says about "queue idle" is true except for the items above.)
 All core work is committed (code through c2b6e5d). Nothing is held outside the tree. No other lane committed during the
 cycle.
 

@@ -192,7 +192,8 @@ test("gallery: no unguarded call stands between an alert and its approval or its
     if (!steps.length) continue;
     seen++;
     const gate = steps.findIndex((x) => x.type === "approval");
-    const kase = steps.findIndex((x) => x.type === "case");
+    // A case that only says a target was missing ("unnamed", "unnamed_<step>") is not the alert's own case.
+    const kase = steps.findIndex((x) => x.type === "case" && !x.id.startsWith("unnamed"));
     for (const [i, x] of steps.entries()) if (isCall(x) && !x.continue_on_error && (i < gate || i < kase)) found.push(`${file.slice(0, -5)}:${x.id}`);
   }
   assert.ok(seen >= 80, `templates read: ${seen}`);

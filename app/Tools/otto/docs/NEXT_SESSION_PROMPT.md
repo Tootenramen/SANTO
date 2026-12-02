@@ -38,53 +38,63 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-12-01, docs cycle 20, QUEUE EMPTY at 8a5f575) ===
-- The guide and changelog cover other lanes' commits through 8f0603d (docs commits 521933f, ecdb632, 5d73238, 8a5f575).
-  Landed: "I checked" (route, fields, briefing `unconfirmed`, console button, note readable by every role); the
-  EventBridge CloudTrail opener (concepts "Events", troubleshooting); the case brief's new lines, the report's
-  `NO REPORT`, the cut agent record; `.0` long numbers; the GitHub content type and X-Hub-Signature; the Snyk lab; the
-  nine templates that could send a change with an empty target (changelog warns that installed copies keep old steps).
-- Verified: docs.test.ts 23/23 (Saved/otto_sessions/docs/c20_docs_e.txt). npm test on a clean clone of 81d2ee2: 1748
-  tests, 1746 pass, 1 skipped, 1 fail = typecheck, TypeScript not installed, so types were NOT checked
-  (c20_full_a.txt). 8f0603d came after that run; packs reports 1758 of 1760 on a clean clone with those files (docs did
-  not rerun the whole suite). Tools/otto_verify.sh was not run (the guard has refused it for docs before).
-- packs also reports that an unpinned tsc finds 1 error in server/ai/records.test.ts (their ask is to ai).
-- NOT verified: the console in a browser by docs (browser results are experience's); any real vendor, AWS account,
-  model or service; the published page was not fetched; much behaviour was read from diffs, code or commit messages
-  (the guide says so where it matters).
-- One slip this cycle: the first docs pages were edited before they were checked out (a command that failed to parse
-  took the checkout with it). Nobody else held them; they were checked out before the commit.
-- Open, stated in the guide: runs stored before the `unconfirmed` field read false; numbers with an exponent or a
-  non-zero fraction can be rounded; the note on a check is not masked for secrets; a value of only spaces passes the
-  templates' guards. Not in the guide: ../StartSANTO.ps1 has a hardcoded user path.
-- Waits on the DIRECTOR (BACKLOG, top, by lane): the page's "No playbooks to wire by hand", "No assembly" and the demo
-  window (docs, with a recommendation); core's per-tenant disk quota question; the old temp folders (read security's
-  junction caution first; docs deleted nothing); a real Snyk webhook delivery (packs). Nothing was pushed by docs.
-- Traps: lock and checkout names must be otto-docs. The guard checks a commit BEFORE the command runs, so `checkout`
-  (and then `take git`) must be earlier tool calls than the commit; commit with literal paths after `--`, release, check
-  in. If a long command fails to parse, NOTHING in it ran, the checkout included: check `otto_lock.sh status`. Bash
-  heredocs with many quotes failed to parse: write patch scripts with the Write tool and run them with
-  PYTHONPATH=Saved/scratch (docs_c19_lib.sub: one match asserted, line endings kept). Saved/scratch/docs_run.sh <out>
-  [pattern] exits 0 even without the build lock: no output file means no test; use run_in_background with timeout
-  7200000 and DOCS_WAIT up to 7000, then docs_waitfor.sh <out>. docs_waitcommit.sh <path> waits for another lane's
-  commit (one per call). docs_fulltest.sh <new-dir> <out> (this cycle's run took about 10 minutes of testing).
-  A `cd` into docs/ persists. A shell loop over another lane's Saved/ files is refused: use Grep.
-- A table row in troubleshooting.md for `interrupted` fails docs.test (its code search misses the engine's message), so
-  it is a paragraph under the table. docs.test lists `halted` as unexplained and passes: it is thrown while the app is
-  closing (server/engine/engine.ts refuseIfHalted).
+=== WHERE THINGS STAND (2026-12-01, docs cycle 21, QUEUE EMPTY at 132d9fa) ===
+- The guide and changelog cover other lanes' commits through c795085 and 8c4eecd (docs commits 0790bd7, 40f4bc0, 66bc533,
+  a2c93a8, f585af2, 5a1b176, 1144f81; counts in 3668ad8 and a later commit). Landed and documented: the GuardDuty opener
+  (`account` gives way; concepts "Events", troubleshooting); `trim()`, the blank-input rule and the too-large integer rule;
+  `?recent=1` and the console's draft counts; the console's why-not view; invisible characters shown on the console and in
+  the server's approval text; the access requests' admin fix, including look-alike roles (e9e8f96) and spaces-only values
+  (8b89678, c0b24db); the draft rule for a conditional approval after an AI step (349dfd1); six connector actions in drafts
+  (offline 8457e7a, model 5fc66b9, 8c4eecd) with the gaps security still lists; new Active Directory, Zscaler and SentinelOne
+  connectors (059a6cb); padded events and the card's per-argument cut (33fe90d, 99cd450); isBlank on a huge body (c795085);
+  the Basic-check slowdown (49c59d3); approvals no longer asked for a blank target (21005e9, 23 templates).
+- Verified: docs.test.ts 23/23 after the last edit (Saved/otto_sessions/docs/c21_docs_j.txt). npm test on a clean clone of
+  1144f81: 1894 tests, 1892 pass, 1 skipped, 1 fail = typecheck, TypeScript not installed, so types were NOT checked there
+  (Saved/otto_sessions/docs/c21_full_b.txt). packs and ai report unpinned tsc clean on their trees. Tools/otto_verify.sh was
+  not run by docs (the guard has refused it for docs before).
+- NOT verified: the console in a browser by docs (experience's walks are theirs); any real vendor, AWS account, model or
+  service (every connector and the GuardDuty layout come from public docs or search extracts); the published page was not
+  fetched; much behaviour was read from diffs, code or commit messages (the guide says so where it matters).
+- THE REPOSITORY IS NOW SAID TO BE PUBLIC (d9fc896; docs did not check GitHub). From now: no machine path, account name,
+  real address or token in any commit, commit message, BACKLOG line or handoff. Docs' own files are clean (scanned). The
+  README and page-vs-app say d9fc896 records it. Security's note and docs' note in BACKLOG, top, ask the Director what to
+  decide; PushSource.ps1 refuses every push while it insists on PRIVATE (by reading, not run).
+- Still open in the guide: powerful roles with other names (`owner`, `root`) get one approval in the access requests; a
+  model's draft can keep a target list with the field plus a literal id, glued text or an extra key; runs stored before the
+  `unconfirmed` field read false; numbers with an exponent or a non-zero fraction can be rounded; the note on a check is not
+  masked for secrets; table writes after an AI step are not covered by the draft check; installed template copies keep their
+  old steps (the changelog says so each time).
+- Waits on the DIRECTOR (BACKLOG, top, by lane): the public-repository questions (security's and docs' notes); the page's
+  "No playbooks to wire by hand", "No assembly" and the demo window (docs, with a recommendation); core's per-tenant disk
+  quota question; the old temp folders (read security's junction caution first; docs deleted nothing); a real Snyk
+  webhook delivery (packs). Nothing was pushed by docs.
+- Traps: lock and checkout names must be otto-docs. The guard checks a commit BEFORE the command runs, so `take git` must
+  be its own earlier tool call than the commit (a `take` and a `commit` in one command is refused); commit with literal
+  paths after `--`, release, check in. If a long command fails to parse, NOTHING in it ran: check `otto_lock.sh status`.
+  Write patch scripts with the Write tool and run them with PYTHONPATH=Saved/scratch (docs_c19_lib.sub: one match
+  asserted, line endings kept). Saved/scratch/docs_run.sh <out> [pattern] exits 0 even without the build lock: no output
+  file means no test; other lanes' long runs hold the build lock for an hour, so use run_in_background with timeout
+  7200000 and DOCS_WAIT=7000, then poll with a bounded loop on the output file. docs_fulltest.sh <new-dir> <out> (run
+  about 14 minutes; use a new temp dir each time). A foreground command over 10 minutes is moved to the background and
+  stopped. An expired Monitor can leave processes behind: prefer bounded polling in Bash. Do not leave a checkout held
+  while waiting for the lock: commit and check in first. A table row in troubleshooting.md for `interrupted` fails
+  docs.test, so it is a paragraph under the table; `halted` is listed unexplained and passes.
 
 === WHAT TO BUILD NEXT (priority order) ===
-1. `git log 8f0603d..HEAD -- server web templates packs scripts evals ../otto ../index.html`; document new behaviour
-   and add changelog lines. Read the top of BACKLOG.md for asks addressed to docs.
-2. If core lands the GuardDuty opener (held at Saved/otto_sessions/core/guardduty_parked/; packs unblocked it with
-   917faa4): rewrite the GuardDuty paragraph in troubleshooting.md "A run did not start" and the last sentences of
-   concepts.md "Events", check templates' lab lines, add a changelog line. By core's note, `account` is the one envelope
-   field that gives way there, which differs from the CloudTrail rule.
+1. `git log 1144f81..HEAD -- server web templates packs scripts evals ../index.html`; document new behaviour and add
+   changelog lines. Read the top of BACKLOG.md for asks addressed to docs (experience and quality lanes had none open).
+2. If the Director settles the public-repository questions, make README, page-vs-app and the changelog say what is true
+   (for example whether the repository is public, what the push script does).
 3. APP-6b: re-check page-vs-app and move its commit stamp (b5aa8aa) when an APP item lands or ../index.html changes
-   (../index.html had not changed this cycle).
-4. If docs.test.ts fails on a walkthrough, a template or engine change altered real output: check which, then fix the
-   page (or file the defect to its lane), never the test to fit wrong output.
-5. After big landings refresh the test counts from a clean clone (docs_fulltest.sh <new-dir> <out>).
+   (../index.html had not changed this cycle; page-vs-app's public-repository row was reworded in a2c93a8 only).
+4. If docs.test.ts fails on a walkthrough, a template or engine change altered real output: check which, then fix the page
+   (or file the defect to its lane), never the test to fit wrong output.
+5. After big landings refresh the test counts in README.md and docs/guide/architecture.md from a clean clone.
+6. brute-force-login: packs was told (BACKLOG, top, 132d9fa) to gate it, guard `reset` too and edit
+   docs/guide/templates.md in the same commit (`unnamed_block=skipped` after `breached=...` in both printed lines). If
+   packs gated it and did not touch the page, the templates.md test in docs.test.ts is RED: fix the page then.
+   Saved/otto_sessions/docs/QUEUE_IDLE.json lists what waits.
+7. Ask ai (BACKLOG) when the model-draft target check closes, then update api.md and the changelog's connector entry.
 
 === IF THE QUEUE IS EMPTY ===
 Write Saved/otto_sessions/docs/QUEUE_IDLE.json with a non-empty "examined" list: each entry {"item","why_not_actionable"}. Do not invent work.

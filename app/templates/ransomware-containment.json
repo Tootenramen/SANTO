@@ -51,15 +51,16 @@
         "when": "event.body.confidence >= 80",
         "input": {
           "summary": "Ransomware behaviour on {{ event.body.hostname }}",
-          "source": "{{ str(default(event.body.hostname, 'not in the event')) }}",
+          "source": "{{ str(default(trim(event.body.hostname), 'not in the event')) }}",
           "severity": "critical",
-          "dedup_key": "ransom-{{ fit_key(default(event.body.device_id, event.id), 248) }}"
+          "dedup_key": "ransom-{{ fit_key(default(trim(event.body.device_id), event.id), 248) }}"
         }
       },
+      {"id":"unnamed_contain","type":"case","when":"(event.body.confidence >= 80) && !(trim(event.body.device_id) != '')","title":"NOT put to approval and nothing done: the event's device_id is missing or blank, so crowdstrike.contain_host has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.confidence >= 80",
+        "when": "(event.body.confidence >= 80) && trim(event.body.device_id) != ''",
         "message": "Contain {{ event.body.hostname }} and suspend {{ event.body.user }} now? Behaviour: {{ event.body.behaviour }} ({{ event.body.confidence }}% confidence). On-call page failed: {{ steps.page.output.failed == true }}. Acts on: device_id {{ default(event.body.device_id, 'MISSING') }}, user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
@@ -68,7 +69,7 @@
         "fail_at_end": true,
         "type": "action",
         "action": "crowdstrike.contain_host",
-        "when": "event.body.confidence >= 80",
+        "when": "(event.body.confidence >= 80) && trim(event.body.device_id) != ''",
         "input": {
           "device_ids": [
             "{{ event.body.device_id }}"
@@ -99,10 +100,10 @@
     ]
   },
   "fixtures": [
-    {"name":"files being encrypted","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"skipped"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-fs02"}],"errors":[]}}]},
-    {"name":"single rename burst","event":{"hostname":"LT-0311","device_id":"dev-0311","user":"photo-team","user_id":"00uPHO","behaviour":"120 images renamed by a batch tool","confidence":35},"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"skipped","page":"skipped","approve":"skipped","contain":"skipped","suspend":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[]}},
-    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
-    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+    {"name":"files being encrypted","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"skipped"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-fs02"}],"errors":[]}}]},
+    {"name":"single rename burst","event":{"hostname":"LT-0311","device_id":"dev-0311","user":"photo-team","user_id":"00uPHO","behaviour":"120 images renamed by a batch tool","confidence":35},"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","unjudged": "skipped", "kase":"skipped","page":"skipped","approve":"skipped","contain":"skipped","suspend":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"FS-02","device_id":"dev-fs02","user":"svc-backup","user_id":"00uSVC","behaviour":"1,900 files rewritten with a new extension in 60 s; note file dropped","confidence":97},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","unjudged": "skipped", "kase":"succeeded","page":"succeeded","approve":"succeeded","contain":"succeeded","suspend":"succeeded","ticket":"skipped","unaccepted":"succeeded"},"http":["POST events.pagerduty.com/v2/enqueue","POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST idp-admin-url.example.test/users/00uSVC/lifecycle/suspend"],"cases":[{"severity":"critical"},{"severity":"critical"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
   ],
   "packs": [
     "crowdstrike",

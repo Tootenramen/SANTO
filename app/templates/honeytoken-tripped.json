@@ -48,9 +48,9 @@
         "when": "bool(event.body.test) != true",
         "input": {
           "summary": "Honeytoken {{ event.body.token_name }} used",
-          "source": "{{ str(default(event.body.source_ip, 'not in the event')) }}",
+          "source": "{{ str(default(trim(event.body.source_ip), 'not in the event')) }}",
           "severity": "critical",
-          "dedup_key": "honeytoken-{{ fit_key(default(event.body.token_name, event.id), 244) }}"
+          "dedup_key": "honeytoken-{{ fit_key(default(trim(event.body.token_name), event.id), 244) }}"
         }
       },
       {"id":"unnamed","type":"case","when":"bool(event.body.test) != true && !(str(event.body.source_ip) == event.body.source_ip && trim(event.body.source_ip) != '')","title":"Honeytoken used, NOT offered for a block: the event has no single source address. Find the source in the alerting system's own log, and check what it sends.","severity":"high","tags":["deception","honeytoken","missing-field"]},

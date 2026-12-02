@@ -20,8 +20,9 @@
     "trigger": { "hook": "$HOOK", "when": "lower(event.body.verdict) == 'phishing' && exists(event.body.domain)" },
     "steps": [
       { "id": "flag", "type": "set", "vars": { "own": "{{ lower(event.body.domain) == 'example.com' || (endswith(lower(event.body.domain), '.example.com') && !(lower(event.body.domain) contains '/' || lower(event.body.domain) contains '?' || lower(event.body.domain) contains '#')) }}" } },
-      { "id": "approve", "type": "approval", "when": "!vars.own", "message": "Block {{ default(event.body.domain, 'MISSING') }} for every user (Netskope list 'Blocked by SOC')? Confirmed phishing by {{ event.body.confirmed_by }}: {{ event.body.reason }}." },
-      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "!vars.own", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
+      {"id":"unnamed_add","type":"case","when":"(!vars.own) && !(trim(event.body.domain) != '')","title":"NOT put to approval and nothing done: the event's domain is missing or blank, so netskope.append_urls has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(!vars.own) && trim(event.body.domain) != ''", "message": "Block {{ default(event.body.domain, 'MISSING') }} for every user (Netskope list 'Blocked by SOC')? Confirmed phishing by {{ event.body.confirmed_by }}: {{ event.body.reason }}." },
+      { "id": "add", "type": "action", "action": "netskope.append_urls", "when": "(!vars.own) && trim(event.body.domain) != ''", "input": { "list_id": 12, "list_name": "Blocked by SOC", "urls": ["{{ lower(event.body.domain) }}"] } },
       { "id": "deploy", "type": "action", "action": "netskope.deploy", "when": "!vars.own", "input": {} },
       { "id": "tell", "type": "action", "action": "slack.post_message", "when": "!vars.own", "input": { "channel": "#soc", "text": "Blocked {{ event.body.domain }} at the proxy (confirmed by {{ event.body.confirmed_by }})." } },
       {"id":"untold","type":"case","when":"!vars.own && steps.tell.output.sent != false && steps.tell.output.ok != true","title":"{{ event.body.domain }} was blocked, but the Slack notice was NOT confirmed. Tell the SOC channel by hand.","severity":"low","tags":["phishing","notice-failed"]},
@@ -35,7 +36,8 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "tell": "succeeded", "untold": "skipped", "refuse": "skipped" },
+        "steps": {
+          "unnamed_add": "skipped", "flag": "succeeded", "approve": "succeeded", "add": "succeeded", "deploy": "succeeded", "tell": "succeeded", "untold": "skipped", "refuse": "skipped" },
         "http": ["PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append", "POST your-tenant.goskope.com/api/v2/policy/urllist/deploy", "POST slack.com/api/chat.postMessage"],
         "cases": []
       }
@@ -45,11 +47,12 @@
       "event": { "verdict": "phishing", "domain": "sso.example.com", "confirmed_by": "triage-bot", "reason": "look-alike score 0.91" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "approve": "skipped", "add": "skipped", "deploy": "skipped", "tell": "skipped", "untold": "skipped", "refuse": "succeeded" },
+        "steps": {
+          "unnamed_add": "skipped", "flag": "succeeded", "approve": "skipped", "add": "skipped", "deploy": "skipped", "tell": "skipped", "untold": "skipped", "refuse": "succeeded" },
         "http": [],
         "cases": []
       }
     },
-    {"name":"slack refuses the notice","event":{"verdict":"phishing","domain":"Login-Acme-Payroll.test","confirmed_by":"analyst.kim","reason":"fake payroll login, 14 reports"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"flag":"succeeded","approve":"succeeded","add":"succeeded","deploy":"succeeded","tell":"succeeded","untold":"succeeded","refuse":"skipped"},"http":["PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append","POST your-tenant.goskope.com/api/v2/policy/urllist/deploy","POST slack.com/api/chat.postMessage"],"cases":[{"severity":"low","tags":["notice-failed","phishing"]}]},"mocks":[{"url_contains":"chat.postMessage","body":{"ok":false,"error":"channel_not_found"}}]}
+    {"name":"slack refuses the notice","event":{"verdict":"phishing","domain":"Login-Acme-Payroll.test","confirmed_by":"analyst.kim","reason":"fake payroll login, 14 reports"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_add": "skipped","flag":"succeeded","approve":"succeeded","add":"succeeded","deploy":"succeeded","tell":"succeeded","untold":"succeeded","refuse":"skipped"},"http":["PATCH your-tenant.goskope.com/api/v2/policy/urllist/12/append","POST your-tenant.goskope.com/api/v2/policy/urllist/deploy","POST slack.com/api/chat.postMessage"],"cases":[{"severity":"low","tags":["notice-failed","phishing"]}]},"mocks":[{"url_contains":"chat.postMessage","body":{"ok":false,"error":"channel_not_found"}}]}
   ]
 }

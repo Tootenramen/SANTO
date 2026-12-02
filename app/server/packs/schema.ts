@@ -43,7 +43,8 @@ export function checkSchema(s: unknown, at = "schema", depth = 0): string[] {
 const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
 /** Nothing a reader would see: only spaces, control characters and zero-width characters (or nothing at all). */
-export const isBlank = (s: string): boolean => /^[\s\p{Cc}\p{Cf}]*$/u.test(s);
+// Asked as "is there one visible character?": the anchored form ran out of stack on very long two-byte text.
+export const isBlank = (s: string): boolean => !/[^\s\p{Cc}\p{Cf}]/u.test(s);
 
 /** Fields that ask for at least one character and were given only blank text. Not part of `validate`, which also judges
  *  what other systems send and what people type: this is the rule for what SANTO itself is about to send. */

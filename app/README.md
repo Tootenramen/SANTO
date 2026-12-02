@@ -56,15 +56,15 @@ The [guide](docs/guide/README.md) is the full index; its walkthroughs and API re
 npm test
 ```
 
-The last full run docs has on record (2026-12-01, a clean clone of commit `701b6ff`, Windows): 1791 tests, 1789 passed,
+The last full run docs has on record (2026-12-01, a clean clone of commit `1144f81`, Windows): 1894 tests, 1892 passed,
 1 failed, 1 skipped, none marked `todo`. The failure was the typecheck: TypeScript is not installed on
 that machine, so the types were not checked. The skip was the browser check, whose tools are not part of a clone.
 `npm run typecheck` needs the development dependencies (`npm install`).
 
 ## Not verified, not built
 
-- The folder above holds an Apache 2.0 `LICENSE` file. Docs has not checked whether the repository is public, and no
-  release has been tagged.
+- The folder above holds an Apache 2.0 `LICENSE` file. Commit d9fc896 records that the repository is public; docs has
+  not checked that on GitHub, or which commits are there. No release has been tagged.
 - No compliance mapping or certification.
 - Local models: docs has not run anything against a real model server.
 - Connector packs are tested against mocks. Check a pack against the real service before you rely on it.

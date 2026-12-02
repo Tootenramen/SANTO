@@ -23,9 +23,10 @@
       {"id":"unjudged","type":"case","when":"trim(event.body.confirmed) == ''","title":"Customer data incident {{ event.body.incident_id }}: NOT judged, the event's confirmed is empty. Check it by hand, and check what the source sends.","severity":"medium","tags":["privacy","governance","unjudged"]},
       { "id": "kase", "type": "case", "when": "vars.go", "title": "Customer data incident {{ event.body.incident_id }}: {{ event.body.summary }}", "severity": "high", "tags": ["privacy", "governance"] },
       { "id": "legal", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "teams.post_card", "when": "vars.go", "input": { "title": "Customer data incident {{ event.body.incident_id }}", "text": "{{ event.body.summary }}. Case {{ steps.kase.output.case_id }}." } },
-      { "id": "ticket", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ str(default(event.body.summary, 'The incident event carried no summary.')) }}", "priority": "high" } },
-      { "id": "approve", "type": "approval", "when": "vars.go", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ default(event.body.customer_email, 'MISSING, so an approval sends no notice') }}? The notice says: {{ default(event.body.notice_text, 'MISSING, so an approval sends no notice.') }} Legal notice failed: {{ steps.legal.output.failed == true }}. Support ticket failed: {{ steps.ticket.output.failed == true }}." },
-      { "id": "notify", "type": "action", "action": "postmark.send", "when": "vars.go", "input": { "to": "{{ event.body.customer_email }}", "subject": "Notice about your data", "text": "{{ event.body.notice_text }}" } },
+      { "id": "ticket", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "zendesk.create_ticket", "when": "vars.go", "input": { "subject": "Prepare for customer questions: incident {{ event.body.incident_id }}", "body": "{{ str(default(trim(event.body.summary), 'The incident event carried no summary.')) }}", "priority": "high" } },
+      {"id":"unnamed_notify","type":"case","when":"(vars.go) && !(trim(event.body.customer_email) != '' && trim(event.body.notice_text) != '')","title":"NOT put to approval and nothing done: the event's customer_email, notice_text is missing or blank, so postmark.send has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(vars.go) && trim(event.body.customer_email) != '' && trim(event.body.notice_text) != ''", "message": "Send the incident notice for {{ event.body.incident_id }} to {{ default(event.body.customer_email, 'MISSING, so an approval sends no notice') }}? The notice says: {{ default(event.body.notice_text, 'MISSING, so an approval sends no notice.') }} Legal notice failed: {{ steps.legal.output.failed == true }}. Support ticket failed: {{ steps.ticket.output.failed == true }}." },
+      { "id": "notify", "type": "action", "action": "postmark.send", "when": "(vars.go) && trim(event.body.customer_email) != '' && trim(event.body.notice_text) != ''", "input": { "to": "{{ event.body.customer_email }}", "subject": "Notice about your data", "text": "{{ event.body.notice_text }}" } },
       { "id": "note", "type": "log", "when": "(!vars.go) && !(trim(event.body.confirmed) == '')", "message": "Incident {{ event.body.incident_id }} is not yet confirmed; no briefing or notice sent." }
     ]
   },
@@ -40,7 +41,8 @@
       ],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "succeeded", "legal": "succeeded", "ticket": "succeeded", "approve": "succeeded", "notify": "succeeded", "note": "skipped" },
+        "steps": {
+          "unnamed_notify": "skipped", "flag": "succeeded", "unjudged": "skipped", "kase": "succeeded", "legal": "succeeded", "ticket": "succeeded", "approve": "succeeded", "notify": "succeeded", "note": "skipped" },
         "http": ["POST prod-00.westus.logic.azure.com/workflows/your-workflow-id/triggers/manual/paths/invoke", "POST your-subdomain.zendesk.com/api/v2/tickets.json", "POST api.postmarkapp.com/email"],
         "cases": [{ "severity": "high" }]
       }
@@ -50,7 +52,8 @@
       "event": { "incident_id": "INC-2026-115", "confirmed": false, "customer_email": "customer@client.example", "summary": "A customer says they saw another account's invoice", "notice_text": "Draft only" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "unjudged": "skipped", "kase": "skipped", "legal": "skipped", "ticket": "skipped", "approve": "skipped", "notify": "skipped", "note": "succeeded" },
+        "steps": {
+          "unnamed_notify": "skipped", "flag": "succeeded", "unjudged": "skipped", "kase": "skipped", "legal": "skipped", "ticket": "skipped", "approve": "skipped", "notify": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

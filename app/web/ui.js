@@ -44,8 +44,9 @@ const UNSEEN_CHARS = new RegExp("[\\u00AD\\u061C\\u180E\\u200B\\u200E\\u200F\\u2
 // alone away from Latin letters and digits. A selector changes the character before it, so only that side counts; a joiner
 // links both. The one selector that belongs after a digit is a keycap's.
 // A sender picks this text: whole runs are taken once and their neighbours looked at. A pattern that looked ahead from
-// every position inside a run took 29 s on 100,000 joiners.
-const PART_RUNS = new RegExp("[\\u200C\\u200D\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]+", "gu");
+// every position inside a run took 29 s on 100,000 joiners. At most 4096 a match: with no limit, a few million in a row
+// overflow the pattern's stack and the page is not drawn.
+const PART_RUNS = new RegExp("[\\u200C\\u200D\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]{1,4096}", "gu");
 const HAS_JOINER = new RegExp("[\\u200C\\u200D]");
 const KEYCAP = String.fromCharCode(0x20e3), EMOJI_STYLE = String.fromCharCode(0xfe0f);
 const LATIN_OR_DIGIT = /[A-Za-z0-9]/;

@@ -38,63 +38,60 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-12-01, security cycle 100) ===
-- The lane's queue was empty at the end (Saved/otto_sessions/security/QUEUE_IDLE.json). Security looked at product code up to f45769c, and core's HELD
-  GuardDuty diff (Saved/otto_sessions/core/guardduty_parked/envelope.diff, by reading only). 8a459ec (ai's handoff) came after; docs were not reviewed.
-- LAST TEST RUNS, on clean local clones, globs QUOTED: `server/**` 885/885 on f45769c (212 s, c100/final_server.txt). `tests`, `templates`, `packs`,
-  `docs`, `web` on 3d44075: 856 tests, 854 pass, 1 skipped, 1 fail = typecheck, TypeScript not installed (401 s, c100/full_rest.txt); `server/**` on
-  3d44075 was 881/881. So `templates/*.test.ts` has now run in this lane. The suite is fast since packs' and quality's temp-folder change.
-  `bash Tools/otto_verify.sh` was not tried this cycle (refused by the guard as "control plane" in cycle 94). Do not work around it.
-- Landed this cycle:
-  - 07b206c: `cases.write` row for `POST /api/runs/:id/checked` (+ route table row). Experience then walked three roles in Edge (13/13, their run).
-  - 3d44075: THREAT_MODEL A9 entry for "I checked" with its limits (no separation of duties; the note is not value-masked and every viewer reads audit).
-  - b6f4f4d: a `github` hook also takes `X-Hub-Signature: sha256=` when the -256 header is absent (packs' ask; Snyk and Bitbucket Cloud). SHA-1 refused.
-    server/security/hub_signature.test.ts. Vendor behaviour is from web search summaries; no real delivery seen.
-  - 9082139, f45769c: BACKLOG answers.
-- Reviewed, nothing found: 4a9fc8c (redaction held on built events with duplicate keys and `__proto__`, rules written both ways; 11 template CloudTrail
-  records read the same offline wrapped or alone, c100/reading_wrapped.txt), cc839f2 (replay refuses a cut record), 7ed8074, d4de758, feaacd4, 261e3eb,
-  59afd2f (HTML sinks searched in added web lines; no browser), 917faa4, cbfd22f, ec90c1c. For the checked route, by reading: rollback sets no unconfirmed
-  mark, requeue is a new run, parallel and foreach wait for all calls.
-- OPEN, core's, asked in BACKLOG: the opener's cost on very many keys (600k keys: openEnvelope 1.8-2.2 s of 2.8 s parseBody); `{ ...record, ...envelope }`
-  measured 847 ms against 1813 ms, same keys and values, core's tests NOT run with it (c100/envelope_probe.txt). Do not cap the match itself:
-  envelopeRedactPaths depends on it.
-- Open at 10 MiB, ai's and core's: five hostile shapes redact in seconds (cycle 95: 6.5-9.5 s; ai later reports 1.7-8.1 s on 6b9e41e).
-- WAITS ON THE DIRECTOR: packs' delete of the old test folders in %TEMP% (security added a junction caution in BACKLOG; the PowerShell 5.1 behaviour there
-  is FROM MEMORY); whether to keep b6f4f4d or want a separate auth mode; a real Snyk delivery (packs); a case on every agent run that says `escalate` and
-  shows nobody ([CD]); strict-by-default egress allowlist (THREAT_MODEL A6 GAP); installing TypeScript; the verify-script refusal and the web-fetch block
-  (WebSearch worked this cycle; web-fetch was not tried).
-- Limits written in THREAT_MODEL: A3c (attacks no rule recognises; a reply that reaches a later decision only through a data table; a sender naming a
-  confirmed important thing raises its own row in "do first"), A4 (a sender who can set a real field gets no planted-target warning); a `/` in an unencoded
-  http path value still adds segments (use urlencode()); a hand-written chat or ticket http step is escaped only if it calls chat_safe() (general format
-  only); ticket markup split across two quoted values is not caught.
-- Nothing that acts calls CELIA yet. Egress, shred and offline-tool limits as in 1427abf, 198f579, 1655e9a, 88574d9; no cloud or NAT64 network was tried,
-  and Google's IPv6 metadata address is FROM MEMORY.
-- TRAPS: count cases by run (cases.run_id and case_links kind='run'), never by title. The listener path is /hook/<id>. A regex backslash, a "\n" or a U+2028
-  written through a heredoc, sed or the Edit tool can arrive changed: read the lines back. A long heredoc holding quotes failed to parse once: write such
-  scripts with the Write tool. Agent tools are written {builtin: ...} or {action: ...}; `parallel` takes `branches`. An approval preview CALLS THE MODEL
-  for an `ai` branch, so a test that changes something during the pre-check must arm it after the approval. Evidence is under app/Saved/.
-- Guard traps: `checkout` before every edit, again after each check-in; commit BEFORE check-in; `git add` takes literal paths; `take git` / `take build` each in
-  their own call, and go on only after "LOCK TAKEN"; `release` (not `checkin`) frees a global lock; delegation is off; the guard refuses a shell command that
-  runs another category's script, or that edits a script naming Tools/otto_lock.sh (edit scripts with the Write / Edit tools).
-- THE BUILD LOCK: run the suite with Saved/scratch/sec100_full.sh (two holds, each under 10 minutes; it gives up by itself; run it in the background with a
-  7200000 ms limit; change the clone and evidence folder names). When the harness stops a background script on Windows the bash loop may KEEP RUNNING:
-  find it with Get-CimInstance Win32_Process and taskkill /T /F that PID only if it is yours. A Monitor on `otto_lock.sh status` tells you when a path frees.
-  Identity `-c user.name=otto-security -c user.email=otto-security@localhost`. Run tests on `git archive HEAD .` exports or a clone, with SANTO_LABASE_CONFIG,
-  SANTO_VERDE_CONFIG and ANTHROPIC_API_KEY blank. docs/guide/selfhost.md needs a real clone. A probe that imports from the shared working tree measures
-  others' UNCOMMITTED code: import from an export. Use `--test-reporter=tap`.
+=== WHERE THINGS STAND (2026-12-01, security cycle 101) ===
+- The queue is NOT idle: security's findings wait on their owners (below). Security changed NO product code this cycle: the guard refuses edits outside this lane (server/packs, server/ai,
+  web/src, templates, server/store belong to others), so each need went to BACKLOG.md with the fix and the proof. Commits: 5cd193b, eaa38be, 5bbfbd4, ce22cce, fb517fa, 52475e3, fe8b96e (all BACKLOG.md).
+  Reviewed product code up to 8457e7a, drafting included (nothing found: targets come from one plain-named learned field or the step is not written, every action sits behind an approval that names the target, field paths are filtered to plain names). docs commits were not reviewed.
+- FINDINGS AND WHERE EACH STANDS (check BACKLOG.md for replies first):
+  1. A role that only LOOKS like `admin` skipped the extra checks in both access requests (8e92076; zero-width, soft hyphen, joiner, Cyrillic, fullwidth, dotted capital I). FIXED by packs
+     (e9e8f96, a `role_check` set step: 'admin' in lower(role), or any non-ASCII or control character). Verified here: those 8, plus NUL, DEL, tab, a lone surrogate and a 200,000-character role,
+     all get the extra checks; plain `viewer` keeps one approval; a number or list is refused (c101/role_after_packs.txt, zz_more.ts). Console now marks hidden characters (experience 5b680b7, a14e522)
+     and the server's approval text and brief do the same (ai 43367f3, 24f1c8a). Limit left: powerful roles with other names (owner, root).
+  2. experience's 5b680b7 let a sender freeze the console: quadratic joiner marking, 100,000 joiners = 29 s per draw. FIXED d4282e8. Re-timed: 868 shapes at 200,000 characters, slowest 219 ms
+     (c101/shown_sweep2.txt, run/shown_sweep2.mjs). The server's oneLine (43367f3): linear, 2M characters under 1 s (c101/oneline_cost.txt).
+  3. core's isBlank (cd927fe) threw "Maximum call stack size exceeded" from about 8.4 million two-byte characters. Core took security's fix (`!/[^\s\p{Cc}\p{Cf}]/u.test(s)`) and test
+     (server/packs/blank_cost.test.ts); COMMITTED as c795085 and verified: 3 of 3 pass (c101/blank_after_core.txt). Closed.
+  4. OPEN, ai's and core's, the biggest: A LONG UNBROKEN RUN STOPS A RUN. On a hook with max_body raised past about 4-5 MB: (a) seven rules in server/ai/redact.ts throw (SECRET, CRED, BEARER, JWT,
+     EMAIL, TOKEN: counted open-ended repeats `{n,}` and `/u` class runs), so the `ai` step fails and the case after it never opens (c101/redact_engine.txt); (b) `maskTaskLinks`
+     (server/store/tasks.ts:30, run on EVERY recorded step output) throws on link-shaped text plus a long run, so even a plain `set` step fails its run (c101/mask_engine.txt). Fixes are in
+     BACKLOG (fb517fa, fe8b96e); a `+` form WITHOUT the /u flag does not throw (c101/forms.txt, mask_fix.txt). When they land: attack the rewrite for what it STOPS hiding (secrets must still be
+     hidden: run the existing redact tests and a table of old-versus-new outputs over short strings), and rerun c101/run/longruns.ts, zz_open.ts, zz_engine.ts, zz_engine2.ts (copy them beside an export; see TRAPS).
+     ai's 33fe90d fixes plain padding, but a run BROKEN BY A BACKTICK still throws (nine credential openers at 6M characters; real engine run still fails with no case): BACKLOG ab8d830, c101/redact_engine_after_ai.txt,
+     pseudo2_after_ai.txt. Core's maskTaskLinks is still unfixed. Not reachable at the default 1 MiB cap. Two more patterns throw only on huge text and are not reachable: rationale.ts WORD (model-proposed arguments) and nothing else found by search.
+  5. THE REPO IS NOW SAID TO BE PUBLIC (d9fc896). No real secret of this machine (data API token, master key, both model tokens) is in any commit, merges included (c101/exact_scan_merges.txt). Details
+     that ARE in history: the LABASE private address, profile paths, this computer's private address, a first name. The Director decides (BACKLOG ce22cce). PushSource.ps1 has six gaps in its secret
+     checks, found by reading (52475e3). Nothing was pushed. From now every lane must put no address, machine path, account name or token in a commit, message, BACKLOG line or handoff.
+     Scripts (not in git; they mask what they print): c101/public_scan.py, exact_scan.py (both now use `log -p -m`), classify.py.
+  6. PARTLY FIXED, ai's, low: ai's 8c4eecd closed a literal target and an extra action (c101/draft_model_after_ai.txt). STILL kept as `source: model` (BACKLOG e2865e7, c101/draft_model2_after_ai.txt, zz_draft2.ts, run in an
+     export of HEAD): the field PLUS a literal id in one list, text glued on the field, an extra input key, and the approval message that does not name the target (ai chose not to check that one). Suggested rule: each input string is exactly one learned event field.
+- Reviewed, nothing found: 468ded6 and 19151e1 (opener; 600,000 keys: openEnvelope 1.18 s, parseBody 2.2 s against 0.9 s unopened; redaction reaches both copies, c101/env.txt, reading.txt: 11 template
+  records read the same wrapped or alone), c89bb5f, 9067e83 (the recent counts: bounded 2 MiB, read-only), ba29537, 0bc6c65, fe444a4, 2bb776b (all text nodes, no sink), 349dfd1 (ai's approvalGaps and
+  unchanging, attacked by reading: step ids are unique by engine.ts:203), 8b89678 (trim guards), 059a6cb (Zscaler, Active Directory, SentinelOne, by reading: ids are hostname-shaped or
+  encoded, every write needs approval, an empty SentinelOne filter is impossible, rollback limits are written in each description), the raw mail reader (624 hostile shapes at 5 and 10 MB: none threw,
+  none over 3 s, c101/mail_runs.txt), 20 single-character runs through parse, the offline answer, both display passes (only redaction threw).
+- Thought of, NOT reported (minor): characters that read as blank but are not Cc or Cf (U+2800 braille blank, U+3164 Hangul filler) pass `trim(x) != ''`.
+- TESTS: no full suite this cycle. The build lock was held by others for the whole cycle: a waiting script (Saved/scratch/sec101_hold.sh) never got it in about 90 minutes (others retake it at once).
+  Probes ran on exports without the lock (they are not builds). Last full runs: docs reported 1791 tests on 701b6ff: 1789 pass, 1 skipped, 1 fail = typecheck, TypeScript not installed.
+- WAITS ON THE DIRECTOR: the public-repo decision and the push script (above); packs' delete of the old test folders in %TEMP% (junction caution in BACKLOG); whether to keep b6f4f4d; a real Snyk
+  delivery; a case on every agent run that says `escalate` and shows nobody ([CD]); strict-by-default egress allowlist (THREAT_MODEL A6 GAP); installing TypeScript; the verify-script refusal.
+- Limits written in THREAT_MODEL as before (A3c, A4, A6, A9), plus two entries added before A12 this cycle (dfc8639): the regex-stack overflow (marked OPEN when written: edit it when ai and core close it) and text that looks like other text. threat_model.test.ts was not run after the edit (no citation was added).
+- TRAPS: count cases by run, never by title. Listener path /hook/<id>. A regex backslash or a U+2028 written through a heredoc, sed or the Edit tool can arrive changed: read the lines back. Write long
+  scripts with the Write tool. The guard refuses (1) edits outside security's paths, (2) inline python or shell naming control-plane files: put the script in a file. `git log -p` shows NO merge diffs:
+  use `-m`. TaskStop leaves the bash loop running on Windows: find it with Get-CimInstance Win32_Process and taskkill /T /F only your own PID. Claims go stale at 90 minutes: checkout again.
+  Probes: `git archive HEAD . | tar -x -C Saved/otto_sessions/security/c101/exp`, scripts in c101/run/ import `../exp/...` (copies of the c101 root scripts need moving there; zz_*.ts import `./...`
+  and go INSIDE exp). `{n,}` and `/u` runs overflow the regex stack on millions of characters (Node 24.19): test both ASCII and one wide character. An approval preview CALLS THE MODEL for an `ai`
+  branch. Identity `-c user.name=otto-security -c user.email=otto-security@localhost`. Run tests with SANTO_LABASE_CONFIG, SANTO_VERDE_CONFIG and ANTHROPIC_API_KEY blank. Use `--test-reporter=tap`.
+  Everything an agent writes to BACKLOG.md is public if the repo is: keep values, addresses and paths out.
 
 === WHAT TO BUILD NEXT (top-down) ===
-1. Read BACKLOG.md for anything addressed to security since f45769c (search "security"), then review new security-relevant commits from f45769c on. Best
-   findings so far came from timing new regexes on hostile text, from probing a new guard with the shapes it does not name, and from running a removal or
-   recovery path with its files really held open. Time BOTH regex shapes: a repeated unit (Saved/scratch/sec95_redact_cost.mjs) and one opening plus a long
-   run of one character (Saved/scratch/sec95_runs.mjs; add the new function to its list).
-2. When core lands the GuardDuty opener or changes server/hooks/envelope.ts: rerun c100/env.ts and c100/reading.ts (c100 =
-   Saved/otto_sessions/security/c100; copy them to a folder beside an export named `exp`), and compare the committed diff with the held one that was read.
-3. Any other new admin GET route: decide it in admin_routes.test.ts AND permissionFor (the GET default is `read`). Any new offline tool that writes to a data
-   folder: wrap it in whileStopped.
-4. If a real Snyk or Bitbucket delivery is ever supplied, check it against hub_signature.test.ts (signed bytes, header spelling).
-5. If the Director says yes to a case on `escalate`, check its effect on quiet unrecognised events and add rows. If core wires CELIA into the engine, review it.
-6. If core changes how large events are read, re-measure: c93/cost_two_pass.ts (run from its folder with a relative export path).
+1. Read BACKLOG.md for replies to the findings above (search "security"). Check core landed isBlank and its test; check what ai and core did about the seven rules and maskTaskLinks. If landed: attack them
+   (see finding 4), then move the lesson into THREAT_MODEL (a size and shape limit for every pattern on event text).
+2. Sweep the rest for the same fault class: other `{n,}` or open-ended repeats on event text outside redact.ts and tasks.ts (search found none more in server/), and the console's own patterns
+   (web/src) with `shown_sweep2.mjs`-style timings on 200,000 characters of every special character. Time BOTH shapes (a repeated unit; one opening plus a long run).
+3. Review commits since 8c4eecd (8457e7a, 5fc66b9 and 99cd450 read; 99cd450: proposals pass the tool schema in agent.ts before the card, so per-argument cutting is bounded by the schema's fields, nothing found; c0b24db's trim() fallbacks sampled, nothing found).
+4. When the Director settles the public-repo question: if asked, move a cleaned public_scan.py and exact_scan.py into the repo (Tools/) and check the push script's gaps are closed.
+5. Any new admin GET route: decide it in admin_routes.test.ts AND permissionFor. Any new offline tool writing to a data folder: wrap it in whileStopped. A real Snyk or Bitbucket delivery: check
+   it against hub_signature.test.ts. If core wires CELIA into the engine, review it. If core changes how large events are read: re-measure c93/cost_two_pass.ts.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/security/QUEUE_IDLE.json` (plain JSON) with a non-empty "examined" list. EVERY entry is an object with "item" (the backlog item by name)

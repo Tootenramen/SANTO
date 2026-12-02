@@ -51,17 +51,18 @@
           "unjudged"
         ]
       },
+      {"id":"unnamed_disconnect","type":"case","when":"((lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')) && !(trim(event.body.agentRealtimeInfo.agentId) != '')","title":"NOT put to approval and nothing done: the event's agentRealtimeInfo.agentId is missing or blank, so sentinelone.disconnect_agent has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "when": "((lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')) && trim(event.body.agentRealtimeInfo.agentId) != ''",
         "message": "Disconnect {{ default(event.body.agentRealtimeInfo.agentComputerName, 'unknown host') }} from the network? Threat: {{ default(event.body.threatInfo.threatName, 'unnamed threat') }} (confidence {{ default(event.body.threatInfo.confidenceLevel, 'none') }}). Acts on: agent_id {{ default(event.body.agentRealtimeInfo.agentId, 'MISSING') }}."
       },
       {
         "id": "disconnect",
         "type": "action",
         "action": "sentinelone.disconnect_agent",
-        "when": "(lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')",
+        "when": "((lower(default(event.body.threatInfo.confidenceLevel, '')) == 'malicious' || lower(default(event.body.threatInfo.confidenceLevel, '')) == 'suspicious')) && trim(event.body.agentRealtimeInfo.agentId) != ''",
         "input": {
           "agent_ids": [
             "{{ event.body.agentRealtimeInfo.agentId }}"
@@ -111,6 +112,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_disconnect": "skipped",
           "kase": "succeeded",
           "unjudged": "skipped",
           "approve": "succeeded",
@@ -142,6 +144,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_disconnect": "skipped",
           "kase": "skipped",
           "unjudged": "succeeded",
           "approve": "skipped",
@@ -185,6 +188,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_disconnect": "skipped",
           "kase": "succeeded",
           "unjudged": "skipped",
           "approve": "succeeded",

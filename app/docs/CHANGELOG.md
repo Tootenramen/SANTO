@@ -11,12 +11,80 @@ older entries were written under the engine's earlier name.
 
 ## 2026-12-01
 
+**One event could hold SANTO's thread for minutes at the default body limit** (49c59d3)
+- A `Basic` credential header that decoded to many colons and ended in a control character made redaction cost its
+  square: 213 KB took 14 s and 427 KB took 63 s, and a 1 MB body by the same curve about 6 minutes. It is now a test for a
+  colon and one for a bad character, with the same answers on 500,000 random strings. Tested in Node with the AI lane's
+  timed case.
+
+**No approval is asked for an action whose target is blank** (21005e9)
+- A person was shown a containment, an account change or a notice, said yes, and the action was then refused for want of
+  its target (a value of only spaces behaved like an absent field). In 23 shipped templates the approval and the action
+  are now skipped and a case `unnamed_<step>` says why. `lost-device-lock`, `phishing-triage`'s detonation, the SMS page
+  and `brute-force-login` are not gated yet. **An installed copy keeps its old steps.** Tested by the packs lane with
+  local stand-ins.
+
+**`trim()` and a minimum length no longer fail on a huge body** (c795085)
+- The check for blank text ran out of stack from about 8.4 million two-byte characters, so `trim(x)` or a pack input with a
+  `minLength` failed with `Maximum call stack size exceeded` on a body near a hook's size cap. It now gives the same
+  answers without that limit. Tested with the security lane's cases.
+
+**A very long unbroken run in an event no longer stops its AI step; a long first argument no longer hides the others** (33fe90d, 99cd450)
+- With a hook's `max_body` raised, one unbroken run of about 4 million characters made seven redaction rules run out of
+  stack, so the run failed and **no case was opened**. If a rule throws on such text, it is read again with each run of
+  100,000 characters or more hidden whole as a token that maps back; text that read before is read by the same code as
+  before (33fe90d). Redaction of text with a run that long is therefore coarser. **Still open (security's probe of 33fe90d):** a
+  credential opener such as `password=` followed by millions of letters and then a backtick still made the read fail
+  and the AI step not run; the ai lane has been asked to close it. Tested with a 6 MB padded event, a fake
+  model and no live service.
+- The approval card showed only the first 240 characters of a proposed action's arguments, so a long first argument
+  could push the role being granted off it. Each argument is now cut by itself (200 characters, with how many more), and
+  the card says which were cut and to read the request listed with the approval (99cd450).
+
+**Drafts can write six connector actions** (8457e7a, 5fc66b9)
+- Say the tool and what to do ("disable the account in Active Directory") and the draft gets that action after an
+  approval that names what it acts on. Known: SentinelOne disconnect, CrowdStrike contain, Zscaler block, Active
+  Directory disable, Okta sign-out, Entra ID sign-out.
+- **A target is never guessed:** with no single matching field in what the source has sent, the step is left out and a
+  note says why. The draft is saved switched off, and the connector's secrets must be set before it is enabled
+  ([details](guide/api.md#post-apiaidraft-workflow)). Tested without a live model or any real service.
+- A connected model may write the same six (5fc66b9). A draft is sent back for repair when the request names the tool
+  and what to do and the draft has no such step. It is also sent back for an action of the six that the request did not
+  name, and for a target written as an id instead of an event field (8c4eecd). **Still kept as a model's draft** (security,
+  e2865e7): a list holding the event field **and** a literal id, text glued onto the field, an extra input key, and an
+  approval message that does not name the target (not checked on purpose). Read the draft's steps and the approval message
+  before you enable it.
+
+**New connectors: Active Directory and Zscaler, and more SentinelOne actions** (059a6cb)
+- **All three are built from public docs and have not been tested against the real services.** They were committed with
+  tests against local fakes. Check each against your own tenant before you rely on it.
+- `active_directory` works through Microsoft Defender for Identity: find and read an account; disable, enable or force
+  a password reset, each after approval. **A rollback of a disable enables the account even if it was already disabled
+  before the run,** so check that first. A `200` reply is read as the request being taken, not as proof the directory
+  changed ([sources and limits](../packs/ACTIVE_DIRECTORY_SOURCES.md)).
+- `zscaler` (ZIA, OneAPI): look up URLs and read lists; block and unblock URLs and edit a URL category after approval.
+  **Those changes are staged until `activate_changes` runs, and so is a rollback of them**
+  ([sources and limits](../packs/ZSCALER_SOURCES.md)).
+- `sentinelone` gains reads, quarantine and unquarantine, kill, analyst verdict, incident status and a threat note; the
+  changes need approval ([sources and limits](../packs/SENTINELONE_SOURCES.md)). A new template,
+  `sentinelone-threat-containment`, asks a person whether to disconnect a machine
+  ([catalog](guide/templates-catalog.md)). Which rollbacks exist is in the
+  [pack notes](../packs/README.md#rollback-which-actions-can-be-reversed).
+
+**A page or alert is no longer refused, or merged into another, for a field of only spaces** (c0b24db)
+- Since cd927fe SANTO refuses a blank pack input, and 13 shipped paging and alert templates fell back to a default only for
+  a missing or empty value. With a source, title, hostname or account of only spaces the page failed, and with a
+  de-duplication key field of only spaces every such alert got the same key, so only the first paged. The fallback now
+  applies to the trimmed value, in 24 places. **An installed copy keeps its old steps.** Tested with local stand-ins.
+
 **In the shipped templates, a value of only spaces now counts as missing** (8b89678)
 - A value of only spaces or invisible characters still reached the mail purge, both access grants, the cloud policy
   detach, the honeytoken block, the domain takedown, the file transfers and the public status notice after approval. Now
   it is treated like a missing one: no approval is asked for that change and a case says why, and the offboarding card
   says `MISSING`. Cases that say something was **not judged** also open for such a value.
 - **An installed copy keeps its old steps.** Reinstall as described in the empty-target entry below.
+- **Still open:** with spaces in the target, about 30 steps that act still ask for an approval first and then fail, so a
+  person may approve a containment whose target is blank. Nothing is sent (packs' probe of 340 changed runs).
 - Tested by the packs lane with local stand-ins; nothing was sent to a real system.
 
 **Access requests: the admin checks could be skipped by how the role was written** (8e92076)
@@ -40,8 +108,9 @@ older entries were written under the engine's earlier name.
 - A zero-width space, soft hyphen, word joiner, direction mark, byte order mark or tag character shows as `[U+XXXX]`, so
   a role with one inside no longer reads as `admin` on an approval card. The two joiners are marked only beside a plain
   Latin letter or digit, so emoji and other scripts are left alone. Only the display changes.
-- **Not marked by the console:** letters from another alphabet that look like Latin ones, control characters and variation
-  selectors. The first version let a sender stall the page with a long run of invisible joiners; that is fixed (d4282e8,
+- The console now also marks a variation selector hidden after a Latin letter or digit, leaving keycaps, emoji and
+  ideograph variants alone, and shows more than eight unseen characters as a count (a14e522).
+- **Not marked by the console:** letters from another alphabet that look like Latin ones, and control characters. The first version let a sender stall the page with a long run of invisible joiners; that is fixed (d4282e8,
   timed in Node, not in a browser).
 - **The server's own approval text and case brief deleted such characters** before the console saw them, so the text
   under "the action runs with exactly the arguments shown" could read `admin` for another value. Now they are written

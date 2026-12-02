@@ -363,7 +363,12 @@ function personSeesUnknown(steps: Step[], stepId: string): boolean {
 /** Words a model may send that dismiss an alert as "benign" does (server/ai/floor.ts re-reads the same ones). */
 const DISMISSING: ReadonlySet<string> = new Set(["benign", ...DISMISSALS]);
 /** The word as a person reads it: invisible format characters, outer space, case and a closing "." or "!" are not meaning. */
-const plainWord = (v: string): string => v.replace(/\p{Cf}/gu, "").trim().toLowerCase().replace(/[.!]+$/, "").trim();
+const plainWord = (v: string): string => {
+  const s = v.replace(/\p{Cf}/gu, "").trim().toLowerCase();
+  let end = s.length; // by hand: /[.!]+$/ rescans a long run of marks from every position when a letter follows it (100,000: 13 s)
+  while (end > 0 && (s[end - 1] === "." || s[end - 1] === "!")) end--;
+  return s.slice(0, end).trim();
+};
 
 /** What an undo releases: `key` is the action with every field that is not a list (exact), `lists` the members of each list
  *  field in field order. Two undos share a target when the keys are equal and each pair of lists has a member in common:

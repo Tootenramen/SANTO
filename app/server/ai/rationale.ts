@@ -41,15 +41,33 @@ function lookAlikes(args: unknown): string[] {
     ? [`${inert(k, 40)} holds letters from another alphabet, or full-width ones, mixed with Latin letters: they can look like other letters, so check it letter by letter`] : []));
 }
 
+/** What one argument may take on the card. Each is cut by itself: cut as one line, a long first argument pushed the others
+ *  (the role being granted, say) off an approval. An agent's arguments are the fields of a flat pack schema, so the
+ *  line stays bounded. */
+const ARG_SHOWN = 200;
+
+function shownArgs(args: unknown): { text: string; cut: string[] } {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { text: inert(args, 240), cut: [] };
+  const cut: string[] = [];
+  const parts = Object.entries(args).map(([k, v]) => {
+    const t = JSON.stringify(v ?? null);
+    if (t.length > ARG_SHOWN) cut.push(inert(k, 40));
+    return `${JSON.stringify(k)}:${t.length > ARG_SHOWN ? `${t.slice(0, ARG_SHOWN)}... (${t.length - ARG_SHOWN} more characters)` : t}`;
+  });
+  return { text: inert(`{${parts.join(",")}}`, Infinity), cut };
+}
+
 export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
   const f = r.final;
-  const act = `${inert(action.tool, 64)} ${inert(action.args, 240)}`;
+  const args = shownArgs(action.args);
+  const act = `${inert(action.tool, 64)} ${args.text}`;
   const conclusion = f ? `${f.verdict.toUpperCase()} / ${f.severity} / confidence ${f.confidence.toFixed(2)}: ${inert(f.summary, 240)}` : `the investigation did not conclude (${inert(r.stop_reason, 40)})`;
   const findings = f?.findings.length ? f.findings : f ? [{ claim: f.summary, citations: f.citations }] : [];
   const supporting = findings.map((x) => `${inert(x.claim, 200)} (${x.citations.map((c) => inert(c, 20)).join(", ")})`);
   const cited = new Set(findings.flatMap((x) => x.citations));
   const evidence = r.observations.filter((o) => cited.has(o.id)).map((o) => `${o.id}: ${inert(o.tool, 64)} ${inert(o.args, 120)} -> ${o.error ? `error ${inert(o.error, 120)}` : inert(o.result, 200)}`);
   const caution: string[] = [];
+  if (args.cut.length) caution.push(`not shown whole here: ${args.cut.join(", ")}. Read the whole value in the request listed with this approval before you approve`);
   if (!f) caution.push("there is no conclusion behind this proposal");
   else if (f.confidence < 0.6) caution.push(`low confidence (${f.confidence.toFixed(2)})`);
   if (f && (f.verdict === "benign" || f.verdict === "unknown")) caution.push(`the AI's own verdict is ${f.verdict}, yet it proposes to act`);
@@ -67,7 +85,7 @@ export function proposalRationale(r: AgentResult, action: ToolCall): Rationale {
     ...(evidence.length ? ["Evidence:", ...evidence.map((e) => `- ${e}`)] : []),
     ...(where.length ? ["Where the values come from:", ...where.map((w) => `- ${w.line}`)] : []),
     ...(caution.length ? ["Check before approving:", ...caution.map((c) => `- ${c}`)] : []),
-    `If you reject: ${if_rejected}.`, "AI output is untrusted; the action runs with exactly the arguments shown.",
+    `If you reject: ${if_rejected}.`, args.cut.length ? "AI output is untrusted; the action runs with the whole arguments, and not all of them fit above." : "AI output is untrusted; the action runs with exactly the arguments shown.",
   ].join("\n");
   return { action: act, conclusion, supporting, evidence, caution, if_rejected, text };
 }

@@ -69,7 +69,7 @@ test("characters drawn as nothing are shown, so a look-alike word is not the wor
   // real uses stay: a keycap, a tick drawn as emoji with a letter right after it, a heart on fire, an ideograph variant
   for (const same of [u(0x31, 0xfe0f, 0x20e3), `${u(0x2714, 0xfe0f)}a`, u(0x2764, 0xfe0f, 0x200d, 0x1f525), u(0x845b, 0xe0100)]) assert.equal(shown(same), same);
   assert.equal(shown(`x ${u(0x2714)}${u(0xfe01, 0xfe02, 0xfe03)}`), `x ${u(0x2714)}[U+FE01][U+FE02][U+FE03]`, "three in a row are not text anywhere");
-  assert.equal(shown(`ad${u(0x200b).repeat(9)}min${u(0x200d).repeat(5000)}`), "ad[9 characters that cannot be seen]min[5000 characters that cannot be seen]");
+  assert.equal(shown(`ad${u(0x200b).repeat(9)}min${u(0x200d).repeat(5000)}`), "ad[9 characters that cannot be seen]min[4096 characters that cannot be seen][904 characters that cannot be seen]");
   // tags after a black flag that do not make a flag are still invisible text
   assert.match(shown(u(0x1f3f4, 0xe0061, 0xe0064, 0xe006d, 0xe0069, 0xe006e, 0xe0020, 0xe0078, 0xe007f)), /\[U\+E0061\]/);
 });
@@ -90,6 +90,17 @@ test("what a sender chooses cannot make a draw slow", () => {
     shown(hostile);
     const ms = performance.now() - t;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
+  }
+});
+
+test("millions of unseen characters in a row do not stop a draw", () => {
+  const core = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "src", "00_core.js"), "utf8");
+  const a = core.indexOf("const span = "), b = core.indexOf("function add(");
+  const shown = vm.runInNewContext(`${core.slice(a, b)}\nshown`) as (s: unknown) => string;
+  for (const code of [0x200d, 0xfe01, 0x200b]) {
+    const out = shown(`admin${String.fromCodePoint(code).repeat(9_000_000)}`);
+    assert.ok(out.startsWith("admin[4096 characters that cannot be seen]") || out === "admin[9000000 characters that cannot be seen]", out.slice(0, 60));
+    assert.ok(out.length < 200_000, `${out.length}`);
   }
 });
 

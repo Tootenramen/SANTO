@@ -189,6 +189,16 @@ export function intentGaps(text: string, w: { trigger: { when?: string }; steps:
     if (new RegExp(`\\b(?:not|never|don't|do not|without)\\b[^,.;]{0,24}\\b(?:${a.verb})\\b`, "i").test(text)) continue;
     if (!inner.some((x) => x.type === "action" && x.action === a.action)) gaps.push(`the request asks to ${a.label.toLowerCase()} but the draft has no "${a.action}" action step`);
   }
+  // And only those: a connector action the request did not name is not asked for, whichever tool the model added, and what
+  // any of them acts on is a field of the event, never an id the model wrote.
+  for (const x of inner) {
+    const a = x.type === "action" ? KNOWN_ACTIONS.find((k) => k.action === x.action) : undefined;
+    if (!a) continue;
+    const asked = a.tool.test(text) && new RegExp(`\\b(?:${a.verb})\\b`, "i").test(text) && !new RegExp(`\\b(?:not|never|don't|do not|without)\\b[^,.;]{0,24}\\b(?:${a.verb})\\b`, "i").test(text);
+    if (!asked) { gaps.push(`remove step "${oneLine(String(x.id)).slice(0, 40)}": the request does not ask to ${a.label.toLowerCase()}`); continue; }
+    const given = x.input && typeof x.input === "object" && !Array.isArray(x.input) ? (x.input as Record<string, unknown>) : {};
+    for (const t of a.targets) if (t.input in given && !JSON.stringify(given[t.input]).includes("{{ event.body")) gaps.push(`step "${oneLine(String(x.id)).slice(0, 40)}" writes a fixed target in ${t.input}: use a field of the event`);
+  }
   if (k.ai && !types.has("ai")) gaps.push("the request asks for AI analysis but the draft has no ai step");
   if (k.case && !types.has("case")) gaps.push("the request asks for a case but the draft has no case step");
   if (k.send && !types.has("http") && !types.has("action")) gaps.push("the request asks to send or notify but the draft has no http or action step");

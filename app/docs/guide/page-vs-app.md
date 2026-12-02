@@ -64,7 +64,7 @@ settings are needed, a draft may not fit your events, and what no template cover
 | The page says | Today |
 |---|---|
 | "Self-hosted" | **Built.** It [runs from a clean copy](selfhost.md) with Node and nothing to install. Data leaves when an enabled workflow calls an outside service, or when you configure a hosted model ([which models can see your data](models-and-data.md)). |
-| "Self-hosted and open source", "Apache 2.0." / "The code is public" | The folder above this one holds an Apache 2.0 `LICENSE`. The documentation lane has not checked whether the repository is public. |
+| "Self-hosted and open source", "Apache 2.0." / "The code is public" | The folder above this one holds an Apache 2.0 `LICENSE`. Commit d9fc896 records that the repository is public; the documentation lane has not checked that on GitHub, or which commits are there. |
 | "Where does it run? ... Today that means Windows with Node.js 24." | Matches. [Behaviour outside Windows](architecture.md#what-is-verified-simulated-and-not-built) is not tested. |
 | "Does the AI act on its own? ANA only advises. Drafts are built to wait for a person" | True of ANA and of drafts. In a workflow you have **turned on**, AI steps run without asking: an AI answer can open a case, write a log line or a table row, and an `agent` step runs its read-only lookups itself. Anything outbound that uses AI output, and every action an agent proposes, needs a person's approval. |
 | "Human approval" | **Built for AI output:** it is [tainted](taint-in-action.md) and cannot reach an outbound call without a later approval. A workflow you enabled can act on data that did not come from a model without asking each time, unless it has an approval step or the pack action requires one. |

@@ -38,73 +38,86 @@ SANTO is an AI-native security-automation platform (SOAR / AI-SOC category) buil
 - Evidence goes to files under `Saved/`; read them yourself. Never ask for a paste.
 - Review your own diff in small batches as you go; the highest-value bugs are found by reading, not by running.
 
-=== WHERE THINGS STAND (2026-12-01, packs session after the one that ended at da9c98e) ===
-This session:
-- 8f0603d: nine shipped templates could send a change with an empty target. A raw `http` body has no input schema. After
-  approval, phishing-triage sent the mail system's /purge {} when a report had no sender and no subject (any raw-mail
-  report too); both access requests granted to "" or on ""; the cloud detach, honeytoken block, takedown, file
-  transfers and the public status notice went out with the deciding value empty or missing. Now no approval is asked and
-  an "unnamed" case says why; offboarding still suspends and revokes, its card says MISSING and no files move.
-- 8e92076: both access requests ran the admin checks only on lower(role) == 'admin', so ["admin"], {name:admin},
-  "admin ", "viewer,admin" and "Administrator" were granted after one approval. Now any role text holding 'admin' gets
-  them, and requester, resource and role must each be one piece of text (a numeric resource id is refused too). The
-  other raw writes fixed above also refuse a list or object; only user_id may be a number. Rule:
-  templates/blank_writes.test.ts.
-- 917faa4: CloudTrail labs say there is nothing to set on EventBridge (core's opener 4a9fc8c is in). The GuardDuty lab
-  and test no longer require "starts nothing", so core can land its GuardDuty opener.
-- cbfd22f, 0b29c41: the Snyk lab told the user to point Snyk's webhook at the hook. The template does not read Snyk's
-  body; the lab and summary say so. Security then made a github hook take X-Hub-Signature sha256 (b6f4f4d).
-- ec90c1c: the two GitHub labs say to choose application/json (as a form, each started 0 runs on the real engine).
+=== WHERE THINGS STAND (2026-12-01, packs session after the one that ended at c7cdd0b) ===
+This session (all proof is under Saved/otto_sessions/packs/c22/):
+- e9e8f96: a role that only LOOKS like admin (an unseen character inside the word, a Cyrillic or fullwidth letter, a dotted
+  capital I, control characters) was granted after one approval in both access requests (security's finding, 5cd193b). A
+  first step role_check now marks a role that holds 'admin' or has any non-ASCII or control character (urlencode contains
+  %C %D %E %F %0 %1 %7F); plain roles keep one approval. Cost: a real accented role gets the extra checks too. Rule:
+  templates/blank_writes.test.ts (failed in both templates before, role_before.txt).
+- 18f17e2: the GuardDuty lab says nothing needs setting on an EventBridge target (core's opener 468ded6); the test holds
+  every fixture sent as the whole event.
+- 8b89678: a value of only spaces or unseen characters counts as missing: 43 templates use core's trim() in every blank
+  test (131 edits). Sent as spaces it reached 14 writes after approval (spaces_before.txt). blank_writes.test.ts now also
+  runs with such values.
+- c0b24db: found by reading what core's cd927fe changes. SANTO now refuses a blank pack input, and the templates' fallbacks
+  (default(x, 'not in the event'), the event id as a paging key) applied only to missing or empty values. With a source,
+  title, hostname or account of only spaces the page was REFUSED, and with a key field of only spaces every such alert got
+  one dedup key (only the first paged). 24 fallbacks in 13 templates now use the trimmed value (only where the result is
+  already text: str or fit_key). templates/dedup_key.test.ts runs both with empty and spaces-only fields (20 cases failed
+  before, dedup_before.txt). New packs/target_inputs.test.ts: every required text input of every pack refuses blank text.
+- BACKLOG notes: 82eb580, 873e289.
 Verified:
-- Full npm test, clean clone of 330f3bf: 1741, 1739 pass, 1 skipped, 1 fail = typecheck, pinned TypeScript not
-  installed; unpinned tsc 0 errors (Saved/otto_sessions/packs/c21/full.txt, full_tsc.txt).
-- Final, clean clone of 917b889 plus the files committed as 8e92076: 1763, 1760 pass, 1 skipped, 2 fail = typecheck not
-  installed and a flaky tamper test, tests/security.test.ts:42, not packs' (c21/full3.txt). Unpinned tsc 1 error, in
-  ai's server/ai/records.test.ts(231,46) (full3_tsc.txt). After that base only these files and BACKLOG.md changed.
-- bash Tools/otto_verify.sh: refused by the guard (control plane).
-- Packs and docs suites on the final templates: 606/606 (c21/single_after.txt).
-Unproven: nothing has run against a live vendor API, chat service, AWS, GitHub, Snyk or CrowdStrike. Whether a real
-mail or access system would act on the empty or odd values was not tested. No browser was used.
-Still open: a value of only spaces passes raw bodies and pack inputs (c21/blank_writes.txt); powerful roles not named
-"admin" (owner, root) get one approval; hand-written and drafted workflows have both holes fixed here (asked of core and
-ai); installed copies of a template keep their old steps. Older limits: vendors' own constants and "known good" lists
-match exactly; missing_fields, card_missing, blank_fields and blank_writes change one field at a time; card_target does
-not follow lookup outputs; chat escaping does not cover webhook.post_json, paging, SMS or mail packs or ticket titles;
-at a hook limit of 1 request a minute the puller does not advance.
-Waits on the DIRECTOR (BACKLOG, FOR THE DIRECTOR): a real Snyk delivery; whether and how to delete the leftover temp
-folders (read security's junction caution first). Older rows, not rechecked: [CD] a trigger that needs the deciding
-field starts no run when it is absent; joining repeated "NOT judged" cases; the MAY_STOP lookups; endpoint-isolation
-files no ticket after a failed containment; a requeue of a failed run would send approved actions again; Okta has no
-accepted_when; vendor credentials; a person with a browser for blocked sources.
-This session left three clones of the repo in new tmp.* folders under %TEMP% (c21/clone_path.txt, clone2.txt).
+- templates, packs, server/packs and docs.test.ts suites on the final tree: 678/678 (c22/dedup_after.txt), on a tree that
+  also held other lanes' uncommitted files.
+- Full npm test, clean clone of 398cedf (everything above, brute-force-login included): 1897 tests, 1895 pass, 1 skipped,
+  1 fail = typecheck, pinned TypeScript not installed; unpinned tsc 0 errors (c22/full2.txt, full2_tsc.txt). An earlier
+  clone of de23105: 1892, 1890 pass (c22/full.txt). bash Tools/otto_verify.sh: refused by the guard.
+- 398cedf: brute-force-login is gated too (24 templates in all); packs changed the one expected line in
+  docs/guide/templates.md because it was the only thing in the way.
+- Probe c22/refused_probe.mjs, 340 changed runs (c22/refused.txt): a spaces-only field behaves like an absent one.
+Unproven: nothing has run against a live vendor API, chat service, AWS, GitHub, Snyk or CrowdStrike. No browser was used.
+- 21005e9: 23 templates no longer ask for an approval whose action has no target (blank, spaces or absent): the approval and
+  the action are skipped and a case unnamed_<step> says why. templates/target_gate.test.ts (both tests failed before); the
+  four suites 680/680 (c22/gate_after3.txt). gate.mjs in c22/ did it from the probe's list. Not run in a full npm test.
+Still open: lost-device-lock, phishing-triage detonate and the SMS page are left ungated by reason (LEFT in
+templates/target_gate.test.ts); powerful roles not named
+admin (owner, root) get one approval; installed copies of a template keep their old steps; hand-written and drafted
+workflows have the same equality holes (asked of core and ai); a pack input with no minLength could be blank (none today:
+every required text input has a format or minLength). Older limits: vendors' own constants and known-good lists match
+exactly (a different spelling fails toward an alert); missing_fields, card_missing, blank_fields and blank_writes change one
+field at a time; card_target does not follow lookup outputs; chat escaping does not cover webhook.post_json, paging, SMS or
+mail packs or ticket titles; at a hook limit of 1 request a minute the puller does not advance.
+Waits on the DIRECTOR (BACKLOG, FOR THE DIRECTOR): a real Snyk delivery; whether and how to delete leftover temp folders
+(read security's junction caution first); security's note that the repository is said to be public: from now no machine
+path, address or account name in a commit, a note or this file. Older rows, not rechecked: [CD] a trigger that needs the
+deciding field starts no run when it is absent; joining repeated "NOT judged" cases; the MAY_STOP lookups; endpoint-
+isolation files no ticket after a failed containment; a requeue of a failed run would send approved actions again; Okta has
+no accepted_when; vendor credentials; a person with a browser for blocked sources.
+This session left clones of the repo in new tmp.* folders under the system temp folder (c22/clone.txt, clone2.txt).
 
 Helpers (gitignored, Saved/otto_sessions/packs/): run_tests.sh <out> [files] (build lock; PACKS_WAIT), node_locked.sh
-<script> <out>, full_export.sh <appdir> <testout> <tscout> (use `git clone` of the toplevel into "$(mktemp -d)/c" and
-pass .../c/app: a clone has a repository, so the docs tests pass; copy uncommitted files into it to test them),
-wait_for.sh <file> <regex>, c21/single_ba.sh (a before-and-after run under one lock).
-The lock was often busy. A foreground wait lasts under 10 minutes; a background one at most 2 hours, wait included.
-TRAPS: never wrap a locked script in `timeout`. Heredocs here eat backslashes: use the Write/Edit tools for regexes. git
-add, commit included, needs `otto_lock.sh take git otto-packs` first, in a separate call; release it at once. The guard
-needs literal paths in `git add` and `git commit`, wants the checkout in its own call before a Write, refuses
-`git checkout --`, refuses a command naming tsc without the build lock, and refuses agents, so no page can be fetched
-(WebSearch works). A script can write files the guard would refuse: check out first, and edit only packs files. Many
-files are CRLF. A condition is at most 500 characters.
+<script> <out>, full_export.sh <appdir> <testout> <tscout> (use git clone of the toplevel into "$(mktemp -d)/c" and pass
+.../c/app; copy uncommitted files into it to test them), c22/*.mjs (the text edits made this session, each aborts on a
+missing anchor), c22/refused_probe.mjs.
+The lock is often busy for hours: queue a run with run_in_background and PACKS_WAIT=5400, then wait with
+`until grep -q <marker> <file>; do read -t 10 <> <(:); done` (foreground waits end at 10 minutes; do not poll).
+TRAPS: never wrap a locked script in `timeout`. Heredocs eat backslashes: use the Write/Edit tools for regexes and for any
+invisible character (build them with String.fromCharCode). git add, commit included, needs `otto_lock.sh take git
+otto-packs` first, in a separate call; release it at once. The guard needs literal paths in git add and git commit, wants
+the checkout in its own call before a Write, refuses `git checkout --`, refuses a command naming tsc without the build lock,
+and refuses agents, so no page can be fetched (WebSearch works). Many files are CRLF; the edit scripts keep line endings.
+A condition is at most 500 characters. Template summaries are copied into docs/guide/templates-catalog.md and tested: do not
+reword a summary without docs.
 
 === WHAT TO BUILD NEXT (priority order; pull top-down, never stop between items) ===
-0. Read the top of BACKLOG.md for new asks to packs (security was asked to attack the new conditions).
-1. When core lands the GuardDuty opener (server/hooks/envelope.ts in the log): reword the GuardDuty lab so nothing needs
-   setting, and make templates/eventbridge.test.ts hold "whole equals the mapped event".
-2. If core adds trim, or a way to say "one non-blank value": use it in the unnamed/gated conditions and extend
-   blank_writes.test.ts to values of only spaces. Pack inputs: look at a whitespace rule in server/packs/schema.ts.
-3. With a real Snyk delivery: make snyk-critical-issue read it (newIssues is a list).
-4. If the Director asks: the five decision lookups open an "UNKNOWN" case and still ask; gate or trim the urlscan scan.
-5. SANTO-PACKS-2 remainder: onboarding (experience lane) and a timed real first-time user (needs a person).
-6. Re-read the BLOCKED sources in docs/market/CAPABILITIES.md (needs a person with a browser), then check_sources.mjs.
-7. When the Director supplies credentials: promote packs from SIMULATED to verified.
-8. Otherwise deepen existing templates. Questions that found faults this session: what does the vendor's own delivery
-   look like, and does it start the template? What leaves SANTO when a field is absent, blank, a list, or differently
-   written, and which approval does that spelling skip?
-The queue is idle: Saved/otto_sessions/packs/QUEUE_IDLE.json.
+0. Read the top of BACKLOG.md for new asks to packs (none were open at the end of this session).
+1. Run a full npm test on a clean clone with the final tree (full_export.sh), say the result in BACKLOG, and compare with
+   the last full run (1763, 1760 pass, 1 skipped, 2 fail = typecheck not installed and a flaky test since fixed).
+2. If security attacks the role conditions again, fix what it finds. If core adds a way to say a role is "plain text", use it
+   in place of the urlencode test.
+3. (done: brute-force-login gated, full run on 398cedf.) Rerun a full npm test on a clean clone after any further change.
+4. With a real Snyk delivery: make snyk-critical-issue read it (newIssues is a list).
+5. If the Director asks: the five decision lookups open an "UNKNOWN" case and still ask; gate or trim the urlscan scan.
+6. SANTO-PACKS-2 remainder: onboarding (experience lane) and a timed real first-time user (needs a person).
+7. Re-read the BLOCKED sources in docs/market/CAPABILITIES.md (needs a person with a browser), then check_sources.mjs.
+8. When the Director supplies credentials: promote packs from SIMULATED to verified.
+9. Otherwise deepen existing templates. Questions that found faults: what does the vendor's own delivery look like, and
+   does it start the template? What leaves SANTO when a field is absent, blank, spaces, a list or differently written, and
+   which approval does that spelling skip? What did core change about inputs, and which template fallback no longer applies?
+The queue was declared idle after 398cedf: Saved/otto_sessions/packs/QUEUE_IDLE.json lists each item and who it waits on.
+Check BACKLOG first: if docs, security or core answered, the idle declaration is stale. Open-ended deepening (item 9) is
+still possible; the passes this session found faults by asking what changed upstream (core's blank rule) and by probing.
 
 === IF THE QUEUE IS EMPTY ===
 Write `Saved/otto_sessions/packs/QUEUE_IDLE.json` with an "examined" list of {item, why_not_actionable} entries. Do not invent work.

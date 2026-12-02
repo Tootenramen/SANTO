@@ -22,8 +22,9 @@
       { "id": "flag", "type": "set", "vars": { "fraud": "{{ lower(event.body.reason) == 'user_marked_fraud' }}" } },
       {"id":"unjudged","type":"case","when":"trim(event.body.reason) == ''","title":"{{ event.body.user.name }} denied a Duo push: NOT judged, the event has no reason. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","mfa","credential-theft","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.fraud", "title": "{{ event.body.user.name }} reported a Duo push from {{ event.body.access_device.ip }} as fraud", "severity": "high", "tags": ["identity", "mfa", "credential-theft"] },
-      { "id": "approve", "type": "approval", "when": "vars.fraud", "message": "Lock {{ event.body.user.name }} out of Duo? They marked a push for {{ event.body.application.name }} from {{ event.body.access_device.ip }} as fraud; their password is likely known to someone else. Acts on: user.key {{ default(event.body.user.key, 'MISSING') }}." },
-      { "id": "lock", "type": "action", "action": "duo.lock_out_user", "when": "vars.fraud", "input": { "user_id": "{{ event.body.user.key }}" } },
+      {"id":"unnamed_lock","type":"case","when":"(vars.fraud) && !(trim(event.body.user.key) != '')","title":"NOT put to approval and nothing done: the event's user.key is missing or blank, so duo.lock_out_user has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(vars.fraud) && trim(event.body.user.key) != ''", "message": "Lock {{ event.body.user.name }} out of Duo? They marked a push for {{ event.body.application.name }} from {{ event.body.access_device.ip }} as fraud; their password is likely known to someone else. Acts on: user.key {{ default(event.body.user.key, 'MISSING') }}." },
+      { "id": "lock", "type": "action", "action": "duo.lock_out_user", "when": "(vars.fraud) && trim(event.body.user.key) != ''", "input": { "user_id": "{{ event.body.user.key }}" } },
       { "id": "note", "type": "log", "when": "!vars.fraud && !(trim(event.body.reason) == '')", "message": "{{ event.body.user.name }} denied a push ({{ event.body.reason }})." }
     ]
   },
@@ -35,7 +36,8 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "lock": "succeeded", "note": "skipped" },
+        "steps": {
+          "unnamed_lock": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "approve": "succeeded", "lock": "succeeded", "note": "skipped" },
         "http": ["POST api-xxxxxxxx.duosecurity.com/admin/v1/users/DU3RP9I2WOC59VZX672N"],
         "cases": [{ "severity": "high" }]
       }
@@ -45,7 +47,8 @@
       "event": { "result": "denied", "reason": "user_cancelled", "user": { "key": "DU0000000000000000AB", "name": "lee@example.com" }, "application": { "name": "Mail" }, "access_device": { "ip": "198.51.100.4" } },
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "lock": "skipped", "note": "succeeded" },
+        "steps": {
+          "unnamed_lock": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "approve": "skipped", "lock": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

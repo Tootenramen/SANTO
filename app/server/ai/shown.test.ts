@@ -69,6 +69,19 @@ test("the approval rationale says when an argument mixes letters that look alike
   for (const v of ["admin", `Jos${c(0xe9)}`, c(0x43f, 0x440, 0x438, 0x432, 0x435, 0x442), `reader ${c(0x43f, 0x440, 0x438)}`, `5 ${c(0x3bc)}s`]) assert.deepEqual(look(v), [], v);
 });
 
+test("a long argument does not push the others off the approval rationale", () => {
+  const x = rationale({ note: "x".repeat(500), role: "owner", user: "ana@example.com" });
+  assert.equal(x.action, `iam.grant\\_role {"note":"${"x".repeat(199)}... (302 more characters),"role":"owner","user":"ana@example.com"}`);
+  const said = ["not shown whole here: note. Read the whole value in the request listed with this approval before you approve"];
+  assert.deepEqual(x.caution.filter((q) => q.includes("not shown whole")), said);
+  assert.ok(x.text.endsWith("AI output is untrusted; the action runs with the whole arguments, and not all of them fit above."), x.text.slice(-200));
+  // Short ones read as they always have.
+  const short = rationale({ user: "ana@example.com", days: 3, all: true });
+  assert.equal(short.action, `iam.grant\\_role {"user":"ana@example.com","days":3,"all":true}`);
+  assert.deepEqual(short.caution.filter((q) => q.includes("not shown whole")), []);
+  assert.ok(short.text.endsWith("AI output is untrusted; the action runs with exactly the arguments shown."));
+});
+
 test("the case brief shows a hidden character in what a person was asked", async () => {
   const app = makeApp({ dbPath: ":memory:" });
   try {

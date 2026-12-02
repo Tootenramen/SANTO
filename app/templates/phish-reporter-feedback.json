@@ -22,8 +22,9 @@
       { "id": "flag", "type": "set", "vars": { "decided": "{{ lower(event.body.verdict) == 'phish' || lower(event.body.verdict) == 'safe' }}" } },
       { "id": "log_verdict", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "sentinel.upload", "when": "vars.decided", "input": { "records": [{ "TimeGenerated": "{{ event.body.closed_at }}", "ReportId": "{{ event.body.report_id }}", "Verdict": "{{ event.body.verdict }}" }] } },
       { "id": "awareness", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "webhook.post_json", "when": "vars.decided", "input": { "event_type": "phish_report_closed", "data": { "report_id": "{{ event.body.report_id }}", "verdict": "{{ event.body.verdict }}" } } },
-      { "id": "approve", "type": "approval", "when": "vars.decided", "message": "Email {{ default(event.body.reporter, 'MISSING') }} the outcome of report {{ event.body.report_id }} (verdict: {{ event.body.verdict }})? Verdict log failed: {{ steps.log_verdict.output.failed == true }}. Awareness webhook failed: {{ steps.awareness.output.failed == true }}." },
-      { "id": "thanks", "type": "action", "action": "sendgrid.send", "when": "vars.decided", "input": { "to": "{{ event.body.reporter }}", "subject": "Thank you for reporting that email", "text": "You reported an email and our analyst ruled it {{ event.body.verdict }}. Thank you for helping keep us safe." } },
+      {"id":"unnamed_thanks","type":"case","when":"(vars.decided) && !(trim(event.body.reporter) != '')","title":"NOT put to approval and nothing done: the event's reporter is missing or blank, so sendgrid.send has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(vars.decided) && trim(event.body.reporter) != ''", "message": "Email {{ default(event.body.reporter, 'MISSING') }} the outcome of report {{ event.body.report_id }} (verdict: {{ event.body.verdict }})? Verdict log failed: {{ steps.log_verdict.output.failed == true }}. Awareness webhook failed: {{ steps.awareness.output.failed == true }}." },
+      { "id": "thanks", "type": "action", "action": "sendgrid.send", "when": "(vars.decided) && trim(event.body.reporter) != ''", "input": { "to": "{{ event.body.reporter }}", "subject": "Thank you for reporting that email", "text": "You reported an email and our analyst ruled it {{ event.body.verdict }}. Thank you for helping keep us safe." } },
       { "id": "note", "type": "log", "when": "!vars.decided", "message": "Report {{ event.body.report_id }} is still under review; reporter not contacted." }
     ]
   },
@@ -34,7 +35,8 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "log_verdict": "succeeded", "awareness": "succeeded", "approve": "succeeded", "thanks": "succeeded", "note": "skipped" },
+        "steps": {
+          "unnamed_thanks": "skipped", "flag": "succeeded", "log_verdict": "succeeded", "awareness": "succeeded", "approve": "succeeded", "thanks": "succeeded", "note": "skipped" },
         "http": ["POST my-dce.eastus-1.ingest.monitor.azure.com/dataCollectionRules/dcr-00000000000000000000000000000000/streams/Custom-SANTO_CL", "POST hooks.example.com/santo", "POST api.sendgrid.com/v3/mail/send"],
         "cases": []
       }
@@ -44,7 +46,8 @@
       "event": { "report_id": "rep-4402", "reporter": "bo@corp.example", "verdict": "pending", "closed_at": "2026-11-22T10:05:00Z" },
       "expect": {
         "status": "succeeded",
-        "steps": { "flag": "succeeded", "log_verdict": "skipped", "awareness": "skipped", "approve": "skipped", "thanks": "skipped", "note": "succeeded" },
+        "steps": {
+          "unnamed_thanks": "skipped", "flag": "succeeded", "log_verdict": "skipped", "awareness": "skipped", "approve": "skipped", "thanks": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }

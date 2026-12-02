@@ -51,10 +51,10 @@ try "a few typos"
 ```
 
 ```text
-failed: unjudged=skipped noisy=skipped breached=succeeded approve=would_wait block=failed unaccepted=skipped reset=failed
+failed: unjudged=skipped noisy=skipped breached=succeeded unnamed_block=skipped approve=would_wait block=failed unaccepted=skipped reset=failed
    block: expression: unknown secret CF_API_TOKEN (set it for pack cloudflare)
    reset: expression: unknown secret IDP_ADMIN_URL
-succeeded: unjudged=skipped noisy=skipped breached=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
+succeeded: unjudged=skipped noisy=skipped breached=skipped unnamed_block=skipped approve=skipped block=skipped unaccepted=skipped reset=skipped
 ```
 
 Read it step by step. For the first fixture (140 failures, then a successful sign-in) the playbook opened a high
@@ -120,7 +120,7 @@ enable
 ```text
 {"ok":true}
 {"ok":true}
-succeeded: unjudged=skipped noisy=skipped breached=succeeded approve=would_wait block=succeeded unaccepted=skipped reset=succeeded
+succeeded: unjudged=skipped noisy=skipped breached=succeeded unnamed_block=skipped approve=would_wait block=succeeded unaccepted=skipped reset=succeeded
 200
 ```
 

@@ -525,6 +525,21 @@ Test references are `file :: test name`; a bare ":: name" means the same file as
   `:: foreach concurrency is bounded and parallel branches run together`;
   `:: wait: parks durably, resumes on tick after the deadline, survives a restart; capped at 7 days`.
 
+- **A pattern that overflows the regex stack on a long unbroken run (security, cycle 101; OPEN when written, see BACKLOG).** A counted open-ended repeat
+  (`{32,}`) or a `/u` class run (`[\p{L}\p{N}]+`) throws `Maximum call stack size exceeded` from about 4 to 8 million characters (Node 24.19), and a throw
+  in a step fails the run. Only a hook with `max_body` raised past about 4 MB can carry that much (the default is 1 MiB, the cap 10 MiB), but then a sender who
+  can post to it can stop its AI step (seven redaction rules: SECRET, CRED, BEARER, JWT, EMAIL, TOKEN) or ANY step that records the padded value
+  (`maskTaskLinks`, run on every recorded step output), and so the case after it. The run shows as failed; nothing is sent to a model. Found by timing every
+  pattern with its opening plus 10 million characters of one kind, in ASCII and with one wide character: `Saved/otto_sessions/security/c101/` (`open_rules.txt`,
+  `mask_engine.txt`, `redact_engine.txt`). `isBlank` had it too and is fixed in the same way: ask for one visible character (`!/[^...]/u.test(s)`) instead of
+  matching the whole text. A plain `[class]+` without `/u` did not throw. **A new pattern on event text is timed with BOTH shapes at 10.4 million characters, ASCII and wide, before it ships.**
+  The console's own patterns had the same slowness in another form (5b680b7: a look-ahead from every position, 29 s on 100,000 characters; fixed in d4282e8).
+- **Text that looks like other text (security, cycle 101).** A zero-width or soft hyphen inside `admin`, a Cyrillic or fullwidth letter, or a dotted capital I
+  made a role read as `admin` on a card while a condition on `'admin' in lower(role)` was false, so both access requests granted it after one approval. Closed in the
+  templates by marking any role with a non-ASCII or control character for the extra checks (packs e9e8f96), and on screen and in the server's approval text by writing
+  hidden characters out as `[U+....]` (experience 5b680b7, a14e522; ai 43367f3, 24f1c8a). **Limits:** a role with another powerful name (`owner`, `root`) is not covered; a
+  character that renders as nothing but is neither a control nor a format character (U+2800, U+3164) is not marked and counts as text; joiners inside emoji and other scripts are left alone.
+
 ### A12. Secret exposure at rest or through the API
 - Controls: AES-256-GCM with a per-install master key; the API lists secret names only; values are masked in step records.
 - Tests: `tests/security.test.ts :: sealed secrets round-trip and detect tampering`; masking in `tests/e2e.test.ts :: AI output is untrusted: ...`.

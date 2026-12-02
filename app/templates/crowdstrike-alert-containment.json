@@ -42,17 +42,18 @@
         "severity": "high",
         "tags": ["endpoint", "crowdstrike", "unjudged"]
       },
+      {"id":"unnamed_contain","type":"case","when":"(num(default(event.body.severity, 'n/a')) >= 60) && !(trim(event.body.device.device_id) != '')","title":"NOT put to approval and nothing done: the event's device.device_id is missing or blank, so crowdstrike.contain_host has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "num(default(event.body.severity, 'n/a')) >= 60",
+        "when": "(num(default(event.body.severity, 'n/a')) >= 60) && trim(event.body.device.device_id) != ''",
         "message": "Network-contain {{ default(event.body.device.hostname, 'unknown host') }}? Alert: {{ default(event.body.name, 'unnamed alert') }}. Acts on: device_id {{ default(event.body.device.device_id, 'MISSING') }}. It will only reach the CrowdStrike cloud until released."
       },
       {
         "id": "contain",
         "type": "action",
         "action": "crowdstrike.contain_host",
-        "when": "num(default(event.body.severity, 'n/a')) >= 60",
+        "when": "(num(default(event.body.severity, 'n/a')) >= 60) && trim(event.body.device.device_id) != ''",
         "input": { "device_ids": ["{{ event.body.device.device_id }}"] }
       },
       {
@@ -66,9 +67,9 @@
     ]
   },
   "fixtures": [
-    {"name":"high alert, approved","event":{"composite_id":"cid:ind:aaaa1111:1","severity":70,"severity_name":"High","name":"Trojan dropper","description":"Known malware family executed from the Downloads folder","created_timestamp":"2026-01-15T10:00:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"aaaa1111bbbb2222cccc3333dddd4444"}],"errors":[]}}]},
-    {"name":"low alert","event":{"composite_id":"cid:ind:aaaa1111:2","severity":30,"severity_name":"Low","name":"Adware browser toolbar","description":"Unwanted program","created_timestamp":"2026-01-15T10:05:00Z","device":{"device_id":"eeee5555ffff6666aaaa7777bbbb8888","hostname":"LT-0107"}},"expect":{"status":"succeeded","steps":{"kase_high":"skipped","kase":"succeeded","unjudged":"skipped","approve":"skipped","contain":"skipped","unaccepted":"skipped"},"http":[],"cases":[{"severity":"low"}]}},
-    {"name":"crowdstrike lists an error in its reply","event":{"composite_id":"cid:ind:aaaa1111:3","severity":90,"severity_name":"Critical","name":"Ransomware behavior","description":"Mass file encryption","created_timestamp":"2026-01-15T10:10:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]}
+    {"name":"high alert, approved","event":{"composite_id":"cid:ind:aaaa1111:1","severity":70,"severity_name":"High","name":"Trojan dropper","description":"Known malware family executed from the Downloads folder","created_timestamp":"2026-01-15T10:00:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"aaaa1111bbbb2222cccc3333dddd4444"}],"errors":[]}}]},
+    {"name":"low alert","event":{"composite_id":"cid:ind:aaaa1111:2","severity":30,"severity_name":"Low","name":"Adware browser toolbar","description":"Unwanted program","created_timestamp":"2026-01-15T10:05:00Z","device":{"device_id":"eeee5555ffff6666aaaa7777bbbb8888","hostname":"LT-0107"}},"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","kase_high":"skipped","kase":"succeeded","unjudged":"skipped","approve":"skipped","contain":"skipped","unaccepted":"skipped"},"http":[],"cases":[{"severity":"low"}]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"composite_id":"cid:ind:aaaa1111:3","severity":90,"severity_name":"Critical","name":"Ransomware behavior","description":"Mass file encryption","created_timestamp":"2026-01-15T10:10:00Z","device":{"device_id":"aaaa1111bbbb2222cccc3333dddd4444","hostname":"LT-0042"}},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","kase_high":"succeeded","kase":"skipped","unjudged":"skipped","approve":"succeeded","contain":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]}
   ],
   "packs": ["crowdstrike"]
 }

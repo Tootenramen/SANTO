@@ -45,6 +45,18 @@ function without(event: unknown, path: string[]): unknown {
   return copy;
 }
 
+/** The field sent empty, or as only spaces and unseen characters (made from code points, so this file shows what they are). */
+const BLANKS: [string, string][] = [["empty", ""], ["only spaces", String.fromCharCode(32, 9, 0x200b, 32)]];
+
+function blanked(event: unknown, path: string[], value: string): unknown {
+  const copy = structuredClone(event) as Record<string, unknown>;
+  let at: Record<string, unknown> | undefined = copy;
+  for (const k of path.slice(0, -1)) at = at?.[k] as Record<string, unknown> | undefined;
+  if (!at || !(path.at(-1)! in at)) return undefined;
+  at[path.at(-1)!] = value;
+  return copy;
+}
+
 const rows = readdirSync(DIR).filter((n) => n.endsWith(".json")).sort().flatMap((f) => {
   const t = JSON.parse(readFileSync(join(DIR, f), "utf8")) as Template;
   return (t.workflow as { steps: Step[] }).steps.filter((s) => s.action && KEYS[s.action]).flatMap((s) =>
@@ -75,6 +87,27 @@ for (const { t, action, field } of rows) {
   });
 }
 
+// A field that is there and says nothing names the thing no better than a missing one.
+for (const [label, value] of BLANKS) {
+  test(`with a key's field sent ${label}, two events do not share one key`, async () => {
+    const shared: string[] = [];
+    let checked = 0;
+    for (const { t, action, field } of rows) {
+      for (const fx of t.fixtures) {
+        const event = blanked(fx.event, field.split("."), value);
+        if (!event || !(await sentKeys(t, fx, fx.event, action)).length) continue;
+        const first = await sentKeys(t, fx, event, action), second = await sentKeys(t, fx, event, action);
+        if (!first.length && !second.length) continue;
+        checked++;
+        if (first[0] === second[0]) shared.push(`${t.id}: ${field} ${label}, both sent ${JSON.stringify(first[0])}`);
+        break;
+      }
+    }
+    assert.ok(checked >= 8, `only ${checked} keys compared`);
+    assert.deepEqual(shared, []);
+  });
+}
+
 // The same actions require more than the key (a PagerDuty event needs a source). A page must not be refused because the
 // field that fills one of its inputs is missing.
 const inputs = readdirSync(DIR).filter((n) => n.endsWith(".json")).sort().flatMap((f) => {
@@ -99,6 +132,29 @@ test("a missing event field never gets a page or an alert refused", async () => 
   assert.ok(ran >= 20, `only ${ran} runs`);
   assert.deepEqual(refused, []);
 });
+
+// SANTO refuses a blank pack input (a page's source, say), so a fallback has to apply to a field that is only spaces too.
+for (const [label, value] of BLANKS) {
+  test(`an event field sent ${label} never gets a page or an alert refused`, async () => {
+    const refused: string[] = [];
+    let ran = 0;
+    for (const { t, step, field } of inputs) {
+      for (const fx of t.fixtures) {
+        const base = await outcome(t, fx, fx.event);
+        if (base === "no run" || !(JSON.parse(base) as { steps: string[] }).steps.includes(`${step}:succeeded`)) continue;
+        const event = blanked(fx.event, field.split("."), value);
+        if (!event) continue;
+        const o = await outcome(t, fx, event);
+        if (o === "no run") continue;
+        ran++;
+        if ((JSON.parse(o) as { steps: string[] }).steps.includes(`${step}:failed`)) refused.push(`${t.id} ${step}: ${field} ${label}`);
+        break;
+      }
+    }
+    assert.ok(ran >= 20, `only ${ran} runs`);
+    assert.deepEqual(refused, []);
+  });
+}
 
 // A field may also arrive as another type: SIEMs send numeric alert ids and account numbers, and a resource list is a
 // list. A pack input that is only {{ x }} keeps x's type, and the pack refuses anything but text. Sent as text, a list

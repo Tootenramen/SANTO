@@ -54,10 +54,11 @@
           "account-takeover"
         ]
       },
+      {"id":"unnamed_block","type":"case","when":"(event.body.failures >= 20 && event.body.succeeded_after && bool(event.body.succeeded_after) != false) && !(trim(event.body.source_ip) != '')","title":"NOT put to approval and nothing done: the event's source_ip is missing or blank, so cloudflare.block_ip has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after && bool(event.body.succeeded_after) != false",
+        "when": "(event.body.failures >= 20 && event.body.succeeded_after && bool(event.body.succeeded_after) != false) && trim(event.body.source_ip) != ''",
         "message": "Block {{ default(event.body.source_ip, 'MISSING') }} at the edge and reset the password of {{ event.body.user }}? Acts on: user_id {{ default(trim(event.body.user_id), 'MISSING') }}."
       },
       {
@@ -66,7 +67,7 @@
         "fail_at_end": true,
         "type": "action",
         "action": "cloudflare.block_ip",
-        "when": "event.body.failures >= 20 && event.body.succeeded_after && bool(event.body.succeeded_after) != false",
+        "when": "(event.body.failures >= 20 && event.body.succeeded_after && bool(event.body.succeeded_after) != false) && trim(event.body.source_ip) != ''",
         "input": {
           "ip": "{{ event.body.source_ip }}",
           "note": "santo brute-force-login"
@@ -102,6 +103,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_block": "skipped",
           "unjudged": "skipped",
           "noisy": "skipped",
           "breached": "succeeded",
@@ -134,6 +136,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_block": "skipped",
           "unjudged": "skipped",
           "noisy": "succeeded",
           "breached": "skipped",
@@ -163,6 +166,7 @@
       "expect": {
         "status": "succeeded",
         "steps": {
+          "unnamed_block": "skipped",
           "unjudged": "skipped",
           "noisy": "skipped",
           "breached": "skipped",
@@ -175,8 +179,8 @@
         "cases": []
       }
     },
-    {"name":"cloudflare answers success false","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}},
-    {"name":"cloudflare reply has no result","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}}
+    {"name":"cloudflare answers success false","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{"success":false,"errors":[{"code":10000,"message":"not created"}]}}],"expect":{"status":"succeeded","steps":{"unnamed_block": "skipped","unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}},
+    {"name":"cloudflare reply has no result","event":{"user":"ops@example.com","user_id":"00uOPS","source_ip":"198.51.100.200","failures":140,"window_minutes":10,"succeeded_after":true},"decisions":["approved"],"mocks":[{"url_contains":"/firewall/access_rules/rules","body":{}}],"expect":{"status":"succeeded","steps":{"unnamed_block": "skipped","unjudged": "skipped", "noisy":"skipped","breached":"succeeded","approve":"succeeded","block":"succeeded","unaccepted":"succeeded","reset":"succeeded"},"http":["POST api.cloudflare.com/client/v4/accounts/your-account-id/firewall/access_rules/rules","POST idp-admin-url.example.test/users/00uOPS/lifecycle/reset_password"],"cases":[{"severity":"high"},{"severity":"high","tags":["containment-failed","network"]}]}}
   ],
   "packs": [
     "cloudflare"

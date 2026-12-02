@@ -443,8 +443,21 @@ unasked steps knows (another language, say), it calls no step unasked.
 These checks are rules about wording and references; they do not prove the draft does what you meant. If the model
 cannot be reached or its draft still fails, the offline drafter writes a simpler one; `source` says which (`model` or
 `offline`) and `notes` says why. The offline drafter works from keywords and
-writes only AI triage, case, approval, send and log steps. Its `notes` always say so, and also quote an order such as
-"disable" or "sign that account out" that it cannot write. That check is a short list of words ("disable" counts,
+writes AI triage, case, approval, send and log steps, and one kind of connector step (8457e7a). When the text names a
+tool and what to do with it, the drafter writes that action after an approval that names what it will act on, even if you
+did not ask to be asked. Six are known: SentinelOne disconnect, CrowdStrike contain, Zscaler block, Active Directory
+disable, Okta sign-out and Entra ID sign-out. **It never guesses a target:** the step is written only when exactly one
+field this source has sent fits (the first of a short list of names), otherwise `notes` says `not written` and why. A
+phrase that says not to do it ("do not disable") writes nothing. The step needs that connector's secrets before you
+enable it, and `notes` says so. Its `notes` always say the rest is
+keyword-based, and also quote an order such as "disable" or "sign that account out" that it cannot write. A
+connected model may write the same six (5fc66b9): the draft is sent back when the request names a tool and an action and
+the draft lacks it, an action must come after an approval, and its inputs are to be fields of the event. It is also
+sent back for an action the request did not name and for a target written as an id instead of a field of the event
+(8c4eecd). **Not checked, and kept in a test by the security lane:** a target list that holds the event field and also a
+literal id, text glued onto the field, an extra input key, and an approval message that does not name the target. Read
+the steps of a drafted workflow before you enable it. Proof: `server/ai/author_actions.test.ts`,
+`server/ai/author_model_actions.test.ts`. That check is a short list of words ("disable" counts,
 "disabling" does not), so read the draft against your request. The draft is saved **disabled** under a fresh id (never overwriting one): `201 {"ok":true,"workflow",
 "enabled":false,"notes","source","attempts","readiness"}`. `422` for an unknown hook or bad text. Enabling it is a
 separate, human, readiness-checked step.

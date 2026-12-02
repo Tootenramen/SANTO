@@ -52,17 +52,18 @@
           "edr"
         ]
       },
+      {"id":"unnamed_contain","type":"case","when":"(steps.triage.output.json.severity == 'high') && !(trim(event.body.device_id) != '')","title":"NOT put to approval and nothing done: the event's device_id is missing or blank, so crowdstrike.contain_host has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
       {
         "id": "approve",
         "type": "approval",
-        "when": "steps.triage.output.json.severity == 'high'",
+        "when": "(steps.triage.output.json.severity == 'high') && trim(event.body.device_id) != ''",
         "message": "Network-contain {{ event.body.hostname }} ({{ default(event.body.device_id, 'MISSING') }})? It will only reach the EDR cloud until released."
       },
       {
         "id": "contain",
         "type": "action",
         "action": "crowdstrike.contain_host",
-        "when": "steps.triage.output.json.severity == 'high'",
+        "when": "(steps.triage.output.json.severity == 'high') && trim(event.body.device_id) != ''",
         "input": {
           "device_ids": [
             "{{ event.body.device_id }}"
@@ -83,10 +84,10 @@
     ]
   },
   "fixtures": [
-    {"name":"malware on a laptop","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-7f3a"}],"errors":[]}}]},
-    {"name":"adware cleaned automatically","event":{"hostname":"LT-0107","device_id":"dev-11b0","detection":"Adware browser toolbar","description":"Unwanted program removed automatically by policy","user":"mo@example.com"},"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"skipped","contain":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"low"}]}},
-    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
-    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
+    {"name":"malware on a laptop","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"skipped"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[{"id":"dev-7f3a"}],"errors":[]}}]},
+    {"name":"adware cleaned automatically","event":{"hostname":"LT-0107","device_id":"dev-11b0","detection":"Adware browser toolbar","description":"Unwanted program removed automatically by policy","user":"mo@example.com"},"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","triage":"succeeded","kase":"succeeded","approve":"skipped","contain":"skipped","ticket":"succeeded","unaccepted":"skipped"},"http":["POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"low"}]}},
+    {"name":"crowdstrike lists an error in its reply","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{"resources":[],"errors":[{"code":404,"message":"not accepted"}]}}]},
+    {"name":"crowdstrike reply names no accepted device","event":{"hostname":"LT-0042","device_id":"dev-7f3a","detection":"Trojan dropper","description":"Known malware family executed from the Downloads folder","user":"jo@example.com"},"decisions":["approved"],"expect":{"status":"succeeded","steps":{"unnamed_contain": "skipped","triage":"succeeded","kase":"succeeded","approve":"succeeded","contain":"succeeded","ticket":"succeeded","unaccepted":"succeeded"},"http":["POST api.crowdstrike.com/devices/entities/devices-actions/v2","POST tickets-url.example.test/api/tickets"],"cases":[{"severity":"high"},{"severity":"high"}]},"mocks":[{"url_contains":"/devices-actions/","status":202,"body":{}}]}
   ],
   "packs": [
     "crowdstrike"

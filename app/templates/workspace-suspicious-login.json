@@ -22,9 +22,10 @@
       { "id": "flag", "type": "set", "vars": { "high": "{{ lower(event.body.risk) == 'high' }}" } },
       {"id":"unjudged","type":"case","when":"trim(event.body.risk) == ''","title":"Google flagged a login for {{ event.body.user }}: NOT judged, the event has no risk level. Check it by hand, and check the source's field names.","severity":"medium","tags":["identity","google-workspace","missing-field"]},
       { "id": "kase", "type": "case", "when": "vars.high", "title": "Suspicious Google login for {{ event.body.user }} from {{ event.body.ip }}", "severity": "high", "tags": ["identity", "google-workspace"] },
-      { "id": "page", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "opsgenie.create_alert", "when": "vars.high", "input": { "message": "Suspicious Google login: {{ event.body.user }}", "alias": "gws-login-{{ fit_key(default(event.body.event_id, event.id), 502) }}", "description": "Source IP {{ event.body.ip }}. Case {{ steps.kase.output.case_id }}.", "priority": "P2" } },
-      { "id": "approve", "type": "approval", "when": "vars.high", "message": "Sign {{ default(event.body.user, 'MISSING') }} out of all Google sessions? High-risk login from {{ event.body.ip }}. On-call alert failed: {{ steps.page.output.failed == true }}." },
-      { "id": "signout", "type": "action", "action": "google_workspace.sign_out", "when": "vars.high", "input": { "user": "{{ event.body.user }}" } },
+      { "id": "page", "continue_on_error": true, "fail_at_end": true, "type": "action", "action": "opsgenie.create_alert", "when": "vars.high", "input": { "message": "Suspicious Google login: {{ event.body.user }}", "alias": "gws-login-{{ fit_key(default(trim(event.body.event_id), event.id), 502) }}", "description": "Source IP {{ event.body.ip }}. Case {{ steps.kase.output.case_id }}.", "priority": "P2" } },
+      {"id":"unnamed_signout","type":"case","when":"(vars.high) && !(trim(event.body.user) != '')","title":"NOT put to approval and nothing done: the event's user is missing or blank, so google_workspace.sign_out has no target. Check what the source sends.","severity":"medium","tags":["missing-field","unnamed"]},
+      { "id": "approve", "type": "approval", "when": "(vars.high) && trim(event.body.user) != ''", "message": "Sign {{ default(event.body.user, 'MISSING') }} out of all Google sessions? High-risk login from {{ event.body.ip }}. On-call alert failed: {{ steps.page.output.failed == true }}." },
+      { "id": "signout", "type": "action", "action": "google_workspace.sign_out", "when": "(vars.high) && trim(event.body.user) != ''", "input": { "user": "{{ event.body.user }}" } },
       { "id": "note", "type": "log", "when": "!vars.high && !(trim(event.body.risk) == '')", "message": "Low-risk Google login for {{ event.body.user }}; no action." }
     ]
   },
@@ -35,7 +36,8 @@
       "decisions": ["approved"],
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "signout": "succeeded", "note": "skipped" },
+        "steps": {
+          "unnamed_signout": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "succeeded", "page": "succeeded", "approve": "succeeded", "signout": "succeeded", "note": "skipped" },
         "http": ["POST api.opsgenie.com/v2/alerts", "POST admin.googleapis.com/admin/directory/v1/users/ana%40corp.example/signOut"],
         "cases": [{ "severity": "high" }]
       }
@@ -45,7 +47,8 @@
       "event": { "event_name": "suspicious_login", "event_id": "e-7782", "user": "bo@corp.example", "ip": "198.51.100.8", "risk": "low" },
       "expect": {
         "status": "succeeded",
-        "steps": { "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "signout": "skipped", "note": "succeeded" },
+        "steps": {
+          "unnamed_signout": "skipped", "unjudged": "skipped", "flag": "succeeded", "kase": "skipped", "page": "skipped", "approve": "skipped", "signout": "skipped", "note": "succeeded" },
         "http": [],
         "cases": []
       }
