@@ -92,3 +92,11 @@
   if (document.fonts) document.fonts.ready.then(fit);
   fit();
 })();
+/* phones: tap a "follow the light" block to open its detail, one at a time */
+(function () {
+  var ol = document.querySelector('#light ol'); if (!ol) return;
+  function toggle(li) { var was = li.classList.contains('open'); ol.querySelectorAll('li.open').forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-expanded', 'false'); }); if (!was) { li.classList.add('open'); li.setAttribute('aria-expanded', 'true'); } }
+  ol.querySelectorAll('li').forEach(function (li) { li.tabIndex = 0; li.setAttribute('role', 'button'); li.setAttribute('aria-expanded', 'false'); });
+  ol.addEventListener('click', function (e) { var li = e.target.closest('li'); if (li && innerWidth <= 600) toggle(li); });
+  ol.addEventListener('keydown', function (e) { var li = e.target.closest && e.target.closest('li'); if (li && innerWidth <= 600 && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(li); } });
+})();

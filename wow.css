@@ -159,3 +159,20 @@ html body .reel .pane{border:2px solid #fff;box-shadow:0 0 28px -8px #fff}
 html body .crew article{border:2px solid #fff}
 html body .crew article:hover{border-color:#fff;box-shadow:0 18px 60px -12px #fff}
 html body #live .frame{background:#fff;animation:none;box-shadow:0 0 60px -14px #fff}
+/* the headline colour travels slowly, so it never reads as a flash */
+.wrgb{animation-duration:14s}
+/* phones: the six blocks fit one screen; tap one to open what, how and why */
+@media (max-width:600px){
+html body #light{padding-top:3vh;padding-bottom:3vh}
+html body #light ol{grid-template-columns:1fr 1fr;gap:8px}
+html body #light li{padding:10px 10px 12px;cursor:pointer}
+html body #light li b{font-size:.74rem;margin-bottom:2px}
+html body #light li span{font-size:.78rem}
+html body #light li i{display:none}
+html body #light li em{display:block;font-size:.92rem;margin-top:2px}
+html body #light li dl{display:none}
+html body #light li::after{content:"TAP TO OPEN";display:block;margin-top:6px;font:800 .56rem "Segoe UI",Arial,sans-serif;letter-spacing:.2em;color:#8b93a7}
+html body #light li.open{grid-column:1/-1}
+html body #light li.open dl{display:block}
+html body #light li.open::after{content:"TAP TO CLOSE"}
+}
