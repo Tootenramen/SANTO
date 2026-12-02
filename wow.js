@@ -110,7 +110,8 @@
     var phone = innerWidth <= 600 && innerHeight > innerWidth;
     var set = function (els, k) { els.forEach(function (e) { if (e) e.style.zoom = k >= .999 ? '' : k.toFixed(3); }); };
     if (!phone) { if (innerWidth <= 600) return; if (parts[0].style.zoom === '' && (!reel || reel.style.zoom === '')) return; if (innerWidth < 900) { set(parts, 1); set([reel], 1); } return; }
-    var room = innerHeight - 28;
+    /* some phone browsers report a height that runs under their own bars, so never trust more than about 78% of the screen */
+    var room = Math.min(innerHeight, (window.visualViewport && visualViewport.height) || innerHeight, (screen.height || innerHeight) * .78) - 28;
     set(parts, 1); set([reel], 1);
     var top = parts[0].querySelector('.gkick').getBoundingClientRect().top, span = parts[2].getBoundingClientRect().bottom - top;
     if (span > room) { var k = Math.max(.5, room / span); set(parts, k); }
