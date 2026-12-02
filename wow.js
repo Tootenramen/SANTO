@@ -100,3 +100,25 @@
   ol.addEventListener('click', function (e) { var li = e.target.closest('li'); if (li && innerWidth <= 600) toggle(li); });
   ol.addEventListener('keydown', function (e) { var li = e.target.closest && e.target.closest('li'); if (li && innerWidth <= 600 && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(li); } });
 })();
+
+/* phones: the demo window and the video blocks each shrink to fit the screen that is really visible */
+(function () {
+  var parts = ['#live .whead', '#live .frame', '#live .winnote'].map(function (q) { return document.querySelector(q); });
+  var reel = document.querySelector('#live .reel');
+  if (parts.some(function (p) { return !p; })) return;
+  function fitPhone() {
+    var phone = innerWidth <= 600 && innerHeight > innerWidth;
+    var set = function (els, k) { els.forEach(function (e) { if (e) e.style.zoom = k >= .999 ? '' : k.toFixed(3); }); };
+    if (!phone) { if (innerWidth <= 600) return; if (parts[0].style.zoom === '' && (!reel || reel.style.zoom === '')) return; if (innerWidth < 900) { set(parts, 1); set([reel], 1); } return; }
+    var room = innerHeight - 28;
+    set(parts, 1); set([reel], 1);
+    var top = parts[0].querySelector('.gkick').getBoundingClientRect().top, span = parts[2].getBoundingClientRect().bottom - top;
+    if (span > room) { var k = Math.max(.5, room / span); set(parts, k); }
+    if (reel) { var kk = 1; for (var i = 0; i < 6; i++) { var h = reel.getBoundingClientRect().height; if (h <= room || kk <= .45) break; kk = Math.max(.45, kk * room / h * .98); set([reel], kk); } }
+  }
+  addEventListener('resize', fitPhone);
+  addEventListener('orientationchange', fitPhone);
+  addEventListener('load', fitPhone);
+  if (document.fonts) document.fonts.ready.then(fitPhone);
+  fitPhone();
+})();
