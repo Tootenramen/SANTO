@@ -15,6 +15,12 @@
 
 <p align="center"><sub>The job SANTO is built for.</sub></p>
 
+## The origin story
+
+<p align="center"><img src="assets/santo-origin.gif" alt="SANTO from the first import to today, in 54 seconds" width="100%"></p>
+
+<p align="center"><sub>54 seconds, from the first import to today. <a href="assets/santo-origin.mp4">Full quality</a> &middot; <a href="docs/HISTORY.md">The whole story, in words</a></sub></p>
+
 ## 💎 The Prized Jewel
 
 **Natural. Uncut. Beautiful.**
