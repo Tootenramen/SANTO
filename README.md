@@ -118,4 +118,4 @@ Needs Windows and Node.js 24.
 
 </details>
 
-[Apache 2.0](LICENSE) · Built by [Gustavo Freitas](https://github.com/Tootenramen)
+[How SANTO was built](docs/HISTORY.md) · [Apache 2.0](LICENSE) · Built by [Gustavo Freitas](https://github.com/Tootenramen)
