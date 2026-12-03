@@ -105,8 +105,8 @@ POST /api/runs/<run>/rollback
 ### Which shipped pack actions can be undone
 
 The list, with the exact reverse call for each, is in the
-[pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed). In short: Active Directory `disable_account`, Cloudflare `block_ip`, CrowdStrike
-`contain_host`, Defender `isolate`, Okta `suspend_user`, SentinelOne `disconnect_agent` and `quarantine_threat`, and Zscaler `block_urls` and `add_category_urls`. Two things to check before
+[pack notes](../../packs/README.md#rollback-which-actions-can-be-reversed). In short: Active Directory `disable_account`, Cloudflare `block_ip`, Cortex XDR `isolate_endpoint`, CrowdStrike
+`contain_host`, Defender `isolate`, FortiGate `create_address` and `add_group_member`, Okta `suspend_user`, SentinelOne `disconnect_agent` and `quarantine_threat`, and Zscaler `block_urls` and `add_category_urls`. Two things to check before
 you roll back:
 
 - **Other actions stay as they are, and are named.** Disabled directory accounts, disabled cloud keys, revoked sessions,

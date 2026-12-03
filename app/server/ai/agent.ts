@@ -287,7 +287,7 @@ export async function runAgent(o: AgentOpts): Promise<AgentResult> {
     if (res.usage.cost_usd + (inEst * price.input_per_mtok) / 1e6 > limits.budget_usd) { stop("budget"); break; }
     let text: string;
     try {
-      const c = await o.provider.complete({ system: AGENT_SYSTEM, prompt });
+      const c = await o.provider.complete({ system: AGENT_SYSTEM, prompt, triage: true });
       text = c.text;
       res.transcript.push({ n, prompt_sha256: sha256(prompt), reply_sha256: sha256(text), reply: text.slice(0, MAX_REPLY_CHARS) });
       if (!o.price) price = completionPrice(c);

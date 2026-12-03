@@ -83,7 +83,7 @@ function start() {
     console.log(`token    ${token}   (also in ${tokenPath})`);
   } else console.log(`console  http://127.0.0.1:${adminPort}/   (sign in)`);
   // Say where event text can go, in order: a local route falls back to the hosted provider when a key is set.
-  console.log(`AI       ${app.ai.name}${app.localModels.length ? ` (${[...app.localModels, ...(process.env.ANTHROPIC_API_KEY ? ["the HOSTED provider"] : []), "offline rules"].join(", then ")})` : ""}`);
+  console.log(`AI       ${app.ai.name}${app.localModels.length ? ` (${[...app.localModels, ...(process.env.ANTHROPIC_API_KEY ? ["the HOSTED provider"] : []), "offline rules"].join(", then ")}${app.localModels.length > 1 ? "; workflow AI steps try VERDE first" : ""})` : ""}`);
 }
 ingress.listen(ingressPort, ingressHost, () => admin.listen(adminPort, "127.0.0.1", start));
 if (!tls && ingressHost !== "127.0.0.1" && ingressHost !== "localhost") console.warn("WARNING: ingress is exposed beyond loopback. Put TLS (a reverse proxy or tunnel) in front of it.");

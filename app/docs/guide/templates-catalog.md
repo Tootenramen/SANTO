@@ -10,6 +10,12 @@ No pack is marked as verified against the live service: they are tested against 
 
 **`crowdstrike` pack: Built from public docs. Not tested against CrowdStrike.**
 
+**`cortex_xdr` pack: Built from public docs. Not tested against Palo Alto Networks.**
+
+**`fortigate` pack: Built from public docs. Not tested against Fortinet.**
+
+**`proofpoint_tap` pack: Built from public docs. Not tested against Proofpoint.**
+
 **`sentinelone` pack: Built from public docs. Not tested against SentinelOne.**
 
 **`zscaler` pack: Built from public docs. Not tested against Zscaler.**

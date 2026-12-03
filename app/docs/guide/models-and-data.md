@@ -16,6 +16,10 @@ hosted account.
 | 3 | Hosted (Anthropic) | the provider's service, off your network | `ANTHROPIC_API_KEY` |
 | 4 | Offline analyst | inside the server | always there |
 
+**With both local routes on, the `ai` and `agent` steps of workflows try VERDE (order 2) before LABASE (order 1)**, because
+triage goes to the stronger model. `evals/bulk.ts` and the other model calls keep the order above. With only LABASE on,
+it takes triage too.
+
 Only routes you turned on are in the list. **The next route is tried when one fails.** So if you have a local model and
 also a hosted key, a stopped or slow local server sends that request to the hosted provider. If event text must never
 leave your network, do not set the key.

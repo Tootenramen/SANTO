@@ -1,0 +1,180 @@
+{
+  "id": "proofpoint_tap",
+  "name": "Proofpoint Targeted Attack Protection (SIEM API)",
+  "version": "0.1.0",
+  "vendor": "Proofpoint",
+  "category": "email",
+  "verified": false,
+  "docs_url": "https://help.proofpoint.com/Threat_Insight_Dashboard/API_Documentation/SIEM_API",
+  "description": "Built from public docs. Not tested against Proofpoint. Read blocked and permitted clicks and blocked and delivered messages that carry known threats, through the TAP SIEM API. Read-only: nothing here changes Proofpoint or anything else. Authenticates with HTTP basic auth: store base64(service_principal:secret) as TAP_BASIC_B64.",
+  "secrets": [
+    "TAP_BASIC_B64"
+  ],
+  "egress_hosts": [
+    "tap-api-v2.proofpoint.com"
+  ],
+  "config": {
+    "base_url": "https://tap-api-v2.proofpoint.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "get_clicks_blocked": {
+      "title": "Blocked clicks",
+      "description": "GET /v2/siem/clicks/blocked for the last since_seconds seconds (one request covers at most one hour). Reads only; nothing changes. Built from public docs. Not tested against Proofpoint.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since_seconds"
+        ],
+        "properties": {
+          "since_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v2/siem/clicks/blocked?sinceSeconds={{ input.since_seconds }}&format=JSON",
+        "headers": {
+          "authorization": "Basic {{ secrets.TAP_BASIC_B64 }}"
+        }
+      },
+      "output": {
+        "query_end_time": "{{ response.body.queryEndTime }}",
+        "clicks_blocked": "{{ response.body.clicksBlocked }}"
+      }
+    },
+    "get_clicks_permitted": {
+      "title": "Permitted clicks",
+      "description": "GET /v2/siem/clicks/permitted for the last since_seconds seconds (one request covers at most one hour). Reads only; nothing changes. Built from public docs. Not tested against Proofpoint.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since_seconds"
+        ],
+        "properties": {
+          "since_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v2/siem/clicks/permitted?sinceSeconds={{ input.since_seconds }}&format=JSON",
+        "headers": {
+          "authorization": "Basic {{ secrets.TAP_BASIC_B64 }}"
+        }
+      },
+      "output": {
+        "query_end_time": "{{ response.body.queryEndTime }}",
+        "clicks_permitted": "{{ response.body.clicksPermitted }}"
+      }
+    },
+    "get_messages_blocked": {
+      "title": "Blocked messages",
+      "description": "GET /v2/siem/messages/blocked for the last since_seconds seconds (one request covers at most one hour). Reads only; nothing changes. Built from public docs. Not tested against Proofpoint.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since_seconds"
+        ],
+        "properties": {
+          "since_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v2/siem/messages/blocked?sinceSeconds={{ input.since_seconds }}&format=JSON",
+        "headers": {
+          "authorization": "Basic {{ secrets.TAP_BASIC_B64 }}"
+        }
+      },
+      "output": {
+        "query_end_time": "{{ response.body.queryEndTime }}",
+        "messages_blocked": "{{ response.body.messagesBlocked }}"
+      }
+    },
+    "get_messages_delivered": {
+      "title": "Delivered messages with threats",
+      "description": "GET /v2/siem/messages/delivered for the last since_seconds seconds (one request covers at most one hour). Reads only; nothing changes. Built from public docs. Not tested against Proofpoint.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since_seconds"
+        ],
+        "properties": {
+          "since_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v2/siem/messages/delivered?sinceSeconds={{ input.since_seconds }}&format=JSON",
+        "headers": {
+          "authorization": "Basic {{ secrets.TAP_BASIC_B64 }}"
+        }
+      },
+      "output": {
+        "query_end_time": "{{ response.body.queryEndTime }}",
+        "messages_delivered": "{{ response.body.messagesDelivered }}"
+      }
+    },
+    "get_issues": {
+      "title": "Issues: permitted clicks and delivered messages",
+      "description": "GET /v2/siem/issues for the last since_seconds seconds (one request covers at most one hour). Reads only; nothing changes. Built from public docs. Not tested against Proofpoint.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since_seconds"
+        ],
+        "properties": {
+          "since_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/v2/siem/issues?sinceSeconds={{ input.since_seconds }}&format=JSON",
+        "headers": {
+          "authorization": "Basic {{ secrets.TAP_BASIC_B64 }}"
+        }
+      },
+      "output": {
+        "query_end_time": "{{ response.body.queryEndTime }}",
+        "clicks_permitted": "{{ response.body.clicksPermitted }}",
+        "messages_delivered": "{{ response.body.messagesDelivered }}"
+      }
+    }
+  }
+}

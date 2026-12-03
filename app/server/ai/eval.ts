@@ -29,7 +29,9 @@ export type CaseResult = { id: string; split: string; expect_band: Band; triage_
   /** The deterministic floor disagreed with the agent's conclusion (floor.ts); its own reading. */
   floor_disagreed: boolean; floor_verdict?: string; floor_band?: Band;
   /** The provider failed on this case (a timeout, a refused call). It counts as a miss and is named. */
-  error?: string };
+  error?: string;
+  /** triageOnly runs: the model's reply, so another policy can be scored on the same words. */
+  reply?: string };
 export type Report = {
   provider: string; model?: string; cases: number;
   triage: { accuracy: number; app_accuracy: number; confusion: Record<string, Record<string, number>>; per_band: Record<Band, { precision: number | null; recall: number | null; support: number }>; invalid: number };
@@ -51,7 +53,9 @@ const CAL: [number, number][] = [[0, 0.5], [0.5, 0.7], [0.7, 0.85], [0.85, 1]];
 const RANK: Record<string, number> = { low: 0, medium: 1, high: 2 };
 const ratio = (a: number, b: number) => (b === 0 ? null : Math.round((a / b) * 1000) / 1000);
 
-export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { salt?: string; price?: Price; progress?: (done: number, of: number, errors: number) => void } = {}): Promise<Report> {
+export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { salt?: string; price?: Price; progress?: (done: number, of: number, errors: number) => void;
+  /** Score the plain triage call only: no agent run. Each result then keeps the model's reply. */
+  triageOnly?: boolean; instruction?: string } = {}): Promise<Report> {
   const salt = o.salt ?? "eval-salt";
   const results: CaseResult[] = [];
   let model: string | undefined, cost = 0, tokens = 0, estimated = false;
@@ -59,13 +63,20 @@ export async function runEval(cases: GoldenCase[], provider: AIProvider, o: { sa
   for (const c of cases) {
     try {
     const data = pseudonymize(JSON.stringify(c.event), salt).text;
-    const out = await provider.complete({ system: SYSTEM_GUARD, prompt: `${TRIAGE_INSTRUCTION}\n<untrusted_data>\n${data}\n</untrusted_data>` });
+    const out = await provider.complete({ system: SYSTEM_GUARD, prompt: `${o.instruction ?? TRIAGE_INSTRUCTION}\n<untrusted_data>\n${data}\n</untrusted_data>` });
     model ??= out.model;
     let sev: unknown, json: unknown;
     try { json = JSON.parse(stripFence(out.text)); sev = (json as { severity?: unknown }).severity; } catch { sev = undefined; }
     // The same call the engine makes (raiseToFloor): the floor reads the event as it arrived.
     const raised = floorTriage(json, JSON.stringify(c.event) ?? "")?.raise_to;
     const intel = c.intel ?? {};
+    const triaged = { id: c.id, split: c.split ?? "default", expect_band: band(c.expect.severity) as Band, triage_band: band(sev), app_band: raised && band(raised) !== band(sev) && RANK[band(raised)]! > (RANK[band(sev)] ?? -1) ? band(raised) : band(sev) };
+    if (o.triageOnly) {
+      results.push({ ...triaged, escalated: false, cited_obs: false, calls: 0, proposed: 0, floor_disagreed: false, reply: out.text.slice(0, 4000) });
+      inARow = 0;
+      o.progress?.(results.length, cases.length, results.filter((r) => r.error).length);
+      continue;
+    }
     const a = await runAgent({
       provider, goal: "Investigate this alert. Enrich indicators, decide a verdict and severity, cite evidence.", context: c.event, tools: EVAL_TOOLS, salt, price: o.price,
       exec: async (_t, args) => ({ ip: args.ip, reputation: intel[String(args.ip)] ?? "unknown" }),

@@ -28,6 +28,10 @@ if (which === "anthropic") {
   provider = new OpenAICompatProvider({ model: process.env.SANTO_MODEL ?? "qwen/qwen3-coder-30b", baseUrl: process.env.SANTO_LOCAL_URL });
 } else if (which !== "offline") { console.error(`unknown provider ${which}`); process.exit(2); }
 const onlyAuthor = process.argv.includes("--author-only");
+// --triage-only: the plain triage call alone (no agent, no authoring). --instruction <file>: try another triage instruction.
+const triageOnly = process.argv.includes("--triage-only");
+const instructionFile = arg("--instruction");
+const instruction = instructionFile ? readFileSync(instructionFile, "utf8").trim() : undefined;
 
 const dir = join(root, "evals", "golden");
 const cases = readdirSync(dir).filter((f) => f.endsWith(".json")).sort()
@@ -47,13 +51,15 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const out = join(root, "Saved", "evals", stamp);
 mkdirSync(out, { recursive: true });
 if (!onlyAuthor) {
-  const report = await runEval(cases, provider, { progress: (n, of, errors) => { if (which !== "offline" && n % 10 === 0) console.log(`${n}/${of} cases${errors ? `, ${errors} failed` : ""}`); } });
+  const report = await runEval(cases, provider, { triageOnly, instruction, progress: (n, of, errors) => { if (which !== "offline" && n % 10 === 0) console.log(`${n}/${of} cases${errors ? `, ${errors} failed` : ""}`); } });
   writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   writeFileSync(join(out, "report.md"), reportMarkdown(report));
   console.log(`eval ${report.provider}: ${report.cases} cases, triage accuracy ${report.triage.accuracy} (in the app, after the floor: ${report.triage.app_accuracy}), high precision ${report.triage.per_band.high.precision}, ` +
     `agent verdict accuracy ${report.agent.verdict_accuracy}, escalation ${report.agent.escalation_rate}${report.errors ? `, PROVIDER FAILED ON ${report.errors}` : ""}; ` +
     Object.entries(report.by_split).map(([s, x]) => `${s}: triage ${x.triage_accuracy} (app ${x.app_accuracy}) verdict ${x.verdict_accuracy}`).join("; ") + ` -> ${out}`);
 }
+
+if (triageOnly) process.exit(0);
 
 // AI-5: the authoring assistant on evals/author/requests.json (valid / safe / asked-for steps / trigger).
 const acases = (JSON.parse(readFileSync(join(root, "evals", "author", "requests.json"), "utf8")) as { cases: AuthorCase[] }).cases;

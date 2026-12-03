@@ -91,7 +91,7 @@ test("floorTriage: a plain ai step that answers low on an attack is reported, wi
 test("floorTriage: agreement, routine events and unusable output report nothing; it never lowers", () => {
   const routine = JSON.stringify({ title: "Scheduled backup completed", status: "ok" });
   assert.equal(floorTriage({ severity: "low" }, routine), undefined);
-  assert.equal(floorTriage({ severity: "high" }, RANSOM), undefined);
+  assert.equal(floorTriage({ severity: "high" }, RANSOM)!.raise_to, "critical", "a named attack rule raises one band");
   assert.equal(floorTriage({ severity: "critical" }, routine), undefined);
   for (const bad of [undefined, null, "low", [], {}, { severity: 3 }, { severity: "__proto__" }, { severity: "toString" }, { verdict: "malicious" }, { verdict: "true_positive" }, { verdict: "malicious", severity: "P1" }, { summary: "s", severity: null }]) assert.equal(floorTriage(bad, RANSOM), undefined, JSON.stringify(bad));
   // A model that says benign while keeping a high severity is still contradicted by the rules, and keeps its severity.
@@ -147,4 +147,14 @@ test("a service installed from a user-writable folder is not routine just becaus
   assert.equal(event("Report export completed", "C:\\Users\\Public\\report.pdf").verdict, "benign");
   // "microservice installed" is not a service installation.
   assert.equal(event("Microservice installed", "C:\\Users\\Public\\a1.exe").verdict, "benign");
+});
+
+test("triage floor: a named attack rule raises even one band; nothing is lowered, no unknown word overwritten", () => {
+  const rules = floorCheck(fin("malicious", "critical"), RANSOM).severity;
+  const under = rules === "critical" ? "high" : "medium";
+  assert.equal(floorTriage({ severity: under, verdict: "malicious" }, RANSOM)!.raise_to, rules);
+  assert.match(floorTriage({ severity: under }, RANSOM)!.disagreements.join("|"), /deterministic rules rate .*\[.*ransomware/);
+  assert.equal(floorTriage({ severity: "critical", verdict: "malicious" }, RANSOM), undefined);
+  assert.equal(floorTriage({ severity: "P1" }, RANSOM), undefined);
+  assert.equal(floorTriage({ severity: "low" }, JSON.stringify({ title: "an unrecognised thing" })), undefined);
 });

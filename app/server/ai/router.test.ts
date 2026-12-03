@@ -122,3 +122,20 @@ test("a request already stopped reaches no route; one that is not stopped falls 
   assert.deepEqual([a.calls, b.calls, r.ledger.length], [0, 0, 0]);
   assert.equal((await r.complete({ ...REQ, stopped: () => false })).provider, "secondary");
 });
+
+test("triageFirst reorders only requests marked triage, falls back, and shares the breaker", async () => {
+  const seen: string[] = [];
+  let down = false;
+  const fake = (name: string) => ({ provider: { name, async complete() {
+    seen.push(name);
+    if (down && name === "verde") throw new Error("off");
+    return { text: "x", model: "m", provider: name };
+  } } });
+  const r = new RoutedProvider([fake("labase"), fake("verde")], { triageFirst: "verde", failure_threshold: 1 });
+  const ask = async (triage?: boolean) => { seen.length = 0; await r.complete({ system: "s", prompt: "p", triage }); return seen.join(","); };
+  assert.equal(await ask(true), "verde");
+  assert.equal(await ask(), "labase");
+  down = true;
+  assert.equal(await ask(true), "verde,labase");
+  assert.equal(await ask(true), "labase", "the open breaker skips VERDE");
+});

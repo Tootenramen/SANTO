@@ -167,8 +167,9 @@ failure was an HTTP status, `steps.<id>.output.status`, so a 404 can be told fro
 error message and the response body are not passed on.
 
 **The severity floor.** After an `ai` step that rates or dismisses an event, the offline rules read it again, locally
-(which replies is listed below). Where they read it clearly higher than the model did,
-`output.json.severity`, the value later steps see, is **raised**. It is never lowered. A **dismissal** is a `verdict` of
+(which replies is listed below). Whenever a named attack rule fired and rates the event higher than the model did, one
+band included, `output.json.severity`, the value later steps see, is **raised** to the rules' severity. With no attack
+rule the model's severity stands. It is never lowered. A **dismissal** is a `verdict` of
 `benign`, or `false_positive`, `false positive`, `false-positive`, `not_malicious`, `not malicious`, `clean`, `safe`,
 `harmless` or `legitimate` (case, outer spaces, invisible characters and a closing `.` or `!` are ignored). If the model
 sent one and the rules disagree, **or cannot confirm the event as routine**, the verdict is rewritten to
@@ -701,7 +702,9 @@ A cap is checked before each call, so the call that crosses it can overshoot by 
 
 SANTO can try an OpenAI-compatible server on your own network, such as LM Studio on a second machine, before any
 other provider. A second route, **VERDE**, does the same for a server on this machine (loopback only). The order is
-LABASE, then VERDE, then the rest. Both are off by default. To turn LABASE on, set `SANTO_LABASE_CONFIG`
+LABASE, then VERDE, then the rest, with one exception: when both are on, the `ai` and `agent` steps of workflows (triage)
+try VERDE first, then LABASE. [Bulk jobs](#a-model-on-your-own-network-labase) and the other model calls keep LABASE
+first. Both are off by default. To turn LABASE on, set `SANTO_LABASE_CONFIG`
 (`SANTO_VERDE_CONFIG` for VERDE) to the path of a JSON file:
 
 ```json
@@ -723,7 +726,7 @@ that server off. Tenants do not use the `Tools/` files; only an explicit config 
 `AI` line lists the order your event text can travel.
 
 **A failed local call does not stay local if you have also set `ANTHROPIC_API_KEY`.** Providers are tried in order:
-LABASE, VERDE (each only if enabled), then Anthropic (only with a key), then the offline analyst. So when they are down, slow or returns an unusable
+LABASE, VERDE (each only if enabled; VERDE first for workflow AI steps), then Anthropic (only with a key), then the offline analyst. So when they are down, slow or returns an unusable
 reply, the same request goes to the hosted provider. To keep AI calls off hosted services, leave the key unset: the
 only fallback is then the offline analyst.
 

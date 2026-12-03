@@ -62,15 +62,27 @@ test("with its token set, the shipped LABASE config is used: an event reaches th
   const labase = await fake(), verde = await fake();
   const app = await runApp({ labase: labase.port, verde: verde.port }, { SANTO_LABASE_TOKEN: "made-up-labase-111", SANTO_VERDE_TOKEN: "made-up-verde-222" });
   try {
-    assert.match(app.out(), /^AI +router \(LABASE, then VERDE, then offline rules\)/m);
+    assert.match(app.out(), /^AI +router \(LABASE, then VERDE, then offline rules; workflow AI steps try VERDE first\)/m);
     const { run, audit } = await app.triage();
     assert.equal(run.status, "succeeded", JSON.stringify(run));
-    assert.equal(labase.seen.length, 1);
+    assert.equal(verde.seen.length, 1, "with both on, a workflow's triage goes to VERDE");
+    assert.equal(verde.seen[0]!.auth, "Bearer made-up-verde-222");
+    assert.match(verde.seen[0]!.body, /local wiring probe/);
+    assert.equal(labase.seen.length, 0);
+    assert.match(JSON.stringify(run), /"provider\\?":\\?"verde/);
+    for (const text of [app.out(), audit, JSON.stringify(run)]) assert.doesNotMatch(text, /made-up-(labase|verde)/);
+  } finally { await app.stop(); await labase.close(); await verde.close(); }
+});
+
+test("LABASE alone still takes triage, with its own token", async () => {
+  const labase = await fake(), verde = await fake();
+  const app = await runApp({ labase: labase.port, verde: verde.port }, { SANTO_LABASE_TOKEN: "made-up-labase-111" });
+  try {
+    assert.match(app.out(), /^AI +router \(LABASE, then offline rules\)\r?$/m);
+    assert.equal((await app.triage()).run.status, "succeeded");
     assert.equal(labase.seen[0]!.auth, "Bearer made-up-labase-111");
     assert.match(labase.seen[0]!.body, /local wiring probe/);
-    assert.equal(verde.seen.length, 0, "VERDE is the second choice");
-    assert.match(JSON.stringify(run), /"provider\\?":\\?"labase/);
-    for (const text of [app.out(), audit, JSON.stringify(run)]) assert.doesNotMatch(text, /made-up-(labase|verde)/);
+    assert.deepEqual([labase.seen.length, verde.seen.length], [1, 0]);
   } finally { await app.stop(); await labase.close(); await verde.close(); }
 });
 

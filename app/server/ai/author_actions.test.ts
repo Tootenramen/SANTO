@@ -10,6 +10,8 @@ const CASES: [string, string[], string][] = [
   ["When SentinelOne sees a threat, open a case, ask me, then disconnect the machine.", ["agentRealtimeInfo.agentId"], "sentinelone.disconnect_agent"],
   ["Open a case, ask me, then contain the host with CrowdStrike.", ["device.device_id"], "crowdstrike.contain_host"],
   ["Open a case, ask me, then block the URL in Zscaler.", ["url"], "zscaler.block_urls"],
+  ["Open a case, ask me, then isolate the endpoint in Cortex XDR.", ["endpoint_id"], "cortex_xdr.isolate_endpoint"],
+  ["Open a case, ask me, then block the address in FortiGate.", ["source_ip"], "fortigate.create_address"],
   ["Open a case, ask me, then disable the account in Active Directory.", ["identity_id", "account_id"], "active_directory.disable_account"],
   ["Open a case, ask me, then sign that account out of Okta.", ["user_id"], "okta.clear_sessions"],
   ["Open a case, ask me, then sign that account out of Entra.", ["userPrincipalName"], "entra_id.revoke_sessions"],

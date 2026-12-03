@@ -66,6 +66,8 @@ const ACTION_WORDS = /\b(?:block|isolate|disconnect|disable|revoke|quarantine|su
 type Known = { tool: RegExp; verb: string; label: string; action: string; targets: { input: string; list?: boolean; from: string[] }[] };
 const KNOWN_ACTIONS: Known[] = [
   { tool: /sentinel ?one/i, verb: "disconnect|isolate|contain", label: "Disconnect the machine in SentinelOne", action: "sentinelone.disconnect_agent", targets: [{ input: "agent_ids", list: true, from: ["agentrealtimeinfo.agentid", "agentid", "agent_id"] }] },
+  { tool: /cortex|palo ?alto xdr/i, verb: "isolate|contain|disconnect", label: "Isolate the endpoint in Cortex XDR", action: "cortex_xdr.isolate_endpoint", targets: [{ input: "endpoint_id", from: ["endpoint_id"] }] },
+  { tool: /fortigate|fortinet/i, verb: "block", label: "Create a blocklist address object in FortiGate (a group and a deny policy must already use it)", action: "fortigate.create_address", targets: [{ input: "ip", from: ["source_ip", "src_ip", "srcip", "ip"] }] },
   { tool: /crowd ?strike|falcon/i, verb: "contain|isolate|disconnect", label: "Network-contain the host in CrowdStrike", action: "crowdstrike.contain_host", targets: [{ input: "device_ids", list: true, from: ["device.device_id", "device_id"] }] },
   { tool: /zscaler/i, verb: "block", label: "Block the address in Zscaler (staged until the change is activated)", action: "zscaler.block_urls", targets: [{ input: "urls", list: true, from: ["url"] }] },
   { tool: /active directory|\bon.?prem(?:ises)? AD\b/i, verb: "disable", label: "Disable the Active Directory account", action: "active_directory.disable_account", targets: [{ input: "identity_id", from: ["identity_id"] }, { input: "account_id", from: ["account_id"] }] },

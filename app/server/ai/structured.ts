@@ -28,14 +28,14 @@ export function parseJsonReply(text: string): { value?: unknown; error?: string 
 
 export function checkOutput(value: unknown, schema: Schema): string[] { return validate(value, schema, "output"); }
 
-export async function completeStructured(provider: AIProvider, req: { system: string; prompt: string }, schema: Schema, o: { repairs?: number } = {}): Promise<Structured> {
+export async function completeStructured(provider: AIProvider, req: { system: string; prompt: string; triage?: boolean }, schema: Schema, o: { repairs?: number } = {}): Promise<Structured> {
   const bad = checkSchema(schema);
   if (bad.length) throw new Error(`output schema invalid: ${bad.join("; ")}`);
   const repairs = Math.max(0, Math.min(o.repairs ?? 1, 2));
   const completions: Completion[] = [];
   let prompt = req.prompt, errors: string[] = [];
   for (let attempt = 1; attempt <= repairs + 1; attempt++) {
-    const c = await provider.complete({ system: req.system, prompt });
+    const c = await provider.complete({ system: req.system, prompt, triage: req.triage });
     completions.push(c);
     const p = parseJsonReply(c.text);
     errors = p.error ? [p.error] : checkOutput(p.value, schema);

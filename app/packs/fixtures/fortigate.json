@@ -1,0 +1,189 @@
+{
+  "pack": "fortigate",
+  "cases": [
+    {
+      "action": "get_address",
+      "input": {
+        "name": "santo-block-203.0.113.7"
+      },
+      "response": {
+        "body": {
+          "status": "success",
+          "results": [
+            {
+              "name": "santo-block-203.0.113.7"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/v2/cmdb/firewall/address/santo-block-203.0.113.7?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "output": {
+          "status": "success",
+          "results": [
+            {
+              "name": "santo-block-203.0.113.7"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "create_address",
+      "input": {
+        "ip": "203.0.113.7"
+      },
+      "response": {
+        "body": {
+          "http_method": "POST",
+          "status": "success",
+          "http_status": 200
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/v2/cmdb/firewall/address?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "body": {
+          "name": "santo-block-203.0.113.7",
+          "type": "ipmask",
+          "subnet": "203.0.113.7 255.255.255.255",
+          "comment": "Created by SANTO"
+        },
+        "output": {
+          "status": "success",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "action": "delete_address",
+      "input": {
+        "name": "santo-block-203.0.113.7"
+      },
+      "response": {
+        "body": {
+          "http_method": "POST",
+          "status": "success",
+          "http_status": 200
+        }
+      },
+      "expect": {
+        "method": "DELETE",
+        "url": "/api/v2/cmdb/firewall/address/santo-block-203.0.113.7?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "output": {
+          "status": "success",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "action": "get_group",
+      "input": {
+        "group": "santo-blocklist"
+      },
+      "response": {
+        "body": {
+          "status": "success",
+          "results": [
+            {
+              "name": "santo-block-203.0.113.7"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/api/v2/cmdb/firewall/addrgrp/santo-blocklist?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "output": {
+          "status": "success",
+          "results": [
+            {
+              "name": "santo-block-203.0.113.7"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "add_group_member",
+      "input": {
+        "group": "santo-blocklist",
+        "name": "santo-block-203.0.113.7"
+      },
+      "response": {
+        "body": {
+          "http_method": "POST",
+          "status": "success",
+          "http_status": 200
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/api/v2/cmdb/firewall/addrgrp/santo-blocklist/member?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "body": {
+          "name": "santo-block-203.0.113.7"
+        },
+        "output": {
+          "status": "success",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "action": "remove_group_member",
+      "input": {
+        "group": "santo-blocklist",
+        "name": "10.0.0.0/8"
+      },
+      "response": {
+        "body": {
+          "http_method": "POST",
+          "status": "success",
+          "http_status": 200
+        }
+      },
+      "expect": {
+        "method": "DELETE",
+        "url": "/api/v2/cmdb/firewall/addrgrp/santo-blocklist/member/10.0.0.0%2F8?vdom=root",
+        "headers": {
+          "authorization": "Bearer fake-fortigate_api_token-0123456789"
+        },
+        "output": {
+          "status": "success",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "action": "create_address",
+      "input": {
+        "ip": "not-an-ip"
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "add_group_member",
+      "input": {
+        "group": "",
+        "name": "x"
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

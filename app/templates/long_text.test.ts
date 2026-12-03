@@ -21,6 +21,7 @@ test("every pack lists its display-text fields in clip", () => {
     for (const [name, a] of Object.entries(p.actions ?? {})) {
       for (const [k, v] of Object.entries(a.input_schema.properties ?? {})) {
         if (!READ_BY_A_PERSON.test(k) || v.type !== "string" || !v.maxLength || v.format || v.enum) continue;
+        if (f === "fortigate.json" && k === "name") continue; // an object name is an identifier: too long is refused, never cut
         fields++;
         if (!a.clip?.includes(k)) missing.push(`${f.slice(0, -5)}.${name} ${k}`);
       }

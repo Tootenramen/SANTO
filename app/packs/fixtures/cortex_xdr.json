@@ -1,0 +1,231 @@
+{
+  "pack": "cortex_xdr",
+  "cases": [
+    {
+      "action": "list_incidents",
+      "input": {
+        "limit": 10
+      },
+      "response": {
+        "body": {
+          "reply": {
+            "total_count": 1,
+            "result_count": 1,
+            "incidents": [
+              {
+                "incident_id": "7",
+                "status": "new"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/public_api/v1/incidents/get_incidents/",
+        "headers": {
+          "authorization": "fake-xdr_api_key-0123456789",
+          "x-xdr-auth-id": "fake-xdr_api_key_id-0123456789"
+        },
+        "body": {
+          "request_data": {
+            "search_from": 0,
+            "search_to": 10,
+            "sort": {
+              "field": "creation_time",
+              "keyword": "desc"
+            }
+          }
+        },
+        "output": {
+          "total_count": 1,
+          "incidents": [
+            {
+              "incident_id": "7",
+              "status": "new"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_incident",
+      "input": {
+        "incident_id": "7"
+      },
+      "response": {
+        "body": {
+          "reply": {
+            "incidents": [
+              {
+                "incident_id": "7"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/public_api/v1/incidents/get_incidents/",
+        "headers": {
+          "authorization": "fake-xdr_api_key-0123456789",
+          "x-xdr-auth-id": "fake-xdr_api_key_id-0123456789"
+        },
+        "body": {
+          "request_data": {
+            "filters": [
+              {
+                "field": "incident_id_list",
+                "operator": "in",
+                "value": [
+                  "7"
+                ]
+              }
+            ]
+          }
+        },
+        "output": {
+          "incidents": [
+            {
+              "incident_id": "7"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "list_alerts",
+      "input": {
+        "severity": "high",
+        "limit": 5
+      },
+      "response": {
+        "body": {
+          "reply": {
+            "total_count": 1,
+            "result_count": 1,
+            "alerts": [
+              {
+                "alert_id": "9",
+                "severity": "high"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/public_api/v1/alerts/get_alerts/",
+        "headers": {
+          "authorization": "fake-xdr_api_key-0123456789",
+          "x-xdr-auth-id": "fake-xdr_api_key_id-0123456789"
+        },
+        "body": {
+          "request_data": {
+            "filters": [
+              {
+                "field": "severity",
+                "operator": "in",
+                "value": [
+                  "high"
+                ]
+              }
+            ],
+            "search_from": 0,
+            "search_to": 5,
+            "sort": {
+              "field": "creation_time",
+              "keyword": "desc"
+            }
+          }
+        },
+        "output": {
+          "total_count": 1,
+          "alerts": [
+            {
+              "alert_id": "9",
+              "severity": "high"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "isolate_endpoint",
+      "input": {
+        "endpoint_id": "ep-0001"
+      },
+      "response": {
+        "body": {
+          "reply": {
+            "action_id": 55,
+            "status": 1,
+            "endpoints_count": 1
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/public_api/v1/endpoints/isolate",
+        "headers": {
+          "authorization": "fake-xdr_api_key-0123456789",
+          "x-xdr-auth-id": "fake-xdr_api_key_id-0123456789"
+        },
+        "body": {
+          "request_data": {
+            "endpoint_id": "ep-0001"
+          }
+        },
+        "output": {
+          "action_id": 55
+        }
+      }
+    },
+    {
+      "action": "unisolate_endpoint",
+      "input": {
+        "endpoint_id": "ep-0001"
+      },
+      "response": {
+        "body": {
+          "reply": {
+            "action_id": 56,
+            "status": 1,
+            "endpoints_count": 1
+          }
+        }
+      },
+      "expect": {
+        "method": "POST",
+        "url": "/public_api/v1/endpoints/unisolate",
+        "headers": {
+          "authorization": "fake-xdr_api_key-0123456789",
+          "x-xdr-auth-id": "fake-xdr_api_key_id-0123456789"
+        },
+        "body": {
+          "request_data": {
+            "endpoint_id": "ep-0001"
+          }
+        },
+        "output": {
+          "action_id": 56
+        }
+      }
+    },
+    {
+      "action": "isolate_endpoint",
+      "input": {
+        "endpoint_id": "   "
+      },
+      "expect_error": "input_invalid"
+    },
+    {
+      "action": "list_alerts",
+      "input": {
+        "severity": "severe",
+        "limit": 5
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

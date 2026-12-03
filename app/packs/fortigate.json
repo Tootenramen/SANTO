@@ -1,0 +1,254 @@
+{
+  "id": "fortigate",
+  "name": "Fortinet FortiGate",
+  "version": "0.1.0",
+  "vendor": "Fortinet",
+  "category": "network",
+  "verified": false,
+  "docs_url": "https://docs.fortinet.com/document/fortigate/7.4.6/administration-guide/940602",
+  "description": "Built from public docs. Not tested against Fortinet. Block an address on a FortiGate by creating a firewall address object and adding it to an address group, through the REST API with an API administrator token (FORTIGATE_API_TOKEN). A deny policy that uses the group must already exist: this pack changes objects, not policies. Set base_url and egress_hosts to your device, and vdom if you do not use root.",
+  "secrets": [
+    "FORTIGATE_API_TOKEN"
+  ],
+  "egress_hosts": [
+    "fortigate.example.com"
+  ],
+  "config": {
+    "base_url": "https://fortigate.example.com",
+    "vdom": "root"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url",
+      "vdom"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "vdom": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 31
+      }
+    }
+  },
+  "actions": {
+    "get_address": {
+      "title": "Read an address object",
+      "description": "GET /api/v2/cmdb/firewall/address/{name}. Reads only. Built from public docs. Not tested against Fortinet.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/address/{{ input.name }}?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "results": "{{ response.body.results }}"
+      }
+    },
+    "create_address": {
+      "title": "Create a blocklist address object",
+      "description": "POST /api/v2/cmdb/firewall/address with the name santo-block-<ip>, type ipmask and a /32 mask. It blocks nothing by itself: add it to the group a deny policy uses with add_group_member. A run rollback deletes the object named santo-block-<ip>. Built from public docs. Not tested against Fortinet.",
+      "requires_approval": true,
+      "undo": {
+        "action": "delete_address",
+        "input": {
+          "name": "santo-block-{{ input.ip }}"
+        }
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ip"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "format": "ipv4",
+            "minLength": 7,
+            "maxLength": 15
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/address?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        },
+        "body": {
+          "name": "santo-block-{{ input.ip }}",
+          "type": "ipmask",
+          "subnet": "{{ input.ip }} 255.255.255.255",
+          "comment": "Created by SANTO"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "http_status": "{{ response.body.http_status }}"
+      }
+    },
+    "delete_address": {
+      "title": "Delete an address object",
+      "description": "DELETE /api/v2/cmdb/firewall/address/{name}. The device may refuse while the object is still a member of a group or used by a policy. Built from public docs. Not tested against Fortinet.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          }
+        }
+      },
+      "http": {
+        "method": "DELETE",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/address/{{ input.name }}?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "http_status": "{{ response.body.http_status }}"
+      }
+    },
+    "get_group": {
+      "title": "Read an address group",
+      "description": "GET /api/v2/cmdb/firewall/addrgrp/{group}. Reads only. Built from public docs. Not tested against Fortinet.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/addrgrp/{{ input.group }}?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "results": "{{ response.body.results }}"
+      }
+    },
+    "add_group_member": {
+      "title": "Add an address to a group",
+      "description": "POST /api/v2/cmdb/firewall/addrgrp/{group}/member with the member name. A run rollback removes the same member. Built from public docs. Not tested against Fortinet.",
+      "requires_approval": true,
+      "undo": {
+        "action": "remove_group_member",
+        "input": {
+          "group": "{{ input.group }}",
+          "name": "{{ input.name }}"
+        }
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "name"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/addrgrp/{{ input.group }}/member?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        },
+        "body": {
+          "name": "{{ input.name }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "http_status": "{{ response.body.http_status }}"
+      }
+    },
+    "remove_group_member": {
+      "title": "Remove an address from a group",
+      "description": "DELETE /api/v2/cmdb/firewall/addrgrp/{group}/member/{name}. Built from public docs. Not tested against Fortinet.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "name"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 79
+          }
+        }
+      },
+      "http": {
+        "method": "DELETE",
+        "url": "{{ config.base_url }}/api/v2/cmdb/firewall/addrgrp/{{ input.group }}/member/{{ input.name }}?vdom={{ config.vdom }}",
+        "headers": {
+          "authorization": "Bearer {{ secrets.FORTIGATE_API_TOKEN }}"
+        }
+      },
+      "output": {
+        "status": "{{ response.body.status }}",
+        "http_status": "{{ response.body.http_status }}"
+      }
+    }
+  }
+}

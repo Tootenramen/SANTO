@@ -1,0 +1,201 @@
+{
+  "pack": "proofpoint_tap",
+  "cases": [
+    {
+      "action": "get_clicks_blocked",
+      "input": {
+        "since_seconds": 600
+      },
+      "response": {
+        "body": {
+          "queryEndTime": "2026-12-01T12:00:00Z",
+          "clicksBlocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ],
+          "clicksPermitted": [],
+          "messagesBlocked": [],
+          "messagesDelivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v2/siem/clicks/blocked?sinceSeconds=600&format=JSON",
+        "headers": {
+          "authorization": "Basic fake-tap_basic_b64-0123456789"
+        },
+        "output": {
+          "query_end_time": "2026-12-01T12:00:00Z",
+          "clicks_blocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_clicks_permitted",
+      "input": {
+        "since_seconds": 600
+      },
+      "response": {
+        "body": {
+          "queryEndTime": "2026-12-01T12:00:00Z",
+          "clicksBlocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ],
+          "clicksPermitted": [],
+          "messagesBlocked": [],
+          "messagesDelivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v2/siem/clicks/permitted?sinceSeconds=600&format=JSON",
+        "headers": {
+          "authorization": "Basic fake-tap_basic_b64-0123456789"
+        },
+        "output": {
+          "query_end_time": "2026-12-01T12:00:00Z",
+          "clicks_permitted": []
+        }
+      }
+    },
+    {
+      "action": "get_messages_blocked",
+      "input": {
+        "since_seconds": 600
+      },
+      "response": {
+        "body": {
+          "queryEndTime": "2026-12-01T12:00:00Z",
+          "clicksBlocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ],
+          "clicksPermitted": [],
+          "messagesBlocked": [],
+          "messagesDelivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v2/siem/messages/blocked?sinceSeconds=600&format=JSON",
+        "headers": {
+          "authorization": "Basic fake-tap_basic_b64-0123456789"
+        },
+        "output": {
+          "query_end_time": "2026-12-01T12:00:00Z",
+          "messages_blocked": []
+        }
+      }
+    },
+    {
+      "action": "get_messages_delivered",
+      "input": {
+        "since_seconds": 600
+      },
+      "response": {
+        "body": {
+          "queryEndTime": "2026-12-01T12:00:00Z",
+          "clicksBlocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ],
+          "clicksPermitted": [],
+          "messagesBlocked": [],
+          "messagesDelivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v2/siem/messages/delivered?sinceSeconds=600&format=JSON",
+        "headers": {
+          "authorization": "Basic fake-tap_basic_b64-0123456789"
+        },
+        "output": {
+          "query_end_time": "2026-12-01T12:00:00Z",
+          "messages_delivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_issues",
+      "input": {
+        "since_seconds": 600
+      },
+      "response": {
+        "body": {
+          "queryEndTime": "2026-12-01T12:00:00Z",
+          "clicksBlocked": [
+            {
+              "GUID": "g1",
+              "recipient": "a@example.test"
+            }
+          ],
+          "clicksPermitted": [],
+          "messagesBlocked": [],
+          "messagesDelivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "method": "GET",
+        "url": "/v2/siem/issues?sinceSeconds=600&format=JSON",
+        "headers": {
+          "authorization": "Basic fake-tap_basic_b64-0123456789"
+        },
+        "output": {
+          "query_end_time": "2026-12-01T12:00:00Z",
+          "clicks_permitted": [],
+          "messages_delivered": [
+            {
+              "GUID": "m1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "get_clicks_blocked",
+      "input": {
+        "since_seconds": 7200
+      },
+      "expect_error": "input_invalid"
+    }
+  ]
+}

@@ -9,6 +9,16 @@ imported (2026-11-21), and when the repository was started again under the SANTO
 entries dated before 2026-11-28 are not part of this branch, so the test checks only entries from that day on. Those
 older entries were written under the engine's earlier name.
 
+## 2026-12-03
+
+**A named attack rule now sets the lowest severity of a triage** (7293b10)
+- After an `ai` step, whenever a named attack rule fired, later steps see at least the rules' severity, one band
+  included (before, only two bands or a dismissal). Nothing is lowered. More events may pass a severity gate.
+
+**With both local models on, workflow triage goes to VERDE** (fe8650f)
+- `ai` and `agent` steps try VERDE, then LABASE. Bulk jobs stay on LABASE first. LABASE alone works as before. A running
+  app needs a restart. Tested with fake servers.
+
 ## 2026-12-01
 
 **One event could hold SANTO's thread for minutes at the default body limit** (49c59d3)

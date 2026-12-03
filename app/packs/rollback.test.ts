@@ -17,6 +17,9 @@ const RULE_ID = "92f17202ed8bd63d69a66b86a49a8f6b";
 type Pair = { pack: string; action: string; input: unknown; reply?: unknown; undo: { method: string; url: string; body: string | Record<string, unknown> } };
 
 const PAIRS: Pair[] = [
+  { pack: "cortex_xdr", action: "isolate_endpoint", input: { endpoint_id: "ep-0001" }, reply: { reply: { action_id: 55, status: 1, endpoints_count: 1 } }, undo: { method: "POST", url: "/public_api/v1/endpoints/unisolate", body: { request_data: { endpoint_id: "ep-0001" } } } },
+  { pack: "fortigate", action: "create_address", input: { ip: "203.0.113.7" }, reply: { status: "success", http_status: 200 }, undo: { method: "DELETE", url: "/api/v2/cmdb/firewall/address/santo-block-203.0.113.7?vdom=root", body: "" } },
+  { pack: "fortigate", action: "add_group_member", input: { group: "santo-blocklist", name: "santo-block-203.0.113.7" }, reply: { status: "success", http_status: 200 }, undo: { method: "DELETE", url: "/api/v2/cmdb/firewall/addrgrp/santo-blocklist/member/santo-block-203.0.113.7?vdom=root", body: "" } },
   { pack: "zscaler", action: "block_urls", input: { urls: ["bad.example.test"] }, undo: { method: "POST", url: "/zia/api/v1/security/advanced/blacklistUrls?action=REMOVE_FROM_LIST", body: { blacklistUrls: ["bad.example.test"] } } },
   { pack: "zscaler", action: "add_category_urls", input: { category_id: "CUSTOM_01", category_name: "n", urls: ["bad.example.test"] }, reply: { id: "CUSTOM_01", urls: [] }, undo: { method: "PUT", url: "/zia/api/v1/urlCategories/CUSTOM_01?action=REMOVE_FROM_LIST", body: { configuredName: "n", urls: ["bad.example.test"] } } },
 

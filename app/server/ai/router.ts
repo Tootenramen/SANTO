@@ -16,6 +16,8 @@ export const ROUTER_DEFAULTS = { timeout_ms: 30_000, failure_threshold: 3, coold
 export class RoutedProvider implements AIProvider {
   name = "router";
   routes: Route[];
+  /** A route tried before the others for requests marked `triage`; breakers, budgets and the ledger stay shared. */
+  triageFirst?: string;
   breakers = new Map<string, Breaker>();
   ledger: CallRecord[] = [];
   threshold: number; cooldown: number; now: () => number; onCall?: (r: CallRecord) => void;
@@ -23,11 +25,12 @@ export class RoutedProvider implements AIProvider {
   /** Seeds today's spend after a restart (e.g. a sum over the run_costs table since dayStart). */
   spentSince?: (provider: string, dayStart: number) => number;
 
-  constructor(routes: Route[], o: { failure_threshold?: number; cooldown_ms?: number; now?: () => number; onCall?: (r: CallRecord) => void; spentSince?: (provider: string, dayStart: number) => number } = {}) {
+  constructor(routes: Route[], o: { failure_threshold?: number; cooldown_ms?: number; now?: () => number; onCall?: (r: CallRecord) => void; spentSince?: (provider: string, dayStart: number) => number; triageFirst?: string } = {}) {
     if (!routes.length) throw new Error("router needs at least one route");
     const names = routes.map((r) => r.provider.name);
     if (new Set(names).size !== names.length) throw new Error("route provider names must be unique");
     this.routes = routes;
+    this.triageFirst = o.triageFirst;
     this.threshold = Math.max(1, o.failure_threshold ?? ROUTER_DEFAULTS.failure_threshold);
     this.cooldown = Math.max(0, o.cooldown_ms ?? ROUTER_DEFAULTS.cooldown_ms);
     this.now = o.now ?? Date.now;
@@ -69,7 +72,8 @@ export class RoutedProvider implements AIProvider {
 
   async complete(req: AIRequest): Promise<Completion> {
     const errors: string[] = [];
-    for (const route of this.routes) {
+    const first = req.triage ? this.routes.find((r) => r.provider.name === this.triageFirst) : undefined;
+    for (const route of first ? [first, ...this.routes.filter((r) => r !== first)] : this.routes) {
       if (req.stopped?.()) throw new Error(["stopped: no further AI route is tried", ...errors].join("; "));
       const p = route.provider;
       const at = this.now();

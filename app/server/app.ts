@@ -22,7 +22,7 @@ import { evalExpr } from "./engine/expr.ts";
 import { RoutedProvider } from "./ai/router.ts";
 import { draftWorkflow, refGaps, yesNoGaps } from "./ai/author.ts";
 import type { CallRecord, Route } from "./ai/router.ts";
-import { loadLocalModels, createLocalProvider, LOCAL_SPECS } from "./ai/labase.ts";
+import { loadLocalModels, createLocalProvider, LOCAL_SPECS, VERDE_PROVIDER_NAME } from "./ai/labase.ts";
 import { makeAnaChat } from "./ana/chat.ts";
 import type { Workflow } from "./engine/engine.ts";
 import { Ingress } from "./hooks/ingress.ts";
@@ -117,7 +117,8 @@ export function createApp(o: AppOpts) {
     const fallbacks: Route[] = process.env.ANTHROPIC_API_KEY
       ? [anthropicRoute(process.env), { provider: new OfflineProvider() }]
       : [{ provider: new OfflineProvider() }];
-    ai = new RoutedProvider(local!.routes(fallbacks), { onCall: recordCost, now: o.now, spentSince });
+    // Workflow triage tries VERDE first when it is on; everything else keeps the list's order (LABASE first).
+    ai = new RoutedProvider(local!.routes(fallbacks), { onCall: recordCost, now: o.now, spentSince, triageFirst: local!.enabled.includes("verde") ? VERDE_PROVIDER_NAME : undefined });
   } else if (o.ai instanceof RoutedProvider) { o.ai.onCall ??= recordCost; o.ai.spentSince ??= spentSince; }
   const salt = key.toString("hex"); // pseudonymization salt: derived from the master key, never exported
   // A7: pack provenance. Trust list = <dataDir>/pack_trust.json (operator-managed), pins = <dataDir>/pack_pins.json (first trusted

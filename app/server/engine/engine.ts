@@ -1291,12 +1291,12 @@ export class Engine {
         let c: Completion, json: unknown, attempts = 1;
         if (s.output_schema !== undefined) {
           // AI-7: schema-validated output with one repair attempt (server/ai/structured.ts).
-          const st = await completeStructured(this.aiFor(s, wf, runId, ctx), { system: SYSTEM_GUARD, prompt }, s.output_schema as Schema);
+          const st = await completeStructured(this.aiFor(s, wf, runId, ctx), { system: SYSTEM_GUARD, prompt, triage: true }, s.output_schema as Schema);
           ctx.taint[s.id] = idx; // before validation: even "the model's output was invalid" is model-controlled
           if (!st.ok) throw new Error(`ai_output_invalid: ${st.errors.slice(0, 5).join("; ")}`);
           c = st.completions.at(-1)!; json = st.value; attempts = st.attempts;
         } else {
-          c = await this.aiFor(s, wf, runId, ctx).complete({ system: SYSTEM_GUARD, prompt });
+          c = await this.aiFor(s, wf, runId, ctx).complete({ system: SYSTEM_GUARD, prompt, triage: true });
           try { json = parseJsonExact(stripFence(c.text)); } catch { json = undefined; }
         }
         const need = Array.isArray(s.expect_keys) ? (s.expect_keys as string[]) : [];

@@ -17,7 +17,8 @@ export type TriageFloor = Floor & { model_severity: Final["severity"]; severity_
 
 /**
  * The same floor for a plain `ai` triage step, whose output is workflow-shaped JSON with a `severity` and maybe a
- * `verdict`. Undefined when there is nothing to compare or no disagreement. With no verdict given, "low" is read as the
+ * `verdict`. Stricter than floorCheck: whenever a named attack rule fired, `raise_to` is at least the rules' severity.
+ * Undefined when there is nothing to compare or no disagreement. With no verdict given, "low" is read as the
  * model's "benign". A "benign" sent with no severity, or with a word these rules do not know, is still re-read, from "low";
  * such an unknown value (it may be the author's own top band, as "P1") is never overwritten. It only reports:
  * `raise_to` is the higher of the two severities, and the caller decides what to do with it. It never lowers anything. Rules only know what they know: an attack no rule matches is not caught.
@@ -41,6 +42,10 @@ export function floorTriage(json: unknown, eventText: string): TriageFloor | und
   // closed by the model alone. Where "benign" is only inferred from a low severity there is no verdict to hold back, and
   // reporting every quiet unrecognised event would bury the real disagreements.
   if (said !== "benign") f.disagreements = f.disagreements.filter((d) => d !== UNCONFIRMED);
+  // In a triage, a named attack rule that rates the event higher at all is enough: the rules' severity is the floor, one
+  // band included. (The agent's check, floorCheck alone, still treats one band as judgement: it never rewrites.)
+  if (f.rules.length && f.verdict !== "benign" && RANK[f.severity] > RANK[model_severity] && !f.disagreements.some((d) => d.startsWith("model rated ")))
+    f.disagreements.push(`model rated ${model_severity}; deterministic rules rate ${f.severity} [${f.rules.join(", ")}]`);
   if (!f.disagreements.length) return undefined;
   if (!known) f.disagreements = f.disagreements.map((d) => d.replace(/^model rated low;/, "model gave no severity the rules know;"));
   const raise = (known || quiet) && RANK[f.severity] > RANK[model_severity];

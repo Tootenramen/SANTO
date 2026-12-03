@@ -29,7 +29,10 @@ against a local mock:
 |---|---|---|
 | `cloudflare.block_ip` | `delete_rule` | the rule this call created (id from its reply) |
 | `crowdstrike.contain_host` | `lift_containment` | the same device ids |
+| `cortex_xdr.isolate_endpoint` | `unisolate_endpoint` | the same endpoint id |
 | `defender.isolate` | `unisolate` | the same machine |
+| `fortigate.create_address` | `delete_address` | the object named `santo-block-<ip>` (it must be out of every group first) |
+| `fortigate.add_group_member` | `remove_group_member` | the same group and member |
 | `active_directory.disable_account` | `enable_account` | the same account ids |
 | `okta.suspend_user` | `unsuspend_user` | the same user |
 | `sentinelone.disconnect_agent` | `connect_agent` | the same agent ids |
@@ -92,8 +95,10 @@ A pack may declare an `auth` block; the engine does the token exchange or signin
 | device-management | [Jamf Pro](jamf.json) | get_computer, lock_computer (approval) | JAMF_CLIENT_ID, JAMF_CLIENT_SECRET |
 | device-management | [Microsoft Intune (Graph managed devices)](intune.json) | get_device, sync_device, remote_lock (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
 | edr | [CrowdStrike Falcon](crowdstrike.json) (Built from public docs. Not tested against CrowdStrike. [Sources](CROWDSTRIKE_SOURCES.md)) | contain_host (approval), lift_containment (approval) | FALCON_CLIENT_ID, FALCON_CLIENT_SECRET |
+| edr | [Palo Alto Cortex XDR](cortex_xdr.json) (Built from public docs. Not tested against Palo Alto Networks. [Sources](CORTEX_XDR_SOURCES.md)) | list_incidents (read), get_incident (read), list_alerts (read), isolate_endpoint (approval), unisolate_endpoint (approval) | XDR_API_KEY, XDR_API_KEY_ID |
 | edr | [Microsoft Defender for Endpoint](defender.json) | isolate (approval), unisolate (approval) | MDE_CLIENT_ID, MDE_CLIENT_SECRET |
 | edr | [SentinelOne](sentinelone.json) (Built from public docs. Not tested against SentinelOne. [Sources](SENTINELONE_SOURCES.md)) | get_agent (read), get_threat (read), disconnect_agent (approval), connect_agent (approval), quarantine_threat (approval), unquarantine_threat (approval), kill_threat (approval), set_analyst_verdict (approval), set_incident_status (approval), add_threat_note (approval) | S1_API_TOKEN |
+| email | [Proofpoint TAP (SIEM API)](proofpoint_tap.json) (Built from public docs. Not tested against Proofpoint. [Sources](PROOFPOINT_TAP_SOURCES.md)) | get_clicks_blocked (read), get_clicks_permitted (read), get_messages_blocked (read), get_messages_delivered (read), get_issues (read) | TAP_BASIC_B64 |
 | email | [Postmark](postmark.json) | send (approval) | POSTMARK_SERVER_TOKEN |
 | email | [SendGrid Mail Send](sendgrid.json) | send (approval) | SENDGRID_API_KEY |
 | generic | [Generic JSON webhook](webhook.json) | post_json | WEBHOOK_BEARER |
@@ -103,6 +108,7 @@ A pack may declare an `auth` block; the engine does the token exchange or signin
 | identity | [Microsoft Entra ID (Graph)](entra_id.json) | revoke_sessions (approval), set_account_enabled (approval) | GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET |
 | identity | [Microsoft Active Directory (via Defender for Identity)](active_directory.json) (Built from public docs. Not tested against Microsoft. [Sources](ACTIVE_DIRECTORY_SOURCES.md)) | find_account (read), get_account (read), disable_account (approval), enable_account (approval), force_password_reset (approval) | AD_GRAPH_CLIENT_ID, AD_GRAPH_CLIENT_SECRET |
 | identity | [Okta](okta.json) | get_user, suspend_user (approval), unsuspend_user (approval), clear_sessions (approval) | OKTA_API_TOKEN |
+| network | [Fortinet FortiGate (address objects and groups)](fortigate.json) (Built from public docs. Not tested against Fortinet. [Sources](FORTIGATE_SOURCES.md)) | get_address (read), create_address (approval), delete_address (approval), get_group (read), add_group_member (approval), remove_group_member (approval) | FORTIGATE_API_TOKEN |
 | network | [Cloudflare IP access rules](cloudflare.json) | block_ip (approval), delete_rule (approval) | CF_API_TOKEN |
 | network | [Zscaler ZIA (OneAPI)](zscaler.json) (Built from public docs. Not tested against Zscaler. [Sources](ZSCALER_SOURCES.md)) | lookup_urls (read), get_denylist (read), block_urls (approval), unblock_urls (approval), get_url_category (read), add_category_urls (approval), remove_category_urls (approval), get_activation_status (read), activate_changes (approval) | ZSCALER_CLIENT_ID, ZSCALER_CLIENT_SECRET |
 | network | [Netskope (URL lists)](netskope.json) | get_url_list, append_urls (approval), deploy (approval) | NETSKOPE_TOKEN |

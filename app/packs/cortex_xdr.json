@@ -1,0 +1,256 @@
+{
+  "id": "cortex_xdr",
+  "name": "Palo Alto Cortex XDR",
+  "version": "0.1.0",
+  "vendor": "Palo Alto Networks",
+  "category": "edr",
+  "verified": false,
+  "docs_url": "https://cortex-docs.paloaltonetworks.com/xdr-3-api/cortex-xdr-3.x-apis/incident-management",
+  "description": "Built from public docs. Not tested against Palo Alto Networks. Read incidents and alerts, and isolate or release an endpoint, through the Cortex XDR public API with a Standard API key (XDR_API_KEY, XDR_API_KEY_ID). Set base_url to your tenant's API address (copy it from Settings, API Keys). The pack format cannot compute the per-request nonce, timestamp and SHA-256 signature an Advanced key needs, so Advanced keys cannot be used.",
+  "secrets": [
+    "XDR_API_KEY",
+    "XDR_API_KEY_ID"
+  ],
+  "egress_hosts": [
+    "*.paloaltonetworks.com"
+  ],
+  "config": {
+    "base_url": "https://api-your-tenant.xdr.us.paloaltonetworks.com"
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "format": "uri"
+      }
+    }
+  },
+  "actions": {
+    "list_incidents": {
+      "title": "List recent incidents",
+      "description": "POST /public_api/v1/incidents/get_incidents, newest first, offset 0 up to limit. Reads only. Built from public docs. Not tested against Palo Alto Networks.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/public_api/v1/incidents/get_incidents/",
+        "headers": {
+          "authorization": "{{ secrets.XDR_API_KEY }}",
+          "x-xdr-auth-id": "{{ secrets.XDR_API_KEY_ID }}"
+        },
+        "body": {
+          "request_data": {
+            "search_from": 0,
+            "search_to": "{{ input.limit }}",
+            "sort": {
+              "field": "creation_time",
+              "keyword": "desc"
+            }
+          }
+        }
+      },
+      "output": {
+        "total_count": "{{ response.body.reply.total_count }}",
+        "incidents": "{{ response.body.reply.incidents }}"
+      }
+    },
+    "get_incident": {
+      "title": "Get one incident",
+      "description": "POST /public_api/v1/incidents/get_incidents filtered by incident_id_list. Reads only. Built from public docs. Not tested against Palo Alto Networks.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "incident_id"
+        ],
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/public_api/v1/incidents/get_incidents/",
+        "headers": {
+          "authorization": "{{ secrets.XDR_API_KEY }}",
+          "x-xdr-auth-id": "{{ secrets.XDR_API_KEY_ID }}"
+        },
+        "body": {
+          "request_data": {
+            "filters": [
+              {
+                "field": "incident_id_list",
+                "operator": "in",
+                "value": [
+                  "{{ input.incident_id }}"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "incidents": "{{ response.body.reply.incidents }}"
+      }
+    },
+    "list_alerts": {
+      "title": "List alerts of one severity",
+      "description": "POST /public_api/v1/alerts/get_alerts, filtered by severity, newest first, up to limit. Reads only. Built from public docs. Not tested against Palo Alto Networks.",
+      "read_only": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "limit"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "informational",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/public_api/v1/alerts/get_alerts/",
+        "headers": {
+          "authorization": "{{ secrets.XDR_API_KEY }}",
+          "x-xdr-auth-id": "{{ secrets.XDR_API_KEY_ID }}"
+        },
+        "body": {
+          "request_data": {
+            "filters": [
+              {
+                "field": "severity",
+                "operator": "in",
+                "value": [
+                  "{{ input.severity }}"
+                ]
+              }
+            ],
+            "search_from": 0,
+            "search_to": "{{ input.limit }}",
+            "sort": {
+              "field": "creation_time",
+              "keyword": "desc"
+            }
+          }
+        }
+      },
+      "output": {
+        "total_count": "{{ response.body.reply.total_count }}",
+        "alerts": "{{ response.body.reply.alerts }}"
+      }
+    },
+    "isolate_endpoint": {
+      "title": "Isolate an endpoint",
+      "description": "POST /public_api/v1/endpoints/isolate for one endpoint id. A run rollback releases the same endpoint, even one that was already isolated before the run. Built from public docs. Not tested against Palo Alto Networks.",
+      "requires_approval": true,
+      "undo": {
+        "action": "unisolate_endpoint",
+        "input": {
+          "endpoint_id": "{{ input.endpoint_id }}"
+        }
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "endpoint_id"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/public_api/v1/endpoints/isolate",
+        "headers": {
+          "authorization": "{{ secrets.XDR_API_KEY }}",
+          "x-xdr-auth-id": "{{ secrets.XDR_API_KEY_ID }}"
+        },
+        "body": {
+          "request_data": {
+            "endpoint_id": "{{ input.endpoint_id }}"
+          }
+        }
+      },
+      "output": {
+        "action_id": "{{ response.body.reply.action_id }}"
+      }
+    },
+    "unisolate_endpoint": {
+      "title": "Release an endpoint from isolation",
+      "description": "POST /public_api/v1/endpoints/unisolate for one endpoint id. Built from public docs. Not tested against Palo Alto Networks.",
+      "requires_approval": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "endpoint_id"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "url": "{{ config.base_url }}/public_api/v1/endpoints/unisolate",
+        "headers": {
+          "authorization": "{{ secrets.XDR_API_KEY }}",
+          "x-xdr-auth-id": "{{ secrets.XDR_API_KEY_ID }}"
+        },
+        "body": {
+          "request_data": {
+            "endpoint_id": "{{ input.endpoint_id }}"
+          }
+        }
+      },
+      "output": {
+        "action_id": "{{ response.body.reply.action_id }}"
+      }
+    }
+  }
+}

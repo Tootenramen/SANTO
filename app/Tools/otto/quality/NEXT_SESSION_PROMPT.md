@@ -43,23 +43,22 @@ FULL RUNS: clean clone of 2e7f903, npm test with browser tests (Saved/qa/full-cl
 0 skipped, 1 fail = tests/typecheck.test.ts (TypeScript not installed, so NO type check ran), 591 s. The suite at 0c735e3
 (1752 pass, 0 fail) and at 3dc6e5b (1854 pass, 0 fail, 928 s) is also the baseline the real runner took before its mutants.
 
-MUTANTS: 700, 0 stale at b230059 (node Saved/scratch/stale_head.mjs). Other lanes keep committing: rerun it first.
-REAL RUNNER (no survivor is left without a test):
-- the 80 added or re-pointed this cycle that have tests of their own, on 0c735e3: 80/80 killed, every one by its own test
+MUTANTS: 703, 0 stale at 9acf663 (node Saved/scratch/stale_head.mjs). Other lanes keep committing: rerun it first.
+REAL RUNNER (no survivor is left without a test, and none is left unrun):
+- the 80 with tests of their own added or re-pointed early this cycle, on 0c735e3: 80/80, each by its own test
   (Saved/qa/mutate-first80-c24.txt).
-- the 91 older ones with no first test, on 0c735e3: 65 killed (53 by related tests, 10 by neighbour tests, 2 only by the
-  full suite), 0 survived, 0 timeouts; 26 NOT RUN when it reached its time limit (ids in Saved/scratch/qa_c24_left26_ids.txt,
-  log Saved/qa/mutate-unrun91-c24.txt). Older cycles' runs of the other older mutants without a first test stand as
-  last cycle left them.
-QUICK TOOL ONLY (its first tests, not the full runner, each killed and its tests green without it): the 21 added after
-0c735e3 for the draft approval that can be skipped, hidden characters written out, look-alike roles, the console's marks,
-the GuardDuty event view, draft counts, why-not and plain words (Saved/qa/mutants-c24b-quick.txt, c24c, c24d: 11 of 11),
-6 template blank-guard mutants re-pointed after trim() (c24e: 6 of 6 tried; the rest of that file say NOT RUN because I
-stopped the job, or BASELINE FAILS because another lane's run loaded the machine). The real runner pass on the rest of these
-(20 ids) at 3dc6e5b: 19 killed, each by its own test, and 1 SURVIVED (type-deletion-source-text, dropped as
-equivalent: packs' trim() always returns text, so the str() it removed did nothing). 5 ran in Saved/qa/mutate-g20-c24.txt and
-14 in Saved/qa/mutate-g15-c24.txt (baseline 1854 pass, 0 fail). Two more were re-pointed after core's isBlank and plainWord
-rewrites and killed by their first tests (Saved/qa/mutants-c24g-quick.txt).
+- the 91 older ones that had no first test: 65 + 26 killed on 0c735e3 and 3dc6e5b, 0 survived (53 + 26 by related tests, 10 by
+  neighbour tests, 2 only by the full suite; Saved/qa/mutate-unrun91-c24.txt, mutate-left26-c24.txt). 90 of them now have
+  "first" set to the file that killed them, and a runner pass on e05d58c killed 90 of 90 each by its own test in 6 minutes
+  after the baseline (Saved/qa/mutate-firsts90-c24.txt). One (template-failed-lookup-not-clean) found no file and has none.
+- the 20 newest at 3dc6e5b: 19 killed by their own tests and 1 SURVIVED (type-deletion-source-text), dropped as equivalent:
+  packs' trim() always returns text, so the str() it removed did nothing (Saved/qa/mutate-g20-c24.txt, mutate-g15-c24.txt).
+- the 21 added after that (draft approval that can be skipped, hidden characters written out, look-alike roles, console marks,
+  the GuardDuty event view, draft counts, why-not, plus two re-pointed after core's rewrites): 21/21 killed by their own
+  tests on e05d58c (Saved/qa/mutate-h21-c24.txt, baseline 1869 pass, 0 fail).
+Quick tool only (first tests, each killed and green without it): the 3 added last, for the 4096 limit on a run of hidden
+characters in the server (24f1c8a) and the console (d52ea73) and brute-force-login's block needing a source address (398cedf);
+Saved/qa/mutants-c24h-quick.txt. template-failed-lookup-not-clean now has its first test (missing_fields.test.ts, c24i).
 
 LANDED BY QUALITY THIS CYCLE: 2e7f903 (the sealed-secret tamper test flipped the last two characters, which can decode to
 the same bytes; now flips a bit in each decoded part), 5f848cd + 0d976af + 3dc6e5b + b230059 (mutants), 0c735e3 (backlog entry).
@@ -108,15 +107,15 @@ plane); the temp-folder delete.
   rewrite template guards, helper names and function bodies all day; rerun it just before every commit of mutate.ts.
 
 === WHAT TO BUILD NEXT (in order) ===
-1. node Saved/scratch/stale_head.mjs; mutants for any server, pack, template, script or console rule committed after b230059
+1. node Saved/scratch/stale_head.mjs; mutants for any server, pack, template, script or console rule committed after e05d58c
    (core's isBlank and plainWord rewrites, ai's oneLine limit 24f1c8a, the console's joiner fix d52ea73, packs' brute-force-login
    guard 398cedf, and security's open items for the model-draft guards). Mutants whose replacement text packs' trim() made
    equivalent will show as survivors: drop them with the reason, as type-deletion-source-text was.
-2. The 26 older mutants not run: Saved/scratch/qa_c24_left26_ids.txt, the real runner, MAXRUN=5400.
-3. Point "first" at the test that killed each of the 65 older mutants (Saved/qa/mutate-unrun91-c24.txt gives its "by:" test
-   name; grep the name for its file), then confirm each with the quick tool: a later runner pass becomes about 3 a minute
-   instead of 1 to 2, and the redact-email-linear one stops costing 17 minutes.
-4. The 21 added after 0c735e3 and the 11 re-pointed template mutants that only the quick tool tried: the real runner.
+2. Mutants for the older mutants' neighbours that never had one: read the 00_BIBLE.md stance list against the mutant ids
+   (tests/mutants.test.ts maps stance rules to ids) and look for a rule with one mutant where it has several branches.
+3. The real runner on the 4 quick-only ones above, together with a whole-list pass (next item).
+4. A real-runner pass over the whole list on one green commit, MAXRUN=6000: with first pointers on 600 of 700 it should be
+   about 15 minutes after the baseline.
 5. When the Director allows the download: npm install, pinned typecheck, a green suite.
 
 === IF THE QUEUE IS EMPTY ===
